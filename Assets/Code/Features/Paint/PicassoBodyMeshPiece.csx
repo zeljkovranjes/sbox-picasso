@@ -1,0 +1,29 @@
+/// <summary>
+/// One mesh of the body model at full detail (the citizen's chest, hands, legs, feet, each head, its eyes and jaw):
+/// where its triangles and vertices sit in the model's arrays, the body groups that show it, the part its group is
+/// named for, and the layer it paints on ("" for one that takes no paint, like the eyes, which still hide what is
+/// behind them). Its triangles are bucketed by the bone they follow once its vertices are bound.
+/// </summary>
+public sealed class PicassoBodyMeshPiece
+{
+	public string Name { get; set; } = "";
+	public ulong GroupMask { get; set; }
+	public int GroupPart { get; set; }
+	public string Layer { get; set; } = "";
+
+	/// <summary>The material target its layer's paint is put on: "skin" or "face".</summary>
+	public string Target { get; set; } = "";
+
+	public int IndexStart { get; set; }
+	public int IndexCount { get; set; }
+	public int VertexStart { get; set; }
+	public int VertexCount { get; set; }
+
+	/// <summary>Whether its vertices are bound to bones and its triangles bucketed: it can be hit and masked.</summary>
+	public bool Ready { get; set; }
+
+	public List<PicassoBodyMeshBucket> Buckets { get; set; } = new List<PicassoBodyMeshBucket>();
+
+	/// <summary>Whether a renderer showing <paramref name="mask"/> (its BodyGroups) draws it.</summary>
+	public bool ShownBy( ulong mask ) => (GroupMask & mask) != 0UL;
+}

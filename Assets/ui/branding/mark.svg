@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" stroke-linejoin="round">
+  <g fill="none" stroke="#F8EBD4" stroke-width="9">
+    <polygon points="22,14 61,10 57,31 36,36"/>
+    <polygon points="61,10 94,24 101,47 80,42 57,31"/>
+    <polygon points="80,42 101,47 88,69 65,77 64,57"/>
+    <polygon points="36,36 48,43 43,60 64,57 65,77 36,72"/>
+    <polygon points="22,14 36,36 36,72 15,67"/>
+    <polygon points="15,67 36,72 16,110"/>
+    <polygon points="36,72 38,103 16,110"/>
+  </g>
+  <g stroke="#0A0706" stroke-width="5">
+    <polygon id="shard-1" points="22,14 61,10 57,31 36,36" fill="#FAB103"/>
+    <polygon id="shard-2" points="61,10 94,24 101,47 80,42 57,31" fill="#F8EBD4"/>
+    <polygon id="shard-3" points="80,42 101,47 88,69 65,77 64,57" fill="#295FC4"/>
+    <polygon id="shard-4" points="36,36 48,43 43,60 64,57 65,77 36,72" fill="#EEDAB6"/>
+    <polygon id="shard-5" points="22,14 36,36 36,72 15,67" fill="#295FC4"/>
+    <polygon id="shard-6" points="15,67 36,72 16,110" fill="#E11103"/>
+    <polygon id="shard-7" points="36,72 38,103 16,110" fill="#FAB103"/>
+  </g>
+</svg>

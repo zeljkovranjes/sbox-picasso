@@ -1,0 +1,15 @@
+// Ends every themed stylesheet: its `picasso-theme` mixin, once per theme, under the class on the menu's root.
+// Variables are read when the mixin is included, so each copy takes its theme's colours.
+@import "/Code/Core/Controls/PicassoThemeLight.scss";
+
+.theme-light
+{
+	@include picasso-theme;
+}
+
+@import "/Code/Core/Controls/PicassoThemeDark.scss";
+
+.theme-dark
+{
+	@include picasso-theme;
+}

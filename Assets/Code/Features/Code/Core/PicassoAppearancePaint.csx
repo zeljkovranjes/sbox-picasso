@@ -1,0 +1,9 @@
+/// <summary>
+/// The paint JSON an outfit carries (<see cref="PicassoPaintSave"/>'s shape) with each picture kept as its base64
+/// text, so appearance code can carry it without decoding: the JSON is read into this and written back from it.
+/// </summary>
+public sealed class PicassoAppearancePaint
+{
+	public string Model { get; set; } = "";
+	public List<PicassoAppearancePicture> Layers { get; set; } = new List<PicassoAppearancePicture>();
+}

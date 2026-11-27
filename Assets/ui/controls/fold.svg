@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" width="56" height="56">
+<!-- A folded top right corner, on what you touch or have picked: the corner is cut away (the panel's colour shows)
+     and folded over inside as a gold flap with a light crease and ink edges. -->
+<path d="M0 0H14V14Z" fill="#1B1C21"/>
+<path d="M0 0L14 14H0Z" fill="#E8B84E"/>
+<path d="M0 0L6 14H0Z" fill="#C65E48"/>
+<path d="M0.5 0.5V13.5H13.5" fill="none" stroke="#17181C" stroke-width="1"/>
+<path d="M0.4 0.4L13.6 13.6" stroke="#F4D27C" stroke-width="1"/>
+</svg>

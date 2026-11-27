@@ -1,0 +1,97 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The Customize page inside the menu's page frame: header, search, then the sections, which scroll
+@mixin picasso-theme
+{
+	.customize
+	{
+		.page-header
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: $s-3;
+			padding-bottom: $s-4;
+		}
+
+		// the section's own badge
+		.page-icon
+		{
+			width: 32px;
+			height: 32px;
+			background-image: url( "/ui/badges/customize.svg" );
+			background-size: contain;
+			background-repeat: no-repeat;
+		}
+
+		.page-title
+		{
+			flex-grow: 1;
+			font-family: $font-body;
+			font-size: 20px;
+			font-weight: 700;
+			letter-spacing: 0.03em;
+			color: $text;
+		}
+
+		.page-reset
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: $hit;
+			padding: 0 $s-3;
+			font-family: $font-body;
+			font-size: 16px;
+			font-weight: 700;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-2;
+			border: 1px solid transparent;
+			cursor: pointer;
+			transition: color $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			.icon
+			{
+				width: 20px;
+				height: 20px;
+				background-image: url( "/ui/actions/reset.svg" );
+				background-size: 100%;
+				background-tint: $icon-tint-2;
+			}
+
+			&:hover
+			{
+				color: $text;
+				border-color: $line-strong;
+				.icon { background-tint: $icon-tint; }
+			}
+		}
+
+		.picasso-search
+		{
+			flex-shrink: 0;
+			margin-bottom: $s-3;
+		}
+
+		.sections
+		{
+			flex-grow: 1;
+			flex-direction: column;
+			gap: $s-1;
+			overflow-y: scroll;
+		}
+
+		.page-note
+		{
+			padding: $s-3;
+			font-family: $font-body;
+			font-size: 16px;
+			color: $text-2;
+
+			&.hidden { display: none; }
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

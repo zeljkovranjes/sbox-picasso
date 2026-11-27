@@ -1,0 +1,489 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The Server page: a quiet panel on the right, hairlines, uppercase monospace labels; gold only on what you touch or
+// have picked. Sizes in px at 1080p on the 4/8 spacing scale; text 16px and up. Colours are the theme's tokens: the
+// rules sit in the `picasso-theme` mixin, included once per theme (PicassoThemeApply.scss).
+
+@mixin picasso-theme
+{
+.picasso-admin
+{
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 520px;
+	flex-direction: column;
+	padding: 24px;
+	background-color: $bg-panel;
+	border: 1px solid $frame;
+	color: $text;
+	font-family: "Gothic A1";
+	font-weight: 500;
+	font-size: 18px;
+	pointer-events: all;
+	animation: picasso-admin-in 300ms $ease-out 1;
+
+	.hidden { display: none; }
+
+	// ---- Head: badge, title, the line under it
+
+	.admin-head
+	{
+		flex-shrink: 0;
+		flex-direction: row;
+		align-items: center;
+		gap: 16px;
+		height: 72px;
+	}
+
+	.admin-badge
+	{
+		width: 48px;
+		height: 48px;
+		flex-shrink: 0;
+		background-image: url( "/ui/icons/server.svg" );
+		background-size: contain;
+		background-repeat: no-repeat;
+	}
+
+	.admin-words { flex-direction: column; flex-grow: 1; }
+
+	.admin-title
+	{
+		font-size: 40px;
+		line-height: 44px;
+		font-weight: 500;
+		text-transform: uppercase;
+	}
+
+	.admin-sub
+	{
+		font-size: 16px;
+		color: $text-2;
+	}
+
+	.admin-hairline
+	{
+		flex-shrink: 0;
+		width: 48px;
+		height: 1px;
+		margin-bottom: 16px;
+		background-color: $gold;
+		animation: picasso-admin-line 400ms cubic-bezier( 0.22, 1, 0.36, 1 ) 1;
+		transform-origin: 0% 50%;
+	}
+
+	// ---- Tabs: equal cells, the picked one cream with a gold underline
+
+	.admin-nav
+	{
+		flex-shrink: 0;
+		flex-direction: row;
+		margin-bottom: 16px;
+		border-bottom: 1px solid $line;
+	}
+
+	.admin-tab
+	{
+		flex-grow: 1;
+		height: 44px;
+		justify-content: center;
+		align-items: center;
+		font-family: "Gothic A1";
+		font-weight: 700;
+		font-size: 16px;
+		letter-spacing: 0.02em;
+		padding: 0 4px;
+		white-space: nowrap;
+		text-transform: uppercase;
+		color: $text-2;
+		border-bottom: 2px solid rgba( $gold, 0 );
+		cursor: pointer;
+		transition: color $t-fast $ease-out, border-color $t-base $ease-out;
+
+		&:hover { color: $text; }
+		&.on { color: $text; border-bottom-color: $gold; }
+	}
+
+	.admin-search
+	{
+		flex-shrink: 0;
+		flex-grow: 0;
+		height: 44px;
+		min-height: 44px;
+		max-height: 44px;
+		margin-bottom: 16px;
+		font-size: 16px;
+	}
+
+	// ---- Body: scrolls; a thin visible bar
+
+	.admin-body
+	{
+		flex-grow: 1;
+		flex-direction: column;
+		overflow-y: scroll;
+		padding-right: 8px;
+	}
+
+	.admin-screen
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: 16px;
+	}
+
+	.admin-foot
+	{
+		flex-shrink: 0;
+		margin-top: 16px;
+		padding-top: 12px;
+		border-top: 1px solid $line;
+		font-size: 16px;
+		color: $text-2;
+	}
+
+	.admin-note
+	{
+		font-size: 16px;
+		line-height: 24px;
+		color: $text-2;
+	}
+
+	// ---- Editor controls, sized for this page
+
+	.picasso-section
+	{
+		.section-header { height: 44px; }
+		.section-title { font-family: "Roboto Mono"; font-size: 16px; letter-spacing: 0.12em; }
+		.section-rows { gap: 4px; padding: 0 12px 12px 12px; }
+	}
+
+	.picasso-row
+	{
+		flex-wrap: wrap;
+		align-items: center;
+		min-height: 44px;
+
+		.row-label
+		{
+			flex-grow: 1;
+			width: auto;
+			height: 44px;
+			font-family: "Roboto Mono";
+			font-size: 16px;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.row-hint
+		{
+			width: 100%;
+			padding-bottom: 8px;
+			font-size: 16px;
+			line-height: 22px;
+			color: $text-2;
+		}
+
+		.picasso-dropdown { width: 160px; flex-grow: 0; }
+
+		&.off { display: none; }
+	}
+
+	// A row whose control takes the whole width under its name
+	.wide-row
+	{
+		.row-label { width: 100%; }
+		.admin-segments, .admin-list, .budget-table, .admin-pager { width: 100%; }
+	}
+
+	// "More settings": the rows after it wait until it is clicked, or a search finds them
+	.more-row
+	{
+		cursor: pointer;
+
+		.row-label { color: $gold-text; text-transform: none; }
+		&:hover .row-label { color: $text; }
+	}
+
+	.advanced { display: none; }
+	.show-advanced .advanced, .searching .advanced { display: flex; }
+	.show-advanced .advanced.hidden, .searching .advanced.hidden, .advanced.off { display: none; }
+	.searching .more-row { display: none; }
+
+	// ---- Switch: 40×22, an 18px knob
+
+	.admin-switch
+	{
+		position: relative;
+		width: 40px;
+		height: 22px;
+		flex-shrink: 0;
+		background-color: $bg-sunken;
+		border: 1px solid $line-strong;
+		border-radius: 11px;
+		cursor: pointer;
+		transition: background-color 150ms $ease-out;
+
+		.knob
+		{
+			position: absolute;
+			top: 1px;
+			left: 1px;
+			width: 18px;
+			height: 18px;
+			border-radius: 9px;
+			background-color: $text-3;
+			transition: left 150ms $ease-out, background-color 150ms $ease-out;
+		}
+
+		&:hover { border-color: $text; }
+
+		&.on
+		{
+			background-color: $gold;
+			border-color: $gold;
+
+			.knob { left: 19px; background-color: $ink; }
+		}
+
+		&.disabled { opacity: 0.4; cursor: default; }
+	}
+
+	// ---- Segmented control
+
+	.admin-segments
+	{
+		flex-direction: row;
+		flex-shrink: 0;
+		border-bottom: 1px solid $line;
+	}
+
+	.segment
+	{
+		flex-grow: 1;
+		height: 44px;
+		justify-content: center;
+		align-items: center;
+		font-family: "Gothic A1";
+		font-weight: 700;
+		font-size: 16px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: $text-2;
+		border-bottom: 2px solid rgba( $gold, 0 );
+		cursor: pointer;
+		transition: color $t-fast $ease-out, border-color 250ms cubic-bezier( 0.22, 1, 0.36, 1 );
+
+		&:hover { color: $text; background-color: $bg-raised; }
+		&.picked { color: $text; border-bottom-color: $gold; }
+	}
+
+	.admin-for
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		flex-shrink: 0;
+
+		.for-label
+		{
+			font-family: "Roboto Mono";
+			font-size: 16px;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.admin-segments { flex-grow: 1; }
+	}
+
+	.admin-add { flex-direction: column; gap: 8px; flex-shrink: 0; }
+
+	// ---- Lists
+
+	.admin-list { flex-direction: column; flex-shrink: 0; }
+
+	.admin-row
+	{
+		flex-direction: row;
+		align-items: center;
+		min-height: 56px;
+		padding: 4px 4px 4px 12px;
+		gap: 12px;
+		border-bottom: 1px solid $line;
+		border-left: 2px solid rgba( $gold, 0 );
+		transition: background-color $t-fast $ease-out;
+
+		&:hover { background-color: $bg-raised; }
+
+		.avatar
+		{
+			width: 40px;
+			height: 40px;
+			flex-shrink: 0;
+			background-color: $bg-sunken;
+			background-size: cover;
+			border: 1px solid $line;
+		}
+
+		.row-glyph
+		{
+			width: 40px;
+			height: 40px;
+			flex-shrink: 0;
+			justify-content: center;
+			align-items: center;
+			font-family: "Material Icons";
+			font-size: 22px;
+			color: $text-2;
+		}
+
+		.row-text
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			flex-direction: column;
+			overflow: hidden;
+
+			&.clickable { cursor: pointer; }
+			&.clickable:hover .row-title { color: $gold-text; }
+		}
+
+		.row-title
+		{
+			font-weight: 700;
+			font-size: 18px;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.row-detail
+		{
+			font-size: 16px;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.row-actions { flex-direction: row; flex-shrink: 0; }
+	}
+
+	.detail-head { border-bottom: 1px solid $line-strong; }
+
+	// ---- Icon button: 40×40, a 20px glyph
+
+	.admin-icon
+	{
+		width: 40px;
+		height: 40px;
+		justify-content: center;
+		align-items: center;
+		cursor: pointer;
+		border: 1px solid rgba( $gold, 0 );
+		transition: background-color $t-fast $ease-out;
+
+		.glyph
+		{
+			font-family: "Material Icons";
+			font-size: 20px;
+			color: $text-2;
+		}
+
+		&:hover { background-color: $bg-sunken; .glyph { color: $text; } }
+		&:active { transform: translateY( 1px ); }
+		&.active { border-color: $gold; .glyph { color: $gold-text; } }
+		&.danger:hover .glyph { color: $red-text; }
+		&.disabled { opacity: 0.4; cursor: default; }
+	}
+
+	// ---- Pager: ‹ 1 2 … 9 ›
+
+	.admin-pager
+	{
+		flex-direction: row;
+		justify-content: center;
+		align-items: center;
+		gap: 4px;
+		flex-shrink: 0;
+		padding-top: 8px;
+
+		.number, .arrow, .gap
+		{
+			min-width: 40px;
+			height: 40px;
+			justify-content: center;
+			align-items: center;
+			font-family: "Roboto Mono";
+			font-size: 16px;
+			color: $text-2;
+		}
+
+		.number, .arrow
+		{
+			cursor: pointer;
+			border-bottom: 2px solid rgba( $gold, 0 );
+
+			&:hover { color: $text; background-color: $bg-raised; }
+		}
+
+		.current { color: $gold-text; border-bottom-color: $gold; }
+		.arrow.disabled { opacity: 0.4; pointer-events: none; }
+	}
+
+	// ---- Home: two numbers that open their screens
+
+	.admin-stats { flex-direction: row; gap: 16px; flex-shrink: 0; }
+
+	.admin-stat
+	{
+		flex-grow: 1;
+		flex-direction: column;
+		padding: 16px;
+		border: 1px solid $line;
+		cursor: pointer;
+		transition: border-color $t-fast $ease-out;
+
+		&:hover { border-color: $gold; }
+
+		.stat-number { font-family: "Roboto Mono"; font-size: 40px; line-height: 44px; }
+		.stat-title { font-family: "Roboto Mono"; font-size: 16px; text-transform: uppercase; color: $text-2; }
+	}
+
+	// ---- Budget table
+
+	.budget-table { flex-direction: column; padding: 8px 0; }
+
+	.table-line
+	{
+		flex-direction: row;
+		height: 32px;
+		align-items: center;
+		border-left: 2px solid rgba( $gold, 0 );
+		padding-left: 8px;
+
+		&.head .cell, &.head .cell-name { color: $text-2; }
+		&.picked { border-left-color: $gold; .cell-name { color: $gold-text; } }
+
+		.cell-name { width: 120px; font-family: "Roboto Mono"; font-size: 16px; text-transform: uppercase; }
+		.cell { flex-grow: 1; justify-content: flex-end; padding-right: 16px; font-family: "Roboto Mono"; font-size: 16px; }
+	}
+}
+}
+
+@keyframes picasso-admin-in
+{
+	0% { opacity: 0; transform: translateX( 24px ); }
+	100% { opacity: 1; transform: translateX( 0px ); }
+}
+
+@keyframes picasso-admin-line
+{
+	0% { transform: scaleX( 0 ); }
+	100% { transform: scaleX( 1 ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

@@ -1,0 +1,541 @@
+/// <summary>
+/// The body model's skin as triangles a mouse ray can hit, as the body stands now. Scripts can't read a vertex's bone
+/// weights, so each vertex is bound to its nearest bone in the bind pose and follows that bone alone: close enough to
+/// find the triangle under the mouse in any pose. Each full-detail mesh (<see cref="PicassoBodyMeshPiece"/>) is bound
+/// a few hundred vertices a frame (<see cref="Prepare"/>), only once it shows, and its triangles bucketed by bone, so
+/// a ray tests only the buckets whose sphere it passes through.
+/// </summary>
+public sealed class PicassoBodyMesh
+{
+	// Vertices bound per Prepare call: each tests every bone, so this keeps a frame well inside the instruction budget
+	const int VerticesPerStep = 600;
+	// Added round each bucket's sphere, in inches: a posed triangle strays from its one bone
+	const float BucketMargin = 0.75f;
+	// Buckets also split a bone's triangles into cubes this many inches wide (in the bone's space), so a ray past a
+	// big bone (the head carries the whole face) tests only the triangles near it
+	const float CellSize = 1.5f;
+	const int CellsPerAxis = 32;
+	const string FaceTarget = "face";
+	const string SkinTarget = "skin";
+
+	PicassoPaintParts _parts = new PicassoPaintParts();
+	string _path = "";
+	bool _usable;
+	Vertex[] _vertices;
+	uint[] _indices;
+	List<PicassoBodyMeshPiece> _pieces = new List<PicassoBodyMeshPiece>();
+
+	Transform[] _bind;
+	Vector3[] _bindPosition;
+	int[] _bonePart;
+	List<int> _bindBones = new List<int>();
+
+	// Per vertex: its bone plus one (0 while unbound) and its place in that bone's bind space; per triangle: its part
+	int[] _vertexBone;
+	Vector3[] _vertexLocal;
+	int[] _trianglePart;
+
+	// The pose, worked out at most once a frame for what the hits need
+	SkinnedModelRenderer _body;
+	int _frame = 1;
+	Transform[] _boneWorld;
+	int[] _boneFrame;
+	Vector3[] _posed;
+	int[] _posedFrame;
+
+	// The piece being bound and its next vertex
+	PicassoBodyMeshPiece _binding;
+	int _nextVertex;
+
+	// A hit's buckets on the ray and where the ray enters each one's sphere, nearest first (kept, so hits don't allocate)
+	List<PicassoBodyMeshBucket> _candidates = new List<PicassoBodyMeshBucket>();
+	List<float> _entries = new List<float>();
+
+	/// <summary>The model read, by path ("" for none).</summary>
+	public string Path => _path;
+
+	/// <summary>Whether the model's meshes could be read: false for a model whose vertex data doesn't add up.</summary>
+	public bool Usable => _usable;
+
+	public List<PicassoBodyMeshPiece> Pieces => _pieces;
+
+	/// <summary>Reads <paramref name="model"/>, unless it is the one read already.</summary>
+	public void Use( Model model )
+	{
+		var path = model is null ? "" : model.ResourcePath ?? "";
+		if ( path == _path ) return;
+
+		_path = path;
+		_pieces.Clear();
+		_binding = null;
+		_usable = false;
+		if ( path == "" ) return;
+
+		_vertices = model.GetVertices();
+		_indices = model.GetIndices();
+		if ( _vertices is null || _indices is null )
+		{
+			Log.Warning( $"Picasso paint: {path} has no vertex data to paint on" );
+			return;
+		}
+
+		ReadPieces( model );
+		ReadBones( model );
+		_vertexBone = new int[_vertices.Length];
+		_vertexLocal = new Vector3[_vertices.Length];
+		_posed = new Vector3[_vertices.Length];
+		_posedFrame = new int[_vertices.Length];
+		_trianglePart = new int[_indices.Length / 3];
+	}
+
+	/// <summary>Starts a new frame: the body has moved, so posed vertices are worked out again as hits need them.</summary>
+	public void NewFrame( SkinnedModelRenderer body )
+	{
+		_body = body;
+		_frame++;
+	}
+
+	/// <summary>
+	/// Binds a few hundred more vertices of the pieces a renderer showing <paramref name="mask"/> draws, and of the
+	/// other pieces on their layers (a layer's mask needs all of its triangles). True once all of them are ready.
+	/// </summary>
+	public bool Prepare( ulong mask )
+	{
+		if ( !_usable ) return false;
+
+		var budget = VerticesPerStep;
+		while ( budget > 0 )
+		{
+			if ( _binding is null )
+			{
+				_binding = NextToBind( mask );
+				if ( _binding is null ) return true;
+				_nextVertex = _binding.VertexStart;
+			}
+
+			var end = _binding.VertexStart + _binding.VertexCount;
+			while ( _nextVertex < end && budget > 0 )
+			{
+				if ( _vertexBone[_nextVertex] == 0 )
+				{
+					Bind( _nextVertex );
+					budget--;
+				}
+				_nextVertex++;
+			}
+
+			if ( _nextVertex < end ) return false;
+			Bucket( _binding );
+			_binding.Ready = true;
+			_binding = null;
+		}
+		return NextToBind( mask ) is null;
+	}
+
+	/// <summary>Whether every piece on <paramref name="layer"/> is ready, so its part mask can be drawn.</summary>
+	public bool LayerReady( string layer )
+	{
+		foreach ( var piece in _pieces )
+			if ( piece.Layer == layer && !piece.Ready ) return false;
+		return true;
+	}
+
+	/// <summary>The layer a renderer showing <paramref name="mask"/> paints on <paramref name="target"/> ("skin" or "face"), or "".</summary>
+	public string LayerShown( string target, ulong mask )
+	{
+		foreach ( var piece in _pieces )
+			if ( piece.Target == target && piece.ShownBy( mask ) ) return piece.Layer;
+		return "";
+	}
+
+	/// <summary>The material target a layer's paint is put on, or "" for a layer the model doesn't have.</summary>
+	public string TargetOf( string layer )
+	{
+		foreach ( var piece in _pieces )
+			if ( piece.Layer == layer ) return piece.Target;
+		return "";
+	}
+
+	/// <summary>
+	/// The nearest point where <paramref name="ray"/> meets a ready piece a renderer showing <paramref name="mask"/>
+	/// draws, posed as the body of the last <see cref="NewFrame"/> stands; null for none. A hit on a piece that takes
+	/// no paint (the eyes) comes back with no layer.
+	/// </summary>
+	public PicassoPaintHit Hit( Ray ray, ulong mask )
+	{
+		if ( !_usable || _body is null || !_body.IsValid() ) return null;
+
+		var origin = ray.Position;
+		var direction = ray.Forward;
+		var nearest = float.MaxValue;
+		PicassoBodyMeshPiece hitPiece = null;
+		var hitIndex = -1;
+		var hitU = 0f;
+		var hitW = 0f;
+
+		// The buckets the ray passes through, nearest first: once a hit is nearer than the next bucket's sphere, stop
+		_candidates.Clear();
+		_entries.Clear();
+		foreach ( var piece in _pieces )
+		{
+			if ( !piece.Ready || !piece.ShownBy( mask ) ) continue;
+
+			foreach ( var bucket in piece.Buckets )
+			{
+				var bone = BoneWorld( bucket.Bone );
+				var centre = bone.PointToWorld( bucket.Centre );
+				var radius = bucket.Radius * bone.UniformScale;
+				var toCentre = centre - origin;
+				var along = Vector3.Dot( toCentre, direction );
+				if ( along + radius < 0f || toCentre.LengthSquared - along * along > radius * radius ) continue;
+
+				var entry = along - radius;
+				var at = _entries.Count;
+				while ( at > 0 && _entries[at - 1] > entry ) at--;
+				_entries.Insert( at, entry );
+				_candidates.Insert( at, bucket );
+			}
+		}
+
+		for ( int c = 0; c < _candidates.Count; c++ )
+		{
+			if ( _entries[c] > nearest ) break;
+
+			var bucket = _candidates[c];
+			foreach ( var k in bucket.Triangles )
+			{
+				// The pose cache checked here rather than through Posed: this loop is the hit's whole cost
+				var i0 = (int)_indices[k];
+				var i1 = (int)_indices[k + 1];
+				var i2 = (int)_indices[k + 2];
+				if ( _posedFrame[i0] != _frame ) Pose( i0 );
+				if ( _posedFrame[i1] != _frame ) Pose( i1 );
+				if ( _posedFrame[i2] != _frame ) Pose( i2 );
+				var a = _posed[i0];
+				var e1 = _posed[i1] - a;
+				var e2 = _posed[i2] - a;
+				var p = Vector3.Cross( direction, e2 );
+				var det = Vector3.Dot( e1, p );
+				if ( det > -0.000001f && det < 0.000001f ) continue;
+
+				var inverse = 1f / det;
+				var s = origin - a;
+				var u = Vector3.Dot( s, p ) * inverse;
+				if ( u < 0f || u > 1f ) continue;
+				var q = Vector3.Cross( s, e1 );
+				var w = Vector3.Dot( direction, q ) * inverse;
+				if ( w < 0f || u + w > 1f ) continue;
+
+				var t = Vector3.Dot( e2, q ) * inverse;
+				if ( t <= 0f || t >= nearest ) continue;
+
+				nearest = t;
+				hitPiece = bucket.Piece;
+				hitIndex = k;
+				hitU = u;
+				hitW = w;
+			}
+		}
+
+		if ( hitPiece is null ) return null;
+		return MakeHit( hitPiece, hitIndex, hitU, hitW, origin, direction, nearest );
+	}
+
+	/// <summary>
+	/// Draws which part each texel of <paramref name="layer"/> belongs to into <paramref name="mask"/> (its red channel:
+	/// the part's number, 0 where no triangle lies): every triangle's rim a texel wide first, so the texture's filtering
+	/// at a seam still finds the part's own paint, then the triangles themselves over the rims. Texture coordinates out
+	/// of 0..1 wrap round, as the texture does.
+	/// </summary>
+	public void DrawParts( string layer, Bitmap mask )
+	{
+		var size = (float)mask.Width;
+		var points = new Vector2[3];
+		mask.SetAntialias( false );
+
+		for ( int pass = 0; pass < 2; pass++ )
+		{
+			var drawing = -1;
+			foreach ( var piece in _pieces )
+			{
+				if ( piece.Layer != layer || !piece.Ready ) continue;
+
+				var end = piece.IndexStart + piece.IndexCount;
+				for ( int k = piece.IndexStart; k < end; k += 3 )
+				{
+					var part = _trianglePart[k / 3];
+					if ( part != drawing )
+					{
+						drawing = part;
+						var colour = new Color( part / 255f, 0f, 0f, 1f );
+						if ( pass == 0 ) mask.SetPen( colour, 2f );
+						else mask.SetFill( colour );
+					}
+					DrawWrapped( mask, k, size, points );
+				}
+			}
+		}
+	}
+
+	void ReadPieces( Model model )
+	{
+		var indexAt = 0;
+		var vertexAt = 0;
+		foreach ( var mesh in model.MeshInfo.Meshes )
+		{
+			// Full detail only: GetVertices / GetIndices hold the meshes of the first level of detail, in order
+			if ( (mesh.LodMask & 1) == 0 ) continue;
+
+			var group = _parts.FromGroup( GroupName( model, mesh.MeshGroupMask ) );
+			var meshIndices = 0;
+			foreach ( var call in mesh.DrawCalls )
+			{
+				var piece = new PicassoBodyMeshPiece();
+				piece.Name = mesh.Name;
+				piece.GroupMask = mesh.MeshGroupMask;
+				piece.GroupPart = group;
+				// A mesh's draw calls follow one another in the indices; their StartIndex isn't always set
+				piece.IndexStart = indexAt + meshIndices;
+				piece.IndexCount = call.Indices;
+				piece.VertexStart = vertexAt;
+				piece.VertexCount = mesh.Vertices;
+
+				var name = MaterialName( call.Material );
+				if ( name != "" && !IsFeature( name ) )
+				{
+					piece.Layer = name;
+					piece.Target = name.Contains( "head" ) || name.Contains( "face" ) ? FaceTarget : SkinTarget;
+				}
+				_pieces.Add( piece );
+				meshIndices += call.Indices;
+			}
+
+			indexAt += meshIndices;
+			vertexAt += mesh.Vertices;
+		}
+
+		_usable = indexAt == _indices.Length && vertexAt == _vertices.Length;
+		if ( !_usable )
+			Log.Warning( $"Picasso paint: {_path}'s meshes don't add up to its vertex data ({vertexAt}/{_vertices.Length} vertices, {indexAt}/{_indices.Length} indices), so it can't be painted" );
+	}
+
+	void ReadBones( Model model )
+	{
+		var count = model.BoneCount;
+		_bind = new Transform[count];
+		_bindPosition = new Vector3[count];
+		_bonePart = new int[count];
+		_boneWorld = new Transform[count];
+		_boneFrame = new int[count];
+		_bindBones.Clear();
+
+		for ( int b = 0; b < count; b++ )
+		{
+			_bind[b] = model.GetBoneTransform( b );
+			_bindPosition[b] = _bind[b].Position;
+			var name = model.GetBoneName( b );
+			_bonePart[b] = _parts.FromBone( name );
+			if ( Deforms( name ) ) _bindBones.Add( b );
+		}
+	}
+
+	// Helper bones that carry no skin: the root, IK targets, aim matrices, hold points
+	static bool Deforms( string bone )
+	{
+		var name = bone.ToLowerInvariant();
+		return !(name.Contains( "root" ) || name.Contains( "_ik" ) || name.StartsWith( "ik_" ) || name.Contains( "aim_" ) || name.StartsWith( "hold_" ));
+	}
+
+	// The body group (by name) whose choices show a mesh in <paramref name="mask"/>, or ""
+	static string GroupName( Model model, ulong mask )
+	{
+		foreach ( var part in model.BodyParts )
+			foreach ( var choice in part.Choices )
+				if ( (choice.Mask & mask) != 0UL ) return part.Name;
+		return "";
+	}
+
+	// A material's file name, lower case, without its folder or extension
+	static string MaterialName( Material material )
+	{
+		if ( material is null ) return "";
+		var name = (material.ResourcePath ?? material.Name ?? "").ToLowerInvariant();
+		name = name.Substring( name.LastIndexOf( '/' ) + 1 );
+		return name.EndsWith( ".vmat" ) ? name.Substring( 0, name.Length - 5 ) : name;
+	}
+
+	// The face's features take no paint: as Customize tells them, by name
+	static bool IsFeature( string name ) => name.Contains( "eye" ) || name.Contains( "mouth" ) || name.Contains( "teeth" ) || name.Contains( "tongue" );
+
+	PicassoBodyMeshPiece NextToBind( ulong mask )
+	{
+		foreach ( var piece in _pieces )
+			if ( !piece.Ready && piece.ShownBy( mask ) ) return piece;
+
+		foreach ( var piece in _pieces )
+		{
+			if ( piece.Ready || piece.Layer == "" ) continue;
+			foreach ( var shown in _pieces )
+				if ( shown.Layer == piece.Layer && shown.ShownBy( mask ) ) return piece;
+		}
+		return null;
+	}
+
+	void Bind( int vertex )
+	{
+		var position = _vertices[vertex].Position;
+		var best = _bindBones[0];
+		var bestDistance = float.MaxValue;
+		for ( int i = 0; i < _bindBones.Count; i++ )
+		{
+			var bone = _bindBones[i];
+			var distance = (_bindPosition[bone] - position).LengthSquared;
+			if ( distance >= bestDistance ) continue;
+			bestDistance = distance;
+			best = bone;
+		}
+
+		_vertexBone[vertex] = best + 1;
+		_vertexLocal[vertex] = _bind[best].PointToLocal( position );
+	}
+
+	// Sorts a bound piece's triangles into buckets by the bone of their first vertex and the cube of that bone's bind
+	// space their middle is in, each round a sphere, and gives each triangle its part
+	void Bucket( PicassoBodyMeshPiece piece )
+	{
+		piece.Buckets.Clear();
+		var byCell = new Dictionary<int, PicassoBodyMeshBucket>();
+		var end = piece.IndexStart + piece.IndexCount;
+		for ( int k = piece.IndexStart; k < end; k += 3 )
+		{
+			var bone = _vertexBone[(int)_indices[k]] - 1;
+			_trianglePart[k / 3] = _parts.Of( piece.GroupPart, _bonePart[bone] );
+
+			var middle = (_vertices[(int)_indices[k]].Position + _vertices[(int)_indices[k + 1]].Position + _vertices[(int)_indices[k + 2]].Position) / 3f;
+			var key = bone * CellsPerAxis * CellsPerAxis * CellsPerAxis + Cell( _bind[bone].PointToLocal( middle ) );
+			if ( !byCell.ContainsKey( key ) )
+			{
+				var made = new PicassoBodyMeshBucket();
+				made.Bone = bone;
+				made.Piece = piece;
+				byCell[key] = made;
+				piece.Buckets.Add( made );
+			}
+			byCell[key].Triangles.Add( k );
+		}
+
+		foreach ( var bucket in piece.Buckets )
+		{
+			var bind = _bind[bucket.Bone];
+			var sum = Vector3.Zero;
+			foreach ( var k in bucket.Triangles ) sum += bind.PointToLocal( _vertices[(int)_indices[k]].Position );
+			var centre = sum / bucket.Triangles.Count;
+
+			var reach = 0f;
+			foreach ( var k in bucket.Triangles )
+			{
+				for ( int corner = 0; corner < 3; corner++ )
+				{
+					var distance = (bind.PointToLocal( _vertices[(int)_indices[k + corner]].Position ) - centre).Length;
+					if ( distance > reach ) reach = distance;
+				}
+			}
+
+			bucket.Centre = centre;
+			bucket.Radius = reach + BucketMargin;
+		}
+	}
+
+	// A point's cube, numbered, in a bone's space: CellsPerAxis cubes along each axis, centred on the bone
+	static int Cell( Vector3 local )
+	{
+		var half = CellsPerAxis / 2;
+		var x = Math.Clamp( (int)MathF.Floor( local.x / CellSize ) + half, 0, CellsPerAxis - 1 );
+		var y = Math.Clamp( (int)MathF.Floor( local.y / CellSize ) + half, 0, CellsPerAxis - 1 );
+		var z = Math.Clamp( (int)MathF.Floor( local.z / CellSize ) + half, 0, CellsPerAxis - 1 );
+		return x + (y + z * CellsPerAxis) * CellsPerAxis;
+	}
+
+	Transform BoneWorld( int bone )
+	{
+		if ( _boneFrame[bone] != _frame )
+		{
+			_boneFrame[bone] = _frame;
+			_boneWorld[bone] = _body.SceneModel.GetBoneWorldTransform( bone );
+		}
+		return _boneWorld[bone];
+	}
+
+	Vector3 Posed( int vertex )
+	{
+		if ( _posedFrame[vertex] != _frame ) Pose( vertex );
+		return _posed[vertex];
+	}
+
+	// Works out where a vertex stands this frame, following its bone
+	void Pose( int vertex )
+	{
+		_posedFrame[vertex] = _frame;
+		_posed[vertex] = BoneWorld( _vertexBone[vertex] - 1 ).PointToWorld( _vertexLocal[vertex] );
+	}
+
+	PicassoPaintHit MakeHit( PicassoBodyMeshPiece piece, int k, float u, float w, Vector3 origin, Vector3 direction, float distance )
+	{
+		var i0 = (int)_indices[k];
+		var i1 = (int)_indices[k + 1];
+		var i2 = (int)_indices[k + 2];
+		var a = Posed( i0 );
+		var e1 = Posed( i1 ) - a;
+		var e2 = Posed( i2 ) - a;
+		var uv0 = Uv( i0 );
+		var uv1 = Uv( i1 );
+		var uv2 = Uv( i2 );
+
+		var hit = new PicassoPaintHit();
+		hit.Layer = piece.Layer;
+		hit.Part = _trianglePart[k / 3];
+		hit.Uv = uv0 * (1f - u - w) + uv1 * u + uv2 * w;
+		hit.Position = origin + direction * distance;
+		hit.Distance = distance;
+
+		var normal = Vector3.Cross( e1, e2 );
+		var worldArea = normal.Length;
+		hit.Normal = Vector3.Dot( normal, direction ) > 0f ? -normal.Normal : normal.Normal;
+
+		var du1 = uv1 - uv0;
+		var du2 = uv2 - uv0;
+		var uvArea = MathF.Abs( du1.x * du2.y - du1.y * du2.x );
+		hit.UvPerInch = worldArea > 0.0000001f ? MathF.Sqrt( uvArea / worldArea ) : 0f;
+		return hit;
+	}
+
+	Vector2 Uv( int vertex )
+	{
+		var uv = _vertices[vertex].TexCoord0;
+		return new Vector2( uv.x, uv.y );
+	}
+
+	void DrawWrapped( Bitmap mask, int k, float size, Vector2[] points )
+	{
+		var a = Uv( (int)_indices[k] );
+		var b = Uv( (int)_indices[k + 1] );
+		var c = Uv( (int)_indices[k + 2] );
+		var shiftU = -MathF.Floor( MathF.Min( a.x, MathF.Min( b.x, c.x ) ) );
+		var shiftV = -MathF.Floor( MathF.Min( a.y, MathF.Min( b.y, c.y ) ) );
+		var acrossU = MathF.Max( a.x, MathF.Max( b.x, c.x ) ) + shiftU > 1f;
+		var acrossV = MathF.Max( a.y, MathF.Max( b.y, c.y ) ) + shiftV > 1f;
+
+		DrawAt( mask, a, b, c, shiftU, shiftV, size, points );
+		if ( acrossU ) DrawAt( mask, a, b, c, shiftU - 1f, shiftV, size, points );
+		if ( acrossV ) DrawAt( mask, a, b, c, shiftU, shiftV - 1f, size, points );
+		if ( acrossU && acrossV ) DrawAt( mask, a, b, c, shiftU - 1f, shiftV - 1f, size, points );
+	}
+
+	static void DrawAt( Bitmap mask, Vector2 a, Vector2 b, Vector2 c, float shiftU, float shiftV, float size, Vector2[] points )
+	{
+		points[0] = new Vector2( (a.x + shiftU) * size, (a.y + shiftV) * size );
+		points[1] = new Vector2( (b.x + shiftU) * size, (b.y + shiftV) * size );
+		points[2] = new Vector2( (c.x + shiftU) * size, (c.y + shiftV) * size );
+		mask.DrawPolygon( points );
+	}
+}

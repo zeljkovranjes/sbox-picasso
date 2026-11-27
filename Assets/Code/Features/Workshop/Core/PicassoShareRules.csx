@@ -1,0 +1,324 @@
+/// <summary>
+/// The workshop's rules, the Player Model Selector's where it has them:
+/// - kinds: outfits, effects, weapon skins, cosmetic skins, weapon effects (effects meant for weapons) and finishes;
+/// - a name is at most 32 characters, a description 160, trimmed, control characters and runs of spaces taken out, and
+///   no profanity (<see cref="PicassoShareProfanity"/>, checked by the host);
+/// - an outfit's own JSON is at most 96 KB, an effect's, skin's, weapon effect's or finish's 32 KB, and a whole
+///   record (the share with its item, as saved) at most 120 KB, so each fits one 128 KB database row with room; votes
+///   and reports live in tables of their own (<see cref="PicassoShareTally"/>), so no record grows with popularity;
+/// - each player keeps at most 5 outfits per character, 5 skins per weapon or cosmetic, 20 effects, 20 weapon effects
+///   and 10 finishes published; the server keeps the newest 500;
+/// - nothing is published twice: the same script (or outfit) has one fingerprint (<see cref="PicassoFingerprint"/>,
+///   the effects library's), whatever its name or spacing;
+/// - lists run newest first, top voted first, or trending first (votes of the last 7 days, newer counting more);
+/// - an author may unpublish their share (hidden from everyone else, kept to publish again) or delete it for good;
+/// - reports: one per player per share, never on your own; a share is held (hidden) once at least 5 players (the
+///   server policy's number) reported it and they are at least 20% of everyone who voted on or reported it; held for 24
+///   hours (the policy's) of the host's running time without its author's edit, it is deleted; the author's first edit
+///   clears its reports; the host may restore it;
+/// - per player: 10 votes in 10 seconds, 30 asks (lists, items) in 10 seconds, 6 changes (publish, edit, unpublish,
+///   delete) in 30 seconds, 5 reports in 10 minutes and 20 a day.
+/// </summary>
+public sealed class PicassoShareRules
+{
+	public const string OutfitKind = "outfit";
+	public const string EffectKind = "effect";
+	public const string SkinKind = "skin";
+	public const string CosmeticSkinKind = "cosmetic-skin";
+	public const string WeaponEffectKind = "weapon-effect";
+	public const string FinishKind = "finish";
+
+	public const string Newest = "newest";
+	public const string Top = "top";
+	public const string Trending = "trending";
+
+	/// <summary>Picasso's creator (steamcommunity.com/id/chomnr): their name shows in gold with a badge, by Steam id only.</summary>
+	public const string CreatorSteamId = "76561199542962865";
+
+	// The saved library's format: 2 added skins, finishes, votes, reports and fingerprints (2026-11-24)
+	const int CurrentFormat = 2;
+	const int MostName = 32;
+	const int MostDescription = 160;
+	const int MostOutfit = 96 * 1024;
+	const int MostSmall = 32 * 1024;
+	const int MostRecordLength = 120 * 1024;
+	const int OutfitsPerCharacter = 5;
+	const int SkinsPerTarget = 5;
+	const int EffectsPerPlayer = 20;
+	const int FinishesPerPlayer = 10;
+	const int MostKept = 500;
+	const int VotesAtOnce = 10;
+	const int AsksAtOnce = 30;
+	const double LimitSeconds = 10.0;
+	const int ChangesAtOnce = 6;
+	const double ChangeSeconds = 30.0;
+	const int ReportsAtOnce = 5;
+	const double ReportSeconds = 600.0;
+	const int ReportsADay = 20;
+	const double DaySeconds = 86400.0;
+	const long TicksPerSecond = 10000000L;
+	const int MostWords = 240;
+
+	/// <summary>What a report can say.</summary>
+	public string[] ReportReasons = new string[] { "offensive", "broken", "stolen", "spam" };
+
+	/// <summary>The most kept on the server; older ones go first.</summary>
+	public int Kept => MostKept;
+
+	/// <summary>The saved library's format now.</summary>
+	public int Format => CurrentFormat;
+
+	/// <summary>The most characters of a name and of a description.</summary>
+	public int NameLength => MostName;
+	public int DescriptionLength => MostDescription;
+
+	/// <summary>The most characters of a share's search words.</summary>
+	public int WordsLength => MostWords;
+
+	/// <summary>The most characters a whole saved record (a share with its item, as JSON) may have.</summary>
+	public int MostRecord => MostRecordLength;
+
+	/// <summary>A limiter for one player's votes.</summary>
+	public PicassoShareLimiter VoteLimiter() => new PicassoShareLimiter( VotesAtOnce, LimitSeconds );
+
+	/// <summary>A limiter for one player's asks (the listing, items).</summary>
+	public PicassoShareLimiter AskLimiter() => new PicassoShareLimiter( AsksAtOnce, LimitSeconds );
+
+	/// <summary>A limiter for one player's changes (publish, edit, unpublish, publish again, delete).</summary>
+	public PicassoShareLimiter ChangeLimiter() => new PicassoShareLimiter( ChangesAtOnce, ChangeSeconds );
+
+	/// <summary>Limiters for one player's reports: in a short window, and in a day.</summary>
+	public PicassoShareLimiter ReportLimiter() => new PicassoShareLimiter( ReportsAtOnce, ReportSeconds );
+	public PicassoShareLimiter DailyReportLimiter() => new PicassoShareLimiter( ReportsADay, DaySeconds );
+
+	/// <summary>
+	/// The most characters a publish message (a share with its item) may have: the biggest item twice over (the item is
+	/// JSON inside JSON, its quotes escaped) and room for the rest. Checked before the message is read at all.
+	/// </summary>
+	public int MostMessage => 2 * MostOutfit + 4 * 1024;
+
+	/// <summary><paramref name="text"/> trimmed, control characters and runs of whitespace taken out, cut to <paramref name="most"/> characters.</summary>
+	public string Tidy( string text, int most )
+	{
+		if ( string.IsNullOrEmpty( text ) ) return "";
+
+		var tidy = "";
+		var space = false;
+		for ( int i = 0; i < text.Length && tidy.Length < most; i++ )
+		{
+			var c = text[i];
+			if ( char.IsControl( c ) || char.IsWhiteSpace( c ) )
+			{
+				space = tidy.Length > 0;
+				continue;
+			}
+			if ( space ) tidy += " ";
+			space = false;
+			tidy += c;
+		}
+		return tidy.Length > most ? tidy.Substring( 0, most ) : tidy;
+	}
+
+	/// <summary>A name, tidied; "Untitled" when nothing is left.</summary>
+	public string Name( string text )
+	{
+		var name = Tidy( text, MostName );
+		return name == "" ? "Untitled" : name;
+	}
+
+	/// <summary>A description, tidied.</summary>
+	public string Description( string text ) => Tidy( text, MostDescription );
+
+	/// <summary>A model's, weapon's or cosmetic's name from its path: "models/citizen/citizen.vmdl" is "citizen".</summary>
+	public string NameOfPath( string path )
+	{
+		if ( string.IsNullOrEmpty( path ) ) return "";
+		var start = path.LastIndexOf( '/' ) + 1;
+		var end = path.LastIndexOf( '.' );
+		if ( end <= start ) end = path.Length;
+		return path.Substring( start, end - start ).Replace( '_', ' ' );
+	}
+
+	/// <summary>A kind's name for people, one or many.</summary>
+	public string KindName( string kind, bool many )
+	{
+		var name = kind == OutfitKind ? "outfit"
+			: kind == EffectKind ? "effect"
+			: kind == SkinKind ? "weapon skin"
+			: kind == CosmeticSkinKind ? "cosmetic skin"
+			: kind == WeaponEffectKind ? "weapon effect"
+			: kind == FinishKind ? "finish"
+			: "thing";
+		if ( !many ) return name;
+		return kind == FinishKind ? "finishes" : name + "s";
+	}
+
+	/// <summary>Whether <paramref name="kind"/> is something the workshop keeps.</summary>
+	public bool IsKind( string kind ) => MostBytes( kind ) > 0;
+
+	/// <summary>Whether shares of <paramref name="kind"/> are for something (<see cref="PicassoShare.Target"/>): skins, weapon effects.</summary>
+	public bool HasTarget( string kind ) => IsSkin( kind ) || kind == WeaponEffectKind;
+
+	/// <summary>Whether <paramref name="kind"/> is a skin, a weapon's or a cosmetic's (one skin API, keyed by what it is for).</summary>
+	public bool IsSkin( string kind ) => kind == SkinKind || kind == CosmeticSkinKind;
+
+	/// <summary>Whether shares of <paramref name="kind"/> hold an effect (its script runs in the effects library).</summary>
+	public bool IsEffect( string kind ) => kind == EffectKind || kind == WeaponEffectKind;
+
+	/// <summary>The most characters a share of <paramref name="kind"/> may hold; 0 for no such kind.</summary>
+	public int MostBytes( string kind )
+	{
+		if ( kind == OutfitKind ) return MostOutfit;
+		if ( IsSkin( kind ) ) return MostSmall;
+		if ( kind == EffectKind || kind == WeaponEffectKind || kind == FinishKind ) return MostSmall;
+		return 0;
+	}
+
+	/// <summary>Why <paramref name="share"/> can't be published, or "" when it can.</summary>
+	public string Refusal( PicassoShare share )
+	{
+		var most = MostBytes( share.Kind );
+		if ( most == 0 ) return "That isn't something the workshop keeps.";
+		if ( share.Item == "" ) return "There's nothing in it.";
+		if ( share.Item.Length > most ) return "It's too big to publish (" + (share.Item.Length + 1023) / 1024 + " KB, at most " + most / 1024 + " KB).";
+		if ( share.Kind == OutfitKind && share.Model == "" ) return "An outfit needs the character it was made on.";
+		if ( share.Kind == SkinKind && share.Target == "" ) return "A weapon skin needs the weapon it was made on.";
+		if ( share.Kind == CosmeticSkinKind && share.Target == "" ) return "A cosmetic skin needs the cosmetic it was made on.";
+		return "";
+	}
+
+	/// <summary>How many of <paramref name="kind"/> a player may have published (on one character, weapon or cosmetic, for outfits and skins).</summary>
+	public int MostOf( string kind )
+	{
+		if ( kind == OutfitKind ) return OutfitsPerCharacter;
+		if ( IsSkin( kind ) ) return SkinsPerTarget;
+		if ( kind == FinishKind ) return FinishesPerPlayer;
+		return EffectsPerPlayer;
+	}
+
+	/// <summary>Whether <paramref name="kept"/> counts towards the cap <paramref name="share"/>'s author meets in publishing it.</summary>
+	public bool Counts( PicassoShare kept, PicassoShare share )
+	{
+		if ( kept.Author != share.Author || kept.Kind != share.Kind ) return false;
+		if ( share.Kind == OutfitKind ) return kept.Model == share.Model;
+		if ( IsSkin( share.Kind ) ) return kept.Target == share.Target;
+		return true;
+	}
+
+	/// <summary>What a player is told who has published <paramref name="count"/> of <paramref name="kind"/>, the most.</summary>
+	public string CapReached( string kind, int count )
+	{
+		var what = kind == OutfitKind ? "outfits for this character"
+			: kind == SkinKind ? "skins for this weapon"
+			: kind == CosmeticSkinKind ? "skins for this cosmetic"
+			: KindName( kind, true );
+		return "You've published " + count + " " + what + ": take one down first.";
+	}
+
+	/// <summary>
+	/// Whether <paramref name="kept"/> is <paramref name="share"/> published again: the same fingerprint, among effects
+	/// and weapon effects alike (one script), for a skin on the same weapon or cosmetic.
+	/// </summary>
+	public bool IsDuplicate( PicassoShare kept, PicassoShare share )
+	{
+		if ( share.Fingerprint == "" || kept.Fingerprint != share.Fingerprint ) return false;
+		if ( IsEffect( share.Kind ) ) return IsEffect( kept.Kind );
+		if ( kept.Kind != share.Kind ) return false;
+		return !IsSkin( share.Kind ) || kept.Target == share.Target;
+	}
+
+	/// <summary>Whether <paramref name="share"/> shows for <paramref name="query"/>.</summary>
+	public bool Shows( PicassoShare share, PicassoShareQuery query )
+	{
+		if ( query.Kind != "" && share.Kind != query.Kind ) return false;
+		if ( query.KindFilter != "" && share.Kind != query.KindFilter ) return false;
+		if ( !share.IsListed() && !query.WithUnlisted ) return false;
+		if ( query.Author != "" && share.Author != query.Author ) return false;
+		if ( query.AuthorName != "" && !Has( share.AuthorName, query.AuthorName ) ) return false;
+		if ( query.Model != "" && share.Model != query.Model ) return false;
+		if ( query.Character != "" && !Has( share.Model, query.Character ) ) return false;
+		if ( query.Target != "" && share.Target != query.Target ) return false;
+		if ( query.Targets.Count > 0 && !query.Targets.Contains( share.Target ) && !HasAny( share.Items, query.Targets ) ) return false;
+		if ( query.Weapon != "" && (share.Kind != SkinKind && share.Kind != WeaponEffectKind || !Has( share.Target, query.Weapon )) ) return false;
+		if ( query.Cosmetic != "" && !(share.Kind == CosmeticSkinKind && Has( share.Target, query.Cosmetic )) && !Has( share.Items, query.Cosmetic ) ) return false;
+		if ( query.Effect != "" && !Has( share.Effects, query.Effect ) ) return false;
+		if ( query.Part != "" && share.Part != query.Part ) return false;
+		if ( query.Finish != "" && !Has( share.Finishes, query.Finish ) ) return false;
+		if ( query.HasCode && !share.HasCode ) return false;
+		if ( query.NoCode && share.HasCode ) return false;
+		if ( query.HasMinVotes && share.Score() < query.MinVotes ) return false;
+		if ( query.Since > 0 && share.Created < query.Since ) return false;
+		foreach ( var word in query.Words )
+			if ( !Has( share.Name, word ) && !Has( share.Description, word ) && !Has( share.AuthorName, word ) && !Has( share.Words, word ) && !Has( share.Effects, word ) ) return false;
+		return true;
+	}
+
+	// Whether '|'-separated <paramref name="items"/> holds any of <paramref name="wanted"/> (a whole path each)
+	static bool HasAny( string items, List<string> wanted )
+	{
+		if ( string.IsNullOrEmpty( items ) ) return false;
+		foreach ( var item in wanted )
+		{
+			var at = items.IndexOf( item, System.StringComparison.Ordinal );
+			if ( at < 0 ) continue;
+			var end = at + item.Length;
+			if ( (at == 0 || items[at - 1] == '|') && (end == items.Length || items[end] == '|') ) return true;
+		}
+		return false;
+	}
+
+	/// <summary>Seconds in a time span a search can ask for (<c>within:</c> day, week, month); 0 for any time.</summary>
+	public double SpanSeconds( string within )
+	{
+		if ( within == "day" ) return DaySeconds;
+		if ( within == "week" ) return 7 * DaySeconds;
+		if ( within == "month" ) return 30 * DaySeconds;
+		return 0;
+	}
+
+	/// <summary>Ticks in <paramref name="seconds"/>.</summary>
+	public long Ticks( double seconds ) => (long)(seconds * TicksPerSecond);
+
+	static bool Has( string text, string search ) => text is not null && text.IndexOf( search, System.StringComparison.OrdinalIgnoreCase ) >= 0;
+
+	/// <summary>Puts <paramref name="share"/> into <paramref name="list"/>, newest first.</summary>
+	public void Insert( List<PicassoShare> list, PicassoShare share )
+	{
+		var at = 0;
+		while ( at < list.Count && list[at].Created >= share.Created ) at++;
+		list.Insert( at, share );
+	}
+
+	/// <summary>Orders <paramref name="list"/> (newest first already) by <paramref name="order"/>; newest first among equals.</summary>
+	public void Sort( List<PicassoShare> list, string order )
+	{
+		if ( order == Top ) list.Sort( ( a, b ) => ByScore( a, b ) );
+		if ( order == Trending ) list.Sort( ( a, b ) => ByTrend( a, b ) );
+	}
+
+	static int ByScore( PicassoShare a, PicassoShare b )
+	{
+		var score = b.Score() - a.Score();
+		return score != 0 ? score : ByAge( a, b );
+	}
+
+	static int ByTrend( PicassoShare a, PicassoShare b )
+	{
+		if ( a.Trend != b.Trend ) return a.Trend > b.Trend ? -1 : 1;
+		return ByAge( a, b );
+	}
+
+	static int ByAge( PicassoShare a, PicassoShare b )
+	{
+		if ( a.Created != b.Created ) return a.Created > b.Created ? -1 : 1;
+		return string.CompareOrdinal( a.Id, b.Id );
+	}
+
+	/// <summary>Whether <paramref name="reason"/> is one a report can give.</summary>
+	public bool IsReason( string reason )
+	{
+		foreach ( var known in ReportReasons )
+			if ( known == reason ) return true;
+		return false;
+	}
+}

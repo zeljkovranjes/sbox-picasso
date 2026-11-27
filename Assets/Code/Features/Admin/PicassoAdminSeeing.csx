@@ -1,0 +1,72 @@
+/// <summary>
+/// "What you see", for every player, on their own screen only (kept on their machine): effects quality (High as much as
+/// the host allows, Normal, Low, Off: everyone's, yours too, never more than the host allows), and the other players
+/// here with their effects or skins hidden for you alone, 20 a page. Built into a section of the Home screen.
+/// </summary>
+public sealed class PicassoAdminSeeing
+{
+	PicassoAdminNavigator _screen;
+	PicassoAdminSegments _quality;
+	Sandbox.UI.Panel _list;
+	PicassoAdminPager _pager;
+	int _page;
+
+	public PicassoAdminSeeing( PicassoAdminNavigator screen, PicassoPropertySection section )
+	{
+		_screen = screen;
+
+		var qualityRow = section.Add( new PicassoPropertyRow( "Effects quality", "quality" ) );
+		qualityRow.AddClass( "wide-row" );
+		_quality = qualityRow.AddChild( new PicassoAdminSegments() );
+		_quality.Add( PicassoAdminView.High, "High", "As much as the host allows" );
+		_quality.Add( PicassoAdminView.Normal, "Normal", "" );
+		_quality.Add( PicassoAdminView.Low, "Low", "" );
+		_quality.Add( PicassoAdminView.Off, "Off", "No effects on your screen" );
+		System.Action<string> quality = value => _screen.Rules.SetQuality( value );
+		_quality.Changed = quality;
+		qualityRow.AddChild( new Sandbox.UI.Label( "Shows less of everyone's effects, yours too; never more than the host allows." ) ).AddClass( "row-hint" );
+
+		var playersRow = section.Add( new PicassoPropertyRow( "Players here", "players" ) );
+		playersRow.AddClass( "wide-row" );
+		_list = playersRow.AddChild<Sandbox.UI.Panel>( "admin-list" );
+		_pager = playersRow.AddChild( new PicassoAdminPager() );
+		System.Action<int> picked = page =>
+		{
+			_page = page;
+			Refresh();
+		};
+		_pager.Picked = picked;
+	}
+
+	public bool Turn( int pages ) => _pager.Turn( pages );
+
+	public void Refresh()
+	{
+		var server = _screen.Rules;
+		var view = server.MyView;
+		_quality.Set( view.Quality );
+
+		var others = new List<Connection>();
+		foreach ( var connection in Connection.All )
+			if ( connection is not null && Connection.Local is not null && !connection.Id.Equals( Connection.Local.Id ) ) others.Add( connection );
+		_page = PicassoAdminPaging.Clamp( _page, others.Count );
+
+		_list.DeleteChildren( true );
+		if ( others.Count == 0 ) _list.AddChild( new Sandbox.UI.Label( "Nobody else is here." ) ).AddClass( "admin-note" );
+		var first = PicassoAdminPaging.First( _page );
+		for ( int i = first; i < others.Count && i < first + PicassoAdminPaging.PerPage; i++ )
+		{
+			var player = PicassoServerRulesSystem.SteamOf( others[i] );
+			var name = others[i].DisplayName ?? "";
+			var effects = view.Hides( player, PicassoAdminCapability.Effects );
+			var skins = view.Hides( player, PicassoAdminCapability.WeaponSkins );
+			var detail = effects && skins ? "Effects and skins hidden for you" : effects ? "Effects hidden for you" : skins ? "Skins hidden for you" : "";
+			var row = _list.AddChild( new PicassoAdminListRow( player, "", name, detail ) );
+			System.Action hideEffects = () => server.HideForMe( player, name, true, !effects );
+			row.AddAction( "auto_awesome", "", hideEffects ).SetActive( effects, effects ? "Show their effects again" : "Hide their effects for you" );
+			System.Action hideSkins = () => server.HideForMe( player, name, false, !skins );
+			row.AddAction( "palette", "", hideSkins ).SetActive( skins, skins ? "Show their skins again" : "Hide their skins for you" );
+		}
+		_pager.Show( _page, PicassoAdminPaging.Pages( others.Count ) );
+	}
+}

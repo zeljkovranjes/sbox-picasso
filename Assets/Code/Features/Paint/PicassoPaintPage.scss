@@ -1,0 +1,138 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Paint: the tool dock along the bottom (tools, colour, size and softness, undo and clear) and one line of help over
+// it. The colour picker is a popover above the dock (PicassoControls.scss). The mouse passes through elsewhere.
+
+@mixin picasso-theme
+{
+	.picasso-paint
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+		color: $text;
+
+		.paint-help
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 136px;
+			justify-content: center;
+			text-align: center;
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.dock
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 32px;
+			transform: translateX( -50% );
+			flex-direction: row;
+			align-items: center;
+			gap: 16px;
+			height: 88px;
+			padding: 0 16px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation: picasso-dock-in $t-enter $ease-out 1;
+
+			&.busy { opacity: 0.6; }
+		}
+
+		.dock-group
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 4px;
+		}
+
+		.tool
+		{
+			width: 52px;
+			height: 52px;
+
+			.picasso-icon { width: 24px; height: 24px; }
+
+			&.active
+			{
+				background-color: $gold;
+				border-shape: polygon( 0px 0px, 100% 0px, 100% calc( 100% - 10px ), calc( 100% - 10px ) 100%, 0px 100% );
+				.picasso-icon { background-tint: $on-gold; }
+				&::after { display: none; }
+			}
+		}
+
+		.dock-divider
+		{
+			width: 1px;
+			height: 48px;
+			background-color: $line;
+		}
+
+		.dock-type
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.colour
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+			height: 56px;
+			padding: 0 12px 0 8px;
+			border: 1px solid $line-strong;
+			cursor: pointer;
+
+			&:hover { border-color: $gold; }
+		}
+
+		.colour-swatch
+		{
+			width: 40px;
+			height: 40px;
+			border: 1px solid $line-strong;
+		}
+
+		.colour-words { flex-direction: column; }
+
+		.colour-hex
+		{
+			font-family: $font-ui;
+			font-size: 17px;
+			font-weight: 500;
+		}
+
+		.dock-slider
+		{
+			flex-direction: column;
+			width: 200px;
+
+			.picasso-slider { height: 36px; }
+		}
+	}
+}
+
+@keyframes picasso-dock-in
+{
+	0% { opacity: 0; transform: translate( -50%, 16px ); }
+	100% { opacity: 1; transform: translate( -50%, 0px ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

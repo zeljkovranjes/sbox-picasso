@@ -1,0 +1,29 @@
+{
+  "guid": "210008c6-4f11-4c9e-aa5c-66ad9c368036",
+  "publish": {
+    "Enabled": false,
+    "ProjectConfig": {
+      "Title": "My Entity",
+      "Type": "csx",
+      "Org": "local",
+      "OrgTitle": null,
+      "Ident": "my_entity",
+      "Schema": 0,
+      "IncludeSourceFiles": false,
+      "Resources": null,
+      "PublishUsedAssetsOnly": false,
+      "PackageReferences": null,
+      "EditorReferences": null,
+      "Mounts": null,
+      "IsStandaloneOnly": false,
+      "AI": {
+        "EnableMcpCommunication": true
+      },
+      "Metadata": {
+        "SingleAssetSource": "scripts/my_entity.csx",
+        "ParentPackage": "facepunch.sandbox"
+      }
+    },
+    "HammerAutoPackageReferences": null
+  }
+}

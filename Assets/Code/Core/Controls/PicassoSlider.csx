@@ -1,0 +1,273 @@
+/// <summary>
+/// A slider: a 4px sunken track with a gold fill line up to the value, a 16px diamond handle with an ink outline, a
+/// tick where the default is, and the value in tabular numbers on the right.
+/// - Dragging changes the value live; a press beside the handle moves it there first; Shift drags ten times finer.
+/// - Double-click resets it to <see cref="Default"/>.
+/// - Clicking the number lets you type one (Enter keeps it, Escape leaves it).
+/// - With the keyboard (it takes focus when pressed): ← → step by <see cref="Step"/>, Shift ten steps.
+/// - <see cref="MakeVertical"/> stands it upright (the top the most), for colour strips beside a part.
+/// </summary>
+public sealed class PicassoSlider : Sandbox.UI.Panel
+{
+	const float FineScale = 0.1f;
+
+	Sandbox.UI.Panel _track;
+	Sandbox.UI.Panel _fill;
+	Sandbox.UI.Panel _knob;
+	Sandbox.UI.Panel _tick;
+	Sandbox.UI.Label _number;
+	Sandbox.UI.TextEntry _typing;
+	bool _dragging;
+	float _dragValue;
+	float _last;
+	bool _vertical;
+	int _shownUnits = int.MinValue;
+	float _shownDefault = float.NaN;
+
+	public float Min { get; set; } = 0f;
+	public float Max { get; set; } = 1f;
+
+	/// <summary>Where a double-click puts it back; a tick on the track marks it.</summary>
+	public float Default { get; set; } = 0f;
+
+	/// <summary>One arrow key's step; 0 for a hundredth of the range.</summary>
+	public float Step { get; set; } = 0f;
+
+	/// <summary>The number shown is the value × this (100 for a percentage).</summary>
+	public float DisplayScale { get; set; } = 1f;
+
+	/// <summary>Decimals shown (0 to 3).</summary>
+	public int Decimals { get; set; } = 2;
+
+	/// <summary>Shown after the number: "%", "°", " cm".</summary>
+	public string Unit { get; set; } = "";
+
+	public float Value { get; private set; }
+
+	/// <summary>Called with the new value on every change you make.</summary>
+	public System.Action<float> Changed { get; set; }
+
+	/// <summary>The bar the value runs along, and the handle: for an owner that paints them (a colour strip).</summary>
+	public Sandbox.UI.Panel Bar { get; private set; }
+	public Sandbox.UI.Panel Knob => _knob;
+
+	public PicassoSlider()
+	{
+		AddClass( "picasso-slider" );
+		AcceptsFocus = true;
+		// The track is as tall as the diamond, with the bar through its middle: both share one centre line
+		_track = AddChild<Sandbox.UI.Panel>( "track" );
+		Bar = _track.AddChild<Sandbox.UI.Panel>( "bar" );
+		_fill = Bar.AddChild<Sandbox.UI.Panel>( "fill" );
+		_tick = _track.AddChild<Sandbox.UI.Panel>( "default-tick" );
+		_knob = _track.AddChild<Sandbox.UI.Panel>( "knob" );
+		_number = AddChild( new Sandbox.UI.Label( "" ) );
+		_number.AddClass( "number" );
+		_number.Tooltip = "Click to type a value";
+		_number.TooltipClass = "picasso-tooltip";
+		Set( Default, false );
+	}
+
+	/// <summary>Stands it upright, the top the most; the stylesheet lays it out by the "vertical" class.</summary>
+	public void MakeVertical()
+	{
+		_vertical = true;
+		AddClass( "vertical" );
+		// Drop the horizontal placing set while it was built; the vertical one replaces it
+		_knob.Style.Left = null;
+		_fill.Style.Width = null;
+		_tick.Style.Left = null;
+		_shownDefault = float.NaN;
+		Set( Value, false );
+	}
+
+	/// <summary>Moves it to a value, kept in range; <paramref name="notify"/> also tells <see cref="Changed"/>.</summary>
+	public void Set( float value, bool notify )
+	{
+		Value = value.Clamp( Min, Max );
+
+		var share = Share( Value );
+		if ( _vertical )
+		{
+			_fill.Style.Height = Sandbox.UI.Length.Percent( share * 100f );
+			_knob.Style.Top = Sandbox.UI.Length.Percent( (1f - share) * 100f );
+		}
+		else
+		{
+			_fill.Style.Width = Sandbox.UI.Length.Percent( share * 100f );
+			_knob.Style.Left = Sandbox.UI.Length.Percent( share * 100f );
+		}
+
+		if ( Default != _shownDefault )
+		{
+			_shownDefault = Default;
+			var at = Share( Default ) * 100f;
+			if ( _vertical ) _tick.Style.Top = Sandbox.UI.Length.Percent( 100f - at );
+			else _tick.Style.Left = Sandbox.UI.Length.Percent( at );
+		}
+
+		// Only a new number makes a new string
+		var units = (int)MathF.Round( Value * DisplayScale * Power() );
+		if ( units != _shownUnits )
+		{
+			_shownUnits = units;
+			_number.Text = Format( Value * DisplayScale ) + Unit;
+		}
+		SetClass( "changed", MathF.Abs( Value - Default ) > (Max - Min) * 0.0005f );
+
+		var changed = Changed;
+		if ( notify && changed is not null ) changed( Value );
+	}
+
+	float Share( float value ) => Max > Min ? ((value - Min) / (Max - Min)).Clamp( 0f, 1f ) : 0f;
+
+	float Power()
+	{
+		var decimals = Math.Clamp( Decimals, 0, 3 );
+		return decimals == 0 ? 1f : decimals == 1 ? 10f : decimals == 2 ? 100f : 1000f;
+	}
+
+	string Format( float shown )
+	{
+		var decimals = Math.Clamp( Decimals, 0, 3 );
+		return decimals == 0 ? shown.ToString( "0" ) : decimals == 1 ? shown.ToString( "0.0" ) : decimals == 2 ? shown.ToString( "0.00" ) : shown.ToString( "0.000" );
+	}
+
+	protected override void OnMouseDown( Sandbox.UI.MousePanelEvent e )
+	{
+		base.OnMouseDown( e );
+		if ( e.MouseButton != MouseButtons.Left ) return;
+		if ( _typing is not null ) return;
+		// The number types; the track drags
+		if ( _number.HasHovered && !_vertical )
+		{
+			StartTyping();
+			return;
+		}
+
+		_dragging = true;
+		AddClass( "dragging" );
+		SetClass( "fine", e.HasShift );
+		// Panel.ScreenMousePosition compiles but is unavailable to scripts at run time: the drag measures with
+		// Mouse.Position, the press with the track's own MousePosition
+		_last = _vertical ? Mouse.Position.y : Mouse.Position.x;
+
+		if ( !_knob.HasHovered ) Set( ValueAtMouse(), true );
+		_dragValue = Value;
+	}
+
+	// The engine keeps sending the pressed panel the mouse's moves, wherever the mouse goes
+	protected override void OnMouseMove( Sandbox.UI.MousePanelEvent e )
+	{
+		base.OnMouseMove( e );
+		if ( !_dragging ) return;
+
+		var length = _vertical ? _track.Box.Rect.Height : _track.Box.Rect.Width;
+		if ( length <= 0f ) return;
+
+		var at = _vertical ? Mouse.Position.y : Mouse.Position.x;
+		var scale = e.HasShift ? FineScale : 1f;
+		SetClass( "fine", e.HasShift );
+
+		// Upright, moving up is more
+		var moved = _vertical ? _last - at : at - _last;
+		_dragValue = (_dragValue + moved / length * (Max - Min) * scale).Clamp( Min, Max );
+		_last = at;
+		Set( _dragValue, true );
+	}
+
+	protected override void OnMouseUp( Sandbox.UI.MousePanelEvent e )
+	{
+		base.OnMouseUp( e );
+		if ( e.MouseButton != MouseButtons.Left ) return;
+
+		_dragging = false;
+		RemoveClass( "dragging" );
+		RemoveClass( "fine" );
+	}
+
+	protected override void OnDoubleClick( Sandbox.UI.MousePanelEvent e )
+	{
+		base.OnDoubleClick( e );
+		if ( e.MouseButton == MouseButtons.Left && !_number.HasHovered ) Set( Default, true );
+	}
+
+	public override void OnButtonTyped( Sandbox.UI.ButtonEvent e )
+	{
+		var step = Step > 0f ? Step : (Max - Min) * 0.01f;
+		if ( e.HasShift ) step *= 10f;
+		var key = e.Button.ToLowerInvariant();
+		var direction = key == "right" || key == "up" ? 1f : key == "left" || key == "down" ? -1f : 0f;
+		if ( direction == 0f || _typing is not null )
+		{
+			base.OnButtonTyped( e );
+			return;
+		}
+
+		e.StopPropagation = true;
+		Set( Value + direction * step, true );
+	}
+
+	void StartTyping()
+	{
+		_typing = AddChild( new Sandbox.UI.TextEntry() );
+		_typing.AddClass( "number-entry" );
+		_typing.Text = Format( Value * DisplayScale );
+		AddClass( "typing" );
+		System.Action done = FinishTyping;
+		_typing.AddEventListener( "onsubmit", done );
+		_typing.AddEventListener( "onblur", done );
+		_typing.Focus();
+	}
+
+	void FinishTyping()
+	{
+		if ( _typing is null ) return;
+		var typed = Parse( _typing.Text ?? "" );
+		var entry = _typing;
+		_typing = null;
+		RemoveClass( "typing" );
+		entry.Delete( true );
+		if ( !float.IsNaN( typed ) && DisplayScale != 0f ) Set( typed / DisplayScale, true );
+	}
+
+	// A number in any culture's writing: digits, one point or comma, a minus; NaN when it isn't one
+	static float Parse( string text )
+	{
+		var whole = 0.0;
+		var fraction = 0.0;
+		var place = 0.1;
+		var afterPoint = false;
+		var negative = false;
+		var digits = 0;
+		foreach ( var c in text.Trim() )
+		{
+			if ( c == '-' && digits == 0 && !negative ) negative = true;
+			else if ( (c == '.' || c == ',') && !afterPoint ) afterPoint = true;
+			else if ( c >= '0' && c <= '9' )
+			{
+				digits++;
+				if ( afterPoint )
+				{
+					fraction += (c - '0') * place;
+					place *= 0.1;
+				}
+				else whole = whole * 10.0 + (c - '0');
+			}
+			else if ( c == '%' || c == '°' || c == ' ' ) continue;
+			else return float.NaN;
+		}
+		if ( digits == 0 ) return float.NaN;
+		var value = (float)(whole + fraction);
+		return negative ? -value : value;
+	}
+
+	float ValueAtMouse()
+	{
+		var length = _vertical ? _track.Box.Rect.Height : _track.Box.Rect.Width;
+		if ( length <= 0f ) return Value;
+
+		var along = _vertical ? 1f - _track.MousePosition.y / length : _track.MousePosition.x / length;
+		return Min + along.Clamp( 0f, 1f ) * (Max - Min);
+	}
+}

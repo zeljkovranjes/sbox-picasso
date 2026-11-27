@@ -1,0 +1,107 @@
+/// <summary>
+/// How a whole item, or one of its parts, is painted in a skin. Text fields are "" and numbers 0 when not set: a part
+/// then follows the whole item, and the whole item shows as made.
+/// - Colour, finish and pattern (with its second colour, and how fast it scrolls);
+/// - a motion moving its colour over time (see <see cref="PicassoSkinAnimator"/>): its speed, how many bands it runs
+///   in along the item, and the colours it goes through.
+/// </summary>
+public sealed class PicassoItemPaint
+{
+	/// <summary>The part's name ("" for the whole item).</summary>
+	public string Name { get; set; } = "";
+
+	/// <summary>Its colour, "#rrggbb".</summary>
+	public string Colour { get; set; } = "";
+
+	/// <summary>Its finish's name: a stock one ("Gold") or one of your own.</summary>
+	public string Finish { get; set; } = "";
+
+	/// <summary>Its pattern's name (see <see cref="PicassoItemPatterns"/>).</summary>
+	public string Pattern { get; set; } = "";
+
+	/// <summary>The pattern's second colour, "#rrggbb".</summary>
+	public string PatternColour { get; set; } = "";
+
+	/// <summary>How fast the pattern scrolls across it, tiles a second (either way); 0 still.</summary>
+	public float PatternScroll { get; set; }
+
+	/// <summary>Its motion's name (see <see cref="PicassoSkinAnimator.Motions"/>).</summary>
+	public string Motion { get; set; } = "";
+
+	/// <summary>How fast its motion runs: 1 is the clan tags' own pace; 0 not set (1).</summary>
+	public float Speed { get; set; }
+
+	/// <summary>How many bands its motion runs in along the item; 0 not set (8).</summary>
+	public int Bands { get; set; }
+
+	/// <summary>The colours its motion goes through, "#rrggbb" each, space between; "" for the motion's own.</summary>
+	public string Palette { get; set; } = "";
+
+	public bool IsEmpty => Colour == "" && Finish == "" && Pattern == "" && PatternColour == "" && PatternScroll == 0f
+		&& Motion == "" && Speed == 0f && Bands == 0 && Palette == "";
+
+	/// <summary>Whether it needs a material of its own (a finish, a pattern or a motion), not just a tint.</summary>
+	public bool NeedsMaterial => Finish != "" || Pattern != "" || Motion != "";
+
+	/// <summary>Whether its colour moves.</summary>
+	public bool IsAnimated => Motion != "";
+
+	/// <summary>
+	/// This part's paint (<paramref name="part"/>, null for none) over <paramref name="whole"/>'s: each field its own when
+	/// set, else the whole item's.
+	/// </summary>
+	public void Merge( PicassoItemPaint part, PicassoItemPaint whole )
+	{
+		CopyLook( whole );
+		Name = part is null ? "" : part.Name;
+		if ( part is null ) return;
+		Colour = Pick( part.Colour, whole.Colour );
+		Finish = Pick( part.Finish, whole.Finish );
+		Pattern = Pick( part.Pattern, whole.Pattern );
+		PatternColour = Pick( part.PatternColour, whole.PatternColour );
+		if ( part.PatternScroll != 0f ) PatternScroll = part.PatternScroll;
+		Motion = Pick( part.Motion, whole.Motion );
+		if ( part.Speed != 0f ) Speed = part.Speed;
+		if ( part.Bands != 0 ) Bands = part.Bands;
+		Palette = Pick( part.Palette, whole.Palette );
+	}
+
+	public void CopyFrom( PicassoItemPaint other )
+	{
+		Name = other.Name;
+		CopyLook( other );
+	}
+
+	/// <summary>Takes everything but the name from <paramref name="other"/>.</summary>
+	public void CopyLook( PicassoItemPaint other )
+	{
+		Colour = other.Colour;
+		Finish = other.Finish;
+		Pattern = other.Pattern;
+		PatternColour = other.PatternColour;
+		PatternScroll = other.PatternScroll;
+		Motion = other.Motion;
+		Speed = other.Speed;
+		Bands = other.Bands;
+		Palette = other.Palette;
+	}
+
+	/// <summary>Sets nothing (the name stays).</summary>
+	public void Reset()
+	{
+		Colour = "";
+		Finish = "";
+		Pattern = "";
+		PatternColour = "";
+		PatternScroll = 0f;
+		Motion = "";
+		Speed = 0f;
+		Bands = 0;
+		Palette = "";
+	}
+
+	/// <summary>Text telling this paint's look from another's (the name aside), for sharing what draws it.</summary>
+	public string Key() => Colour + "|" + Finish + "|" + Pattern + "|" + PatternColour + "|" + PatternScroll + "|" + Motion + "|" + Speed + "|" + Bands + "|" + Palette;
+
+	static string Pick( string own, string whole ) => own != "" ? own : whole;
+}

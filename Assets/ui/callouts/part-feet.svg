@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" width="128" height="128">
+<!-- The Feet callout: a foot from the side. Drawn like the menu's badges: an irregular cream shape in a 5-unit ink outline, cut into shards of the
+     logo's colours, with an ink drawing on top. -->
+<path d="M12 10 L90 6 L104 44 L98 100 L18 102 L6 62 Z" fill="#F8EBD4" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
+<path d="M13 11 L54 8 L42 54 L7 60 Z" fill="#295FC4"/><path d="M54 8 L90 7 L103 44 L42 54 Z" fill="#E11103"/><path d="M7 60 L42 54 L60 101 L18 101 Z" fill="#FAB103"/><path d="M42 54 L103 44 L98 99 L60 101 Z" fill="#EEDAB6"/>
+<path d="M12 10 L90 6 L104 44 L98 100 L18 102 L6 62 Z" fill="none" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
+<path d="M34 24 L50 24 L52 62 Q66 64 82 70 Q90 74 88 82 L86 86 L30 86 Q26 86 28 78 Z" fill="#F8EBD4" stroke-width="5" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/><path d="M66 70 L66 76 M74 72 L74 78 M81 75 L81 80" stroke-width="3" fill="none" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

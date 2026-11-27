@@ -1,0 +1,28 @@
+// The dark theme: a quiet near-black stage, cream text, the logo's gold for what you touch or have picked.
+// Same names as PicassoThemeLight.scss. Text reaches 4.5:1 on $bg-panel, borders and icons 3:1.
+$bg-stage: #070606;
+$bg-panel: rgba( #0f0e0d, 0.94 );
+$bg-solid: #0f0e0d;       // the panel without its see-through (popovers, menus)
+$bg-raised: #1a1815;      // rows on hover, cards, toasts
+$bg-sunken: #0a0908;      // slider tracks, inputs
+$frame: #3c3e46;          // the page frame's charcoal line
+$line: rgba( #f8ebd4, 0.14 );
+$line-strong: rgba( #f8ebd4, 0.45 );
+$text: #f8ebd4;
+$text-2: #a39a8c;
+$text-3: #6e675e;
+$gold: #fab103;
+$gold-hover: #ffc233;
+$gold-text: #fab103;      // gold as text
+$gold-muted: rgba( #fab103, 0.45 );
+$red: #e11103;
+$red-text: #ff5a47;
+$blue: #295fc4;
+$blue-text: #7fa6ee;
+$ink: #0a0706;
+$on-gold: #0a0706;
+$ok: #5ec962;
+$scrim: rgba( #070606, 0.7 );
+$shadow: rgba( #0a0706, 0.6 );
+$icon-tint: #f8ebd4;
+$icon-tint-2: #a39a8c;

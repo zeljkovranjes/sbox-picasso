@@ -1,0 +1,235 @@
+/// <summary>
+/// Engine-free checks of the workshop's rules: one vote per player (the same vote again takes it back), the report
+/// hold rule (5 reporters and 20% of voters and reporters), rate limits, the profanity filter, sizes and per-kind caps,
+/// duplicates by fingerprint, the search language and its suggestions, and the orders.
+/// <see cref="Run"/> returns the failures.
+/// </summary>
+public static class PicassoWorkshopRulesTests
+{
+	public static List<string> Run()
+	{
+		var failures = new List<string>();
+		var rules = new PicassoShareRules();
+		Votes( failures );
+		Holds( failures );
+		Limits( failures );
+		Profanity( failures );
+		Sizes( failures, rules );
+		Duplicates( failures, rules );
+		Searches( failures, rules );
+		Orders( failures, rules );
+		return failures;
+	}
+
+	static PicassoShare Share( string id, string kind, string author, long created )
+	{
+		var share = new PicassoShare();
+		share.Id = id;
+		share.Kind = kind;
+		share.Author = author;
+		share.AuthorName = "Author " + author;
+		share.Name = "Share " + id;
+		share.Created = created;
+		share.Item = "{}";
+		return share;
+	}
+
+	static void Votes( List<string> failures )
+	{
+		var tally = new PicassoShareTally();
+		var share = Share( "a", PicassoShareRules.EffectKind, "me", 1 );
+		var now = 10000000L * 1000;
+		if ( !tally.Cast( share, "p1", 1, now ) || share.Ups != 1 ) failures.Add( "An up vote didn't count" );
+		tally.Cast( share, "p1", 5, now );
+		if ( share.Ups != 0 ) failures.Add( "The same vote again didn't take it back (ups " + share.Ups + ")" );
+		tally.Cast( share, "p1", 1, now );
+		tally.Cast( share, "p1", -1, now );
+		if ( share.Ups != 0 || share.Downs != 1 ) failures.Add( "Turning a vote down didn't move it (" + share.Ups + "/" + share.Downs + ")" );
+		tally.Cast( share, "p2", 1, now );
+		tally.Cast( share, "p3", 1, now );
+		if ( share.Score() != 1 ) failures.Add( "Three players' votes scored " + share.Score() + ", not 1" );
+		if ( tally.VoteOf( "a", "p1" ) != -1 ) failures.Add( "A player's vote wasn't remembered" );
+		if ( tally.VotedBy( "p2", 1 ).Count != 1 ) failures.Add( "VotedBy missed an up vote" );
+		if ( share.Trend <= 0f ) failures.Add( "Fresh votes made no trend" );
+		tally.Count( share, now + 10000000L * 8 * 86400 );
+		if ( share.Trend != 0f ) failures.Add( "Votes older than a week still trended" );
+	}
+
+	static void Holds( List<string> failures )
+	{
+		var tally = new PicassoShareTally();
+		var share = Share( "h", PicassoShareRules.OutfitKind, "me", 1 );
+		for ( int i = 0; i < 4; i++ ) tally.Report( share, "r" + i, "spam", 1 );
+		if ( tally.ShouldHold( "h", 5 ) ) failures.Add( "Four reporters held a share" );
+		if ( tally.Report( share, "r0", "broken", 1 ) ) failures.Add( "A player reported the same share twice" );
+		tally.Report( share, "r4", "offensive", 1 );
+		if ( !tally.ShouldHold( "h", 5 ) ) failures.Add( "Five reporters with no voters didn't hold" );
+		if ( share.Reported != 5 ) failures.Add( "The report count was " + share.Reported );
+		// 5 reporters among 26 people (21 voters who didn't report) are under 20%
+		for ( int i = 0; i < 21; i++ ) tally.Cast( share, "v" + i, 1, 1 );
+		if ( tally.ShouldHold( "h", 5 ) ) failures.Add( "Five reporters under 20% of everyone held a share" );
+		tally.ClearReports( share );
+		if ( share.Reported != 0 || tally.ShouldHold( "h", 5 ) ) failures.Add( "Cleared reports still counted" );
+	}
+
+	static void Limits( List<string> failures )
+	{
+		var rules = new PicassoShareRules();
+		var votes = rules.VoteLimiter();
+		var allowed = 0;
+		for ( int i = 0; i < 15; i++ ) if ( votes.Allows( "p", 100.0 + i * 0.1 ) ) allowed++;
+		if ( allowed != 10 ) failures.Add( "Votes allowed in 10 s: " + allowed + ", not 10" );
+		if ( !votes.Allows( "q", 101.0 ) ) failures.Add( "One player's limit held back another" );
+		if ( !votes.Allows( "p", 110.5 ) ) failures.Add( "The vote limit didn't end after its window" );
+		var changes = rules.ChangeLimiter();
+		allowed = 0;
+		for ( int i = 0; i < 8; i++ ) if ( changes.Allows( "p", 1.0 ) ) allowed++;
+		if ( allowed != 6 ) failures.Add( "Changes allowed in 30 s: " + allowed + ", not 6" );
+		var reports = rules.ReportLimiter();
+		var daily = rules.DailyReportLimiter();
+		allowed = 0;
+		for ( int i = 0; i < 30; i++ )
+		{
+			var at = i * 700.0;
+			if ( reports.Allows( "p", at ) && daily.Allows( "p", at ) ) allowed++;
+		}
+		if ( allowed != 20 ) failures.Add( "Reports allowed in a day: " + allowed + ", not 20" );
+	}
+
+	static void Profanity( List<string> failures )
+	{
+		var filter = new PicassoShareProfanity();
+		foreach ( var bad in new string[] { "fuuuck this", "f.u.c.k", "Sh1t skin", "b i t c h" } )
+			if ( !filter.Finds( bad ) ) failures.Add( "The filter let “" + bad + "” through" );
+		foreach ( var fine in new string[] { "Scunthorpe glow", "Class assassin", "Neon Jacket", "" } )
+			if ( filter.Finds( fine ) ) failures.Add( "The filter refused “" + fine + "”" );
+	}
+
+	static void Sizes( List<string> failures, PicassoShareRules rules )
+	{
+		var effect = Share( "e", PicassoShareRules.EffectKind, "me", 1 );
+		effect.Item = new string( 'x', 32 * 1024 + 1 );
+		if ( rules.Refusal( effect ) == "" ) failures.Add( "An effect over 32 KB was taken" );
+		var outfit = Share( "o", PicassoShareRules.OutfitKind, "me", 1 );
+		outfit.Model = "models/citizen/citizen.vmdl";
+		outfit.Item = new string( 'x', 90 * 1024 );
+		if ( rules.Refusal( outfit ) != "" ) failures.Add( "A 90 KB outfit was refused: " + rules.Refusal( outfit ) );
+		outfit.Item = new string( 'x', 96 * 1024 + 1 );
+		if ( rules.Refusal( outfit ) == "" ) failures.Add( "An outfit over 96 KB was taken" );
+		if ( rules.MostRecord > 128 * 1024 ) failures.Add( "A record may outgrow a 128 KB row" );
+		var skin = Share( "s", PicassoShareRules.SkinKind, "me", 1 );
+		if ( rules.Refusal( skin ) == "" ) failures.Add( "A weapon skin without its weapon was taken" );
+		var unknown = Share( "u", "hat", "me", 1 );
+		if ( rules.Refusal( unknown ) == "" ) failures.Add( "An unknown kind was taken" );
+		if ( rules.MostOf( PicassoShareRules.OutfitKind ) != 5 || rules.MostOf( PicassoShareRules.SkinKind ) != 5 || rules.MostOf( PicassoShareRules.CosmeticSkinKind ) != 5
+			|| rules.MostOf( PicassoShareRules.EffectKind ) != 20 || rules.MostOf( PicassoShareRules.WeaponEffectKind ) != 20 || rules.MostOf( PicassoShareRules.FinishKind ) != 10 )
+			failures.Add( "A per-kind cap is off" );
+		var a = Share( "a", PicassoShareRules.SkinKind, "me", 1 );
+		a.Target = "w1";
+		var b = Share( "b", PicassoShareRules.SkinKind, "me", 2 );
+		b.Target = "w2";
+		if ( rules.Counts( a, b ) ) failures.Add( "A skin on another weapon counted towards this weapon's cap" );
+		b.Target = "w1";
+		if ( !rules.Counts( a, b ) ) failures.Add( "A skin on the same weapon didn't count" );
+		var name = rules.Name( "  A\tname   with\u0001  spaces that runs far past thirty-two  " );
+		if ( name.Length > 32 || name.Contains( "\t" ) || name.Contains( "  " ) ) failures.Add( "A name wasn't tidied: “" + name + "”" );
+	}
+
+	static void Duplicates( List<string> failures, PicassoShareRules rules )
+	{
+		var print = PicassoFingerprint.Of( "Light( 1 );\n\n  Glow( 2 );" );
+		if ( print != PicassoFingerprint.Of( "Light( 1 ); Glow( 2 );" ) ) failures.Add( "Spacing changed a fingerprint" );
+		var effect = Share( "a", PicassoShareRules.EffectKind, "me", 1 );
+		effect.Fingerprint = print;
+		var weaponEffect = Share( "b", PicassoShareRules.WeaponEffectKind, "you", 2 );
+		weaponEffect.Fingerprint = print;
+		if ( !rules.IsDuplicate( effect, weaponEffect ) ) failures.Add( "The same script as a weapon effect wasn't a duplicate" );
+		var skin = Share( "c", PicassoShareRules.SkinKind, "me", 1 );
+		skin.Fingerprint = "f";
+		skin.Target = "w1";
+		var other = Share( "d", PicassoShareRules.SkinKind, "me", 1 );
+		other.Fingerprint = "f";
+		other.Target = "w2";
+		if ( rules.IsDuplicate( skin, other ) ) failures.Add( "The same skin on another weapon was a duplicate" );
+		other.Target = "w1";
+		if ( !rules.IsDuplicate( skin, other ) ) failures.Add( "The same skin on the same weapon wasn't a duplicate" );
+	}
+
+	static void Searches( List<string> failures, PicassoShareRules rules )
+	{
+		var listed = new List<PicassoShare>();
+		var outfit = Share( "o", PicassoShareRules.OutfitKind, "1", 3 );
+		outfit.AuthorName = "Picasso Painter";
+		outfit.Model = "models/citizen/citizen.vmdl";
+		outfit.Effects = "Neon Halo|Sparks";
+		outfit.Items = "models/hats/top_hat.clothing";
+		listed.Add( outfit );
+		var skin = Share( "s", PicassoShareRules.SkinKind, "2", 2 );
+		skin.AuthorName = "Rival";
+		skin.Target = "weapons/physgun/w_physgun.vmdl";
+		skin.Finishes = "Gold";
+		listed.Add( skin );
+		var effect = Share( "e", PicassoShareRules.EffectKind, "1", 1 );
+		effect.AuthorName = "Picasso Painter";
+		effect.Effects = "Neon Halo";
+		effect.HasCode = true;
+		effect.Part = "head";
+		listed.Add( effect );
+
+		var search = new PicassoShareSearch();
+		if ( Found( rules, search, listed, "author:picasso" ) != "o,e" ) failures.Add( "author: found " + Found( rules, search, listed, "author:picasso" ) );
+		if ( Found( rules, search, listed, "effect:\"neon halo\"" ) != "o,e" ) failures.Add( "effect: found " + Found( rules, search, listed, "effect:\"neon halo\"" ) );
+		if ( Found( rules, search, listed, "character:citizen" ) != "o" ) failures.Add( "character: found " + Found( rules, search, listed, "character:citizen" ) );
+		if ( Found( rules, search, listed, "weapon:physgun" ) != "s" ) failures.Add( "weapon: found " + Found( rules, search, listed, "weapon:physgun" ) );
+		if ( Found( rules, search, listed, "kind:style" ) != "o" ) failures.Add( "kind:style found " + Found( rules, search, listed, "kind:style" ) );
+		if ( Found( rules, search, listed, "kind:weapon-skin finish:gold" ) != "s" ) failures.Add( "kind+finish found " + Found( rules, search, listed, "kind:weapon-skin finish:gold" ) );
+		if ( Found( rules, search, listed, "cosmetic:top_hat" ) != "o" ) failures.Add( "cosmetic: found " + Found( rules, search, listed, "cosmetic:top_hat" ) );
+		if ( Found( rules, search, listed, "code:yes part:head" ) != "e" ) failures.Add( "code+part found " + Found( rules, search, listed, "code:yes part:head" ) );
+		if ( Found( rules, search, listed, "rival" ) != "s" ) failures.Add( "a free word found " + Found( rules, search, listed, "rival" ) );
+		if ( Found( rules, search, listed, "nothing-like-this" ) != "" ) failures.Add( "an unknown word found something" );
+
+		var words = new PicassoShareVocabulary();
+		words.Build( listed );
+		var suggestions = new List<PicassoShareSuggestion>();
+		search.Suggest( "auth", words, suggestions );
+		if ( suggestions.Count == 0 || suggestions[0].Completion != "author:" ) failures.Add( "“auth” didn't suggest author:" );
+		search.Suggest( "glow author:pic", words, suggestions );
+		if ( suggestions.Count == 0 || suggestions[0].Label != "author:Picasso Painter" ) failures.Add( "author:pic didn't suggest the author" );
+		else if ( search.Complete( "glow author:pic", suggestions[0] ) != "glow author:\"Picasso Painter\" " ) failures.Add( "Completing gave “" + search.Complete( "glow author:pic", suggestions[0] ) + "”" );
+		search.Suggest( "weapon:", words, suggestions );
+		if ( suggestions.Count < 2 || suggestions[0].Label != "weapon:held" || suggestions[1].Label != "weapon:w_physgun" && suggestions[1].Label.IndexOf( "physgun" ) < 0 ) failures.Add( "weapon: suggested " + suggestions.Count + " values" );
+		var tokens = search.Tokens( "glow author:\"Picasso Painter\"" );
+		if ( tokens.Count != 2 || search.Without( "glow author:\"Picasso Painter\"", tokens[1] ) != "glow" ) failures.Add( "A filter chip couldn't be taken out of the search" );
+	}
+
+	static string Found( PicassoShareRules rules, PicassoShareSearch search, List<PicassoShare> listed, string text )
+	{
+		var query = new PicassoShareQuery();
+		search.Fill( search.Tokens( text ), query );
+		query.Character = query.Character.Replace( ' ', '_' );
+		var found = "";
+		foreach ( var share in listed )
+			if ( rules.Shows( share, query ) ) found += (found == "" ? "" : ",") + share.Id;
+		return found;
+	}
+
+	static void Orders( List<string> failures, PicassoShareRules rules )
+	{
+		var list = new List<PicassoShare>();
+		var low = Share( "low", PicassoShareRules.EffectKind, "1", 3 );
+		var high = Share( "high", PicassoShareRules.EffectKind, "1", 1 );
+		high.Ups = 4;
+		high.Trend = 2f;
+		var mid = Share( "mid", PicassoShareRules.EffectKind, "1", 2 );
+		mid.Ups = 2;
+		mid.Trend = 3f;
+		rules.Insert( list, high );
+		rules.Insert( list, low );
+		rules.Insert( list, mid );
+		if ( list[0].Id != "low" || list[2].Id != "high" ) failures.Add( "Insert didn't keep newest first" );
+		rules.Sort( list, PicassoShareRules.Top );
+		if ( list[0].Id != "high" || list[1].Id != "mid" ) failures.Add( "Top didn't put the most votes first" );
+		rules.Sort( list, PicassoShareRules.Trending );
+		if ( list[0].Id != "mid" ) failures.Add( "Trending didn't put the trend first" );
+	}
+}

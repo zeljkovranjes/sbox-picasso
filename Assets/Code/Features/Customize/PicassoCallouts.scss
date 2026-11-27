@@ -1,0 +1,238 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Customize's world labels over your character: a reticle on the part, a 2px leader line that draws out from it, the
+// label (a monospace type line over the part's name) and tracker corners round an open part. Placed from code every
+// frame; this sheet draws and animates them:
+// - in: reticle .25→1 + fade 300ms; the line draws out from the part 350ms; the label lands 150ms later (x −8→0);
+// - out (hidden): the line retracts towards the label 300ms, the reticle shrinks away, the label fades 250ms after 100ms;
+// - focused: reticle and label go (200ms), the corners come in gold (300ms), the line runs to the part's panel;
+// - dimmed (another overlay open): .35, 300ms.
+
+@mixin picasso-theme
+{
+	.picasso-callouts
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+		transition: opacity 300ms $ease-io;
+
+		&.hidden { display: none; }
+		&.dimmed { opacity: 0.35; }
+	}
+
+	.picasso-callout
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+
+		.leader
+		{
+			position: absolute;
+			transform-origin: 0% 50%;
+			pointer-events: none;
+		}
+
+		.stroke
+		{
+			width: 100%;
+			height: 100%;
+			background-color: $line-strong;
+			transform: scaleX( 0 );
+			// retracting: away from the part, towards the label
+			transform-origin: 100% 50%;
+			transition: transform 300ms $ease-in, background-color $t-fast $ease-out;
+		}
+
+		// the tail of a label on the left runs right to left
+		.leader.towards-left .stroke { transform-origin: 0% 50%; }
+
+		.reticle
+		{
+			position: absolute;
+			width: 14px;
+			height: 14px;
+			margin-left: -7px;
+			margin-top: -7px;
+			border: 2px solid $text;
+			border-radius: 7px;
+			// The panel colour inside the ring keeps it seen on any part: an ink ring on dark skin or dark glasses
+			// (light theme), a cream one on a white shirt (dark theme)
+			background-color: $bg-panel;
+			pointer-events: all;
+			cursor: pointer;
+			opacity: 0;
+			transform: scale( 0 );
+			transition: transform 300ms $ease-in, opacity 300ms $ease-in, border-color $t-fast $ease-out;
+		}
+
+		.tag
+		{
+			position: absolute;
+			flex-direction: column;
+			justify-content: center;
+			min-height: 48px;
+			padding: 2px 8px;
+			pointer-events: all;
+			cursor: pointer;
+			opacity: 0;
+			transform: translateX( -8px );
+			transition: opacity 250ms $ease-in 100ms, transform 250ms $ease-in 100ms, background-color $t-fast $ease-out;
+		}
+
+		.type
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			line-height: 20px;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+			white-space: nowrap;
+		}
+
+		.name
+		{
+			font-family: $font-body;
+			font-size: 22px;
+			font-weight: 700;
+			line-height: 26px;
+			letter-spacing: 0.03em;
+			color: $text;
+			white-space: nowrap;
+		}
+
+		.hint
+		{
+			display: none;
+			font-family: $font-body;
+			font-size: 16px;
+			font-weight: 500;
+			color: $text-2;
+			white-space: nowrap;
+		}
+
+		// A label on the left of the body reads towards it: right-aligned
+		&.on-left .tag { align-items: flex-end; }
+
+		.tracker
+		{
+			position: absolute;
+			pointer-events: none;
+			opacity: 0;
+			transform: scale( 0.25 );
+			transition: transform 300ms $ease-in, opacity 300ms $ease-in;
+		}
+
+		.corner
+		{
+			position: absolute;
+			width: 12px;
+			height: 12px;
+			border-color: $gold;
+
+			&.top-left { top: 0; left: 0; border-top: 2px solid $gold; border-left: 2px solid $gold; }
+			&.top-right { top: 0; right: 0; border-top: 2px solid $gold; border-right: 2px solid $gold; }
+			&.bottom-left { bottom: 0; left: 0; border-bottom: 2px solid $gold; border-left: 2px solid $gold; }
+			&.bottom-right { bottom: 0; right: 0; border-bottom: 2px solid $gold; border-right: 2px solid $gold; }
+		}
+
+		// On screen: the reticle grows in, the line draws out from the part, the label lands as the line arrives
+		&.in
+		{
+			.reticle
+			{
+				opacity: 1;
+				transform: scale( 1 );
+				transition: transform 300ms $ease-out, opacity 300ms $ease-out, border-color $t-fast $ease-out;
+			}
+
+			.stroke
+			{
+				transform: scaleX( 1 );
+				transform-origin: 0% 50%;
+				transition: transform 350ms $ease-out, background-color $t-fast $ease-out;
+			}
+
+			.leader.towards-left .stroke { transform-origin: 100% 50%; }
+
+			.tag
+			{
+				opacity: 1;
+				transform: translateX( 0px );
+				transition: opacity 300ms $ease-out 150ms, transform 300ms $ease-out 150ms, background-color $t-fast $ease-out;
+			}
+		}
+
+		&.hover
+		{
+			.reticle { border-color: $gold; transform: scale( 1.2 ); }
+			.stroke { background-color: $text; }
+			.tag { background-color: $bg-panel; }
+			.type { color: $text; }
+		}
+
+		// Behind the body, round the far side, or another part open: retracted and out of reach
+		&.hidden
+		{
+			pointer-events: none;
+
+			.reticle, .tag { pointer-events: none; opacity: 0; }
+			.reticle { transform: scale( 0 ); transition: transform 300ms $ease-in, opacity 300ms $ease-in; }
+			.stroke { transform: scaleX( 0 ); transition: transform 300ms $ease-in; }
+			.tag { transform: translateX( 0px ); transition: opacity 250ms $ease-in 100ms; }
+		}
+
+		// Its part is open: the corners frame it in gold, the line runs to the panel
+		&.focused
+		{
+			.reticle { opacity: 0; transform: scale( 0 ); pointer-events: none; transition: transform 200ms $ease-in, opacity 200ms $ease-in; }
+			.tag { display: none; }
+			.stroke { background-color: $gold; }
+
+			.tracker
+			{
+				opacity: 1;
+				transform: scale( 1 );
+				transition: transform 300ms $ease-out, opacity 300ms $ease-out;
+			}
+
+			// Open but not placed (a cycler or the face sculpt shows the part instead, or it is behind the camera):
+			// the corners go with the rest rather than stay where they were last put
+			&.hidden .tracker
+			{
+				opacity: 0;
+				transform: scale( 0.25 );
+				transition: transform 300ms $ease-in, opacity 300ms $ease-in;
+			}
+		}
+
+		// Nothing to adjust on this model: dimmed, a hint instead of the name
+		&.inert
+		{
+			.tag, .reticle { cursor: default; }
+			.name { color: $text-3; }
+
+			&.hover
+			{
+				.reticle { border-color: $text-3; transform: scale( 1 ); }
+				.hint { display: flex; }
+			}
+		}
+	}
+
+	// Reduce motion: fades only
+	&.reduce-motion .picasso-callout
+	{
+		.stroke, .tag, .reticle, .tracker { transform: none; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

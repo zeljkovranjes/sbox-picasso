@@ -1,0 +1,120 @@
+/// <summary>
+/// The frame every page sits in: a 520px panel down the right side of the screen.
+/// - Header (72px): the page title in the display style with a 48px gold hairline under it that grows in, and the
+///   page's icon tools on the right (<see cref="Tools"/>: undo, redo, help …).
+/// - The search field under it (Ctrl+F or / focuses it; the page reads <see cref="SearchChanged"/>).
+/// - A scrolling body (<see cref="Body"/>, padding 24) with a thin visible scrollbar.
+/// - A footer (72px, <see cref="Footer"/>) with the actions, the primary on the right; hidden while empty.
+/// Enter: x +24→0 with opacity (300ms), the title's letters flicker, the first 8 rows stagger in; exit: x +16 and
+/// fade (200ms) via <see cref="Leave"/>.
+/// </summary>
+public sealed class PicassoPageFrame : Sandbox.UI.Panel
+{
+	const float ExitSeconds = 0.2f;
+
+	Sandbox.UI.Label _title;
+	Sandbox.UI.TextEntry _search;
+	string _query = "";
+	string _typed = "";
+	bool _staggered;
+	float _leftAt = -1f;
+
+	public Sandbox.UI.Panel Tools { get; private set; }
+	public Sandbox.UI.Panel Body { get; private set; }
+	public Sandbox.UI.Panel Footer { get; private set; }
+
+	/// <summary>Told the search text (lower case, trimmed) as it changes.</summary>
+	public System.Action<string> SearchChanged { get; set; }
+
+	/// <param name="search">The search field's placeholder ("Search parts"), or "" for none.</param>
+	public PicassoPageFrame( string title, string search )
+	{
+		AddClass( "picasso-page" );
+
+		var header = AddChild<Sandbox.UI.Panel>( "page-header" );
+		var titles = header.AddChild<Sandbox.UI.Panel>( "page-titles" );
+		_title = titles.AddChild( new Sandbox.UI.Label( title ) );
+		_title.AddClass( "page-title" );
+		titles.AddChild<Sandbox.UI.Panel>( "page-hairline" );
+		Tools = header.AddChild<Sandbox.UI.Panel>( "page-tools" );
+
+		if ( search != "" )
+		{
+			var field = AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
+			PicassoIcons.Add( field, "search" );
+			_search = field.AddChild( new Sandbox.UI.TextEntry() );
+			_search.AddClass( "picasso-search" );
+			_search.Placeholder = search;
+			field.AddChild( new Sandbox.UI.Label( "Ctrl+F" ) ).AddClass( "picasso-kbd" );
+		}
+
+		Body = AddChild<Sandbox.UI.Panel>( "page-body picasso-scroll" );
+		Footer = AddChild<Sandbox.UI.Panel>( "page-footer" );
+	}
+
+	public string Title
+	{
+		get => _title.Text;
+		set
+		{
+			if ( _title.Text == value ) return;
+			_title.Text = value;
+			PicassoMotion.Flicker( _title );
+		}
+	}
+
+	/// <summary>The search text, lower case.</summary>
+	public string Query => _query;
+
+	/// <summary>Puts the keyboard in the search field (Ctrl+F, /); false when the page has none.</summary>
+	public bool FocusSearch()
+	{
+		if ( _search is null ) return false;
+		_search.Focus();
+		return true;
+	}
+
+	public void ClearSearch()
+	{
+		if ( _search is not null ) _search.Text = "";
+	}
+
+	/// <summary>Plays the exit, then deletes the frame.</summary>
+	public void Leave()
+	{
+		if ( _leftAt >= 0f ) return;
+		_leftAt = RealTime.Now;
+		AddClass( "leaving" );
+	}
+
+	public bool IsLeaving => _leftAt >= 0f;
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( _leftAt >= 0f && RealTime.Now - _leftAt > ExitSeconds )
+		{
+			Delete( true );
+			return;
+		}
+
+		// The page fills its body after building the frame: its first rows stagger in on the first frame
+		if ( !_staggered )
+		{
+			_staggered = true;
+			PicassoMotion.Stagger( Body );
+		}
+		Footer.SetClass( "empty", !Footer.HasChildren );
+
+		if ( _search is null ) return;
+		var typed = _search.Text ?? "";
+		if ( typed == _typed ) return;
+		_typed = typed;
+		var query = typed.Trim().ToLowerInvariant();
+		if ( query == _query ) return;
+
+		_query = query;
+		var changed = SearchChanged;
+		if ( changed is not null ) changed( query );
+	}
+}

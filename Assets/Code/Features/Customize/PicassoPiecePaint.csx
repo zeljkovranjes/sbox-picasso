@@ -1,0 +1,227 @@
+/// <summary>
+/// One piece of the body painted on its own (the chest, the legs, the hands, the feet), though the whole body shares
+/// one skin material. The piece's skin is drawn by one of:
+/// - the body's own mesh for it (the citizen's Chest, Legs, Hands and Feet are body groups): it is handed over to a
+///   copy of the body, bone-merged onto it, that shows only that piece, in the paint; the body's own piece steps
+///   aside meanwhile, so the part is always there, only in its new colour;
+/// - clothing that brings its own skin for it (the citizen's underpants bring the legs, and the Dresser hides the
+///   body's legs): the paint goes over that clothing's skin;
+/// - with no group of its own on this model, the whole body's skin.
+/// Everything goes back the moment the paint does. Each body wearing a look has its own (yours, other players').
+/// </summary>
+public sealed class PicassoPiecePaint
+{
+	const string SkinTarget = "skin";
+	const string ClothingTag = "clothing";
+
+	string _key;
+	List<string> _groupNames;
+	List<string> _bones;
+	PicassoBodyChoices _choices = new PicassoBodyChoices();
+	PicassoPaintMaterial _material = new PicassoPaintMaterial();
+
+	SkinnedModelRenderer _body;
+	// The model's body group for the piece ("" for none) and its choice that shows nothing
+	string _group = "";
+	int _hidden = -1;
+	// A bone inside the piece, to tell which clothing covers it
+	string _bone = "";
+	// The choice the body showed before the copy took over (-1 while the body shows its own), and the copy
+	int _shown = -1;
+	GameObject _copyObject;
+	SkinnedModelRenderer _copy;
+	SkinnedModelRenderer _clothing;
+	bool _lookedForClothing;
+	bool _onBody;
+
+	/// <param name="key">The piece: "chest", "legs", "hands" or "feet".</param>
+	/// <param name="groupNames">Body-group names that are this piece, any case, most likely first.</param>
+	/// <param name="bones">Bone names inside the piece, most specific first.</param>
+	public PicassoPiecePaint( string key, List<string> groupNames, List<string> bones )
+	{
+		_key = key;
+		_groupNames = groupNames;
+		_bones = bones;
+	}
+
+	public string Key => _key;
+
+	/// <summary>Keeps to <paramref name="body"/>: a new one (a respawn) starts afresh.</summary>
+	public void Follow( SkinnedModelRenderer body )
+	{
+		if ( _body == body ) return;
+
+		Release();
+		_body = body;
+		FindPiece( body );
+	}
+
+	/// <summary>Whether its material must be made again.</summary>
+	public bool Stale( PicassoPaint paint, string skin ) => _material.Stale( paint, -1, skin );
+
+	/// <summary>Makes its material over <paramref name="worn"/> (the body's skin now) and puts it where it is worn.</summary>
+	public void Make( PicassoPaint paint, string skin, Material worn, PicassoFinishes finishes )
+	{
+		_material.Make( paint, -1, skin, worn, finishes );
+		var made = _material.Made;
+		if ( made is null ) return;
+
+		if ( _copy is not null && _copy.IsValid() ) _copy.SetMaterialOverride( made, SkinTarget );
+		if ( _clothing is not null && _clothing.IsValid() ) _clothing.SetMaterialOverride( made, SkinTarget );
+		if ( _onBody ) _body.SetMaterialOverride( made, SkinTarget );
+		_lookedForClothing = false;
+	}
+
+	/// <summary>Sets its colour when the paint's colour changed.</summary>
+	public void Colour( PicassoPaint paint, PicassoFinishes finishes, PicassoFaceColours colours ) => _material.Colour( paint, finishes, colours );
+
+	/// <summary>
+	/// Keeps the paint worn, every frame: hands the piece to the copy when the body shows its own, takes it back over if
+	/// something showed the body's again (a re-dress), else paints the clothing that brings it, else the whole skin.
+	/// </summary>
+	public void Wear()
+	{
+		var made = _material.Made;
+		if ( made is null || !_body.IsValid() ) return;
+
+		if ( _group == "" )
+		{
+			if ( !_onBody ) _body.SetMaterialOverride( made, SkinTarget );
+			_onBody = true;
+			return;
+		}
+
+		var current = _body.GetBodyGroup( _group );
+		if ( _shown >= 0 )
+		{
+			if ( current != _hidden ) Hand( current );
+			if ( _copy is not null && _copy.IsValid() && _copy.MaterialGroup != _body.MaterialGroup ) _copy.MaterialGroup = _body.MaterialGroup;
+			return;
+		}
+
+		if ( current != _hidden )
+		{
+			Hand( current );
+			return;
+		}
+
+		// The body shows nothing here: clothing brings this piece's skin
+		if ( (_clothing is null || !_clothing.IsValid()) && !_lookedForClothing ) FindClothing( made );
+	}
+
+	/// <summary>Puts everything back: the body's own piece, its clothing's skin, no copy.</summary>
+	public void Release()
+	{
+		if ( _body is not null && _body.IsValid() )
+		{
+			if ( _shown >= 0 ) _body.SetBodyGroup( _group, _shown );
+			if ( _onBody ) _body.SetMaterialOverride( null, SkinTarget );
+		}
+		if ( _clothing is not null && _clothing.IsValid() ) _clothing.SetMaterialOverride( null, SkinTarget );
+		if ( _copyObject is not null && _copyObject.IsValid() ) _copyObject.Destroy();
+
+		_copyObject = null;
+		_copy = null;
+		_clothing = null;
+		_shown = -1;
+		_onBody = false;
+		_lookedForClothing = false;
+		_material.Forget();
+	}
+
+	// Hands the piece the body shows as <paramref name="choice"/> to the copy, made on first need
+	void Hand( int choice )
+	{
+		_shown = choice;
+		_body.SetBodyGroup( _group, _hidden );
+
+		if ( _copy is null || !_copy.IsValid() )
+		{
+			_copyObject = new GameObject( _body.GameObject, true, "Picasso paint: " + _key );
+			_copyObject.NetworkMode = NetworkMode.Never;
+			_copy = _copyObject.Components.Create<SkinnedModelRenderer>();
+			_copy.Model = _body.Model;
+			_copy.BoneMergeTarget = _body;
+			_copy.MaterialGroup = _body.MaterialGroup;
+			_copy.SetMaterialOverride( _material.Made, SkinTarget );
+		}
+
+		// Only this piece: every other group on its choice that shows nothing
+		foreach ( var bodyPart in _body.Model.BodyParts )
+			_copy.SetBodyGroup( bodyPart.Name, bodyPart.Name == _group ? choice : Hidden( bodyPart.Name ) );
+	}
+
+	// Which body group is this piece, and whether every other group can show nothing (or the copy would draw them
+	// again); a model where it can't paints the whole skin instead
+	void FindPiece( SkinnedModelRenderer body )
+	{
+		_group = "";
+		_hidden = -1;
+		_bone = "";
+		var model = body.Model;
+
+		foreach ( var name in _groupNames )
+		{
+			foreach ( var bodyPart in model.BodyParts )
+				if ( _group == "" && bodyPart.Name.ToLowerInvariant() == name.ToLowerInvariant() ) _group = bodyPart.Name;
+		}
+
+		if ( _group != "" )
+		{
+			foreach ( var bodyPart in model.BodyParts )
+				if ( Hidden( bodyPart.Name ) < 0 ) _group = "";
+		}
+		if ( _group != "" ) _hidden = Hidden( _group );
+
+		var bones = new HashSet<string>();
+		for ( int b = 0; b < model.BoneCount; b++ ) bones.Add( model.GetBoneName( b ) );
+		foreach ( var bone in _bones )
+			if ( _bone == "" && bones.Contains( bone ) ) _bone = bone;
+	}
+
+	// A group's choice that shows nothing, or -1
+	int Hidden( string group )
+	{
+		foreach ( var bodyPart in _body.Model.BodyParts )
+		{
+			if ( bodyPart.Name != group ) continue;
+
+			var index = 0;
+			foreach ( var choice in bodyPart.Choices )
+			{
+				if ( !_choices.Shows( choice.Name ) ) return index;
+				index++;
+			}
+		}
+		return -1;
+	}
+
+	// The clothing that brings this piece's skin: worn on the body, with a body-skin material, around the piece's bone
+	void FindClothing( Material made )
+	{
+		_lookedForClothing = true;
+		if ( _bone == "" ) return;
+
+		var inside = _body.SceneModel.GetBoneWorldTransform( _bone ).Position;
+		foreach ( var renderer in _body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( false ) )
+		{
+			if ( !renderer.GameObject.Tags.Has( ClothingTag ) || !HasSkin( renderer.Model ) ) continue;
+			if ( !renderer.Bounds.Contains( inside ) ) continue;
+
+			_clothing = renderer;
+			_clothing.SetMaterialOverride( made, SkinTarget );
+			return;
+		}
+	}
+
+	// Whether a model brings body skin: one of its materials is a body's
+	static bool HasSkin( Model model )
+	{
+		foreach ( var material in model.Materials )
+		{
+			var name = material.Name.ToLowerInvariant();
+			if ( name.Contains( "/bodies/" ) || name.Contains( "skin" ) ) return true;
+		}
+		return false;
+	}
+}

@@ -1,0 +1,606 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The Dresser over your character: the parts' world labels (Customize's callouts, their own stylesheet), the picker
+// beside a clicked label (a large panel: scope switch, search, a grid of cards, a pager), the picked cosmetic's colour
+// panel on the right, and the worn bar along the bottom. The gizmo is drawn in the world (PicassoTransformGizmo). The
+// mouse passes through everywhere else.
+
+@mixin picasso-theme
+{
+	.picasso-dresser
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+		color: $text;
+
+		.hidden { display: none; }
+
+		// The labels step back while the picker is open (it stands where they are)
+		.picasso-callouts
+		{
+			transition: opacity $t-base $ease-out;
+
+			&.behind-picker { opacity: 0; pointer-events: none; }
+		}
+
+		// The picker, beside its label
+		.shelf-menu
+		{
+			position: absolute;
+			width: 600px;
+			height: 760px;
+			max-height: 92%;
+			flex-direction: column;
+			gap: 12px;
+			padding: 16px 24px 16px 24px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation: picasso-dresser-menu-in $t-base $ease-out 1;
+		}
+
+		.menu-head
+		{
+			flex-shrink: 0;
+			flex-direction: column;
+		}
+
+		.menu-type
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.menu-title
+		{
+			font-family: $font-body;
+			font-size: 30px;
+			font-weight: 500;
+			line-height: 36px;
+			letter-spacing: 0.04em;
+			text-transform: uppercase;
+		}
+
+		.found
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		// The cards, four to a row
+		.menu-items
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 8px;
+		}
+
+		.item
+		{
+			position: relative;
+			width: 128px;
+			height: 160px;
+			flex-direction: column;
+			align-items: center;
+			padding: 8px;
+			gap: 4px;
+			border: 1px solid $line;
+			background-color: $bg-sunken;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out, background-color $t-fast $ease-out;
+
+			&:hover
+			{
+				border-color: $gold;
+				background-color: $bg-raised;
+
+				.picture { transform: scale( 1.03 ); }
+			}
+
+			&:active { transform: translateY( 1px ); }
+
+			&.worn
+			{
+				border-color: $gold-muted;
+				border-shape: polygon( 0px 0px, calc( 100% - 12px ) 0px, 100% 12px, 100% 100%, 0px 100% );
+			}
+		}
+
+		.picture
+		{
+			width: 104px;
+			height: 104px;
+			flex-shrink: 0;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+			transition: transform 300ms $ease-out;
+
+			// A thumbnail that came out as the engine's error model: the item's initials and its part's badge on a tile
+			&.no-picture
+			{
+				position: relative;
+				justify-content: center;
+				align-items: center;
+				background-color: $bg-raised;
+				border: 1px solid $line-strong;
+			}
+
+			.initials
+			{
+				font-family: $font-body;
+				font-size: 40px;
+				font-weight: 700;
+				letter-spacing: 2px;
+				color: $text;
+			}
+
+			.part-badge
+			{
+				position: absolute;
+				right: 4px;
+				bottom: 4px;
+				width: 32px;
+				height: 32px;
+				background-size: 100%;
+				background-repeat: no-repeat;
+			}
+		}
+
+		.item-name
+		{
+			width: 100%;
+			font-family: $font-body;
+			font-size: 16px;
+			font-weight: 500;
+			line-height: 20px;
+			text-align: center;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			color: $text;
+		}
+
+		.worn-mark
+		{
+			position: absolute;
+			top: 6px;
+			left: 6px;
+			min-width: 24px;
+			height: 24px;
+			padding: 0 4px;
+			justify-content: center;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			color: $on-gold;
+			background-color: $gold;
+		}
+
+		// The picked cosmetic's colour, beside your character on the right
+		.cosmetic-paint
+		{
+			position: absolute;
+			right: 32px;
+			top: 50%;
+			transform: translateY( -50% );
+			width: 440px;
+			max-height: 88%;
+			flex-direction: column;
+			gap: 8px;
+			padding: 16px 24px 24px 24px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			overflow-y: scroll;
+			animation: picasso-dresser-paint-in $t-enter $ease-out 1;
+
+			&.tucked { display: none; }
+		}
+
+		.own-colours, .cosmetic-skins, .skin-look
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		// The cosmetic's skins: "As made" and each skin, the one in use gold with a bar and a clipped corner
+		.skins-head
+		{
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			margin-top: 8px;
+
+			.paint-heading { margin-top: 0; }
+		}
+
+		.skins-list
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			max-height: 228px;
+			overflow-y: scroll;
+		}
+
+		.skin-row
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			padding: 0 4px 0 12px;
+			gap: 8px;
+			border-left: 2px solid transparent;
+			cursor: pointer;
+			transition: background-color $t-fast $ease-out;
+
+			&:hover { background-color: $bg-raised; }
+
+			&.picked
+			{
+				border-left: 2px solid $gold;
+				background-color: $bg-raised;
+				border-shape: polygon( 0 0, calc( 100% - 10px ) 0, 100% 10px, 100% 100%, 0 100% );
+				.skin-name { color: $gold-text; }
+			}
+		}
+
+		.skin-name
+		{
+			flex-grow: 1;
+			font-family: $font-body;
+			font-size: 17px;
+			font-weight: 700;
+			color: $text;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.skin-tools
+		{
+			flex-direction: row;
+			flex-shrink: 0;
+		}
+
+		.skin-rename, .skin-hex
+		{
+			flex-grow: 1;
+			height: $hit;
+			padding: 0 12px;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: 17px;
+			color: $text;
+			background-color: $bg-sunken;
+			border: 1px solid $line-strong;
+
+			&:focus { border: 2px solid $gold; padding: 0 11px; }
+		}
+
+		.skin-colour-field
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-grow: 1;
+			gap: 8px;
+
+			.picasso-swatch { width: 40px; height: 40px; }
+			.picasso-swatch .swatch-strike { top: 18px; width: 46px; }
+		}
+
+		.skin-look .hidden, .own-colours.hidden, .skin-look.hidden { display: none; }
+
+		.paint-header { flex-direction: column; margin-bottom: 4px; }
+
+		.paint-type, .paint-heading
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.paint-heading { margin-top: 8px; }
+
+		.paint-title
+		{
+			font-family: $font-body;
+			font-size: 24px;
+			font-weight: 700;
+			line-height: 30px;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.paint-parts
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+
+		.part-chip
+		{
+			height: $hit;
+			padding: 0 12px;
+			align-items: center;
+			border: 1px solid $line-strong;
+			cursor: pointer;
+			transition: background-color $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { background-color: $bg-raised; }
+
+			&.on
+			{
+				border: 2px solid $gold;
+				padding: 0 11px;
+				.part-chip-text { color: $gold-text; }
+			}
+		}
+
+		.part-chip-text
+		{
+			font-family: $font-body;
+			font-size: 16px;
+			font-weight: 700;
+			color: $text;
+			white-space: nowrap;
+		}
+
+		.paint-hint
+		{
+			font-family: $font-body;
+			font-size: 16px;
+			font-weight: 500;
+			line-height: 22px;
+			color: $text-2;
+		}
+
+		// The finishes: circles in their colours, the picked one ringed in gold
+		.swatches
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+
+		.swatch
+		{
+			width: 36px;
+			height: 36px;
+			border-radius: 18px;
+			border: 1px solid $line-strong;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out;
+
+			&:hover { transform: scale( 1.1 ); border-color: $text; }
+			&.picked { border: 3px solid $gold; }
+			&.own { background-color: $logo-cream; }
+		}
+
+		// The colour: a field with its swatch and hex; a click opens the picker
+		.colour-field
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+			height: $row;
+			padding: 0 12px 0 6px;
+			background-color: $bg-sunken;
+			border: 1px solid $line-strong;
+			border-radius: 4px;
+			cursor: pointer;
+
+			&:hover { border-color: $text-2; }
+
+			.picasso-icon { margin-left: auto; background-tint: $text-2; }
+		}
+
+		.colour-field-swatch
+		{
+			width: 32px;
+			height: 32px;
+			border: 1px solid $line-strong;
+		}
+
+		.colour-field-hex
+		{
+			font-family: $font-ui;
+			font-size: 17px;
+			font-weight: 500;
+			letter-spacing: 0.03em;
+		}
+
+		// The strips under "Fine tune"
+		.picasso-slider.hue .bar, .picasso-slider.strength .bar
+		{
+			top: 3px;
+			height: 12px;
+		}
+
+		.picasso-slider.hue .fill, .picasso-slider.strength .fill { display: none; }
+
+		.picasso-slider.hue .bar
+		{
+			background-image: linear-gradient( to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000 );
+		}
+
+		.picasso-slider.hue .knob, .picasso-slider.strength .knob
+		{
+			border-radius: 9px;
+			transform: none;
+			width: 18px;
+			height: 18px;
+			margin-left: -9px;
+			top: 0px;
+		}
+
+		// What the gizmo is doing and its keys, over the bar
+		.status
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 128px;
+			justify-content: center;
+			text-align: center;
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.06em;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		// The worn bar along the bottom (not ".bar": the colour strips have one inside them)
+		.worn-bar
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 32px;
+			transform: translateX( -50% );
+			flex-direction: row;
+			align-items: center;
+			gap: 24px;
+			height: 80px;
+			padding: 0 16px 0 24px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+		}
+
+		.bar-group, .pose { flex-direction: column; }
+
+		.bar-type
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.count
+		{
+			font-family: $font-ui;
+			font-size: 17px;
+			font-weight: 500;
+			font-variant-numeric: tabular-nums;
+			color: $text;
+
+			&.full { color: $red-text; }
+		}
+
+		.slots
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.slot
+		{
+			width: 48px;
+			height: 48px;
+			border: 1px dashed $line-strong;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+			cursor: default;
+			transition: transform $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&.filled
+			{
+				border: 1px solid $line-strong;
+				background-color: $bg-sunken;
+				cursor: pointer;
+
+				&:hover { border-color: $text; transform: translateY( -1px ); }
+			}
+
+			&.picked
+			{
+				border: 2px solid $gold;
+				border-shape: polygon( 0px 0px, calc( 100% - 10px ) 0px, 100% 10px, 100% 100%, 0px 100% );
+			}
+		}
+
+		.bar-picked
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 4px;
+			width: 300px;
+		}
+
+		.worn-name
+		{
+			flex-grow: 1;
+			font-family: $font-body;
+			font-size: 17px;
+			font-weight: 700;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+
+			// The hint when nothing is picked wraps to a second line rather than losing its end
+			&.empty { font-weight: 500; color: $text-2; white-space: normal; line-height: 20px; }
+		}
+
+		.pose-stepper
+		{
+			flex-direction: row;
+			align-items: center;
+		}
+
+		.pose-name
+		{
+			width: 120px;
+			justify-content: center;
+			font-family: $font-body;
+			font-size: 17px;
+			font-weight: 700;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			cursor: pointer;
+		}
+	}
+}
+
+@keyframes picasso-dresser-menu-in
+{
+	0% { opacity: 0; transform: translateY( 8px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@keyframes picasso-dresser-paint-in
+{
+	0% { opacity: 0; transform: translate( 24px, -50% ); }
+	100% { opacity: 1; transform: translate( 0px, -50% ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

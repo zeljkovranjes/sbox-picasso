@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="19 15 34 34" width="68" height="68">
+<!-- The slider's handle: the gold diamond from the panel's diamond-slider drawing, outlined in near-black. -->
+<path d="M36 17L51 32L36 47L21 32Z" fill="#E8B84E"/>
+<path d="M36 17L36 32L21 32Z" fill="#F4D27C"/>
+<path d="M36 32L51 32L36 47Z" fill="#C65E48"/>
+<path d="M36 17L51 32L36 47L21 32Z" fill="none" stroke="#17181C" stroke-width="3.5" stroke-linejoin="bevel"/>
+<path d="M36 24V40" stroke="#17181C" stroke-width="2" stroke-linecap="square"/>
+</svg>

@@ -1,0 +1,227 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// A cycling part (Head, Torso, Arms, Hands, Legs, Feet): two arrow buttons either side of the part, and its paint
+// (finishes, a hue strip and a strength strip) in a small panel above it or upright beside it. Placed from code every
+// frame. Appears as the camera arrives: invisible for the first half of the flight.
+
+@mixin picasso-theme
+{
+	.picasso-part-cycler
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+		animation: picasso-cycler-in 700ms $ease-out 1;
+
+		.arrow
+		{
+			position: absolute;
+			width: 56px;
+			height: 56px;
+			margin-left: -28px;
+			margin-top: -28px;
+			justify-content: center;
+			align-items: center;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out, transform $t-fast $ease-out;
+
+			.picasso-icon
+			{
+				width: 28px;
+				height: 28px;
+				background-tint: $text;
+			}
+
+			&:hover
+			{
+				border-color: $gold;
+				.picasso-icon { background-tint: $gold-text; }
+			}
+
+			&:active { transform: translateY( 1px ); }
+		}
+
+		&.no-steps .arrow { display: none; }
+
+		// The part's paint: centred over the part, its bottom edge at the point it is placed at
+		.look
+		{
+			position: absolute;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			padding: 16px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			transform: translate( -50%, -100% );
+			pointer-events: all;
+
+			&.unpainted { display: none; }
+		}
+
+		// The finishes, circles in their colours; the picked one ringed in gold; then the other parts to match
+		.swatches
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.swatch
+		{
+			width: 40px;
+			height: 40px;
+			flex-shrink: 0;
+			border-radius: 20px;
+			border: 1px solid $line-strong;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { transform: scale( 1.1 ); border-color: $text; }
+			&.picked { border: 3px solid $gold; }
+			&.skin { background-color: #c9906e; }
+		}
+
+		// Any colour, through the picker: square, so it reads apart from the finishes' circles
+		.colour-pick
+		{
+			width: 40px;
+			height: 40px;
+			transition: transform $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			.swatch-strike { top: 18px; width: 46px; }
+
+			&:hover { transform: scale( 1.08 ); border-color: $gold; }
+		}
+
+		.divider
+		{
+			width: 1px;
+			height: 24px;
+			margin: 0px 4px;
+			background-color: $line;
+		}
+
+		.match
+		{
+			width: 40px;
+			height: 40px;
+			flex-shrink: 0;
+			background-size: 100%;
+			background-repeat: no-repeat;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out;
+
+			&:hover { transform: scale( 1.1 ); }
+		}
+
+		// The colour strips: a 12px gradient bar with a round handle in the colour it gives
+		.picasso-slider
+		{
+			flex-grow: 0;
+			width: 320px;
+			min-width: 0;
+			height: 28px;
+			gap: 0;
+
+			.track { height: 24px; }
+
+			.bar
+			{
+				top: 6px;
+				height: 12px;
+				border: 1px solid $line-strong;
+			}
+
+			.fill, .number, .default-tick { display: none; }
+
+			.knob
+			{
+				top: 3px;
+				width: 18px;
+				height: 18px;
+				margin-left: -9px;
+				border-radius: 9px;
+				border: 2px solid $ink;
+				box-shadow: 0px 0px 0px 1px $text;
+				transform: none;
+			}
+
+			&:hover .knob { transform: scale( 1.15 ); }
+			&.dragging .knob { transform: scale( 1.25 ); }
+		}
+
+		.hue .bar
+		{
+			background-image: linear-gradient( to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000 );
+		}
+
+		// Beside the part (the Torso and below): upright, the finishes in a column, then the two strips standing; its
+		// near edge at its point, vertically centred on it, standing out to the left on the left side
+		&.beside
+		{
+			.look
+			{
+				flex-direction: row;
+				align-items: stretch;
+				gap: 12px;
+				transform: translateY( -50% );
+			}
+
+			.swatches { flex-direction: column; }
+
+			.divider
+			{
+				width: 24px;
+				height: 1px;
+				margin: 4px 0px;
+			}
+
+			.picasso-slider
+			{
+				width: 28px;
+				height: 320px;
+
+				.track { width: 24px; height: auto; }
+
+				.bar
+				{
+					left: 6px;
+					top: 0;
+					bottom: 0;
+					width: 12px;
+					height: auto;
+				}
+
+				.knob
+				{
+					left: 3px;
+					margin-left: 0;
+					margin-top: -9px;
+				}
+			}
+
+			.hue .bar
+			{
+				background-image: linear-gradient( to top, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000 );
+			}
+		}
+
+		&.beside.beside-left .look { transform: translate( -100%, -50% ); }
+	}
+}
+
+@keyframes picasso-cycler-in
+{
+	0% { opacity: 0; }
+	50% { opacity: 0; }
+	100% { opacity: 1; }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

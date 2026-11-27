@@ -1,0 +1,94 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// A part's panel beside it: the quiet page surface (1px frame), a type line and the part's name, a search field when
+// there is a lot, then the sections (Basic open, the rest folded). The controls are the shared ones
+// (PicassoControls.scss); this sheet only lays the panel out. It enters as the camera arrives: invisible for the
+// first half of the flight, then x +24→0 with opacity.
+
+@mixin picasso-theme
+{
+	.picasso-part-panel
+	{
+		position: absolute;
+		width: 440px;
+		max-height: 760px;
+		flex-direction: column;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		color: $text;
+		pointer-events: all;
+		animation: picasso-part-in 700ms $ease-out 1;
+
+		.part-header
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			min-height: $header-h;
+			padding: 12px 16px 8px 24px;
+		}
+
+		.part-titles
+		{
+			flex-grow: 1;
+			flex-direction: column;
+		}
+
+		.part-type
+		{
+			font-family: $font-ui;
+			font-size: 16px;
+			font-weight: 500;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.part-title
+		{
+			font-family: $font-body;
+			font-size: 30px;
+			font-weight: 500;
+			line-height: 36px;
+			letter-spacing: 0.04em;
+			text-transform: uppercase;
+		}
+
+		.part-revert
+		{
+			display: none;
+			&.shown { display: flex; }
+		}
+
+		.part-search
+		{
+			margin: 0 24px 8px 24px;
+			&.hidden { display: none; }
+		}
+
+		.part-rows
+		{
+			flex-direction: column;
+			flex-shrink: 1;
+			gap: 8px;
+			padding: 8px 24px 24px 24px;
+		}
+
+		// A row whose control takes the whole width under its name (a segmented control)
+		.picasso-row.stacked
+		{
+			.row-label { width: 100%; min-height: 32px; }
+			.picasso-segmented { margin-bottom: 8px; }
+		}
+	}
+}
+
+@keyframes picasso-part-in
+{
+	0% { opacity: 0; transform: translateX( 24px ); }
+	50% { opacity: 0; transform: translateX( 24px ); }
+	100% { opacity: 1; transform: translateX( 0px ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

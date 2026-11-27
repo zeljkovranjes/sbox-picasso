@@ -1,0 +1,48 @@
+// Picasso's design tokens that don't change with the theme: type, spacing, sizes, motion. The colours live in
+// PicassoThemeDark.scss / PicassoThemeLight.scss under the same names; a stylesheet puts its coloured rules in
+// `@mixin picasso-theme { … }` and ends with `@import "/Code/Core/Controls/PicassoThemeApply.scss";`, which
+// includes them once under `.theme-dark` and once under `.theme-light` (the class on the menu's root).
+
+// Type: Roboto Mono for labels, values and numbers; Gothic A1 for names, body text and buttons (also the display
+// style: no static Roboto Light ships). Sizes in px at 1080p; nothing a player reads is under 16px (kbd chips 14).
+$font-ui: "Roboto Mono";
+$font-body: "Gothic A1";
+
+// Spacing scale
+$s-1: 4px;
+$s-2: 8px;
+$s-3: 12px;
+$s-4: 16px;
+$s-5: 24px;
+$s-6: 32px;
+$s-7: 48px;
+$s-8: 64px;
+
+// Sizes
+$hit: 40px;           // smallest hit target
+$row: 44px;           // a list or property row
+$button-h: 52px;      // a primary / secondary button
+$page-w: 520px;       // the page frame
+$page-wide: 640px;    // the colour picker, Paint
+$header-h: 72px;
+$footer-h: 72px;
+
+// Motion
+$t-fast: 120ms;
+$t-base: 200ms;
+$t-enter: 300ms;
+$t-exit: 200ms;
+$t-line: 400ms;
+$ease-out: cubic-bezier( 0.33, 1, 0.68, 1 );
+$ease-in: cubic-bezier( 0.32, 0, 0.67, 0 );
+$ease-io: cubic-bezier( 0.37, 0, 0.63, 1 );
+$ease-quint: cubic-bezier( 0.22, 1, 0.36, 1 );
+$ease-sine: cubic-bezier( 0.61, 1, 0.88, 1 );
+
+// The logo's colours: the same in both themes
+$logo-gold: #fab103;
+$logo-red: #e11103;
+$logo-blue: #295fc4;
+$logo-cream: #f8ebd4;
+$logo-paper: #eedab6;
+$logo-ink: #0a0706;
