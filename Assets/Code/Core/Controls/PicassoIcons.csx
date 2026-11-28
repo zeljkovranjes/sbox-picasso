@@ -1,7 +1,6 @@
 /// <summary>
-/// Where the UI's art lives. Action icons (<c>/ui/actions/</c>) are drawn in white, one stroke style, and take the
-/// theme's colour from the stylesheet (<c>background-tint</c>); section badges (<c>/ui/badges/</c>) are in the logo's
-/// colours and are never tinted.
+/// Where the UI's art lives. Action icons (<c>/ui/actions/</c>) and section icons (<c>/ui/badges/</c>) are drawn in
+/// white thin lines, one stroke style, and take the theme's colour from the stylesheet (<c>background-tint</c>).
 /// </summary>
 public static class PicassoIcons
 {

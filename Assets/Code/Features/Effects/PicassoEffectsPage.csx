@@ -1,10 +1,12 @@
 /// <summary>
 /// The Effects section: your effect library and the presets gallery in the page frame on the right
-/// (<see cref="PicassoPageFrame"/>), and the code editor (<see cref="PicassoCodeEditor"/>) on the left when you open
-/// one, its reference docked over the frame while open.
+/// (<see cref="PicassoPageFrame"/>), and the code editor (<see cref="PicassoCodeEditor"/>), a floating window with its
+/// reference as a pane inside, when you open one.
 /// - "Mine": every effect (shared by all your characters), searched by name and filtered by the body part it is on;
 ///   each row has a switch that wears it or takes it off; clicking a row opens its page (wear, rename, the actions,
-///   "Plays" and, folded, "Advanced"); right-clicking a row offers its menu. Deleting can be undone from the toast.
+///   while worn the "Settings" of the knobs its script declares (<see cref="PicassoEffectParams"/>), "Plays" and,
+///   folded, "Advanced", then "Shaders": a shader for each sprite and trail layer, <see cref="PicassoEffectsShaders"/>);
+///   right-clicking a row offers its menu. Deleting can be undone from the toast.
 /// - "Presets": the stock effects (<see cref="PicassoEffectPresets"/>), searched by words and filtered by category;
 ///   picking one shows it on your character at once (the live preview), "Use" copies it into your library and wears
 ///   it (the copy already there when it is), "Edit code" copies it and opens it in the editor.
@@ -65,7 +67,9 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 	Sandbox.UI.Label _part;
 	Sandbox.UI.Label _fault;
 	PicassoPropertyRow _wearRow;
+	PicassoEffectParams _params;
 	PicassoEffectsPlays _plays;
+	PicassoEffectsShaders _shaders;
 
 	// The footers' contents
 	Sandbox.UI.Panel _mineFoot;
@@ -102,7 +106,6 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		World = new PicassoWorldInput();
 
 		_editor = AddChild( new PicassoCodeEditor( _effects ) );
-		AddChild( _editor.Reference );
 
 		_frame = AddChild( new PicassoPageFrame( "Effects", "Search effects" ) );
 		_frame.AddClass( "effects-frame" );
@@ -120,7 +123,12 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_tabs.AddClass( "tabs" );
 		_tabs.Add( "mine", "Mine", "effects", "Your effects: wear them, change them, write your own" );
 		_tabs.Add( "presets", "Presets", "preview", "Ready-made effects: try one on, then use it or change its code" );
-		_tabs.Set( "mine", false );
+		// The tab, filter and list page you left
+		_showPresets = PicassoUiMemory.Get( "effects/tab", "mine" ) == "presets";
+		_partFilter = PicassoUiMemory.Get( "effects/part", "" );
+		_category = PicassoUiMemory.Get( "effects/category", "" );
+		_page = PicassoUiMemory.GetNumber( "effects/page", 0 );
+		_tabs.Set( _showPresets ? "presets" : "mine", false );
 		_tabs.Changed = value => ShowTab( value == "presets" );
 
 		_filter = body.AddChild( new PicassoDropdown() );
@@ -136,6 +144,7 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_pager.Changed = page =>
 		{
 			_page = page;
+			Keep();
 			_version++;
 		};
 
@@ -147,9 +156,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 	/// <summary>Clicks and keys over the world: none are used (all null).</summary>
 	public PicassoWorldInput World { get; set; }
 
-	/// <summary>The panel the mouse belongs to: the code editor or its reference under the mouse, else the page.</summary>
-	public Sandbox.UI.Panel MouseOwner => _editor.IsOpen && _editor.HasHovered ? _editor
-		: _editor.Reference.IsOpen && _editor.Reference.HasHovered ? _editor.Reference : _frame;
+	/// <summary>The panel the mouse belongs to: the code editor's window (its reference pane included) under the mouse, else the page.</summary>
+	public Sandbox.UI.Panel MouseOwner => _editor.Hovered ? _editor : _frame;
 
 	/// <summary>Closes the reference, else the code editor, else an effect's page, else a preset's preview; false when none is open.</summary>
 	public bool Back()
@@ -226,8 +234,12 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		System.Action remove = () => Delete( _open );
 		actions.AddChild( new PicassoIconButton( "delete", "Delete (can be undone)", "Del", remove ) ).AddClass( "destructive" );
 
+		_params = _detail.AddChild( new PicassoEffectParams( _effects ) );
+		_params.Use( "" );
 		_plays = _detail.AddChild( new PicassoEffectsPlays( _effects, _editor ) );
 		_plays.Use( "" );
+		_shaders = _detail.AddChild( new PicassoEffectsShaders( _effects, _editor ) );
+		_shaders.Use( "" );
 		_detail.SetClass( "hidden", true );
 	}
 
@@ -378,6 +390,7 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_category = "";
 		_filter.Set( "", false );
 		_page = 0;
+		Keep();
 		_version++;
 	}
 
@@ -430,8 +443,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		if ( run is not null && run.Error is not null )
 		{
 			row.AddClass( "faulty" );
-			var mark = row.AddChild( new Sandbox.UI.Label( "!" ) );
-			mark.AddClass( "fx-fault" );
+			var mark = row.AddChild<Sandbox.UI.Panel>( "fx-fault" );
+			PicassoIcons.Add( mark, "warning" );
 			row.Tooltip = $"Line {run.ErrorLine}: {run.Error}";
 		}
 	}
@@ -479,7 +492,9 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		var fault = run is not null && run.Error is not null ? $"Line {run.ErrorLine}: {run.Error}. Open its code to fix it." : "";
 		_fault.Text = fault;
 		_fault.SetClass( "hidden", fault == "" );
+		_params.Use( _open );
 		_plays.Use( _open );
+		_shaders.Use( _open );
 	}
 
 	// A new name is saved half a second after the last key
@@ -507,6 +522,7 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 	{
 		_query = query ?? "";
 		_page = 0;
+		Keep();
 		_version++;
 	}
 
@@ -517,6 +533,7 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		if ( !presets ) PickPreset( "" );
 		_open = "";
 		_page = 0;
+		Keep();
 		_frame.Title = "Effects";
 		BuildFilter();
 		_version++;
@@ -527,7 +544,17 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		if ( _showPresets ) _category = value;
 		else _partFilter = value;
 		_page = 0;
+		Keep();
 		_version++;
+	}
+
+	// What the page remembers for next time: the tab, the filters, the list page
+	void Keep()
+	{
+		PicassoUiMemory.Set( "effects/tab", _showPresets ? "presets" : "mine" );
+		PicassoUiMemory.Set( "effects/part", _partFilter );
+		PicassoUiMemory.Set( "effects/category", _category );
+		PicassoUiMemory.SetNumber( "effects/page", _page );
 	}
 
 	void OpenDetail( string id )
@@ -541,7 +568,9 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 	void CloseDetail()
 	{
 		_open = "";
+		_params.Use( "" );
 		_plays.Use( "" );
+		_shaders.Use( "" );
 		_frame.Title = "Effects";
 		_version++;
 	}
@@ -727,11 +756,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_editor.Open( index );
 	}
 
-	void OpenReference()
-	{
-		if ( _editor.Reference.IsOpen ) _editor.Reference.Hide();
-		else _editor.Reference.Open( null );
-	}
+	// The reference in the code window (alone when no code is open)
+	void OpenReference() => _editor.ToggleReference();
 
 	void OpenAppearanceCode()
 	{

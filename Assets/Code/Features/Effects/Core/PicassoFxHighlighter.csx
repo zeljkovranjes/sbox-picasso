@@ -27,6 +27,34 @@ public sealed class PicassoFxHighlighter
 		_library = library;
 	}
 
+	/// <summary>
+	/// The same classes as runs (each token and comment once, in order; the rest plain): what the code editor uses, so
+	/// colouring a long text costs a step a token, not a character.
+	/// </summary>
+	public PicassoCodeColourRuns Runs( string source, PicassoFxLexer lexer )
+	{
+		var runs = new PicassoCodeColourRuns();
+		var length = (source ?? "").Length;
+		var tokens = lexer.Tokens;
+		var starts = lexer.CommentStarts;
+		var lengths = lexer.CommentLengths;
+		var c = 0;
+		for ( int i = 0; i < tokens.Count; i++ )
+		{
+			var token = tokens[i];
+			if ( token.Kind == PicassoFxToken.End ) break;
+			while ( c < starts.Count && starts[c] < token.Offset )
+			{
+				runs.Add( starts[c], Math.Min( length, starts[c] + lengths[c] ), Comment );
+				c++;
+			}
+			runs.Add( token.Offset, Math.Min( length, token.Offset + token.Length ), ClassOf( tokens, i ) );
+		}
+
+		for ( ; c < starts.Count; c++ ) runs.Add( starts[c], Math.Min( length, starts[c] + lengths[c] ), Comment );
+		return runs;
+	}
+
 	/// <summary>The class of each character of <paramref name="source"/>, read by <paramref name="lexer"/> (tolerant, with its comments).</summary>
 	public int[] Classify( string source, PicassoFxLexer lexer )
 	{
@@ -80,7 +108,10 @@ public sealed class PicassoFxHighlighter
 			if ( _library.Namespaces.Contains( space ) )
 			{
 				var full = space + "." + name;
-				if ( _library.Functions.ContainsKey( full ) && (calls || _library.Functions[full] < PicassoFxLibrary.StockShape) ) return Function;
+				// A stock shape (Shapes.Heart) reads as a constant unless called; every other library function as a function
+				var id = _library.Functions.ContainsKey( full ) ? _library.Functions[full] : -1;
+				var stock = id >= PicassoFxLibrary.StockShape && id < PicassoFxLibrary.StockShape + _library.StockNames.Count;
+				if ( id >= 0 && (calls || !stock) ) return Function;
 				return Constant;
 			}
 

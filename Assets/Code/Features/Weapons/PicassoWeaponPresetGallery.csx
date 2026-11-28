@@ -45,11 +45,17 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		kinds.Add( PicassoItemPreset.FinishKind, "Finishes", "", "Materials: pick a colour yourself" );
 		kinds.Add( PicassoItemPreset.SkinKind, "Skins", "", "Patterns over a finish" );
 		kinds.Add( "moving", "Moving", "", "Colours running along it" );
-		kinds.Set( "", false );
+		// The kind and page you left
+		var keptKind = PicassoUiMemory.Get( "weapons/presets-kind", "" );
+		_kind = keptKind == PicassoItemPreset.FinishKind || keptKind == PicassoItemPreset.SkinKind || keptKind == "moving" ? keptKind : "";
+		_page = PicassoUiMemory.GetNumber( "weapons/presets-page", 0 );
+		kinds.Set( _kind, false );
 		System.Action<string> kindChanged = value =>
 		{
 			_kind = value;
 			_page = 0;
+			PicassoUiMemory.Set( "weapons/presets-kind", value );
+			PicassoUiMemory.SetNumber( "weapons/presets-page", 0 );
 			Refresh();
 		};
 		kinds.Changed = kindChanged;
@@ -61,6 +67,7 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		System.Action<int> turned = page =>
 		{
 			_page = page;
+			PicassoUiMemory.SetNumber( "weapons/presets-page", page );
 			Refresh();
 		};
 		_pager.Changed = turned;
@@ -139,7 +146,7 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		if ( look.Whole.Colour != "" ) return look.Whole.Colour;
 		var finish = _system.FindFinish( look.Whole.Finish );
 		if ( finish is not null ) return finish.Colour;
-		return look.Whole.Motion != "" ? "#fab103" : "#888888";
+		return look.Whole.Motion != "" ? "#21918c" : "#888888";
 	}
 
 	Color ColourOf( string hex ) => new Color( _code.Channel( hex, 0 ), _code.Channel( hex, 1 ), _code.Channel( hex, 2 ) );

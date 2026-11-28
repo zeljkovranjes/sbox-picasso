@@ -31,6 +31,19 @@ public sealed class PicassoShare
 	public string Author { get; set; } = "";
 	public string AuthorName { get; set; } = "";
 
+	/// <summary>The author's workshop role, from the cloud workshop's server: "admin", "moderator" or "" (green names for moderators).</summary>
+	public string AuthorRole { get; set; } = "";
+
+	/// <summary>Its average review stars (0 for none) and how many reviews it has (cloud workshop).</summary>
+	public float Rating { get; set; }
+	public int Ratings { get; set; }
+
+	/// <summary>
+	/// The automated review: "approved" (live), "pending" (in review), "held" (waiting for staff) or "denied". Others
+	/// only ever see approved shares; the author sees theirs as in review until then. Host-kept shares are approved.
+	/// </summary>
+	public string ReviewState { get; set; } = "approved";
+
 	/// <summary>When it was published, in UTC ticks (host clock).</summary>
 	public long Created { get; set; }
 
@@ -112,6 +125,10 @@ public sealed class PicassoShare
 		copy.Ups = Ups;
 		copy.Downs = Downs;
 		copy.Trend = Trend;
+		copy.AuthorRole = AuthorRole;
+		copy.Rating = Rating;
+		copy.Ratings = Ratings;
+		copy.ReviewState = ReviewState;
 		copy.Reported = withReports ? Reported : 0;
 		return copy;
 	}

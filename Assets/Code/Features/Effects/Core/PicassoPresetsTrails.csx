@@ -19,8 +19,10 @@ public static class PicassoPresetsTrails
 			var fullSpeed = 300; // inches a second at which the streaks show fully
 
 			var leftTrail = Trail();
+			leftTrail.Shader = Shader.Ribbon;
 			leftTrail.Joint = Joint.LeftFoot;
 			var rightTrail = Trail();
+			rightTrail.Shader = Shader.Ribbon;
 			rightTrail.Joint = Joint.RightFoot;
 			var trails = new[] { leftTrail, rightTrail };
 
@@ -62,8 +64,10 @@ public static class PicassoPresetsTrails
 			var length = 0.9; // seconds a ribbon lasts
 
 			var left = Trail();
+			left.Shader = Shader.Ribbon;
 			left.Joint = Joint.LeftHand;
 			var right = Trail();
+			right.Shader = Shader.Ribbon;
 			right.Joint = Joint.RightHand;
 
 			// A small glow in each hand, the colour of its ribbon
@@ -170,6 +174,7 @@ public static class PicassoPresetsTrails
 			Layer Dust( var joint )
 			{
 				var d = Sprite();
+				d.Shader = Shader.Soft;
 				d.Joint = joint;
 				d.ComesFrom = ComesFrom.Sphere;
 				d.Picture = Picture.Soft;

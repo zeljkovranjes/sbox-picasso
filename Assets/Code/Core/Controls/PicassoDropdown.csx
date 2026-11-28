@@ -163,6 +163,8 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		var value = _values[index];
 		var label = _labels[index];
 		var row = _list.AddChild<Sandbox.UI.Panel>( "option" );
+		// Its text in pieces round the typed letters: the whole option is the tooltip when the last piece is cut
+		row.AddClass( "picasso-clip-joined" );
 		row.SetClass( "selected", value == Value );
 
 		// The typed letters in gold
@@ -213,9 +215,8 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 	void Show()
 	{
 		var picked = _values.IndexOf( Value );
+		// Cut with an ellipsis when long: PicassoTooltip shows the whole on hover
 		_text.Text = picked >= 0 ? _labels[picked] : Value;
-		Tooltip = _text.Text;
-		TooltipClass = "picasso-tooltip";
 	}
 
 	/// <summary>↑ ↓ Enter while its list is open; true when it used the key.</summary>

@@ -7,6 +7,11 @@ public sealed class PicassoItemLook
 	public const int MaxParts = 64;
 	/// <summary>The most effects a skin attaches: what the effects run on a held weapon (<c>PicassoEffectsSystem.WeaponCap</c>).</summary>
 	public const int MaxEffects = 4;
+	/// <summary>
+	/// The most characters a look's brush strokes take as code (<see cref="PaintLength"/>): a skin stays well inside
+	/// <see cref="PicassoItemCode.MaxSource"/> and other players' share of the network.
+	/// </summary>
+	public const int MostPaint = 12000;
 
 	public PicassoItemPaint Whole { get; set; } = new PicassoItemPaint();
 	public List<PicassoItemPaint> Parts { get; set; } = new List<PicassoItemPaint>();
@@ -72,17 +77,37 @@ public sealed class PicassoItemLook
 			if ( Effects[i] == "" || Effects.IndexOf( Effects[i] ) < i ) Effects.RemoveAt( i );
 	}
 
-	/// <summary>Whether any part has paint of its own.</summary>
+	/// <summary>Whether any part has a look of its own (colour, finish, pattern, motion); brush strokes aside.</summary>
 	public bool HasParts
 	{
 		get
 		{
 			foreach ( var part in Parts )
-				if ( !part.IsEmpty ) return true;
+				if ( part.HasLook ) return true;
 			return false;
 		}
 	}
 
+	/// <summary>Whether any part has brush strokes.</summary>
+	public bool HasPaint
+	{
+		get
+		{
+			foreach ( var part in Parts )
+				if ( part.HasStrokes ) return true;
+			return false;
+		}
+	}
+
+	/// <summary>How many characters its strokes take as code, roughly (for the paint cap).</summary>
+	public int PaintLength()
+	{
+		var length = 0;
+		foreach ( var part in Parts )
+			foreach ( var stroke in part.Strokes ) length += (stroke.Points ?? "").Length + part.Name.Length + 80;
+		return length;
+	}
+
 	/// <summary>Whether it changes nothing.</summary>
-	public bool IsEmpty => Whole.IsEmpty && !HasParts && Effects.Count == 0;
+	public bool IsEmpty => Whole.IsEmpty && !HasParts && !HasPaint && Effects.Count == 0;
 }

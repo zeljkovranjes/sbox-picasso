@@ -3,7 +3,10 @@
 /// then follows the whole item, and the whole item shows as made.
 /// - Colour, finish and pattern (with its second colour, and how fast it scrolls);
 /// - a motion moving its colour over time (see <see cref="PicassoSkinAnimator"/>): its speed, how many bands it runs
-///   in along the item, and the colours it goes through.
+///   in along the item, and the colours it goes through;
+/// - a part's brush strokes (<see cref="Strokes"/>, painted in the Paint section), laid over all of that on the
+///   part's own canvas. They aren't a look: <see cref="Merge"/>, <see cref="Key"/> and <see cref="CopyLook"/> leave
+///   them out.
 /// </summary>
 public sealed class PicassoItemPaint
 {
@@ -37,8 +40,18 @@ public sealed class PicassoItemPaint
 	/// <summary>The colours its motion goes through, "#rrggbb" each, space between; "" for the motion's own.</summary>
 	public string Palette { get; set; } = "";
 
-	public bool IsEmpty => Colour == "" && Finish == "" && Pattern == "" && PatternColour == "" && PatternScroll == 0f
-		&& Motion == "" && Speed == 0f && Bands == 0 && Palette == "";
+	/// <summary>The part's brush strokes, oldest first (none on the whole item: paint lands on a part).</summary>
+	public List<PicassoItemPaintStroke> Strokes { get; set; } = new List<PicassoItemPaintStroke>();
+
+	/// <summary>Whether it sets any of the look (colour, finish, pattern, motion), strokes aside.</summary>
+	public bool HasLook => !(Colour == "" && Finish == "" && Pattern == "" && PatternColour == "" && PatternScroll == 0f
+		&& Motion == "" && Speed == 0f && Bands == 0 && Palette == "");
+
+	/// <summary>Whether it has brush strokes.</summary>
+	public bool HasStrokes => Strokes is not null && Strokes.Count > 0;
+
+	/// <summary>Whether it changes nothing: no look and no strokes.</summary>
+	public bool IsEmpty => !HasLook && !HasStrokes;
 
 	/// <summary>Whether it needs a material of its own (a finish, a pattern or a motion), not just a tint.</summary>
 	public bool NeedsMaterial => Finish != "" || Pattern != "" || Motion != "";
@@ -66,10 +79,13 @@ public sealed class PicassoItemPaint
 		Palette = Pick( part.Palette, whole.Palette );
 	}
 
+	/// <summary>Takes everything from <paramref name="other"/>: its name, its look and a copy of its strokes.</summary>
 	public void CopyFrom( PicassoItemPaint other )
 	{
 		Name = other.Name;
 		CopyLook( other );
+		Strokes = new List<PicassoItemPaintStroke>();
+		foreach ( var stroke in other.Strokes ) Strokes.Add( stroke.Copy() );
 	}
 
 	/// <summary>Takes everything but the name from <paramref name="other"/>.</summary>

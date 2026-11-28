@@ -8,6 +8,9 @@
 public sealed class PicassoFxDocs
 {
 	public List<PicassoFxDoc> Entries { get; set; } = new List<PicassoFxDoc>();
+
+	/// <summary>The known values texts take, by call argument or member (completion inside quotes, "did you mean").</summary>
+	public PicassoFxValueSets Values { get; set; } = new PicassoFxValueSets();
 	Dictionary<string, PicassoFxDoc> _byKey = new Dictionary<string, PicassoFxDoc>();
 
 	/// <summary>The categories, in the reference's order.</summary>
@@ -29,27 +32,38 @@ public sealed class PicassoFxDocs
 		Inputs();
 		Events();
 		Weapons();
+		PicassoFxExtraDocs.Add( this, library );
+		PicassoFxParityDocs.Add( this );
 	}
 
-	// A document's own entries (see PicassoCodeDocument.Docs), added while it is open: their keys and new categories
-	// (script objects can't be compared, so they are found again by key)
+	// A document's own entries (see PicassoCodeDocument.Docs), added while it is open after the language's own: their
+	// keys, new categories, and the language's entries they stand in for (a document's Wear( item ) is not the effects'
+	// Wear) to put back. Script objects can't be compared, so entries are found again by key and place
 	List<string> _extraKeys = new List<string>();
 	List<string> _extraCategories = new List<string>();
+	Dictionary<string, PicassoFxDoc> _shadowed = new Dictionary<string, PicassoFxDoc>();
+	int _ownCount = -1;
 
-	/// <summary>Adds <paramref name="docs"/> to the reference (in place of the last ones added; null or none: back to the language's own).</summary>
+	/// <summary>Adds <paramref name="docs"/> to the reference (in place of the last ones added; null or none: back to the language's own). A document's entry stands in for the language's of the same key while it is set.</summary>
 	public void SetExtra( List<PicassoFxDoc> docs )
 	{
-		for ( int i = Entries.Count - 1; i >= 0 && _extraKeys.Count > 0; i-- )
-			if ( _extraKeys.Contains( Entries[i].Key ) ) Entries.RemoveAt( i );
-		foreach ( var key in _extraKeys ) _byKey.Remove( key );
+		if ( _ownCount >= 0 && _ownCount <= Entries.Count ) Entries.RemoveRange( _ownCount, Entries.Count - _ownCount );
+		foreach ( var key in _extraKeys )
+		{
+			if ( _shadowed.ContainsKey( key ) ) _byKey[key] = _shadowed[key];
+			else _byKey.Remove( key );
+		}
 		foreach ( var category in _extraCategories ) Categories.Remove( category );
+		_shadowed.Clear();
 		_extraKeys.Clear();
 		_extraCategories.Clear();
+		_ownCount = Entries.Count;
 		if ( docs is null ) return;
 
 		foreach ( var entry in docs )
 		{
-			if ( entry is null || entry.Key == "" || _byKey.ContainsKey( entry.Key ) ) continue;
+			if ( entry is null || entry.Key == "" || _extraKeys.Contains( entry.Key ) ) continue;
+			if ( _byKey.ContainsKey( entry.Key ) ) _shadowed[entry.Key] = _byKey[entry.Key];
 			_extraKeys.Add( entry.Key );
 			_byKey[entry.Key] = entry;
 			Entries.Add( entry );
@@ -79,7 +93,7 @@ public sealed class PicassoFxDocs
 		return found;
 	}
 
-	void Add( int kind, string category, string key, string name, string signature, string summary, string example )
+	public void Add( int kind, string category, string key, string name, string signature, string summary, string example )
 	{
 		var entry = new PicassoFxDoc();
 		entry.Kind = kind;
@@ -103,6 +117,9 @@ public sealed class PicassoFxDocs
 		Add( PicassoFxDoc.KindGuide, start, "Scripts", "Scripts", "An effect is a script",
 			"Every effect is a short script written like C#: statements end with ;, blocks are in { }. Its top runs once and makes the layers (sprites, lights, trails, drawn shapes) on a joint of your body; functions named after events (OnUpdate, OnJump, ...) run while you wear it. Every name is checked as you type, mistakes are underlined with what is wrong, and a script that compiles shows on your character at once. A script runs in its own budget and can only reach its effect.",
 			"Effect.Name = \"Glow\";\nEffect.Joint = Joint.RightHand;\n\nvar glow = Sprite();\nglow.Color = Color.Parse( \"#7af0ff\" );\nglow.Amount = 20;\n\nvoid OnUpdate( float dt )\n{\n\tglow.Size = 2 + Math.Sin( t * 4 );\n}" );
+		Add( PicassoFxDoc.KindGuide, start, "Editor keys", "Editor keys", "The code window's keys",
+			"Ctrl+S save, Esc go back (what isn't saved is put back). Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+A select all, Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste (with nothing selected: the whole line). Ctrl+D duplicate the line, Ctrl+Shift+K delete it, Alt+Up / Alt+Down move it, Ctrl+Enter / Ctrl+Shift+Enter a new line below / above. Tab / Shift+Tab indent and outdent, Ctrl+/ comment. Ctrl+F find, Ctrl+H replace, F3 / Shift+F3 next and previous, Ctrl+G go to line. Ctrl+Space completion, F12 go to definition, F1 this reference, Alt+Shift+F format. Ctrl+= / Ctrl+- / Ctrl+0 make the code bigger, smaller, or its usual size. Ctrl+Shift+[ / Ctrl+Shift+] fold and unfold here, Ctrl+K then Ctrl+0 fold all data, Ctrl+K then Ctrl+J unfold everything; the chevrons beside the line numbers, a click on a folded chip and the right-click menu do the same (long data starts folded; saving, find and copy always use the whole text). Home the line's first character (again: its start), End its end, Ctrl+Left / Ctrl+Right by word, Ctrl+Backspace / Ctrl+Delete delete by word. The window: drag its title bar to move it, its edges or corner to size it, double-click the title bar to maximise.",
+			"// Ctrl+D under this line makes a second sprite line; Alt+Up moves it back over\nvar glow = Sprite();\nglow.Size = 2;" );
 		Add( PicassoFxDoc.KindGuide, start, "Variables", "Variables", "var name = value;",
 			"var x = 1; makes a variable (a type instead of var is checked loosely: float, bool, string, Vector3, Color, Shape, Layer, List). Set it with =, +=, -=, *=, /=, %=, and count with ++ and --. A variable at the top of the script can be used by every function, even one written above it.",
 			"var count = 3;\ncount += 2;\ncount++;\nfloat size = 1.5;\nbool on = true;\nvar glow = Sprite();\nglow.Size = on ? size * count : 1;" );
@@ -115,6 +132,12 @@ public sealed class PicassoFxDocs
 		Add( PicassoFxDoc.KindGuide, start, "Lists", "Lists", "new[] { a, b, c }",
 			"A list is written new[] { a, b, c } (64 values at most; List.Create( n, value ) for more) and counted from 0: list[0] is the first, list.Count how many. Go through one with foreach ( var x in list ) { } or a for loop.",
 			"var colours = new[] { Color.Red, Color.Orange, Color.Yellow };\nvar glow = Sprite();\n\nvoid OnUpdate( float dt )\n{\n\tvar i = Math.Floor( t ) % colours.Count;\n\tglow.Color = colours[i];\n}" );
+		Add( PicassoFxDoc.KindGuide, start, "Shaders", "Shaders", "layer.Shader = Shader.LitSmoke;",
+			"A sprite or trail layer draws with Default, the standard particle sprite, unless you give it one of the stock shaders: Soft, LitSmoke, Dissolve, Sparks, Ribbon, Rim, Glitter, Fire, Heat or Flag. Write layer.Shader = Shader.Sparks; or by name, layer.Shader = \"lit smoke\"; (a name no shader has draws with Default and says so). layer.ShaderAmount (0 to 1) is the shader's one knob. On a trail, Ribbon draws a band along its path and the others a particle at each point of it. Slow machines and far effects draw them with less detail on their own. The Effects page picks them without code.",
+			"var smoke = Sprite();\nsmoke.Shader = Shader.LitSmoke;\nsmoke.ShaderAmount = 0.7;\nsmoke.Color = Color.Gray;\nsmoke.Size = 6;\nsmoke.Gravity = -10;\n\nvar sparks = Sprite();\nsparks.Shader = \"sparks\";\nsparks.Speed = 60;\nsparks.ComesFrom = ComesFrom.Sphere;" );
+		Add( PicassoFxDoc.KindGuide, start, "Bolted effects", "Bolted effects", "Effect.Bolted = true;",
+			"Every layer sits on its joint in the frame you see, with no delay. On its own a layer follows where the joint is and turns the way the body faces, so a halo stays level while the head nods. Effect.Bolted = true; locks the whole effect to its joint: it leans, nods and turns with the joint itself, its offsets turn with it, and its sprites are made and kept in the joint's space (as Follow, so they never trail behind). layer.Bolted = true; locks one layer. Trails still trail: a trail is the path its joint draws. Leave Bolted off for smoke, sparks and embers you want left behind as you move.",
+			"// A halo locked to the head, with dust left behind it as you move\nEffect.Name = \"Locked halo\";\nEffect.Joint = Joint.Crown;\n\nvar ring = Draw( Shapes.Circle );\nring.Facing = Facing.Flat;\nring.Scale = 5;\nring.Color = Color.Parse( \"#ffd84a\" );\nring.Bolted = true;\n\nvar dust = Sprite();\ndust.Amount = 10;\ndust.Size = 0.6;" );
 		Add( PicassoFxDoc.KindGuide, start, "Limits", "Limits", "Budgets and caps",
 			"Building gets 30,000 instructions and each effect 2,000 a frame for its events and particle functions together: a run over budget stops where it is and keeps what it set. Calls go 32 deep, a script has at most 64 functions, 128 top-level names, 64 locals a function, 8 layers, 32 shapes and 16 KB of text. Dividing by 0 gives 0.",
 			"var glow = Sprite();\n\nvoid OnUpdate( float dt )\n{\n\t// A small loop is cheap; an endless one stops at the budget\n\tvar total = 0;\n\tfor ( var i = 0; i < 10; i++ ) total += i;\n\tglow.Size = total / 20;\n}" );
@@ -189,8 +212,12 @@ public sealed class PicassoFxDocs
 		Member( PicassoFxDoc.KindProperty, fields, "Fill", "layer.Fill = true;", "Sprites come from inside the formation's filled strokes, not along their edges.", "var glow = Sprite();\nglow.Formation = Shapes.Heart;\nglow.Fill = true;\nglow.Spread = 6;" );
 		Member( PicassoFxDoc.KindProperty, fields, "Keep", "layer.Keep = 12;", "Keeps that many sprites out at once, spread evenly (64 at most) instead of making them over time.", "var dots = Sprite();\ndots.ComesFrom = ComesFrom.Ring;\ndots.Spread = 8;\ndots.Keep = 12;" );
 		Member( PicassoFxDoc.KindProperty, fields, "Follow", "layer.Follow = true;", "Sprites move with the joint instead of staying where they were made.", "var glow = Sprite();\nglow.Follow = true;" );
+		Member( PicassoFxDoc.KindProperty, fields, "Bolted", "Effect.Bolted = true;  layer.Bolted = true;", "Locks a layer to its joint (false unless set): it sits and turns with the joint itself, its offset turns with it, and its sprites stay in the joint's space as with Follow. Effect.Bolted locks every layer, whatever each says. Trails still trail. See the Bolted effects guide.",
+			"Effect.Joint = Joint.Crown;\n\nvar halo = Draw( Shapes.Circle );\nhalo.Facing = Facing.Flat;\nhalo.Scale = 5;\nhalo.Bolted = true;\n\nvar embers = Sprite();\nembers.Gravity = -20;" );
 		Member( PicassoFxDoc.KindProperty, fields, "Solid", "layer.Solid = true;", "Draws sprites solid instead of glowing (added light).", "var smoke = Sprite();\nsmoke.Solid = true;\nsmoke.Color = Color.Gray;" );
 		Member( PicassoFxDoc.KindProperty, fields, "Picture", "layer.Picture = Picture.Ember;", "The sprite's picture: Glow, Ember or Soft.", "var embers = Sprite();\nembers.Picture = Picture.Ember;" );
+		Member( PicassoFxDoc.KindProperty, fields, "Shader", "layer.Shader = Shader.LitSmoke;", "What a sprite or trail layer draws with: Shader.Default (the standard sprite) or a stock shader; also by name, layer.Shader = \"lit smoke\". See the Shaders guide.", "var sparks = Sprite();\nsparks.Shader = Shader.Sparks;\nsparks.Speed = 60;\nsparks.ComesFrom = ComesFrom.Sphere;" );
+		Member( PicassoFxDoc.KindProperty, fields, "ShaderAmount", "layer.ShaderAmount = 0.5;", "The layer's shader's one knob, 0 to 1 (0.5 unless set): smoke density, streak length, how fast ribbons flow, ... (each Shader.* entry says).", "var smoke = Sprite();\nsmoke.Shader = Shader.LitSmoke;\nsmoke.ShaderAmount = 0.9;" );
 		Member( PicassoFxDoc.KindProperty, fields, "Particle", "layer.Particle = p => { ... };", "The layer's particle function: run for every sprite each frame, with the sprite (see the Particle entries).", "var dots = Sprite();\ndots.Keep = 8;\ndots.Particle = p =>\n{\n\tp.Alpha = p.Index / p.Count;\n};" );
 		Member( PicassoFxDoc.KindProperty, fields, "Shape", "layer.Shape", "The shape a Draw layer shows (read only; change the shape itself).", "var drawn = Draw( Shapes.Star5 );\ndrawn.Shape.Circle( 0.3, 24 );" );
 		Member( PicassoFxDoc.KindProperty, fields, "Width", "layer.Width = 0.5;", "How thick a drawn shape's lines are, inches (0.05 to 8).", "var drawn = Draw( Shapes.Circle );\ndrawn.Width = 1;" );
@@ -204,7 +231,7 @@ public sealed class PicassoFxDocs
 		Member( PicassoFxDoc.KindProperty, fields, "Name", "Effect.Name = \"Halo\";", "The effect's name.", "Effect.Name = \"Halo\";\nvar glow = Sprite();" );
 	}
 
-	void Member( int kind, string category, string name, string signature, string summary, string example ) =>
+	public void Member( int kind, string category, string name, string signature, string summary, string example ) =>
 		Add( kind, category, "." + name, name, signature, summary, example );
 
 	// ---- Shapes
@@ -350,6 +377,14 @@ public sealed class PicassoFxDocs
 			new List<string> { "forward, like the body", "back, behind the body", "to the body's left", "to the body's right", "flat on the ground, y forward", "always towards the camera" }, "glow.Facing" );
 		Choice( library, PicassoFxLibrary.ChoicePicture, "Picture", "The picture each sprite of a layer is (layer.Picture).",
 			new List<string> { "a soft round glow", "a flickering ember", "a soft blurred puff" }, "glow.Picture" );
+		var meanings = new List<string>();
+		for ( int i = 0; i < PicassoFxShaders.Count; i++ )
+		{
+			var summary = PicassoFxShaders.Summary( i );
+			var meaning = summary.Substring( 0, 1 ).ToLowerInvariant() + summary.Substring( 1, summary.Length - 2 );
+			meanings.Add( i == 0 ? meaning : meaning + " (ShaderAmount: " + PicassoFxShaders.AmountMeaning( i ) + ")" );
+		}
+		Choice( library, PicassoFxLibrary.ChoiceShader, "Shader", "What a sprite or trail layer draws with (layer.Shader): the standard sprite or a stock shader.", meanings, "glow.Shader" );
 	}
 
 	void Choice( PicassoFxLibrary library, int kind, string space, string summary, List<string> meanings, string field )
@@ -368,7 +403,7 @@ public sealed class PicassoFxDocs
 
 	void Effect()
 	{
-		Add( PicassoFxDoc.KindInput, "Effect", "Effect", "Effect", "Effect.Name  Effect.Joint  Effect.Offset", "The effect itself: its Name, the Joint every layer starts on (Joint.Chest unless set) and its Offset from it (forward, left, up inches). Effect.Count is how many layers it has.",
+		Add( PicassoFxDoc.KindInput, "Effect", "Effect", "Effect", "Effect.Name  Effect.Joint  Effect.Offset  Effect.Bolted", "The effect itself: its Name, the Joint every layer starts on (Joint.Chest unless set) and its Offset from it (forward, left, up inches). Effect.Bolted = true locks every layer to its joint. Effect.Count is how many layers it has.",
 			"Effect.Name = \"Crown glow\";\nEffect.Joint = Joint.Crown;\nEffect.Offset = new Vector3( 0, 0, 2 );\nvar glow = Sprite();" );
 	}
 
@@ -459,6 +494,16 @@ public sealed class PicassoFxDocs
 		Member( PicassoFxDoc.KindMethod, showing, "Hide", "Effect.Hide();", "Hides the effect (as Effect.Hidden = true).", "var glow = Sprite();\n\nvoid OnCrouch()\n{\n\tEffect.Hide();\n}\n\nvoid OnUncrouch()\n{\n\tEffect.Show();\n}" );
 		Member( PicassoFxDoc.KindMethod, showing, "PlayOnce", "Effect.PlayOnce();", "Plays the effect once: every sprite layer bursts and it shows as long as its sprites live.", "Effect.Hidden = true;\nvar pop = Sprite();\npop.Speed = 40;\n\nvoid OnJump()\n{\n\tEffect.PlayOnce();\n}" );
 		Member( PicassoFxDoc.KindMethod, showing, "Toggle", "Effect.Toggle();", "Shows a hidden effect, hides a shown one: on until the next time.", "Effect.Hidden = true;\nvar glow = Sprite();\n\nvoid OnKey( string key )\n{\n\tif ( key == \"g\" ) Effect.Toggle();\n}" );
+
+		var stickers = "Stickers";
+		Add( PicassoFxDoc.KindType, stickers, "Stickers", "Stickers", "Stickers.Flash( 0.4 );  Stickers.Material( \"Gold\", 2 );", "Makes the stickers you wear react: flash, glow, a light round the border, another material or colour for a while, or an effect lapping the border. The last number picks one sticker (1 is the bottom one; 0 or none: every sticker).",
+			"void OnShoot( Shot shot )\n{\n\tStickers.Flash( 0.3 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Flash", "Flash", "Stickers.Flash( seconds [, sticker] )", "Flashes the stickers' finish (holo, foil and glitter light up most), fading over that many seconds.", "void OnShoot( Shot shot )\n{\n\tStickers.Flash( 0.3 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Glow", "Glow", "Stickers.Glow( seconds [, sticker] )", "Lights the stickers' print up from inside for that many seconds.", "void OnKill()\n{\n\tStickers.Glow( 2 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Run", "Run", "Stickers.Run( seconds [, sticker] )", "Runs a bright light round the stickers' border for that many seconds.", "void OnReload()\n{\n\tStickers.Run( 1.5 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Material", "Material", "Stickers.Material( name, seconds [, sticker] )", "Turns the stickers into another material for a while: Paper, Glossy, Holo, Glitter, GlitterHolo, Foil, Gold or Lenticular.", "void OnKey( string key )\n{\n\tif ( key == \"g\" ) Stickers.Material( \"Gold\", 3 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Colour", "Colour", "Stickers.Colour( colour, seconds [, sticker] )", "Tints the stickers a colour for a while.", "void OnHurt( string part, float damage )\n{\n\tStickers.Colour( Color.Red, 0.5 );\n}" );
+		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Border", "Border", "Stickers.Border( effect, seconds [, sticker] )", "Plays one of your effects lapping the stickers' border for that many seconds.", "void OnHit( string part )\n{\n\tStickers.Border( \"Sparks\", 1 );\n}" );
 
 		var skin = "Skin";
 		Add( PicassoFxDoc.KindType, skin, "Skin", "Skin", "Skin.Part( \"head\" ).Color = Color.Blue;  Skin.Revert( 2 );", "Changes your skin while the effect is worn: a part's Color and Finish. Body parts: head, torso, arms, hands, legs, feet (a cosmetic's or the weapon's parts once item skins take them). Changes stay until Skin.Revert.",

@@ -26,6 +26,9 @@ public sealed class PicassoFxProgram
 
 	public List<PicassoFxError> Errors { get; set; } = new List<PicassoFxError>();
 
+	/// <summary>The event functions declared to take their event as an object (<c>OnLand( Land l )</c>, <c>OnHurt( Hurt h )</c>, <c>OnFootstep( Step s )</c>).</summary>
+	public List<string> ObjectEvents { get; set; } = new List<string>();
+
 	public bool IsGood => Errors.Count == 0;
 
 	/// <summary>The slot of global <paramref name="name"/>, or -1.</summary>

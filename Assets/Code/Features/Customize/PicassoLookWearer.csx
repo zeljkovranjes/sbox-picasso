@@ -12,10 +12,14 @@ public sealed class PicassoLookWearer
 	const string FaceTarget = "face";
 
 	// What the body showed before the look first changed it, so handing a part back to your avatar restores it.
-	// Kept per body: a respawn brings a fresh one, dressed by your avatar again.
+	// Kept per body and model: a respawn brings a fresh body, a model switch fresh parts, each dressed by your avatar
+	// again.
 	SkinnedModelRenderer _capturedBody;
+	Model _capturedModel;
 	Dictionary<string, int> _avatarBodyGroups = new Dictionary<string, int>();
 	string _avatarSkin = null;
+	// Another system rewrote the body (see Rewritten): the next Wear takes its new baseline and puts the paints back
+	bool _rewritten;
 
 	PicassoFinishes _finishes = new PicassoFinishes();
 	PicassoFaceColours _colours = new PicassoFaceColours();
@@ -42,14 +46,31 @@ public sealed class PicassoLookWearer
 		Pieces();
 	}
 
+	/// <summary>
+	/// Something else rewrote the body (re-dressed it, put its skin, body groups or materials back): the next
+	/// <see cref="Wear"/> takes what it shows where the look changes nothing as the avatar's, and puts the paints on
+	/// again. Once per rewrite (<see cref="PicassoCharacterWatch"/> says when), never every frame.
+	/// </summary>
+	public void Rewritten() => _rewritten = true;
+
 	/// <summary>Puts <paramref name="look"/> on <paramref name="body"/> for this frame.</summary>
 	public void Wear( SkinnedModelRenderer body, PicassoLook look )
 	{
-		if ( _capturedBody != body )
+		if ( _capturedBody != body || _capturedModel != body.Model )
 		{
+			// Another model on the same body: its paints and what was captured were for the last model; nothing of it
+			// is put back on this one
+			if ( _capturedBody == body ) DropPaints( body );
 			_capturedBody = body;
+			_capturedModel = body.Model;
 			_avatarBodyGroups.Clear();
 			_avatarSkin = null;
+			_rewritten = false;
+		}
+		else if ( _rewritten )
+		{
+			_rewritten = false;
+			Rebase( body, look );
 		}
 
 		for ( int i = 0; i < look.BodyGroups.Count; i++ )
@@ -91,7 +112,7 @@ public sealed class PicassoLookWearer
 	/// </summary>
 	public void Release( SkinnedModelRenderer body, PicassoLook look )
 	{
-		if ( body is not null && body.IsValid() && _capturedBody == body )
+		if ( body is not null && body.IsValid() && _capturedBody == body && _capturedModel == body.Model )
 		{
 			foreach ( var group in _avatarBodyGroups.Keys ) body.SetBodyGroup( group, _avatarBodyGroups[group] );
 			if ( _avatarSkin is not null ) body.MaterialGroup = _avatarSkin;
@@ -105,6 +126,33 @@ public sealed class PicassoLookWearer
 		_avatarBodyGroups.Clear();
 		_avatarSkin = null;
 		_capturedBody = null;
+		_capturedModel = null;
+		_rewritten = false;
+	}
+
+	// The model on the body changed: the paints made for the last one come off (its copies, its overrides)
+	void DropPaints( SkinnedModelRenderer body )
+	{
+		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( null, FaceTarget );
+		_facePaint.Forget();
+		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Release();
+	}
+
+	// After another system's rewrite: where the body now shows something else than the look asks, that is the avatar's
+	// new choice (put back when the look lets the part go); the paints' materials go over the body again
+	void Rebase( SkinnedModelRenderer body, PicassoLook look )
+	{
+		for ( int i = 0; i < look.BodyGroups.Count; i++ )
+		{
+			var choice = look.BodyGroups[i];
+			if ( !_avatarBodyGroups.ContainsKey( choice.Group ) ) continue;
+			var shown = body.GetBodyGroup( choice.Group );
+			if ( shown != choice.Choice ) _avatarBodyGroups[choice.Group] = shown;
+		}
+		if ( _avatarSkin is not null && look.Skin != "" && body.MaterialGroup != look.Skin ) _avatarSkin = body.MaterialGroup;
+
+		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( _facePaint.Made, FaceTarget );
+		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Rewritten();
 	}
 
 	// Re-makes a paint only when what is under it changed: the head choice, the skin, the finish

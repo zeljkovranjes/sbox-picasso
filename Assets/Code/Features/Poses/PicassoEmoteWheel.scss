@@ -1,0 +1,123 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The emote wheel over the game: eight names round the middle, no boxes; the picked one full with a line under it.
+@mixin picasso-theme {
+	.picasso-emote-wheel {
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+		justify-content: center;
+		align-items: center;
+		flex-direction: column;
+		background-color: rgba( 0, 0, 0, 0.35 );
+	}
+
+	.picasso-emote-wheel .wheel {
+		position: relative;
+		width: 440px;
+		height: 440px;
+	}
+
+	.picasso-emote-wheel .wheel-ring {
+		position: absolute;
+		left: 25%;
+		top: 25%;
+		width: 50%;
+		height: 50%;
+		border: 1px solid $frame;
+		border-radius: 50%;
+	}
+
+	.picasso-emote-wheel .wheel-slot {
+		position: absolute;
+		width: 160px;
+		height: 48px;
+		margin-left: -80px;
+		margin-top: -24px;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		opacity: 0.55;
+		transition: opacity 120ms ease-out;
+	}
+
+	.picasso-emote-wheel .wheel-slot.empty {
+		opacity: 0.3;
+	}
+
+	.picasso-emote-wheel .wheel-slot.picked {
+		opacity: 1;
+	}
+
+	.picasso-emote-wheel .wheel-number {
+		font-family: "Roboto Mono";
+		font-size: $fs-label;
+		color: $text-2;
+	}
+
+	.picasso-emote-wheel .wheel-name {
+		font-family: "Roboto Mono";
+		font-size: $fs-name;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		color: $text;
+		max-width: 160px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.picasso-emote-wheel .wheel-line {
+		width: 0;
+		height: 1px;
+		margin-top: 4px;
+		background-color: $accent;
+		transition: width 200ms ease-out;
+	}
+
+	.picasso-emote-wheel .wheel-slot.picked .wheel-line {
+		width: 48px;
+	}
+
+	.picasso-emote-wheel .wheel-middle {
+		position: absolute;
+		left: 30%;
+		top: 40%;
+		width: 40%;
+		height: 20%;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.picasso-emote-wheel .wheel-type {
+		font-family: "Roboto Mono";
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		color: $text-2;
+	}
+
+	.picasso-emote-wheel .wheel-picked {
+		font-family: "Gothic A1";
+		font-size: 18px;
+		color: $text;
+		margin-top: 4px;
+		max-width: 160px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.picasso-emote-wheel .wheel-hint {
+		margin-top: 16px;
+		font-family: "Gothic A1";
+		font-size: 13px;
+		color: $text-2;
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

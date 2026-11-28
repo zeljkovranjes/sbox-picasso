@@ -1,28 +1,26 @@
-// The light theme: cream paper with ink text and the same Picasso accents. Same names as PicassoThemeDark.scss.
-// Gold is a fill here, never small text (it is 1.9:1 on cream): gold text uses $gold-text.
-$bg-stage: #eedab6;
-$bg-panel: rgba( #f8ebd4, 0.96 );
-$bg-solid: #f8ebd4;
-$bg-raised: #fff6e6;
-$bg-sunken: #e8d6b4;
-$frame: #c9b48e;
-$line: rgba( #0a0706, 0.16 );
-$line-strong: rgba( #0a0706, 0.5 );
-$text: #0a0706;
-$text-2: #5c5247;
-$text-3: #9a8e7e;
-$gold: #fab103;
-$gold-hover: #ffc233;
-$gold-text: #8a5d00;
-$gold-muted: rgba( #b07a00, 0.55 );
-$red: #e11103;
-$red-text: #b30d02;
-$blue: #295fc4;
-$blue-text: #1f4c9e;
-$ink: #0a0706;
-$on-gold: #0a0706;
+// The light theme: the dark one inverted, black on white with black hairlines; black is the only accent.
+// Same names as PicassoThemeDark.scss.
+$bg-stage: #ffffff;
+$bg-panel: rgba( #f7f6f5, 0.84 );   // frosted glass: PicassoMenuMood.scss tints it by the mood and blurs what is behind
+$bg-solid: #f7f6f5;
+$bg-raised: rgba( #000000, 0.05 );
+$bg-sunken: rgba( #000000, 0.04 );
+$frame: rgba( #000000, 0.12 );
+$line: rgba( #000000, 0.12 );
+$line-strong: rgba( #000000, 0.5 );
+$text: #000000;
+$text-2: #626262;         // 5.5:1 on the frosted glass, ≥4.5:1 with the stage showing through it
+$text-3: rgba( #000000, 0.35 );
+$accent: #000000;
+$accent-hover: #000000;
+$accent-text: #000000;
+$accent-muted: rgba( #000000, 0.5 );
+$on-accent: #ffffff;
+$red: #c4372a;
+$red-text: #b3261e;
 $ok: #2f8a34;
-$scrim: rgba( #3a2f22, 0.45 );
-$shadow: rgba( #0a0706, 0.35 );
-$icon-tint: #0a0706;
-$icon-tint-2: #5c5247;
+$scrim: rgba( #ffffff, 0.6 );
+$icon-tint: #000000;
+$icon-tint-2: #6a6a6a;
+$mod-green: #17723a;      // a Workshop moderator's name: 6.1:1 on white
+$admin-red: #b30d02;      // the admin's role label and name

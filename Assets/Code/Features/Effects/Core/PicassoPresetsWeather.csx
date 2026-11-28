@@ -20,6 +20,7 @@ public static class PicassoPresetsWeather
 
 			// Puffs of solid cloud, moving with the head
 			var cloud = Sprite();
+			cloud.Shader = Shader.Soft;
 			cloud.ComesFrom = ComesFrom.Sphere;
 			cloud.Picture = Picture.Soft;
 			cloud.Solid = true;
@@ -68,6 +69,7 @@ public static class PicassoPresetsWeather
 			var rainfall = 40; // drops a second
 
 			var cloud = Sprite();
+			cloud.Shader = Shader.LitSmoke;
 			cloud.ComesFrom = ComesFrom.Sphere;
 			cloud.Picture = Picture.Soft;
 			cloud.Solid = true;
@@ -176,6 +178,7 @@ public static class PicassoPresetsWeather
 
 			// Puffs of cloud where it touches down, kept two by two at each end
 			var clouds = Sprite();
+			clouds.Shader = Shader.Soft;
 			clouds.Picture = Picture.Soft;
 			clouds.Solid = true;
 			clouds.Keep = 6;

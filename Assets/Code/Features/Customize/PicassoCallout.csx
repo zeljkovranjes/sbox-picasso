@@ -2,24 +2,30 @@
 /// One world label over a body part. <see cref="PicassoCallouts"/> works out where each goes; <see cref="Place"/> puts
 /// it there:
 /// - a reticle (10px ring) on the part;
-/// - a 2px leader line from 6px outside the reticle out to the label's column, then a short flat tail;
-/// - the label: a type line in monospace capitals ("01 · BODY") over the part's name;
-/// - tracker corners (four 10px brackets) round the part, gold while it's open.
+/// - a 1px leader line from just outside the reticle out to the label's column, then a short flat tail;
+/// - the label: a type line in monospace capitals ("01 BODY") over the part's name;
+/// - tracker corners (four 8px brackets) round the part while it's open.
 /// The stylesheet animates it in and out by class: "in" (reticle grows, the line draws out from the part, the label
 /// lands as the line arrives), "hidden" (retracts towards the label), "focused" (reticle and label go, the corners
-/// come in gold, the line runs to the part's panel), "hover", "dimmed" (another overlay is open).
+/// come in, the line runs to the part's panel), "hover", "dimmed" (another overlay is open).
 /// The reticle and the label are both buttons; an inert callout (nothing to adjust on this model) is dimmed and says so.
 /// </summary>
 public sealed class PicassoCallout : Sandbox.UI.Panel
 {
 	// The reticle's radius and the gap the line leaves round it, in UI units
-	const float ReticleClear = 11f;
+	const float ReticleClear = 8f;
 
 	Sandbox.UI.Panel _reticle;
 	Sandbox.UI.Panel _leg;
 	Sandbox.UI.Panel _tail;
 	Sandbox.UI.Panel _tag;
 	Sandbox.UI.Panel _tracker;
+	// What code moves every frame: plain holders round the reticle, the label and the corners. Those three have CSS
+	// transitions, and a panel with transitions whose style changes starts them again (two copies of its whole style
+	// each time): moved directly, eight callouts made some 175 KB of garbage a frame
+	Sandbox.UI.Panel _reticleAt;
+	Sandbox.UI.Panel _tagAt;
+	Sandbox.UI.Panel _trackerAt;
 	int _rotationShown = -1;
 	bool _wasShown;
 
@@ -33,20 +39,22 @@ public sealed class PicassoCallout : Sandbox.UI.Panel
 	public PicassoCallout( PicassoCalloutPart part, int number, string kind )
 	{
 		AddClass( "picasso-callout" );
-		AddClass( part.Accent );
 
 		// Lines first, so the reticle and label sit over their ends
 		_leg = Leader();
 		_tail = Leader();
-		_tracker = AddChild<Sandbox.UI.Panel>( "tracker" );
+		_trackerAt = AddChild<Sandbox.UI.Panel>( "tracker-at" );
+		_tracker = _trackerAt.AddChild<Sandbox.UI.Panel>( "tracker" );
 		_tracker.AddChild<Sandbox.UI.Panel>( "corner top-left" );
 		_tracker.AddChild<Sandbox.UI.Panel>( "corner top-right" );
 		_tracker.AddChild<Sandbox.UI.Panel>( "corner bottom-left" );
 		_tracker.AddChild<Sandbox.UI.Panel>( "corner bottom-right" );
-		_reticle = AddChild<Sandbox.UI.Panel>( "reticle" );
+		_reticleAt = AddChild<Sandbox.UI.Panel>( "reticle-at" );
+		_reticle = _reticleAt.AddChild<Sandbox.UI.Panel>( "reticle" );
 		// "tag", not "label": the engine's Label matches .label itself
-		_tag = AddChild<Sandbox.UI.Panel>( "tag" );
-		_tag.AddChild( new Sandbox.UI.Label( number.ToString( "00" ) + " · " + kind ) ).AddClass( "type" );
+		_tagAt = AddChild<Sandbox.UI.Panel>( "tag-at" );
+		_tag = _tagAt.AddChild<Sandbox.UI.Panel>( "tag" );
+		_tag.AddChild( new Sandbox.UI.Label( number.ToString( "00" ) + " " + kind ) ).AddClass( "type" );
 		_tag.AddChild( new Sandbox.UI.Label( part.Name ) ).AddClass( "name" );
 		_tag.AddChild( new Sandbox.UI.Label( "Nothing to adjust yet" ) ).AddClass( "hint" );
 
@@ -91,13 +99,13 @@ public sealed class PicassoCallout : Sandbox.UI.Panel
 		// The label reads away from the body
 		SetClass( "on-left", tagCorner.x < elbow.x );
 
-		_reticle.Style.Left = Sandbox.UI.Length.Pixels( anchor.x );
-		_reticle.Style.Top = Sandbox.UI.Length.Pixels( anchor.y );
+		_reticleAt.Style.Left = Sandbox.UI.Length.Pixels( anchor.x );
+		_reticleAt.Style.Top = Sandbox.UI.Length.Pixels( anchor.y );
 
-		_tracker.Style.Left = Sandbox.UI.Length.Pixels( anchor.x - trackerHalf );
-		_tracker.Style.Top = Sandbox.UI.Length.Pixels( anchor.y - trackerHalf );
-		_tracker.Style.Width = Sandbox.UI.Length.Pixels( trackerHalf * 2f );
-		_tracker.Style.Height = Sandbox.UI.Length.Pixels( trackerHalf * 2f );
+		_trackerAt.Style.Left = Sandbox.UI.Length.Pixels( anchor.x - trackerHalf );
+		_trackerAt.Style.Top = Sandbox.UI.Length.Pixels( anchor.y - trackerHalf );
+		_trackerAt.Style.Width = Sandbox.UI.Length.Pixels( trackerHalf * 2f );
+		_trackerAt.Style.Height = Sandbox.UI.Length.Pixels( trackerHalf * 2f );
 
 		// The leg: from just outside the reticle, turned towards the elbow
 		var run = elbow - anchor;
@@ -128,7 +136,7 @@ public sealed class PicassoCallout : Sandbox.UI.Panel
 		_tail.Style.Width = Sandbox.UI.Length.Pixels( MathF.Abs( edge - elbow.x ) );
 		_tail.Style.Height = Sandbox.UI.Length.Pixels( thickness );
 
-		_tag.Style.Left = Sandbox.UI.Length.Pixels( tagCorner.x );
-		_tag.Style.Top = Sandbox.UI.Length.Pixels( tagCorner.y );
+		_tagAt.Style.Left = Sandbox.UI.Length.Pixels( tagCorner.x );
+		_tagAt.Style.Top = Sandbox.UI.Length.Pixels( tagCorner.y );
 	}
 }

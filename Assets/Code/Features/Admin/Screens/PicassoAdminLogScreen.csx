@@ -20,9 +20,11 @@ public sealed class PicassoAdminLogScreen : PicassoAdminScreen
 		System.Action<int> picked = page =>
 		{
 			_page = page;
+			PicassoUiMemory.SetNumber( "server/page/log", page );
 			Refresh();
 		};
 		_pager.Picked = picked;
+		_page = PicassoUiMemory.GetNumber( "server/page/log", 0 );
 	}
 
 	public override bool Turn( int pages ) => _pager.Turn( pages );
@@ -45,8 +47,8 @@ public sealed class PicassoAdminLogScreen : PicassoAdminScreen
 		for ( int i = first; i < entries.Count && i < first + PicassoAdminPaging.PerPage; i++ )
 		{
 			var entry = entries[i];
-			var detail = PicassoAdminDuration.Ago( entry.Ticks, now ) + (entry.Detail == "" ? "" : " · " + entry.Detail);
-			_list.AddChild( new PicassoAdminListRow( "", "history", entry.Action + " · " + entry.Target, detail ) );
+			var detail = PicassoAdminDuration.Ago( entry.Ticks, now ) + (entry.Detail == "" ? "" : ", " + entry.Detail);
+			_list.AddChild( new PicassoAdminListRow( "", "undo", entry.Action + ": " + entry.Target, detail ) );
 		}
 		_pager.Show( _page, PicassoAdminPaging.Pages( entries.Count ) );
 

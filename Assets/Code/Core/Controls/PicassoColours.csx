@@ -45,14 +45,14 @@ public static class PicassoColours
 
 	static string Byte( float channel ) => ((int)MathF.Round( channel.Clamp( 0f, 1f ) * 255f )).ToString( "X2" );
 
-	/// <summary>The palette: the logo's colours first, then a studio set from black to white.</summary>
+	/// <summary>The palette: a studio set from white to black, then a spread of hues.</summary>
 	public static List<string> Palette()
 	{
 		return new List<string>
 		{
-			"#FAB103", "#E11103", "#295FC4", "#F8EBD4", "#EEDAB6", "#0A0706",
-			"#FFFFFF", "#C9C9C9", "#7A7A7A", "#2B2B2B", "#5EC962", "#21918C",
-			"#7FA6EE", "#8E44AD", "#FF7AB6", "#FF8A1F", "#8B5A2B", "#D4B48C"
+			"#FFFFFF", "#C9C9C9", "#868686", "#4A4A4A", "#1E1E1E", "#060606",
+			"#E11103", "#FF8A1F", "#FAB103", "#5EC962", "#21918C", "#295FC4",
+			"#7FA6EE", "#8E44AD", "#FF7AB6", "#F8EBD4", "#8B5A2B", "#D4B48C"
 		};
 	}
 

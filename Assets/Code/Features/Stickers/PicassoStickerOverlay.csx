@@ -1,0 +1,198 @@
+/// <summary>
+/// The stickers on one drawn model: a copy of it under it ("Picasso stickers"), drawn with the sticker shader over it
+/// (bone-merged when it bends, so the stickers follow every animation; in the item's own pass in first person; casting
+/// no shadow). Up to <see cref="Slots"/> stickers a copy; more make more copies. Its own material, whose values change
+/// only when what it shows does (and each frame only the reactions playing).
+/// </summary>
+public sealed class PicassoStickerOverlay
+{
+	public const int Slots = 8;
+	public const string HolderName = "Picasso stickers";
+	public const string ShaderPath = "shaders/picasso/picasso_sticker.shader";
+
+	public ModelRenderer Target { get; private set; }
+	public List<PicassoStickerSlot> Shown { get; private set; } = new List<PicassoStickerSlot>();
+
+	GameObject _holder;
+	List<ModelRenderer> _copies = new List<ModelRenderer>();
+	List<Material> _materials = new List<Material>();
+	// The shaders' level of detail on each copy (-1 not set yet), so the combo is written only when it changes
+	List<int> _levels = new List<int>();
+	// Which pictures each slot has been given (texture ids, 0 none), so a picture drawn later is put on once
+	List<int> _given = new List<int>();
+	Model _model;
+
+	public PicassoStickerOverlay( ModelRenderer target )
+	{
+		Target = target;
+	}
+
+	public bool Alive => Target is not null && Target.IsValid();
+
+	/// <summary>
+	/// Shows these stickers (an empty list takes the copies away). Without the sticker shader here (a game lacking the
+	/// addon's files) nothing is drawn: a copy would show the error material.
+	/// </summary>
+	public void Show( List<PicassoStickerSlot> slots )
+	{
+		Shown = slots;
+		if ( !Alive ) return;
+		var copies = PicassoShipped.Has( ShaderPath ) ? ( slots.Count + Slots - 1 ) / Slots : 0;
+		if ( Target.Model != _model ) Remove();
+		_model = Target.Model;
+		while ( _copies.Count > copies )
+		{
+			var last = _copies.Count - 1;
+			if ( _copies[last].IsValid() ) _copies[last].Destroy();
+			_copies.RemoveAt( last );
+			_materials.RemoveAt( last );
+			_levels.RemoveAt( last );
+		}
+
+		while ( _copies.Count < copies ) Add();
+		_given.Clear();
+		for ( var i = 0; i < copies * Slots; i++ ) _given.Add( -1 );
+		for ( var c = 0; c < copies; c++ ) Write( c );
+	}
+
+	/// <summary>Each frame: puts pictures on as they are drawn, keeps the copies drawn like the model (and at its level of detail), plays reactions.</summary>
+	public void Tick( bool reactions )
+	{
+		if ( !Alive || _copies.Count == 0 ) return;
+		var lod = Target.Scene.GetSystem<PicassoShaderLodSystem>();
+		for ( var c = 0; c < _copies.Count; c++ )
+		{
+			var copy = _copies[c];
+			if ( !copy.IsValid() )
+			{
+				Show( Shown );
+				return;
+			}
+
+			Keep( copy );
+			if ( lod is not null ) _levels[c] = lod.Keep( copy, _levels[c] );
+			var material = _materials[c];
+			for ( var s = 0; s < Slots; s++ )
+			{
+				var at = c * Slots + s;
+				if ( at >= Shown.Count ) break;
+				var slot = Shown[at];
+				var pictures = slot.Pictures;
+				var id = pictures is not null && pictures.Ready ? pictures.Id : 0;
+				if ( _given[at] != id )
+				{
+					_given[at] = id;
+					Pictures( material, s, pictures );
+				}
+
+				if ( reactions ) material.Set( "StickerFx" + s, slot.Fx );
+			}
+		}
+	}
+
+	/// <summary>Takes every copy away.</summary>
+	public void Remove()
+	{
+		if ( _holder is not null && _holder.IsValid() ) _holder.Destroy();
+		_holder = null;
+		_copies.Clear();
+		_materials.Clear();
+		_levels.Clear();
+		_given.Clear();
+	}
+
+	void Add()
+	{
+		var holder = Holder();
+		ModelRenderer copy;
+		var skinned = Target as SkinnedModelRenderer;
+		if ( skinned is not null )
+		{
+			var bent = holder.Components.Create<SkinnedModelRenderer>( false );
+			bent.Model = skinned.Model;
+			bent.UseAnimGraph = false;
+			bent.BoneMergeTarget = skinned;
+			copy = bent;
+		}
+		else
+		{
+			copy = holder.Components.Create<ModelRenderer>( false );
+			copy.Model = Target.Model;
+		}
+
+		var material = Material.Create( "picasso sticker " + System.Guid.NewGuid().ToString( "N" ), ShaderPath );
+		copy.MaterialOverride = material;
+		copy.RenderType = ModelRenderer.ShadowRenderType.Off;
+		Keep( copy );
+		copy.Enabled = true;
+		_copies.Add( copy );
+		_materials.Add( material );
+		_levels.Add( -1 );
+	}
+
+	// Drawn the way the model is: its pass (a first-person model's overlay), its body groups and material group
+	void Keep( ModelRenderer copy )
+	{
+		var target = Target;
+		if ( copy.RenderOptions.Game != target.RenderOptions.Game ) copy.RenderOptions.Game = target.RenderOptions.Game;
+		if ( copy.RenderOptions.Overlay != target.RenderOptions.Overlay ) copy.RenderOptions.Overlay = target.RenderOptions.Overlay;
+		if ( copy.RenderOptions.Bloom != target.RenderOptions.Bloom ) copy.RenderOptions.Bloom = target.RenderOptions.Bloom;
+		if ( copy.RenderOptions.AfterUI != target.RenderOptions.AfterUI ) copy.RenderOptions.AfterUI = target.RenderOptions.AfterUI;
+		var skinned = target as SkinnedModelRenderer;
+		var bent = copy as SkinnedModelRenderer;
+		if ( skinned is not null && bent is not null )
+		{
+			ulong groups = skinned.BodyGroups;
+			if ( bent.BodyGroups != groups ) bent.BodyGroups = groups;
+		}
+
+		if ( copy.MaterialGroup != target.MaterialGroup ) copy.MaterialGroup = target.MaterialGroup;
+	}
+
+	GameObject Holder()
+	{
+		if ( _holder is not null && _holder.IsValid() ) return _holder;
+		var parent = Target.GameObject;
+		_holder = new GameObject( parent, true, HolderName );
+		_holder.NetworkMode = NetworkMode.Never;
+		_holder.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		if ( parent.Tags.Has( "viewmodel" ) ) _holder.Tags.Add( "viewmodel" );
+		if ( parent.Tags.Has( "firstperson" ) ) _holder.Tags.Add( "firstperson" );
+		return _holder;
+	}
+
+	void Write( int copy )
+	{
+		var material = _materials[copy];
+		var count = 0;
+		for ( var s = 0; s < Slots; s++ )
+		{
+			var at = copy * Slots + s;
+			if ( at >= Shown.Count ) break;
+			var slot = Shown[at];
+			var r = slot.Rows;
+			material.Set( "StickerX" + s, new Vector4( r[0], r[1], r[2], r[3] ) );
+			material.Set( "StickerY" + s, new Vector4( r[4], r[5], r[6], r[7] ) );
+			material.Set( "StickerZ" + s, new Vector4( r[8], r[9], r[10], r[11] ) );
+			material.Set( "StickerLook" + s, slot.Look );
+			material.Set( "StickerTint" + s, slot.Tint );
+			material.Set( "StickerParams" + s, slot.Params );
+			material.Set( "StickerBorder" + s, slot.Border );
+			material.Set( "StickerFx" + s, slot.Fx );
+			var ready = slot.Pictures is not null && slot.Pictures.Ready;
+			_given[at] = ready ? slot.Pictures.Id : 0;
+			Pictures( material, s, ready ? slot.Pictures : null );
+			count++;
+		}
+
+		material.Set( "StickerCount", (float)count );
+	}
+
+	// A slot whose pictures aren't drawn yet shows nothing (fully clear pictures)
+	static void Pictures( Material material, int slot, PicassoStickerTexture pictures )
+	{
+		var ready = pictures is not null && pictures.Ready;
+		material.Set( "StickerColour" + slot, ready ? pictures.Colour : Texture.Transparent );
+		material.Set( "StickerInfo" + slot, ready ? pictures.Info : Texture.Transparent );
+	}
+}

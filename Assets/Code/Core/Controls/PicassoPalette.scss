@@ -3,10 +3,17 @@
 // `@mixin picasso-theme { … }` and ends with `@import "/Code/Core/Controls/PicassoThemeApply.scss";`, which
 // includes them once under `.theme-dark` and once under `.theme-light` (the class on the menu's root).
 
-// Type: Roboto Mono for labels, values and numbers; Gothic A1 for names, body text and buttons (also the display
-// style: no static Roboto Light ships). Sizes in px at 1080p; nothing a player reads is under 16px (kbd chips 14).
+// Type: small and precise. Roboto Mono, uppercase with tracking, for labels, values and numbers; Gothic A1 for
+// names, body text and links (also the display style). Sizes in px at 1080p.
 $font-ui: "Roboto Mono";
 $font-body: "Gothic A1";
+$fs-kbd: 11px;        // key chips
+$fs-label: 13px;      // mono labels and values (uppercase, $track)
+$fs-body: 13px;       // body text, hints
+$fs-name: 15px;       // names, titles of cards and callouts
+$fs-display: 18px;    // a page's title
+$track: 0.08em;       // letter-spacing of uppercase mono labels
+$track-name: 0.03em;
 
 // Spacing scale
 $s-1: 4px;
@@ -18,14 +25,16 @@ $s-6: 32px;
 $s-7: 48px;
 $s-8: 64px;
 
-// Sizes
-$hit: 40px;           // smallest hit target
-$row: 44px;           // a list or property row
-$button-h: 52px;      // a primary / secondary button
-$page-w: 520px;       // the page frame
-$page-wide: 640px;    // the colour picker, Paint
-$header-h: 72px;
-$footer-h: 72px;
+// Sizes: compact visuals; hit areas are padded rather than drawn bigger
+$hit: 32px;           // an icon button (16px icon)
+$icon: 16px;
+$row: 32px;           // a list or property row
+$slider-row: 28px;
+$button-h: 32px;      // a text button
+$page-w: 392px;       // the page frame
+$page-wide: 480px;    // the colour picker, Paint
+$header-h: 48px;
+$footer-h: 48px;
 
 // Motion
 $t-fast: 120ms;
@@ -38,11 +47,3 @@ $ease-in: cubic-bezier( 0.32, 0, 0.67, 0 );
 $ease-io: cubic-bezier( 0.37, 0, 0.63, 1 );
 $ease-quint: cubic-bezier( 0.22, 1, 0.36, 1 );
 $ease-sine: cubic-bezier( 0.61, 1, 0.88, 1 );
-
-// The logo's colours: the same in both themes
-$logo-gold: #fab103;
-$logo-red: #e11103;
-$logo-blue: #295fc4;
-$logo-cream: #f8ebd4;
-$logo-paper: #eedab6;
-$logo-ink: #0a0706;

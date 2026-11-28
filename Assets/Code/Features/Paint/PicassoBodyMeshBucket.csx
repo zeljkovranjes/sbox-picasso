@@ -9,6 +9,9 @@ public sealed class PicassoBodyMeshBucket
 	public Vector3 Centre { get; set; }
 	public float Radius { get; set; }
 
+	/// <summary>Where it comes among all the pieces' buckets (its piece's place, then its own): hits sort ties by it.</summary>
+	public int Order { get; set; }
+
 	/// <summary>Each triangle by its first index in the model's index array.</summary>
 	public List<int> Triangles { get; set; } = new List<int>();
 }

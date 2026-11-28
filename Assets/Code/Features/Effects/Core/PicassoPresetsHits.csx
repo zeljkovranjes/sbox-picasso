@@ -17,6 +17,7 @@ public static class PicassoPresetsHits
 
 			// Sparks where the shot hit, flying out and falling away
 			var sparks = Sprite();
+			sparks.Shader = Shader.Sparks;
 			sparks.ComesFrom = ComesFrom.Sphere;
 			sparks.Spread = 1;
 			sparks.Picture = Picture.Ember;
@@ -31,6 +32,7 @@ public static class PicassoPresetsHits
 
 			// A little solid smoke there too, drifting up
 			var smoke = Sprite();
+			smoke.Shader = Shader.Soft;
 			smoke.ComesFrom = ComesFrom.Sphere;
 			smoke.Spread = 2;
 			smoke.Picture = Picture.Soft;
@@ -115,9 +117,12 @@ public static class PicassoPresetsHits
 			drawn.Width = 0.5;
 			drawn.Color = Color.Parse( "#ffd84a" );
 			drawn.Spin = 40;
+			// The crown is locked to the head; the glitter falls away on its own
+			drawn.Bolted = true;
 
 			// Glitter falling off it while it shows
 			var glitter = Sprite();
+			glitter.Shader = Shader.Glitter;
 			glitter.ComesFrom = ComesFrom.Ring;
 			glitter.Spread = 4;
 			glitter.Color = Color.Parse( "#fff2a0" );

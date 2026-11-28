@@ -9,6 +9,13 @@ public sealed class PicassoCosmetic
 	/// <summary>The clothing resource, e.g. "models/citizen_clothes/hat/beanie/beanie.clothing".</summary>
 	public string Item { get; set; } = "";
 
+	/// <summary>
+	/// Whether it is one of your s&box avatar's own items (the game dresses you in them before Picasso), adopted so it
+	/// is edited like the rest: taking it off notes it in <see cref="PicassoCosmetics.Removed"/> (see
+	/// <see cref="PicassoAvatarClothes"/>). Avatar items don't count against the cap.
+	/// </summary>
+	public bool Avatar { get; set; }
+
 	/// <summary>How far it is moved from where it was made to sit, in inches along the joint's rest directions.</summary>
 	public float Forward { get; set; }
 	public float Left { get; set; }
@@ -27,6 +34,16 @@ public sealed class PicassoCosmetic
 
 	/// <summary>Parts' own colours, each keyed by its material's name in <see cref="PicassoPaint.Part"/>.</summary>
 	public List<PicassoPaint> Parts { get; set; } = new List<PicassoPaint>();
+
+	/// <summary>The most characters of brush strokes one worn cosmetic carries (it travels with what you wear).</summary>
+	public const int MostPaint = 6000;
+
+	/// <summary>
+	/// Brush strokes painted on it in the Paint section, as item code (<see cref="PicassoItemSkinSource"/>:
+	/// <c>Part( "Body" ).Paint( Brush.Spray, … );</c> a stroke), laid over its colours or skin; "" for none. At most
+	/// <see cref="MostPaint"/> characters.
+	/// </summary>
+	public string PaintCode { get; set; } = "";
 
 	/// <summary>The colour part <paramref name="material"/> shows: its own when it has one set, else the whole item's.</summary>
 	public PicassoPaint PaintOf( string material )

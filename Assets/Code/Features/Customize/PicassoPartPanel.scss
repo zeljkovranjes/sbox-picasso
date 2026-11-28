@@ -10,8 +10,8 @@
 	.picasso-part-panel
 	{
 		position: absolute;
-		width: 440px;
-		max-height: 760px;
+		width: 360px;
+		max-height: 640px;
 		flex-direction: column;
 		background-color: $bg-panel;
 		border: 1px solid $frame;
@@ -26,7 +26,7 @@
 			align-items: center;
 			gap: 8px;
 			min-height: $header-h;
-			padding: 12px 16px 8px 24px;
+			padding: 8px 8px 4px 16px;
 		}
 
 		.part-titles
@@ -38,21 +38,24 @@
 		.part-type
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
 		.part-title
 		{
-			font-family: $font-body;
-			font-size: 30px;
+			font-family: $font-ui;
+			font-size: $fs-name;
 			font-weight: 500;
-			line-height: 36px;
-			letter-spacing: 0.04em;
+			line-height: 18px;
+			letter-spacing: 0.12em;
 			text-transform: uppercase;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		.part-revert
@@ -63,7 +66,7 @@
 
 		.part-search
 		{
-			margin: 0 24px 8px 24px;
+			margin: 0 16px 4px 16px;
 			&.hidden { display: none; }
 		}
 
@@ -71,15 +74,15 @@
 		{
 			flex-direction: column;
 			flex-shrink: 1;
-			gap: 8px;
-			padding: 8px 24px 24px 24px;
+			gap: 0px;
+			padding: 4px 16px 16px 16px;
 		}
 
 		// A row whose control takes the whole width under its name (a segmented control)
 		.picasso-row.stacked
 		{
-			.row-label { width: 100%; min-height: 32px; }
-			.picasso-segmented { margin-bottom: 8px; }
+			.row-label { width: 100%; min-height: 24px; }
+			.picasso-segmented { margin-bottom: 4px; }
 		}
 	}
 }

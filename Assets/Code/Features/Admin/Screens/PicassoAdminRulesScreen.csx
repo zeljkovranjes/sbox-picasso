@@ -19,6 +19,10 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	PicassoDropdown _publishMinutes;
 	PicassoDropdown _reports;
 	PicassoDropdown _heldHours;
+	PicassoDropdown _workshopMost;
+	Sandbox.UI.TextEntry _cloudUrl;
+	Sandbox.UI.Label _cloudStatus;
+	string _cloudShown = "-";
 	Sandbox.UI.Label _empty;
 	PicassoAdminRows Kit;
 
@@ -42,6 +46,8 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		Capability( section, PicassoAdminCapability.Cosmetics );
 		Capability( section, PicassoAdminCapability.CosmeticSkins );
 		Capability( section, PicassoAdminCapability.Paint );
+		Capability( section, PicassoAdminCapability.Emotes );
+		Capability( section, PicassoAdminCapability.PoseProps );
 	}
 
 	void BuildEffects()
@@ -59,7 +65,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		System.Action<string> level = value => Server.Edits.SetBudget( value );
 		_budget.Changed = level;
 		_table = budgetRow.AddChild<Sandbox.UI.Panel>( "budget-table" );
-		budgetRow.AddChild( new Sandbox.UI.Label( "Past it, a player's last layers and lights wait and their sprites thin out. Nothing is taken from their look; players can see less on their own screen, never more." ) ).AddClass( "row-hint" );
+		budgetRow.AddChild( new Sandbox.UI.Label( "Effects: how much of everyone's effects players see. Past it, a player's last layers and lights wait and their sprites thin out. The level also scales every other effect limit (script time, sprites moved, traces, decals, models, lights): Low by half, High double, Custom by its sprites, never past double. Flashing and reach limits never change. Nothing is taken from their look; players can see less on their own screen, never more." ) ).AddClass( "row-hint" );
 
 		System.Action<string> custom = value => SetCustom();
 		_layers = Kit.DropdownRow( section, "Custom layers", "Layers each player shows (up to 32).", Numbers( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 } ), Words( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 }, "" ), PicassoAdminBudget.NormalLayers.ToString(), custom );
@@ -105,6 +111,44 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		heldWords[0] = "Never";
 		_heldHours = Kit.DropdownRow( section, "Delete held shares after", "A held share you don't restore is deleted after this long.", Numbers( held ), heldWords, "24", hours );
 		Kit.Advanced( _heldHours );
+		BuildCloud( section );
+	}
+
+	// The cloud workshop every server shares (the URL synced to everyone), or none: the workshop this host keeps
+	void BuildCloud( PicassoPropertySection section )
+	{
+		var row = section.Add( new PicassoPropertyRow( "Cloud workshop", "cloud" ) );
+		row.AddClass( "wide-row" );
+		_cloudUrl = row.AddChild( new Sandbox.UI.TextEntry() );
+		_cloudUrl.AddClass( "picasso-field" );
+		_cloudUrl.MaxLength = PicassoServerRules.MostCloudUrl;
+		_cloudUrl.Placeholder = "Empty: this server keeps its own workshop";
+		var buttons = row.AddChild<Sandbox.UI.Panel>( "cloud-buttons" );
+		System.Action test = () =>
+		{
+			var workshop = Kit.Owner.GameScene.GetSystem<PicassoWorkshopSystem>();
+			if ( workshop is null ) return;
+			_cloudStatus.Text = "Asking…";
+			System.Action<string> heard = words => _cloudStatus.Text = words;
+			workshop.TestCloud( _cloudUrl.Text ?? "", heard );
+		};
+		buttons.AddChild( new PicassoButton( "Test", "secondary", test ) );
+		System.Action use = () => Server.Edits.SetCloudUrl( _cloudUrl.Text ?? "" );
+		buttons.AddChild( new PicassoButton( "Use", "primary", use ) );
+		System.Action reset = () =>
+		{
+			_cloudUrl.Text = PicassoWorkshopSystem.DefaultCloudUrl;
+			Server.Edits.SetCloudUrl( PicassoWorkshopSystem.DefaultCloudUrl );
+		};
+		buttons.AddChild( new PicassoButton( "Picasso's workshop", "ghost", reset ) );
+		_cloudStatus = row.AddChild( new Sandbox.UI.Label( "" ) );
+		_cloudStatus.AddClass( "row-hint" );
+		row.AddChild( new Sandbox.UI.Label( "Picasso's shared workshop works out of the box. Set another address to use your own workshop server, or clear it so this server keeps its workshop itself." ) ).AddClass( "row-hint" );
+
+		System.Action<string> most = value => Server.Edits.SetWorkshopMost( int.Parse( value ) );
+		var kept = new List<int> { 500, 1000, 2000, 5000, 10000 };
+		_workshopMost = Kit.DropdownRow( section, "Shares this server keeps", "When this server keeps its own workshop: past this many, the oldest shares go.", Numbers( kept ), Words( kept, "" ), "2000", most );
+		Kit.Advanced( _workshopMost );
 	}
 
 	PicassoPropertySection Section( string title, bool open )
@@ -163,6 +207,14 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		_publishMinutes.Set( rules.PublishMinutes.ToString(), false );
 		_reports.Set( rules.ReportsToUnlist.ToString(), false );
 		_heldHours.Set( rules.HeldHours.ToString(), false );
+		_workshopMost.Set( rules.WorkshopMost.ToString(), false );
+		// The address field follows the rules only when they change, so typing isn't overwritten
+		if ( rules.CloudUrl != _cloudShown )
+		{
+			_cloudShown = rules.CloudUrl;
+			_cloudUrl.Text = rules.CloudUrl;
+			_cloudStatus.Text = rules.CloudUrl == "" ? "This server keeps its own workshop." : "In use.";
+		}
 	}
 
 	// Low / Normal / High / Custom with their layers, lights and sprites; the level in use is marked

@@ -16,7 +16,7 @@ public sealed class PicassoCalloutParts
 
 	public PicassoCalloutParts()
 	{
-		var head = Add( "Head", 1, "yellow", 0f, -1f, new string[] { "hat", "head", "Head" }, new string[0] );
+		var head = Add( "Head", 1, 0f, -1f, new string[] { "hat", "head", "Head" }, new string[0] );
 		head.BodyGroups.AddRange( new string[] { "head", "hair", "hat", "helmet", "beard", "eyebrows" } );
 		head.FocusDistance = 30f;
 		// Opens as arrows either side of the head (its shapes) with its paint above, not a panel
@@ -26,7 +26,7 @@ public sealed class PicassoCalloutParts
 		head.LookRise = 7f;
 		head.FocusPoints.AddRange( new string[] { "eyes", "head", "Head" } );
 
-		var face = Add( "Face", -1, "red", 1.5f, -1.5f, new string[] { "eyes", "head", "Head" }, new string[0] );
+		var face = Add( "Face", -1, 1.5f, -1.5f, new string[] { "eyes", "head", "Head" }, new string[0] );
 		face.FrontOnly = true;
 		// Opens as the face itself to shape, with a drawn head beside it; the panel only for a model without its features
 		face.Sculpts = true;
@@ -34,7 +34,7 @@ public sealed class PicassoCalloutParts
 		face.FocusDistance = 26f;
 		face.FocusPoints.AddRange( new string[] { "eyes", "head", "Head" } );
 
-		var torso = Add( "Torso", 1, "blue", 4f, 0f, new string[] { "spine_2", "spine_1", "chest", "Chest", "spine", "Spine" }, new string[0] );
+		var torso = Add( "Torso", 1, 4f, 0f, new string[] { "spine_2", "spine_1", "chest", "Chest", "spine", "Spine" }, new string[0] );
 		torso.FrontOnly = true;
 		torso.EditsSkin = true;
 		torso.BodyGroups.AddRange( new string[] { "chest", "torso", "body", "shirt", "jacket" } );
@@ -48,7 +48,7 @@ public sealed class PicassoCalloutParts
 		torso.LookSide = 22f;
 		torso.FocusPoints.AddRange( new string[] { "spine_2", "spine_1", "chest", "Chest", "spine", "Spine" } );
 
-		var arms = Add( "Arms", -1, "yellow", 0f, 0f,
+		var arms = Add( "Arms", -1, 0f, 0f,
 			new string[] { "arm_lower_L", "forearm_L", "lowerarm_l", "LeftForeArm" },
 			new string[] { "arm_lower_R", "forearm_R", "lowerarm_r", "RightForeArm" } );
 		arms.BodyGroups.AddRange( new string[] { "arms", "sleeves" } );
@@ -56,21 +56,21 @@ public sealed class PicassoCalloutParts
 		// The citizen's arms are part of its chest piece, so they share the torso's paint
 		Limb( arms, "chest", 22f, 4f );
 
-		var hands = Add( "Hands", 1, "red", 0f, 0f,
+		var hands = Add( "Hands", 1, 0f, 0f,
 			new string[] { "hand_R", "hand_r", "RightHand" },
 			new string[] { "hand_L", "hand_l", "LeftHand" } );
 		hands.BodyGroups.AddRange( new string[] { "hands", "gloves" } );
 		hands.FocusDistance = 45f;
 		Limb( hands, "hands", 18f, 6f );
 
-		var legs = Add( "Legs", -1, "blue", 1f, 0f,
+		var legs = Add( "Legs", -1, 1f, 0f,
 			new string[] { "leg_lower_L", "calf_l", "shin_L", "LeftLeg" },
 			new string[] { "leg_lower_R", "calf_r", "shin_R", "RightLeg" } );
 		legs.BodyGroups.AddRange( new string[] { "legs", "pants", "trousers" } );
 		legs.FocusDistance = 64f;
 		Limb( legs, "legs", 20f, 12f );
 
-		var feet = Add( "Feet", 1, "yellow", 2f, 0f,
+		var feet = Add( "Feet", 1, 2f, 0f,
 			new string[] { "ankle_R", "foot_R", "foot_r", "RightFoot" },
 			new string[] { "ankle_L", "foot_L", "foot_l", "LeftFoot" } );
 		feet.BodyGroups.AddRange( new string[] { "feet", "shoes" } );
@@ -97,7 +97,7 @@ public sealed class PicassoCalloutParts
 	/// </summary>
 	public void AddAccessories()
 	{
-		Add( "Accessories", -1, "blue", 2f, 0f, new string[] { "neck_0", "neck_1", "neck", "Neck", "spine_2" }, new string[0] );
+		Add( "Accessories", -1, 2f, 0f, new string[] { "neck_0", "neck_1", "neck", "Neck", "spine_2" }, new string[0] );
 	}
 
 	public List<PicassoCalloutPart> All => _parts;
@@ -118,12 +118,11 @@ public sealed class PicassoCalloutParts
 		return rest;
 	}
 
-	PicassoCalloutPart Add( string name, int column, string accent, float anchorForward, float anchorUp, string[] points, string[] mirrorPoints )
+	PicassoCalloutPart Add( string name, int column, float anchorForward, float anchorUp, string[] points, string[] mirrorPoints )
 	{
 		var part = new PicassoCalloutPart();
 		part.Name = name;
 		part.Column = column;
-		part.Accent = accent;
 		part.AnchorForward = anchorForward;
 		part.AnchorUp = anchorUp;
 		part.Points.AddRange( points );

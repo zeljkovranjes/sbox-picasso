@@ -1,0 +1,237 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The Models window: a floating window (PicassoWindow) with the head (what you wear, style tools, your styles), the
+// source rail of game logos beside the browse area (search, kind chips, a grid of cards) and a footer with Use bottom
+// right. Glass from the window and the menu's "models" mood; hairlines; mono capitals for labels.
+
+$card-w: 168px;
+$card-h: 224px;
+$thumb: 168px;
+$rail-w: 72px;
+$pad: 24px;
+
+.picasso-models-host
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+}
+
+@mixin picasso-theme
+{
+	.picasso-models
+	{
+		flex-direction: column;
+		color: $text;
+		font-family: $font-body;
+		font-size: $fs-body;
+
+		.hidden { display: none; }
+
+		.models-label
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			flex-shrink: 0;
+		}
+
+		.models-head
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 16px;
+			padding: 16px $pad 8px $pad;
+		}
+
+		.models-worn { flex-direction: row; align-items: center; gap: 12px; flex-grow: 1; min-width: 0; }
+		// The name takes the row, so the state chip sits at its right end beside the tools
+		.models-worn-name { font-size: $fs-name; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; flex-grow: 1; }
+		.models-state
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			border: 1px solid $line-strong;
+			padding: 2px 8px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			flex-shrink: 1;
+			min-width: 0;
+		}
+		.models-state.warn { color: $accent-text; border-color: $accent; }
+		.models-tools { flex-direction: row; gap: 8px; flex-shrink: 0; }
+
+		.models-styles
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			padding: 0 $pad 12px $pad;
+			border-bottom: 1px solid $line;
+			overflow: hidden;
+		}
+		.models-style { max-width: 160px; flex-shrink: 1; min-width: 64px; }
+		.models-style label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		// Save style closes the row at its right edge, however few styles there are
+		.models-styles > .picasso-button-text:last-child { margin-left: auto; flex-shrink: 0; }
+
+		.models-main { flex-grow: 1; flex-direction: row; min-height: 0; }
+
+		.models-rail
+		{
+			width: $rail-w;
+			flex-shrink: 0;
+			flex-direction: column;
+			align-items: center;
+			gap: 8px;
+			padding: 12px 0;
+			border-right: 1px solid $line;
+			overflow-y: scroll;
+		}
+
+		.models-source
+		{
+			width: 56px;
+			height: 48px;
+			flex-shrink: 0;
+			align-items: center;
+			justify-content: center;
+			border: 1px solid transparent;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out, background-color $t-fast $ease-out;
+		}
+		.models-source:hover { background-color: $bg-raised; }
+		.models-source.active { border-color: $accent; background-color: $accent-muted; }
+		.models-logo { width: 48px; height: 32px; background-size: contain; background-repeat: no-repeat; background-position: center; }
+		.models-source-icon
+		{
+			width: 24px;
+			height: 24px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-tint: $icon-tint;
+		}
+
+		.models-browse { flex-grow: 1; flex-direction: column; min-width: 0; position: relative; }
+		.models-bar { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; padding: 12px $pad; }
+		.models-bar .picasso-search-field { flex-grow: 1; min-width: 160px; }
+		.models-kinds { width: 440px; flex-shrink: 1; min-width: 0; }
+		.models-order { width: 330px; flex-shrink: 1; min-width: 0; }
+
+		.models-grid
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 12px;
+			padding: 4px $pad $pad $pad;
+			overflow-y: scroll;
+		}
+
+		.models-empty
+		{
+			position: absolute;
+			top: 120px;
+			left: $pad;
+			right: $pad;
+			justify-content: center;
+			color: $text-2;
+		}
+
+		.models-card
+		{
+			width: $card-w;
+			height: $card-h;
+			flex-shrink: 0;
+			flex-direction: column;
+			border: 1px solid $line;
+			background-color: $bg-sunken;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out, opacity $t-base $ease-out;
+		}
+		.models-card:hover { border-color: $line-strong; }
+		.models-card.picked
+		{
+			border-color: $accent;
+		}
+		.models-card.worn .mc-title { color: $accent-text; }
+		.models-card.refused { opacity: 0.4; }
+		.models-card.unmounted { opacity: 0.55; }
+		.models-card.unmounted .mc-sub { color: $text-3; }
+
+		.mc-picture
+		{
+			position: relative;
+			width: 100%;
+			height: $thumb - 8px;
+			flex-shrink: 0;
+			background-size: cover;
+			background-position: center;
+			background-color: $bg-raised;
+		}
+		.mc-picture.no-thumb { background-image: url( "/ui/actions/model-mount.svg" ); background-size: 40px; background-repeat: no-repeat; background-tint: $icon-tint-2; }
+		.mc-kind
+		{
+			position: absolute;
+			left: 6px;
+			top: 6px;
+			width: 20px;
+			height: 20px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-tint: $icon-tint;
+		}
+		.mc-star
+		{
+			position: absolute;
+			right: 6px;
+			top: 6px;
+			width: 20px;
+			height: 20px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-tint: $accent;
+		}
+
+		.mc-title, .mc-sub
+		{
+			padding: 0 8px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			flex-shrink: 0;
+		}
+		.mc-title { padding-top: 8px; font-size: $fs-body; }
+		.mc-sub { font-family: $font-ui; font-size: $fs-label; color: $text-2; letter-spacing: $track; }
+
+		.models-footer
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 16px;
+			padding: 12px $pad 16px $pad;
+			border-top: 1px solid $line;
+		}
+		.models-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; flex-shrink: 0; }
+		.models-picked { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
+		.models-spacer { flex-grow: 1; }
+	}
+
+	.picasso-models-host.picking .models-tools,
+	.picasso-models-host.picking .models-styles { display: none; }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

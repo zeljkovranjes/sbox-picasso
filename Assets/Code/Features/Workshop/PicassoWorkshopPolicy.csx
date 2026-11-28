@@ -23,4 +23,13 @@ public class PicassoWorkshopPolicy
 
 	/// <summary>Goes up whenever the rules change, so the host checks its shares against them again.</summary>
 	public virtual int Version() => 0;
+
+	/// <summary>
+	/// The cloud workshop this server uses (its base URL); "" for the host-kept one. The default is the Picasso
+	/// workshop every server shares (PicassoWorkshopSystem.DefaultCloudUrl).
+	/// </summary>
+	public virtual string CloudUrl() => "https://api.chomnr.com/sbox/picasso";
+
+	/// <summary>The most shares the host-kept workshop keeps; the oldest go first.</summary>
+	public virtual int MostShares() => 2000;
 }

@@ -144,6 +144,37 @@ public sealed class PicassoWorkshopApply
 
 	static bool IsCosmetic( string key ) => key.EndsWith( ".clothing", StringComparison.OrdinalIgnoreCase );
 
+	// The weapons this game knows (held, carried, skinned), asked again at most once a second
+	List<string> _knownWeapons;
+	float _knownAt = -10f;
+
+	/// <summary>
+	/// The model a share's card turns in 3D (<see cref="PicassoTurntable"/>): a skin's or weapon effect's weapon when this
+	/// game knows that weapon, a cosmetic skin's cosmetic from the mounted catalog; "" for every other share. A path
+	/// from a share is only ever used when it is in one of those lists (no shared string reaches <c>Model.Load</c>).
+	/// </summary>
+	public string PreviewModel( PicassoShare share )
+	{
+		var target = share.Target ?? "";
+		if ( target == "" ) return "";
+		var kind = share.Kind;
+		if ( kind == PicassoShareRules.SkinKind || kind == PicassoShareRules.WeaponEffectKind )
+		{
+			var weapons = Weapons;
+			if ( weapons is null || !target.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) ) return "";
+			if ( _knownWeapons is null || RealTime.Now - _knownAt > 1f )
+			{
+				_knownWeapons = weapons.KnownWeapons();
+				_knownAt = RealTime.Now;
+			}
+			return _knownWeapons.Contains( target ) ? target : "";
+		}
+		if ( kind != PicassoShareRules.CosmeticSkinKind ) return "";
+		var dresser = Game.ActiveScene.GetSystem<PicassoDresserSystem>();
+		var item = dresser is null || dresser.Catalog is null ? null : dresser.Catalog.Find( target );
+		return item is null ? "" : item.Model ?? "";
+	}
+
 	/// <summary>How many skins you have for weapon <paramref name="key"/>.</summary>
 	public int SkinCount( string key ) => Weapons.SkinCount( key );
 

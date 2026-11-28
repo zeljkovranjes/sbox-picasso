@@ -1,11 +1,13 @@
 /// <summary>
 /// The frame every page sits in: a 520px panel down the right side of the screen.
-/// - Header (72px): the page title in the display style with a 48px gold hairline under it that grows in, and the
-///   page's icon tools on the right (<see cref="Tools"/>: undo, redo, help …).
+/// - Header: the page title over a short hairline that grows in, the page's icon tools on the right
+///   (<see cref="Tools"/>: undo, redo, help …), and the section's name in huge thin capitals behind it, low contrast
+///   and clipped to the header (<see cref="PicassoMotion.AddDisplay"/>).
 /// - The search field under it (Ctrl+F or / focuses it; the page reads <see cref="SearchChanged"/>).
 /// - A scrolling body (<see cref="Body"/>, padding 24) with a thin visible scrollbar.
 /// - A footer (72px, <see cref="Footer"/>) with the actions, the primary on the right; hidden while empty.
-/// Enter: x +24→0 with opacity (300ms), the title's letters flicker, the first 8 rows stagger in; exit: x +16 and
+/// Enter ("switching on"): x +24→0 with opacity (300ms) while the frame's top and left hairlines draw in (200ms),
+/// then the first 8 rows fade up 20ms apart (<see cref="PicassoMotion.Stagger"/>), the title flickers; exit: x +16 and
 /// fade (200ms) via <see cref="Leave"/>.
 /// </summary>
 public sealed class PicassoPageFrame : Sandbox.UI.Panel
@@ -37,6 +39,8 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 		_title.AddClass( "page-title" );
 		titles.AddChild<Sandbox.UI.Panel>( "page-hairline" );
 		Tools = header.AddChild<Sandbox.UI.Panel>( "page-tools" );
+		// The section's name: the page's first title (titles of what is open inside it come and go over it)
+		PicassoMotion.AddDisplay( header, title );
 
 		if ( search != "" )
 		{
@@ -50,6 +54,7 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 
 		Body = AddChild<Sandbox.UI.Panel>( "page-body picasso-scroll" );
 		Footer = AddChild<Sandbox.UI.Panel>( "page-footer" );
+		PicassoMotion.AddFrameEdges( this );
 	}
 
 	public string Title
@@ -94,7 +99,8 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 		base.Tick();
 		if ( _leftAt >= 0f && RealTime.Now - _leftAt > ExitSeconds )
 		{
-			Delete( true );
+			// Deferred: deleting itself immediately here would let the engine's tick go on with a dead panel
+			Delete( false );
 			return;
 		}
 

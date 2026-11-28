@@ -24,12 +24,21 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	public const int PaintSection = 2;
 	public const int EffectsSection = 3;
 	public const int WeaponsSection = 4;
-	public const int Sections = 5;
+	public const int BodySection = 5;
+	public const int Sections = 6;
 
 	/// <summary>A section is sent this long after the last change to it.</summary>
 	public const float DebounceSeconds = 0.5f;
 	/// <summary>The host writes a player's waiting sections at most this many times a second (the last text sent wins).</summary>
 	public const float UpdatesPerSecond = 2f;
+	/// <summary>
+	/// The host's meter on each connection's <see cref="PicassoAppearanceNet.Send"/>, checked before anything else: a
+	/// burst of <see cref="HostSendBurst"/> (every section twice) and <see cref="SendRate"/> a second after; more is dropped
+	/// unread. Your own sends keep to <see cref="SendRate"/> with a burst of one per section, so an honest player never
+	/// meets the host's meter.
+	/// </summary>
+	public const float SendRate = 2f;
+	public const float HostSendBurst = 10f;
 	/// <summary>How often players are matched to appearance objects (joins, leaves, respawns, another character), and the host spawns missing objects.</summary>
 	public const float ScanSeconds = 1f;
 	/// <summary>How often another player's sections are read even with no new revision (a revision can arrive before its section).</summary>
@@ -41,15 +50,24 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	// The most characters each section may be: larger ones aren't sent, aren't taken by the host, and aren't shown when
 	// heard. Paint halves its pictures until it fits 46,000 (see PicassoBodyPaintSystem.Export); effects allow four
-	// 16 KB scripts, escaped
+	// 16 KB scripts, escaped; cosmetics carry their brush strokes (at most 6,000 each, PicassoCosmetic.MostPaint)
 	const int LookCap = 8000;
-	const int CosmeticsCap = 16000;
+	const int CosmeticsCap = 56000;
 	const int PaintCap = 48000;
 	const int EffectsCap = 72000;
 	const int WeaponsCap = 48000;
+	const int BodyCap = PicassoModelsBodySection.Cap;
 
 	PicassoAppearanceWeapons _weapons = new PicassoAppearanceWeapons();
 	PicassoAppearanceAdmin _admin = new PicassoAppearanceAdmin();
+	// The host's meters per connection (Send, FxEvent), and your own sends' pace
+	PicassoTokenBuckets _sendMeters = new PicassoTokenBuckets( SendRate, HostSendBurst );
+	PicassoTokenBuckets _fxMeters = new PicassoTokenBuckets( PicassoEffectsNetLimits.RelayedPerSecond, PicassoEffectsNetLimits.RelayedBurst );
+	PicassoTokenBucket _pace = new PicassoTokenBucket( "", SendRate, Sections, 0.0 );
+	// The rules' version your sections were last exported under (a change exports them all again)
+	int _sentRules = int.MinValue;
+	// On the host: the rules' version the set characters were last written under
+	int _forcedRules = int.MinValue;
 	PicassoAppearanceNet _mine;
 	string _me = "";
 	List<PicassoAppearancePeer> _peers = new List<PicassoAppearancePeer>();
@@ -83,6 +101,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	PicassoDresserSystem Dresser => Scene.GetSystem<PicassoDresserSystem>();
 	PicassoBodyPaintSystem Paint => Scene.GetSystem<PicassoBodyPaintSystem>();
 	PicassoEffectsSystem Effects => Scene.GetSystem<PicassoEffectsSystem>();
+	PicassoModelsSystem Models => Scene.GetSystem<PicassoModelsSystem>();
 
 	/// <summary>Your appearance object, or null (none spawned yet, or not networked).</summary>
 	public PicassoAppearanceNet Mine => _mine;
@@ -92,6 +111,19 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	/// <summary>On the host: how many times it wrote a player's waiting sections, for checks.</summary>
 	public int HostWrites { get; private set; }
+
+	/// <summary>On the host: sends dropped by the per-connection meter, before anything was read.</summary>
+	public int HostSendsDropped => _sendMeters.Refused;
+
+	/// <summary>On the host: sends refused after the meter (size, owner, rules, structure).</summary>
+	public int HostSendsRefused { get; private set; }
+
+	/// <summary>On the host: effect events dropped by the per-connection meter, and refused by its checks.</summary>
+	public int HostFxDropped => _fxMeters.Refused;
+	public int HostFxRefused { get; private set; }
+
+	/// <summary>On the host: effect events relayed to everyone.</summary>
+	public int HostFxRelayed { get; private set; }
 
 	/// <summary>How many other players (and stand-ins) are shown.</summary>
 	public int PeerCount => _peers.Count;
@@ -124,6 +156,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		}
 
 		if ( _mine is not null && _mine.IsValid() ) Publish( now );
+		if ( Networking.IsActive && Networking.IsHost ) HostForces();
 		if ( _inboxes.Count > 0 ) Flush( now );
 		if ( _peers.Count == 0 ) return;
 
@@ -135,8 +168,44 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		for ( int n = 0; n < count; n++ )
 		{
 			var peer = _peers[(_nextPeer + n) % count];
+			Watch( peer );
 			Refresh( peer, now );
 			if ( !handed ) handed = HandOne( peer );
+		}
+	}
+
+	// Every frame, per player: their body replaced or its model switched is handed on now, not at the next scan, so the
+	// old model's sections never stay on the new one; their game Dresser finishing a dressing (which clears material
+	// overrides) puts their look's paints on again. A few compares while nothing changes.
+	void Watch( PicassoAppearancePeer peer )
+	{
+		var player = peer.Player;
+		var body = player is not null && player.IsValid() ? PicassoCharacterWatch.ShownBodyOf( player.Renderer ) : peer.Body;
+		if ( body != peer.Body || (body is not null && body.IsValid() && body.Model != peer.BodyModel) )
+		{
+			Follow( peer, player, body );
+			return;
+		}
+		if ( body is null || !body.IsValid() ) return;
+
+		if ( !peer.DresserFound )
+		{
+			peer.DresserFound = true;
+			peer.BodyDresser = PicassoCharacterWatch.DresserOf( player is not null && player.IsValid() ? player.Renderer : body );
+		}
+		var dresser = peer.BodyDresser;
+		var dressing = dresser is not null && dresser.IsValid() && dresser.IsDressing;
+		if ( peer.Dressing && !dressing ) Looks.RemoteRewritten( peer.Id );
+		peer.Dressing = dressing;
+
+		// Their citizen stands in for a model this machine can't show (or not yet), or stops: their look and cosmetics
+		// go on again, from the Body section's citizen copies or as sent
+		var models = Models.RemoteVersion( peer.Id );
+		if ( models != peer.ModelsVersion )
+		{
+			peer.ModelsVersion = models;
+			peer.Shown[LookSection] = null;
+			peer.Shown[CosmeticsSection] = null;
 		}
 	}
 
@@ -160,6 +229,19 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	void Publish( float now )
 	{
+		// The rules changed (a section turned off or on for you): every section is exported again, "" where it is off
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		var rulesVersion = rules is null ? 0 : rules.Version;
+		if ( rulesVersion != _sentRules )
+		{
+			_sentRules = rulesVersion;
+			for ( int s = 0; s < Sections; s++ )
+			{
+				_pending[s] = true;
+				_changedAt[s] = now - DebounceSeconds;
+			}
+		}
+
 		for ( int s = 0; s < Sections; s++ )
 		{
 			var changes = ChangesOf( s, now );
@@ -170,8 +252,11 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 				_pending[s] = true;
 			}
 			if ( !_pending[s] || now - _changedAt[s] < DebounceSeconds ) continue;
+			// Kept waiting while your pace is spent
+			if ( !_pace.Ready( now ) ) continue;
 
-			var text = Export( s );
+			// A section the host won't take from you goes as "": others stop seeing it, and it comes back with the rules
+			var text = PicassoAppearanceAdmin.CapabilityOn( rules, s, Connection.Local ) ? Export( s ) : "";
 			if ( text is null )
 			{
 				// Not ready (no character yet): asked again a little later
@@ -188,10 +273,17 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 				continue;
 			}
 
+			_pace.Take( now );
 			_sent[s] = text;
 			_sends[s]++;
 			_mine.Send( s, text );
 		}
+	}
+
+	int StickerChanges()
+	{
+		var stickers = Scene.GetSystem<PicassoStickerSystem>();
+		return stickers is null ? 0 : stickers.Changes;
 	}
 
 	// A feature's change count; weapons have none, so theirs ticks every WeaponSeconds and the export decides
@@ -200,15 +292,25 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		switch ( section )
 		{
 			case LookSection: return Looks.Changes;
-			case CosmeticsSection: return Dresser.Changes;
+			case CosmeticsSection: return Dresser.Changes * 7919 + StickerChanges();
 			case PaintSection: return Paint.Changes;
 			case EffectsSection: return Effects.Changes;
+			case BodySection: return Models.Changes;
 		}
 		return (int)(now / WeaponSeconds);
 	}
 
-	/// <summary>Section <paramref name="section"/> of your appearance as it is sent; null while there is no character yet.</summary>
+	/// <summary>
+	/// Section <paramref name="section"/> of your appearance as it is sent (compact JSON, <see cref="PicassoNetJson"/>);
+	/// null while there is no character yet.
+	/// </summary>
 	public string Export( int section )
+	{
+		var text = Exported( section );
+		return text is null ? null : PicassoNetJson.Compact( text );
+	}
+
+	string Exported( int section )
 	{
 		switch ( section )
 		{
@@ -225,12 +327,18 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 				var cosmetics = new PicassoAppearanceCosmetics();
 				cosmetics.Character = dresser.Character;
 				cosmetics.Worn = dresser.Cosmetics.Worn;
+				cosmetics.Removed = dresser.AvatarRemoved;
+				var stickers = Scene.GetSystem<PicassoStickerSystem>();
+				cosmetics.Stickers = stickers is null ? "" : stickers.ExportForNet();
 				return Json.Serialize( cosmetics );
 			case PaintSection:
+				// The pictures only: other players never edit it (about half of the outfit's export, never smaller)
 				var paint = Paint;
-				return paint.HasPaint ? paint.Export() : "";
+				return paint.HasPaint ? paint.ExportShown() : "";
 			case EffectsSection:
 				return Effects.ExportShown();
+			case BodySection:
+				return Models.ExportBody();
 		}
 		return _weapons.Export( Scene ) ?? "";
 	}
@@ -243,6 +351,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			case CosmeticsSection: return CosmeticsCap;
 			case PaintSection: return PaintCap;
 			case EffectsSection: return EffectsCap;
+			case BodySection: return BodyCap;
 		}
 		return WeaponsCap;
 	}
@@ -255,6 +364,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			case CosmeticsSection: return "cosmetics";
 			case PaintSection: return "paint";
 			case EffectsSection: return "effects";
+			case BodySection: return "body";
 		}
 		return "weapon skins";
 	}
@@ -267,6 +377,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			case CosmeticsSection: return net.Cosmetics;
 			case PaintSection: return net.Paint;
 			case EffectsSection: return net.Effects;
+			case BodySection: return net.Body;
 		}
 		return net.Weapons;
 	}
@@ -279,6 +390,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			case CosmeticsSection: net.Cosmetics = text; return;
 			case PaintSection: net.Paint = text; return;
 			case EffectsSection: net.Effects = text; return;
+			case BodySection: net.Body = text; return;
 		}
 		net.Weapons = text;
 	}
@@ -298,20 +410,114 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	// ---- The host
 
 	/// <summary>
-	/// On the host: <paramref name="caller"/> sends section <paramref name="section"/> of <paramref name="net"/>. Taken
-	/// only from the object's owner, within the section's cap and the admin rules; it waits to be written (see
-	/// <see cref="UpdatesPerSecond"/>), replacing any text of that section still waiting.
+	/// On the host: <paramref name="caller"/> sends section <paramref name="section"/> of <paramref name="net"/>. First
+	/// the caller's meter (dropped unread past <see cref="HostSendBurst"/>, then <see cref="SendRate"/> a second; the
+	/// host's own too, its pace stays within it), then the section's length against its cap before anything reads it,
+	/// then only from the object's owner and as the admin rules allow (<see cref="PicassoAppearanceAdmin.Allows"/>).
+	/// Taken, it waits to be written (see <see cref="UpdatesPerSecond"/>), replacing any text of that section still waiting.
 	/// </summary>
 	public void HostReceive( PicassoAppearanceNet net, Connection caller, int section, string text )
 	{
-		if ( !Networking.IsHost || !net.IsValid() || caller is null ) return;
-		if ( section < 0 || section >= Sections || text is null || text.Length > CapOf( section ) ) return;
-		if ( caller.Id.ToString() != net.Owner ) return;
-		if ( !_admin.Allows( Scene, net.Owner, section, text ) ) return;
+		if ( !Networking.IsHost || caller is null ) return;
+		if ( !_sendMeters.Take( caller.Id.ToString(), RealTime.Now ) ) return;
+		if ( !net.IsValid() || section < 0 || section >= Sections || text is null || text.Length > CapOf( section ) || caller.Id.ToString() != net.Owner || !_admin.Allows( Scene, caller, section, text ) )
+		{
+			HostSendsRefused++;
+			return;
+		}
 
+		// Theirs is kept (given back when the host reverts); a part the host set on them is written as set
 		var inbox = InboxOf( net );
-		inbox.Pending[section] = text;
+		inbox.Own[section] = text;
+		inbox.Pending[section] = _admin.Written( Scene, caller, section, text );
 		inbox.Waiting = true;
+	}
+
+	// On the host, when the rules change (a character set or given back): every player's parts the host set are
+	// written as set, and the parts given back as the player last sent them. Nothing runs while the rules stand still.
+	void HostForces()
+	{
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		var version = rules is null ? 0 : rules.Version;
+		if ( version == _forcedRules ) return;
+		_forcedRules = version;
+		foreach ( var net in Scene.GetAllComponents<PicassoAppearanceNet>() )
+		{
+			if ( !net.IsValid() ) continue;
+			var owner = rules is null ? null : rules.Find( net.Owner );
+			var inbox = InboxOf( net );
+			for ( int s = 0; s < Sections; s++ )
+			{
+				var held = Read( net, s ) ?? "";
+				var own = inbox.Own[s] ?? held;
+				var want = _admin.Written( Scene, owner, s, own );
+				if ( inbox.Own[s] is null )
+				{
+					// Nothing set and nothing sent: theirs stands; else theirs is kept to give back
+					if ( want == own ) continue;
+					inbox.Own[s] = own;
+				}
+				if ( want == held ) continue;
+				inbox.Pending[s] = want;
+				inbox.Waiting = true;
+			}
+		}
+	}
+
+	/// <summary>
+	/// On the host: <paramref name="caller"/> sent an effect event for <paramref name="net"/>'s owner. First the
+	/// caller's meter (<see cref="PicassoEffectsNetLimits.RelayedPerSecond"/>, the host's own too), then: only
+	/// from the owner, only a shot or a key (pressed or let go), its text within <see cref="PicassoEffectsNetLimits.MostText"/>
+	/// (a key's one of the keys effects name, <see cref="PicassoEffectsNetLimits.KeyFits"/>), a shot's points finite and
+	/// near the owner's body (the host's near where it starts; a key carries none), and only while the
+	/// rules let them wear effects.
+	/// Then relayed to everyone (<see cref="PicassoAppearanceNet.FxRelay"/>).
+	/// </summary>
+	public void HostFx( PicassoAppearanceNet net, Connection caller, int kind, Vector3 from, Vector3 to, bool hit, string text )
+	{
+		if ( !Networking.IsHost || caller is null ) return;
+		if ( !_fxMeters.Take( caller.Id.ToString(), RealTime.Now ) ) return;
+		if ( !net.IsValid() || caller.Id.ToString() != net.Owner || !PicassoEffectsNetLimits.Relayed( kind ) || !PicassoEffectsNetLimits.TextFits( text ) )
+		{
+			HostFxRefused++;
+			return;
+		}
+
+		if ( PicassoEffectsNetLimits.IsKey( kind ) )
+		{
+			if ( !PicassoEffectsNetLimits.KeyFits( text ) )
+			{
+				HostFxRefused++;
+				return;
+			}
+
+			from = Vector3.Zero;
+			to = Vector3.Zero;
+			hit = false;
+		}
+		else
+		{
+			// A client's shot must start and end near their body as the host sees it; the host's own just finite and
+			// within reach of where it starts
+			var peer = caller.IsHost ? null : PeerOf( net.Owner );
+			var player = peer is null ? null : PlayerObject( peer );
+			var near = caller.IsHost ? from : player is not null ? player.WorldPosition : Vector3.Zero;
+			if ( (!caller.IsHost && player is null) || !PicassoEffectsNetLimits.ShotFits( from, to, near ) )
+			{
+				HostFxRefused++;
+				return;
+			}
+		}
+
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		if ( rules is not null && !rules.Allows( PicassoAdminCapability.Effects, caller ) )
+		{
+			HostFxRefused++;
+			return;
+		}
+
+		HostFxRelayed++;
+		net.FxRelay( kind, from, to, hit, text );
 	}
 
 	PicassoAppearanceInbox InboxOf( PicassoAppearanceNet net )
@@ -388,7 +594,13 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	void Scan()
 	{
 		var nets = Scene.GetAllComponents<PicassoAppearanceNet>().ToList();
-		if ( Networking.IsActive && Networking.IsHost ) Spawn( nets );
+		if ( Networking.IsActive && Networking.IsHost )
+		{
+			Spawn( nets );
+			var now = RealTime.Now;
+			_sendMeters.Prune( now );
+			_fxMeters.Prune( now );
+		}
 
 		_me = Connection.Local is not null ? Connection.Local.Id.ToString() : "";
 		PicassoAppearanceNet mine = null;
@@ -425,7 +637,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 			var at = playerOwners.IndexOf( id );
 			var found = at >= 0 ? players[at] : null;
-			Follow( peer, found, found is null ? null : found.Renderer );
+			Follow( peer, found, found is null ? null : PicassoCharacterWatch.ShownBodyOf( found.Renderer ) );
 		}
 
 		if ( mine != _mine )
@@ -441,6 +653,8 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			var gone = peer.Net is not null ? !seen.Contains( peer.Id ) : !peer.Body.IsValid();
 			if ( !gone ) continue;
 			Hide( peer );
+			// Their model comes off only when they go (a new body or model is just handed on again)
+			Models.ForgetRemote( peer.Id );
 			_peers.RemoveAt( i );
 		}
 	}
@@ -456,7 +670,9 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	// no body takes everything off
 	void Follow( PicassoAppearancePeer peer, PlayerController player, SkinnedModelRenderer body )
 	{
-		var character = body.IsValid() && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
+		var model = body.IsValid() ? body.Model : null;
+		var character = model is not null ? model.ResourcePath ?? "" : "";
+		peer.BodyModel = model;
 		if ( peer.Body == body && peer.Character == character )
 		{
 			peer.Player = player;
@@ -467,6 +683,9 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		peer.Player = player;
 		peer.Body = body;
 		peer.Character = character;
+		peer.BodyDresser = null;
+		peer.DresserFound = false;
+		peer.Dressing = false;
 		peer.Reshow();
 	}
 
@@ -521,28 +740,59 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		switch ( section )
 		{
 			case LookSection:
+				// Their citizen standing in for a model this machine can't show wears their citizen's look
+				text = Models.RemoteText( id, true, text );
 				var look = Shown( rules, PicassoAdminCapability.Look, who ) ? ReadLook( text ) : null;
-				Looks.ShowRemote( id, body, look is not null && look.Character == character ? look.Look : null, sight );
+				Looks.ShowRemote( id, body, look is not null && Fits( look.Character, character ) ? look.Look : null, sight );
 				return;
 			case CosmeticsSection:
+				text = Models.RemoteText( id, false, text );
 				var cosmetics = Shown( rules, PicassoAdminCapability.Cosmetics, who ) ? ReadCosmetics( text ) : null;
 				if ( cosmetics is not null ) Allowed( rules, cosmetics.Worn, who );
-				Dresser.ShowRemote( id, body, cosmetics is not null && cosmetics.Character == character ? cosmetics.Worn : null, sight );
+				// Brush strokes on cosmetics are paint: hidden with the player's paint
+				if ( cosmetics is not null && !Shown( rules, PicassoAdminCapability.Paint, who ) )
+					foreach ( var worn in cosmetics.Worn )
+						if ( worn is not null ) worn.PaintCode = "";
+				var fitted = cosmetics is not null && Fits( cosmetics.Character, character );
+				Dresser.ShowRemote( id, body, fitted ? cosmetics.Worn : null, sight );
+				// The avatar items they took off (after ShowRemote, which makes their record); none when not shown
+				Dresser.ShowRemoteRemoved( id, fitted ? PicassoAppearanceCosmetics.RemovedOf( cosmetics ) : null );
+				// Their stickers ride along (shown with their cosmetics; checked again here, as the host did)
+				var stickerSystem = Scene.GetSystem<PicassoStickerSystem>();
+				if ( stickerSystem is not null )
+				{
+					var stickerText = cosmetics is not null && PicassoStickerSystem.NetFits( cosmetics.Stickers ) ? cosmetics.Stickers : "";
+					stickerSystem.ShowRemote( id, PlayerObject( peer ), stickerText );
+				}
 				return;
 			case PaintSection:
 				var paint = Shown( rules, PicassoAdminCapability.Paint, who ) ? ReadPaint( text ) : null;
 				// Pictures are kept by content: players with the same paint share them
-				Paint.ShowRemote( id, body, paint is not null && paint.Model == character ? paint : null, text == "" ? "" : text.Md5(), sight );
+				Paint.ShowRemote( id, body, paint is not null && Fits( paint.Model, character ) ? paint : null, text == "" ? "" : text.Md5(), sight );
 				return;
 			case EffectsSection:
 				// Worn effects and the held weapon's are separate capabilities
+				// Over the remote limits (more entries, longer scripts, names or knob overrides): nothing of it shows
 				var shown = ReadEffects( text );
+				if ( shown is not null && !PicassoAppearanceAdmin.EffectsFit( shown ) )
+				{
+					Log.Warning( $"Picasso: another player's effects are over {PicassoEffectsNetLimits.MostWorn} worn, {PicassoEffectsNetLimits.MostWeapon} weapon, {PicassoEffectsNetLimits.MostSource} characters a script, or their knob overrides don't fit; not shown" );
+					shown = null;
+				}
 				var effects = shown is not null && Shown( rules, PicassoAdminCapability.Effects, who ) ? SourcesOf( shown.Effects ) : null;
+				var effectParams = effects is null ? null : ParamsOf( shown.Effects );
 				var weapon = shown is not null && Shown( rules, PicassoAdminCapability.WeaponEffects, who ) ? SourcesOf( shown.Weapon ) : null;
-				AllowedEffects( rules, effects, who );
-				AllowedEffects( rules, weapon, who );
+				var weaponParams = weapon is null ? null : ParamsOf( shown.Weapon );
+				AllowedEffects( rules, effects, effectParams, who );
+				AllowedEffects( rules, weapon, weaponParams, who );
 				var scripts = rules is null || who is null || rules.ScriptRuns( who, Math.Max( LongestOf( effects ), LongestOf( weapon ) ) );
-				Effects.ShowRemote( id, peer.Player, body, effects, weapon, sight, scripts, rules is null || who is null ? null : rules.BudgetFor( who ) );
+				// No rules or no known player (a stand-in, a join race) still gets the normal budget, never no limit
+				var budget = rules is null || who is null ? PicassoAdminBudget.Of( PicassoAdminBudget.Normal, 0, 0, 0 ) : rules.BudgetFor( who );
+				Effects.ShowRemote( id, peer.Player, body, effects, effectParams, weapon, weaponParams, sight, scripts, budget );
+				return;
+			case BodySection:
+				// Their model goes on their citizen (fetched here first); the citizen as they dressed it when it can't
+				Models.ShowRemote( id, peer.Player, peer.Player is not null && peer.Player.IsValid() ? peer.Player.Renderer : body, text );
 				return;
 		}
 		// Weapon and cosmetic skins share this section: the weapons feature applies the server's rules per item
@@ -556,6 +806,10 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		foreach ( var source in sources ) longest = Math.Max( longest, source.Length );
 		return longest;
 	}
+
+	// A section made for <paramref name="madeFor"/> goes on a body showing <paramref name="character"/> only when they
+	// are the same model (a section from before a switch, arriving late, or early, is held back until they match)
+	static bool Fits( string madeFor, string character ) => character != "" && PicassoCharacterBinding.Same( madeFor, character );
 
 	// Whether the server's rules let <paramref name="who"/>'s <paramref name="what"/> show here (no rules: everything)
 	static bool Shown( PicassoServerRulesSystem rules, string what, Connection who ) => rules is null || who is null || rules.Shows( what, who );
@@ -579,8 +833,9 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		}
 	}
 
-	// Drops the effects the rules forbid for <paramref name="who"/>: blocked scripts, and the workshop's when those are off
-	static void AllowedEffects( PicassoServerRulesSystem rules, List<string> sources, Connection who )
+	// Drops the effects the rules forbid for <paramref name="who"/>: blocked scripts, and the workshop's when those are
+	// off; their overrides (overrides, one per script) go with them
+	static void AllowedEffects( PicassoServerRulesSystem rules, List<string> sources, List<string> overrides, Connection who )
 	{
 		if ( rules is null || who is null || sources is null ) return;
 		var blocks = rules.HasBlocks( PicassoAdminItemKind.Effect );
@@ -590,8 +845,10 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		{
 			if ( !blocks && workshop ) break;
 			var fingerprint = PicassoFingerprint.Of( sources[i] );
-			if ( blocks && !rules.ShowsItem( PicassoAdminItemKind.Effect, fingerprint, who ) ) sources.RemoveAt( i );
-			else if ( shared is not null && shared.IsShared( fingerprint ) ) sources.RemoveAt( i );
+			var dropped = (blocks && !rules.ShowsItem( PicassoAdminItemKind.Effect, fingerprint, who )) || (shared is not null && shared.IsShared( fingerprint ));
+			if ( !dropped ) continue;
+			sources.RemoveAt( i );
+			if ( overrides is not null && i < overrides.Count ) overrides.RemoveAt( i );
 		}
 	}
 
@@ -625,6 +882,8 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	{
 		Looks.ForgetRemote( peer.Id );
 		Dresser.ForgetRemote( peer.Id );
+		var stickersGone = Scene.GetSystem<PicassoStickerSystem>();
+		if ( stickersGone is not null ) stickersGone.ForgetRemote( peer.Id );
 		Paint.ForgetRemote( peer.Id );
 		Effects.ForgetRemote( peer.Id );
 		var player = PlayerObject( peer );
@@ -705,6 +964,16 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		return sources;
 	}
 
+	// The knob overrides of the shares SourcesOf keeps, in the same order, or null for none
+	static List<string> ParamsOf( List<PicassoEffectShare> shares )
+	{
+		if ( shares is null ) return null;
+		var overrides = new List<string>();
+		foreach ( var share in shares )
+			if ( share is not null && share.Source is not null ) overrides.Add( share.Params ?? "" );
+		return overrides;
+	}
+
 	static void Unread( string section, Exception e ) => Log.Warning( $"Picasso: couldn't read another player's {section}: {e.Message}" );
 
 	// ---- Stand-ins
@@ -735,6 +1004,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 			var peer = _peers[i];
 			if ( peer.Id != id || peer.Net is not null ) continue;
 			Hide( peer );
+			Models.ForgetRemote( peer.Id );
 			_peers.RemoveAt( i );
 			return;
 		}

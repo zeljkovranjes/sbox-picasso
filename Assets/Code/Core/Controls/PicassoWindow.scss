@@ -1,0 +1,124 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// A floating window (PicassoWindow), the code editor's frame for every other window: near-black glass, a 1px hairline,
+// a 32px title bar in mono capitals to drag it by, a body under it. Its place and size are set from code (inline left,
+// top, width, height).
+
+$window-bar: 32px;
+$window-grip: 6px;
+
+@mixin picasso-theme
+{
+	.picasso-window
+	{
+		position: absolute;
+		z-index: 40;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		background-color: $bg-solid;
+		border: 1px solid $line;
+		color: $text;
+		pointer-events: all;
+		font-family: $font-ui;
+		font-size: $fs-label;
+
+		&.maximised { border-width: 0; }
+		&.maximised .window-grip.title-grip { cursor: default; }
+
+		.window-title
+		{
+			position: relative;
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $window-bar;
+			gap: $s-2;
+			padding: 0 4px 0 12px;
+			border-bottom: 1px solid $line;
+		}
+
+		// A long name: cut with an ellipsis (the whole on hover)
+		.window-name
+		{
+			flex-shrink: 1;
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			pointer-events: none;
+		}
+
+		// Which workshop the window shows, when it isn't the official one: a hairline chip in mono capitals; amber for
+		// another cloud workshop (colours per theme below)
+		.window-chip
+		{
+			display: none;
+			flex-shrink: 0;
+			height: 22px;
+			padding: 0 6px;
+			align-items: center;
+			border: 1px solid $line;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			max-width: 240px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: $text-2;
+			pointer-events: all;
+
+			&.shown { display: flex; }
+		}
+
+		.window-spacer
+		{
+			flex-grow: 1;
+			pointer-events: none;
+		}
+
+		.window-tools
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+		}
+
+		.window-body
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			min-width: 0;
+		}
+
+		&.dragging .window-body { pointer-events: none; }
+
+		.window-grip { position: absolute; z-index: 40; }
+		.title-grip { left: 0; top: 0; right: 0; bottom: 0; z-index: 0; cursor: move; }
+		.edge-left { left: 0; top: 8px; bottom: 8px; width: $window-grip; cursor: ew-resize; }
+		.edge-right { right: 0; top: 8px; bottom: 8px; width: $window-grip; cursor: ew-resize; }
+		.edge-top { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+		.edge-bottom { bottom: 0; left: 8px; right: 8px; height: $window-grip; cursor: ns-resize; }
+		.corner-top-left { left: 0; top: 0; width: 8px; height: 8px; z-index: 41; cursor: nwse-resize; }
+		.corner-top-right { right: 0; top: 0; width: 8px; height: 8px; z-index: 41; cursor: nesw-resize; }
+		.corner-bottom-left { left: 0; bottom: 0; width: 12px; height: 12px; z-index: 41; cursor: nesw-resize; }
+		.corner-bottom-right { right: 0; bottom: 0; width: 16px; height: 16px; z-index: 41; cursor: nwse-resize; }
+		&.maximised .edge-left, &.maximised .edge-right, &.maximised .edge-top, &.maximised .edge-bottom,
+		&.maximised .corner-top-left, &.maximised .corner-top-right, &.maximised .corner-bottom-left,
+		&.maximised .corner-bottom-right { display: none; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";
+
+// Another cloud workshop: the service notice's muted amber (no theme token has it; not the interaction gold)
+.theme-dark .picasso-window .window-chip.warn { color: #d9a54a; border-color: #d9a54a; }
+.theme-light .picasso-window .window-chip.warn { color: #8a5a00; border-color: #8a5a00; }

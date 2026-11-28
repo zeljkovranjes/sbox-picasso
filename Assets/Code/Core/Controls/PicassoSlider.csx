@@ -1,6 +1,7 @@
 /// <summary>
 /// A slider: a 4px sunken track with a gold fill line up to the value, a 16px diamond handle with an ink outline, a
-/// tick where the default is, and the value in tabular numbers on the right.
+/// tick where the default is, and the value in tabular numbers on the right (a <see cref="PicassoLiveNumber"/>: it
+/// follows a drag as it is and counts to a jump: a key, a reset, a paste, a typed value).
 /// - Dragging changes the value live; a press beside the handle moves it there first; Shift drags ten times finer.
 /// - Double-click resets it to <see cref="Default"/>.
 /// - Clicking the number lets you type one (Enter keeps it, Escape leaves it).
@@ -15,7 +16,7 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 	Sandbox.UI.Panel _fill;
 	Sandbox.UI.Panel _knob;
 	Sandbox.UI.Panel _tick;
-	Sandbox.UI.Label _number;
+	PicassoLiveNumber _number;
 	Sandbox.UI.TextEntry _typing;
 	bool _dragging;
 	float _dragValue;
@@ -61,7 +62,7 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 		_fill = Bar.AddChild<Sandbox.UI.Panel>( "fill" );
 		_tick = _track.AddChild<Sandbox.UI.Panel>( "default-tick" );
 		_knob = _track.AddChild<Sandbox.UI.Panel>( "knob" );
-		_number = AddChild( new Sandbox.UI.Label( "" ) );
+		_number = AddChild( new PicassoLiveNumber( 0f ) );
 		_number.AddClass( "number" );
 		_number.Tooltip = "Click to type a value";
 		_number.TooltipClass = "picasso-tooltip";
@@ -111,7 +112,10 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 		if ( units != _shownUnits )
 		{
 			_shownUnits = units;
-			_number.Text = Format( Value * DisplayScale ) + Unit;
+			_number.Decimals = Math.Clamp( Decimals, 0, 3 );
+			_number.Suffix = Unit;
+			if ( _dragging ) _number.JumpTo( Value * DisplayScale );
+			else _number.GlideTo( Value * DisplayScale );
 		}
 		SetClass( "changed", MathF.Abs( Value - Default ) > (Max - Min) * 0.0005f );
 

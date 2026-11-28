@@ -1,0 +1,131 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The inbox: the icon with its unread badge (in the menu's top right and on the HUD), and the compact inbox popover.
+// Rows, chips, states and messages are PicassoModeration.scss's (loaded with this one).
+
+@mixin picasso-theme
+{
+	.picasso-inbox-button
+	{
+		position: relative;
+		pointer-events: all;
+
+		.inbox-badge
+		{
+			position: absolute;
+			top: 2px;
+			right: 0;
+			min-width: 16px;
+			height: 16px;
+			padding: 0 4px;
+			justify-content: center;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: 11px;
+			font-weight: 700;
+			color: $on-accent;
+			background-color: $accent;
+			border-radius: 8px;
+			pointer-events: none;
+			&.hidden { display: none; }
+		}
+
+		&.has-unread .picasso-icon { background-tint: $text; }
+	}
+
+	// The popover: pinned under the menu's inbox icon (top 16 + 40 icon + 8 gap) at the right, so it never leaves the screen
+	.picasso-popover.inbox-popover
+	{
+		top: 64px;
+		right: 16px;
+		max-height: none;
+		padding: 0;
+	}
+
+	.picasso-inbox
+	{
+		width: 420px;
+		height: 560px;
+		flex-direction: column;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		color: $text;
+
+		.hidden { display: none; }
+
+		.inbox-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: 40px;
+			gap: 8px;
+			padding: 0 4px 0 12px;
+			border-bottom: 1px solid $line;
+		}
+
+		.inbox-title { min-width: 0; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+		.inbox-list, .inbox-messages
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			overflow-y: scroll;
+		}
+
+		.inbox-messages { padding: 8px 12px; gap: 8px; }
+
+		.inbox-thread { flex-grow: 1; min-height: 0; flex-direction: column; }
+
+		.inbox-row
+		{
+			flex-direction: row;
+			align-items: flex-start;
+			flex-shrink: 0;
+			gap: 10px;
+			padding: 8px 12px;
+			border-bottom: 1px solid $line;
+			opacity: 0.7;
+			cursor: pointer;
+
+			.row-icon { margin-top: 2px; }
+			// A notice in the list: three lines at most, then an ellipsis (the whole on hover; the thread shows it all)
+			.inbox-text { min-width: 0; line-height: 18px; max-height: 54px; overflow: hidden; text-overflow: ellipsis; }
+			&:hover { background-color: $bg-raised; opacity: 1; }
+			&.unread { opacity: 1; border-left: 1px solid $accent; }
+		}
+
+		.inbox-text
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			white-space: normal;
+		}
+
+		.inbox-note
+		{
+			flex-shrink: 0;
+			padding: 8px 12px;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			border-top: 1px solid $line;
+		}
+
+		// The reply caps ("21 / 500 characters · You can send 19 more replies today") wrap rather than cut
+		.row-meta.inbox-caps { flex-shrink: 1; min-width: 0; white-space: normal; }
+	}
+
+	.menu-inbox
+	{
+		position: absolute;
+		top: 16px;
+		right: 16px;
+		z-index: 40;
+		&.hidden { display: none; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

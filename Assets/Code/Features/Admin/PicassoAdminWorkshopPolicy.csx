@@ -33,4 +33,8 @@ public sealed class PicassoAdminWorkshopPolicy : PicassoWorkshopPolicy
 	public override double HeldHours() => _rules.Rules.HeldHours;
 
 	public override int Version() => _rules.Version;
+
+	public override string CloudUrl() => _rules.Rules.CloudUrl;
+
+	public override int MostShares() => _rules.Rules.WorkshopMost;
 }

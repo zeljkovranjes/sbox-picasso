@@ -1,10 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 220" width="640" height="880" preserveAspectRatio="none">
-<!-- The Face panel's drawn head, seen straight on: a hand-cut head split into a cream and a tan half, an ink cap of hair, ears in the logo's colours, in a fine ink outline. Its features are pieces of their own. -->
-<polygon points="12,86 2,96 4,120 15,126" fill="#FAB103" stroke="#0A0706" stroke-width="1.2" stroke-linejoin="round"/>
-<polygon points="148,86 158,96 156,120 145,126" fill="#E11103" stroke="#0A0706" stroke-width="1.2" stroke-linejoin="round"/>
-<polygon points="80,4 122,14 146,48 150,98 140,146 118,190 84,214 48,196 20,150 10,98 16,48 40,14" fill="#F8EBD4"/>
-<polygon points="80,4 40,14 16,48 10,98 20,150 48,196 84,214 76,120" fill="#EEDAB6"/>
-<polygon points="122,14 146,48 136,66 108,30" fill="#8CAED6"/>
-<polygon points="80,4 122,14 140,38 118,28 96,23 70,27 44,35 28,32 40,14" fill="#0A0706"/>
-<polygon points="80,4 122,14 146,48 150,98 140,146 118,190 84,214 48,196 20,150 10,98 16,48 40,14" fill="none" stroke="#0A0706" stroke-width="1.4" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 220" width="640" height="880" preserveAspectRatio="none" fill="none" stroke="#FFFFFF" stroke-linecap="square" stroke-linejoin="miter">
+  <polygon points="12,86 2,96 4,120 15,126" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  <polygon points="148,86 158,96 156,120 145,126" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  <polygon points="80,4 122,14 146,48 150,98 140,146 118,190 84,214 48,196 20,150 10,98 16,48 40,14" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  <path d="M28 32L44 35L70 27L96 23L118 28L140 38" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
 </svg>

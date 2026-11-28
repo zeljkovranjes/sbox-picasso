@@ -1,8 +1,8 @@
 /// <summary>
-/// A titled run of properties that opens and closes from its 44px header: a chevron, the name in secondary capitals,
-/// the number of rows on the right, and a reset mark once a row in it changed. Open, it takes a muted gold border with
-/// a 3px gold accent on the left, and its rows fade in. Search filtering hides the rows that don't match (and opens
-/// every section with a match).
+/// A titled run of properties that opens and closes from its header: a chevron, the name in secondary capitals, the
+/// number of rows on the right, and a reset mark once a row in it changed. Search filtering hides the rows that don't
+/// match (and opens every section with a match). Whether you left it open is remembered by its title
+/// (<see cref="PicassoUiMemory"/>, "open/&lt;title&gt;"); <c>open</c> is only the first time's state.
 /// </summary>
 public sealed class PicassoPropertySection : Sandbox.UI.Panel
 {
@@ -19,7 +19,7 @@ public sealed class PicassoPropertySection : Sandbox.UI.Panel
 	/// <summary>Called when the mouse comes over its title.</summary>
 	public System.Action<PicassoPropertySection> Hovered { get; set; }
 
-	/// <summary>Called when you open or close it (a page remembers which are open).</summary>
+	/// <summary>Called when you open or close it.</summary>
 	public System.Action<PicassoPropertySection> Toggled { get; set; }
 
 	/// <summary>The panel its rows go in, for rows that aren't property rows (a strip of presets).</summary>
@@ -32,7 +32,7 @@ public sealed class PicassoPropertySection : Sandbox.UI.Panel
 		Title = title;
 		_searchText = title.ToLowerInvariant();
 		AddClass( "picasso-section" );
-		SetClass( "open", open );
+		SetClass( "open", PicassoUiMemory.GetFlag( MemoryKey(), open ) );
 
 		var header = AddChild<Sandbox.UI.Panel>( "section-header" );
 		PicassoIcons.Add( header, "chevron-right" ).AddClass( "section-chevron" );
@@ -47,6 +47,7 @@ public sealed class PicassoPropertySection : Sandbox.UI.Panel
 		System.Action toggle = () =>
 		{
 			SetOpen( !IsOpen );
+			PicassoUiMemory.SetFlag( MemoryKey(), IsOpen );
 			var toggled = Toggled;
 			if ( toggled is not null ) toggled( this );
 		};
@@ -59,6 +60,8 @@ public sealed class PicassoPropertySection : Sandbox.UI.Panel
 	{
 		SetClass( "open", open );
 	}
+
+	string MemoryKey() => "open/" + Title;
 
 	public PicassoPropertyRow Add( PicassoPropertyRow row )
 	{

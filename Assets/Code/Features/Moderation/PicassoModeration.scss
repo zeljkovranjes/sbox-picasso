@@ -1,0 +1,478 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The moderation window's body (in a PicassoWindow) and the pieces the inbox shares with it: rows, chips, states,
+// meters, messages. Same dark compact look as the code window: black glass, white text, grey secondary, 1px
+// hairlines, 13px Roboto Mono capitals for labels, 32px rows.
+
+@mixin picasso-theme
+{
+	// The window's body (a PicassoWindow's): the tabs over the open tab
+	.moderation-window
+	{
+		flex-grow: 1;
+		min-height: 0;
+		flex-direction: column;
+		color: $text;
+		font-family: $font-ui;
+		font-size: $fs-label;
+
+		.mod-tab-bar { flex-shrink: 0; }
+
+		.mod-body
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+		}
+	}
+
+	// The rail's Moderation button: only for staff (the server's role)
+	.moderation-button.hidden { display: none; }
+
+	.moderation-shell
+	{
+		z-index: 60;
+		&.dragging .moderation-window { pointer-events: none; }
+		.role-chip { pointer-events: none; }
+	}
+
+	// Shared by the window and the inbox; kept inside them so nothing else in the menu is touched
+	.moderation-shell, .picasso-inbox
+	{
+		.hidden { display: none; }
+
+		.mod-tab
+		{
+			flex-grow: 1;
+			min-height: 0;
+			&.mod-split { flex-direction: row; }
+			&.mod-column { flex-direction: column; }
+		}
+
+		.mod-side
+		{
+			width: 420px;
+			flex-shrink: 0;
+			flex-direction: column;
+			border-right: 1px solid $line;
+			min-height: 0;
+		}
+
+		.mod-head
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			border-bottom: 1px solid $line;
+
+			&.mod-filters
+			{
+				flex-direction: row;
+				align-items: center;
+				gap: 8px;
+				padding: 4px 12px;
+			}
+		}
+
+		.mod-tools
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			min-height: $row;
+			gap: 8px;
+			padding: 0 4px 0 12px;
+
+			.picasso-dropdown { flex-grow: 1; flex-basis: 0; }
+		}
+
+		.mod-spacer { flex-grow: 1; }
+
+		.mod-user-field { flex-grow: 1; min-width: 160px; }
+
+		.mod-count, .section-title
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.mod-field
+		{
+			flex-grow: 1;
+			min-width: 120px;
+			height: $row;
+			align-items: center;
+			padding: 0 4px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			color: $text;
+			border-bottom: 1px solid $line;
+			.placeholder { color: $text-2; }
+			&:focus { border-color: $line-strong; }
+		}
+
+		.mod-message-field
+		{
+			height: 72px;
+			align-items: flex-start;
+			padding: 6px 4px;
+			font-family: $font-body;
+			white-space: pre-wrap;
+		}
+
+		.mod-list
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			overflow-y: scroll;
+		}
+
+		.mod-row
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+			min-height: $row;
+			padding: 0 12px;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			opacity: 0.8;
+
+			&:hover { background-color: $bg-raised; opacity: 1; }
+			&.picked { opacity: 1; background-color: $bg-raised; border-left: 1px solid $accent; }
+			&.tall { min-height: 48px; padding: 6px 12px; }
+		}
+
+		.row-icon { width: 16px; height: 16px; flex-shrink: 0; }
+
+		.mod-icon
+		{
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+			background-tint: $icon-tint;
+		}
+
+		.row-words
+		{
+			flex-grow: 1;
+			min-width: 0;
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.row-line
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 6px;
+			flex-wrap: wrap;
+		}
+
+		.row-end
+		{
+			flex-direction: column;
+			align-items: flex-end;
+			flex-shrink: 0;
+			gap: 2px;
+			max-width: 150px;
+		}
+
+		.row-name
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 600;
+			color: $text;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			&.mono { font-family: $font-ui; font-weight: 400; }
+		}
+
+		.row-meta
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		// A time beside a row's words: never cut ("4m ago")
+		.row-meta.row-when { flex-shrink: 0; overflow: visible; }
+
+		// One-line names, titles, chips and tile labels: clipped with an ellipsis where room runs out
+		.row-name, .detail-title, .detail-name, .mod-chip, .tile-title, .tile-value, .mod-count, .section-title
+		{
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.row-number
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			color: $text;
+		}
+
+		// Moderators' names green, the admin's red
+		.mod-name.mod, .row-meta.mod { color: $mod-green; }
+		.mod-name.admin, .row-meta.admin { color: $admin-red; }
+
+		.mod-chip
+		{
+			flex-shrink: 0;
+			height: 18px;
+			padding: 0 6px;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: 11px;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			border: 1px solid $line-strong;
+			max-width: 240px;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+
+			// Roles: a plain bold label, no frame (admin red, moderator green)
+			&.role-admin { color: $admin-red; border-width: 0; padding: 0; font-weight: 700; }
+			&.role-mod { color: $mod-green; border-width: 0; padding: 0; font-weight: 700; }
+			&.red { color: $red-text; border-color: $red-text; }
+			&.dim { color: $text-2; border-color: $line; }
+			&.hidden { display: none; }
+		}
+
+		.mod-state
+		{
+			padding: 16px 12px;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			&.error { color: $red-text; }
+			&.loading { color: $text-2; }
+		}
+
+		.mod-detail
+		{
+			flex-grow: 1;
+			min-width: 0;
+			min-height: 0;
+			flex-direction: column;
+			overflow-y: scroll;
+			padding: 12px 16px;
+			gap: 12px;
+
+			// The scroll bar's stable gutter sits inside the right padding
+			&.picasso-scroll { padding-right: 11px; }
+		}
+
+		.mod-pane
+		{
+			flex-grow: 1;
+			min-width: 0;
+			min-height: 0;
+			flex-direction: column;
+		}
+
+		.detail-foot
+		{
+			padding: 8px 16px 12px 16px;
+			background-color: $bg-solid;
+		}
+
+		.detail-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 12px;
+		}
+
+		.detail-icon { width: 32px; height: 32px; flex-shrink: 0; }
+
+		.detail-titles { flex-direction: column; gap: 4px; min-width: 0; }
+
+		.detail-title
+		{
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 600;
+			color: $text;
+		}
+
+		.detail-name { font-family: $font-body; font-size: $fs-body; font-weight: 600; color: $text; }
+
+		.detail-section
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 6px;
+			padding-top: 12px;
+			border-top: 1px solid $line;
+		}
+
+		.detail-text
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			&.dim { color: $text-2; }
+			&.warn { color: $red-text; }
+		}
+
+		.detail-quote
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			padding-left: 8px;
+			border-left: 1px solid $line-strong;
+		}
+
+		.mod-stars { flex-direction: row; gap: 2px; flex-shrink: 0; }
+		.mod-star { width: 12px; height: 12px; }
+
+		.detail-code
+		{
+			font-family: $font-ui;
+			font-size: 12px;
+			color: $text;
+			white-space: pre-wrap;
+			max-height: 260px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			padding: 8px;
+			background-color: $bg-sunken;
+			border: 1px solid $line;
+		}
+
+		.mod-actions
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 4px;
+		}
+
+		.mod-small { height: 28px; }
+
+		.mod-sublist { flex-direction: column; flex-shrink: 0; }
+
+		.mod-meter
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			height: 20px;
+
+			.meter-title { width: 160px; font-size: $fs-label; letter-spacing: $track; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			.meter-track { flex-grow: 1; height: 4px; background-color: $line; }
+			.meter-fill { height: 100%; background-color: $text; &.high { background-color: $red; } }
+			.meter-value { width: 44px; justify-content: flex-end; font-size: $fs-label; color: $text; }
+		}
+
+		.mod-tiles
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		.mod-tile
+		{
+			flex-direction: column;
+			// Six to a row, sharing the width: a sixth less its share of the five 8px gaps, and a little for its 1px
+			// borders, measured (no parentheses in calc)
+			width: calc( 16.666% - 7.8px );
+			padding: 10px 12px;
+			gap: 4px;
+			border: 1px solid $line;
+
+			.tile-value { font-family: $font-ui; font-size: 22px; color: $text; }
+			.tile-title { font-family: $font-ui; font-size: 11px; letter-spacing: $track; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		}
+
+		.mod-pager
+		{
+			flex-direction: row;
+			align-items: center;
+			justify-content: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: 8px;
+			border-top: 1px solid $line;
+
+			.pager-label { font-size: $fs-label; letter-spacing: $track; color: $text-2; }
+
+			// One page only: no pager
+			&.single { display: none; }
+		}
+
+		.link-code
+		{
+			font-family: $font-ui;
+			font-size: 18px;
+			letter-spacing: 0.2em;
+			color: $text;
+			padding: 0 8px;
+		}
+
+		.audit-columns { cursor: default; opacity: 1; &:hover { background-color: transparent; } }
+		.audit-columns > * { color: $text-2; letter-spacing: $track; }
+		.audit-when { width: 150px; flex-shrink: 0; font-size: $fs-label; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.audit-who { width: 180px; flex-shrink: 0; font-size: $fs-label; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.audit-action { width: 120px; flex-shrink: 0; font-size: $fs-label; letter-spacing: $track; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.audit-target { width: 260px; flex-shrink: 0; font-size: $fs-label; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.audit-reason { flex-grow: 1; flex-shrink: 1; min-width: 0; font-family: $font-body; font-size: $fs-body; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+		.mod-thread { padding: 0; gap: 0; }
+		.mod-thread > .detail-title { padding: 8px 16px; border-bottom: 1px solid $line; flex-shrink: 0; }
+
+		.mod-messages
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			overflow-y: scroll;
+			padding: 12px 16px;
+			gap: 8px;
+		}
+
+		.mod-message
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 4px;
+			max-width: 80%;
+			padding: 8px 10px;
+			border: 1px solid $line;
+
+			&.staff { align-self: flex-start; }
+			&.player { align-self: flex-end; background-color: $bg-raised; }
+		}
+
+		.mod-compose
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			padding: 8px 12px;
+			gap: 4px;
+			border-top: 1px solid $line;
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

@@ -185,6 +185,8 @@ public static class PicassoPresetsBody
 			// Glowing eyes: a glow in front of each eye and a soft light on the face, pulsing together and blinking now and then
 			Effect.Name = "Glowing eyes";
 			Effect.Joint = Joint.Eyes;
+			// Locked to the head, so each glow stays in front of its eye as you look round
+			Effect.Bolted = true;
 
 			// Change these
 			var eyeColor = Color.Parse( "#7af0ff" );
@@ -243,6 +245,8 @@ public static class PicassoPresetsBody
 			Effect.Name = "Devil horns";
 			Effect.Joint = Joint.Crown;
 			Effect.Offset = new Vector3( 1, 0, -2 );
+			// Locked to the head: the horns and their tips turn and nod with it
+			Effect.Bolted = true;
 
 			// Change these
 			var hornColor = Color.Parse( "#8a1010" );

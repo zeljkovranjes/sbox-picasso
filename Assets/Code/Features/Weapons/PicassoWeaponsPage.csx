@@ -90,6 +90,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		World.Menu = menu;
 
 		_key = _system.Held;
+		// The view you left (a part or a finish opens from the first view again) and the item's skin page
+		var keptView = PicassoUiMemory.Get( "weapons/view", "main" );
+		_view = keptView == "presets" || keptView == "code" ? keptView : "main";
+		_skinPage = KeptSkinPage();
 		Rebuild();
 	}
 
@@ -119,7 +123,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( string.IsNullOrEmpty( key ) ) return;
 		_key = key;
 		_followHeld = key == _system.Held;
-		_skinPage = 0;
+		_skinPage = KeptSkinPage();
 		Open( "main" );
 	}
 
@@ -150,6 +154,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	{
 		if ( _view == "presets" && view != "presets" ) _system.StopTryOn();
 		_view = view;
+		PicassoUiMemory.Set( "weapons/view", view == "presets" || view == "code" ? view : "main" );
 		Rebuild();
 	}
 
@@ -158,6 +163,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_part = part;
 		Open( "part" );
 	}
+
+	// The page of this item's skins you were on last
+	int KeptSkinPage() => PicassoUiMemory.GetNumber( "weapons/skins/" + _key, 0 );
 
 	void OpenCode()
 	{
@@ -256,14 +264,14 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var known = _system.KnownWeapons();
 		if ( _key != "" && !known.Contains( _key ) ) known.Insert( 0, _key );
 		foreach ( var key in known )
-			weapons.Add( key, _system.WeaponName( key ) + (key == _system.Held ? " \u00b7 in hand" : "") );
+			weapons.Add( key, _system.WeaponName( key ) + (key == _system.Held ? " (in hand)" : "") );
 		weapons.Set( _key, false );
 		weapons.Default = _system.Held;
 		System.Action<string> pick = key =>
 		{
 			_key = key;
 			_followHeld = key == _system.Held;
-			_skinPage = 0;
+			_skinPage = KeptSkinPage();
 			Open( "main" );
 		};
 		weapons.Changed = pick;
@@ -290,7 +298,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	{
 		var name = preset.Name;
 		var card = _stripBox.AddChild<Sandbox.UI.Panel>( "strip-card" );
-		card.Tooltip = name + "\n" + preset.About + "\nClick to use \u00b7 right-click for more";
+		card.Tooltip = name + "\n" + preset.About + "\nClick to use, right-click for more";
 		card.TooltipClass = "picasso-tooltip";
 		var swatch = card.AddChild<Sandbox.UI.Panel>( "strip-swatch" );
 		var look = _system.LookFor( _system.PresetSkinSource( name ) );
@@ -382,9 +390,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 		var pages = (matching.Count + SkinsPerPage - 1) / SkinsPerPage;
 		_skinPage = Math.Clamp( _skinPage, 0, Math.Max( 0, pages - 1 ) );
+		if ( _query == "" ) PicassoUiMemory.SetNumber( "weapons/skins/" + _key, _skinPage );
 		_skinPager.Set( _skinPage, pages );
 
-		if ( _query == "" || "as made".Contains( _query ) ) SkinRow( -1, "As made", active == -1 );
+		if ( _query == "" || "original".Contains( _query ) || "as made".Contains( _query ) ) SkinRow( -1, "Original", active == -1 );
 		var end = Math.Min( matching.Count, (_skinPage + 1) * SkinsPerPage );
 		for ( int at = _skinPage * SkinsPerPage; at < end; at++ ) SkinRow( matching[at], _system.SkinName( _key, matching[at] ), active == matching[at] );
 		if ( _system.SkinCount( _key ) == 0 && _query == "" ) Hint( _skinsBox, "No skins yet: pick a preset, change a colour below, or make a new one." );
@@ -398,6 +407,16 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		row.SetClass( "selected", on );
 		var check = row.AddChild<Sandbox.UI.Panel>( "row-mark" );
 		if ( on ) PicassoIcons.Add( check, "check" );
+		// The original: the plain model's own picture, always first; its menu has only Use original
+		if ( index < 0 )
+		{
+			row.AddClass( "original" );
+			row.AddChild<Sandbox.UI.Panel>( "original-picture" ).Style.SetBackgroundImage( PicassoWeaponOriginal.Picture( _key ) );
+			row.Tooltip = "The " + (Cosmetic ? "cosmetic" : "weapon") + " as made: no skin, effects or paint. Your skins are kept.";
+			row.TooltipClass = "picasso-tooltip";
+			System.Action originalMenu = () => OriginalMenu();
+			row.AddEventListener( "onrightclick", originalMenu );
+		}
 
 		if ( index >= 0 && index == _renaming )
 		{
@@ -490,7 +509,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			Rebuild();
 		};
 		System.Action remove = () => DeleteSkin( index );
+		System.Action original = () =>
+		{
+			PicassoWeaponOriginal.Use( _system, key, this );
+			Rebuild();
+		};
 		menu.Add( "check", "Use", "Click", true, "", use );
+		menu.Add( "restore", "Use original", "", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
 		menu.Add( "edit", "Rename", "Double-click", true, "", rename );
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		menu.Add( "copy", "Copy paint", "", true, "", copyPaint );
@@ -499,9 +524,24 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var choice = key + "|" + index;
 		var kind = Cosmetic ? "cosmetic-skin" : "skin";
 		System.Action publish = () => Publish( kind, choice );
-		menu.Add( "upload", "Publish to the workshop", "", true, "", publish );
+		var offline = PicassoWorkshopSystem.OfflineWhy();
+		menu.Add( "upload", "Publish to the workshop", "", offline == "", offline, publish );
 		menu.AddSeparator();
 		menu.Add( "delete", "Delete", "Del", true, "", remove );
+	}
+
+	// Right-click on the original's card
+	void OriginalMenu()
+	{
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		var key = _key;
+		menu.AddHeading( "Original" );
+		System.Action original = () =>
+		{
+			PicassoWeaponOriginal.Use( _system, key, this );
+			Rebuild();
+		};
+		menu.Add( "restore", "Use original", "Click", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
 	}
 
 	// Deletes a skin at once, with an Undo that puts it back where it was
@@ -565,7 +605,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( paint.Pattern != "" ) words.Add( paint.Pattern );
 		if ( paint.Motion != "" ) words.Add( paint.Motion );
 		if ( words.Count == 0 && paint.Colour != "" ) words.Add( paint.Colour.ToUpperInvariant() );
-		return string.Join( " \u00b7 ", words );
+		return string.Join( ", ", words );
 	}
 
 	void BuildPart()
@@ -732,7 +772,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		var finishChoice = index.ToString();
 		System.Action publishFinish = () => Publish( "finish", finishChoice );
-		menu.Add( "upload", "Publish to the workshop", "", true, "", publishFinish );
+		var finishOffline = PicassoWorkshopSystem.OfflineWhy();
+		menu.Add( "upload", "Publish to the workshop", "", finishOffline == "", finishOffline, publishFinish );
 		menu.AddSeparator();
 		menu.Add( "delete", "Delete", "Del", true, "", remove );
 	}
@@ -790,7 +831,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_frame.Footer.AddChild( new PicassoButton( "Delete", "destructive", remove ) );
 		var choice = index.ToString();
 		System.Action publish = () => Publish( "finish", choice );
-		_frame.Footer.AddChild( new PicassoButton( "Publish", "secondary", publish ) );
+		var publishButton = _frame.Footer.AddChild( new PicassoButton( "Publish", "secondary", publish ) );
+		var offline = PicassoWorkshopSystem.OfflineWhy();
+		if ( offline != "" ) publishButton.SetEnabled( false, offline );
 		System.Action done = () => Open( "main" );
 		_frame.Footer.AddChild( new PicassoButton( "Done", "primary", done ) );
 	}
@@ -1065,7 +1108,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( look.Whole.Colour != "" ) return look.Whole.Colour;
 		var finish = _system.FindFinish( look.Whole.Finish );
 		if ( finish is not null ) return finish.Colour;
-		return look.Whole.Motion != "" ? "#fab103" : "#888888";
+		return look.Whole.Motion != "" ? "#21918c" : "#888888";
 	}
 
 	static Color ColourOf( string hex )

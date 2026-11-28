@@ -1,7 +1,7 @@
 /// <summary>
-/// An icon button: a 40×40 hit area holding a 20px icon (<c>/ui/actions/&lt;icon&gt;.svg</c>, white, tinted by the
-/// theme), with a tooltip after 500ms naming it and its shortcut. States: hover (raised, 120ms), pressed (1px down),
-/// active (gold icon and underline, for a toggle), disabled (40%, the tooltip says why).
+/// An icon button: a 32×32 hit area holding a 16px icon (<c>/ui/actions/&lt;icon&gt;.svg</c>, white, tinted by the
+/// theme), with a tooltip naming it and its shortcut. States: rest (60%), hover (full), pressed (1px down), active
+/// (full with a 1px line under it, for a toggle), disabled (25%, the tooltip says why).
 /// </summary>
 public sealed class PicassoIconButton : Sandbox.UI.Panel
 {
@@ -31,7 +31,7 @@ public sealed class PicassoIconButton : Sandbox.UI.Panel
 		_icon.Style.SetBackgroundImage( PicassoIcons.Path( icon ) );
 	}
 
-	/// <summary>A toggle's state: the icon gold with an underline.</summary>
+	/// <summary>A toggle's state: the icon at full strength with a line under it.</summary>
 	public bool Active
 	{
 		get => HasClass( "active" );
@@ -55,7 +55,7 @@ public sealed class PicassoIconButton : Sandbox.UI.Panel
 
 	void ShowTip( string reason )
 	{
-		var tip = _shortcut != "" ? _name + "   " + _shortcut : _name;
+		var tip = _shortcut != "" ? _name + " (" + _shortcut + ")" : _name;
 		Tooltip = reason != "" ? tip + "\n" + reason : tip;
 	}
 

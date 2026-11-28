@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_fire.shader"
+	FireSheet "textures/fx/fx_fire_sheet.png"
+	MotionSheet "textures/fx/fx_fire_motion.png"
+}

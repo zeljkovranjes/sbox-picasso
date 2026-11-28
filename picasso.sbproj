@@ -6,7 +6,7 @@
   "Ident": "picasso",
   "Schema": 1,
   "IncludeSourceFiles": false,
-  "Resources": "ui/branding/*.png\nui/branding/*.svg\nui/icons/*.svg\nui/badges/*.svg\nui/actions/*.svg\nui/controls/*.svg\nui/callouts/*.svg\nui/face/*.svg\nui/paint/*.svg\nfonts/gothic-a1/*.ttf\nfonts/gothic-a1/OFL.txt\nfonts/roboto-mono/*.ttf\nfonts/roboto-mono/OFL.txt",
+  "Resources": "ui/branding/*.png\nui/branding/*.svg\nui/badges/*.svg\nui/actions/*.svg\nui/callouts/*.svg\nui/face/*.svg\nui/atmosphere/*.png\nfonts/gothic-a1/*.ttf\nfonts/gothic-a1/OFL.txt\nfonts/roboto-mono/*.ttf\nfonts/roboto-mono/OFL.txt",
   "PublishUsedAssetsOnly": false,
   "PackageReferences": [],
   "EditorReferences": null,

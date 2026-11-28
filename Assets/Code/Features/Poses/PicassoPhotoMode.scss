@@ -1,0 +1,110 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Photo mode: a thin toolbar at the bottom, a sheet above it for the open tab, the countdown in the middle, the
+// gallery's grid. Everything goes while a photo is taken.
+
+@mixin picasso-theme
+{
+	.picasso-photo
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		flex-direction: column;
+		justify-content: flex-end;
+		align-items: center;
+		pointer-events: all;
+		color: $text;
+
+		&.capturing, &.bar-hidden
+		{
+			.photo-bar, .photo-sheet { display: none; }
+		}
+
+		.photo-count
+		{
+			position: absolute;
+			top: 40%;
+			left: 0;
+			right: 0;
+			text-align: center;
+			font-family: $font-ui;
+			font-size: 96px;
+			color: $text;
+			text-shadow: 4px 4px 0 #0A0706;
+		}
+
+		.photo-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: 64px;
+			margin-bottom: $s-5;
+			padding: 0 $s-4;
+			background-color: $bg-solid;
+			border: 1px solid $frame;
+			box-shadow: 6px 6px 0 #0A0706;
+		}
+
+		.photo-title
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: 0.3em;
+			color: $text-2;
+			margin-right: $s-3;
+		}
+
+		.photo-gap { width: 1px; height: 32px; background-color: $line; margin: 0 $s-2; }
+
+		.photo-sheet
+		{
+			display: none;
+			flex-direction: column;
+			width: 520px;
+			max-height: 60%;
+			margin-bottom: $s-2;
+			padding: $s-3 $s-4;
+			background-color: $bg-solid;
+			border: 1px solid $frame;
+			overflow-y: scroll;
+
+			&.shown { display: flex; }
+		}
+
+		.photo-gallery { flex-direction: column; gap: $s-3; }
+		.photo-grid { flex-direction: row; flex-wrap: wrap; gap: $s-2; }
+
+		.photo-card
+		{
+			width: 152px;
+			height: 86px;
+			background-size: cover;
+			background-position: center;
+			border: 1px solid $line;
+			cursor: pointer;
+
+			&:hover { border: 1px solid $accent; }
+		}
+
+		.photo-big
+		{
+			width: 100%;
+			height: 270px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+			background-color: $bg-sunken;
+		}
+
+		.photo-row { flex-direction: row; align-items: center; gap: $s-2; }
+		.photo-name { flex-grow: 1; font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
+
+		.picasso-hint { font-family: $font-body; font-size: $fs-body; color: $text-2; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

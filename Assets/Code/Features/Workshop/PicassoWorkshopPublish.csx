@@ -2,8 +2,12 @@
 /// Publishing, as a modal wizard (M) with a stepper:
 /// 1. Details: what kind, which of your things, its name and description (with counters);
 /// 2. Preview: try it on your character, see what's inside and its code;
-/// 3. Publish: a last look, then Publish; the host's answer shows here (published, or why not, with a way back).
-/// Also the edit dialog for a share of yours (<see cref="Edit"/>). Lives in the modal's body and ticks there.
+/// 3. Publish: a last look, then Publish; the answer shows here in plain words: published (in review, usually within
+///    an hour), already shared (with Open), "You can publish again in N min", "Publishing is paused until …".
+/// Names, descriptions and the names and text inside what is published go through the courtesy word and link checks
+/// (<see cref="PicassoTextCheck"/>, <see cref="PicassoLinks"/>); Next and Publish stay off while they flag them. While publishing is paused for your
+/// account, the wizard says so from the start. Also the edit dialog for a share of yours (<see cref="Edit"/>). Lives in
+/// the modal's body and ticks there.
 /// </summary>
 public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 {
@@ -13,6 +17,7 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 	PicassoWorkshopApply _apply;
 	PicassoOutfitSystem _outfits;
 	PicassoEffectsSystem _effects;
+	PicassoViewModelSystem _viewModels;
 	PicassoShareRules _rules = new PicassoShareRules();
 	PicassoWorkshopContents _contents = new PicassoWorkshopContents();
 	PicassoWorkshopTryOn _tryOn;
@@ -27,12 +32,25 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 	int _answersSeen;
 	bool _waiting;
 	string _result = "";
+	string _resultShare = "";
 	bool _published;
+	PicassoTextCheck _nameCheck;
+	// While it sends: a thin bar and the workshop's words for where it got to
+	Sandbox.UI.Panel _progress;
+	Sandbox.UI.Panel _progressFill;
+	Sandbox.UI.Label _progressText;
+	int _sentShown = -1;
+	string _statusShown = "";
+	PicassoTextCheck _descriptionCheck;
+	int _checksShown;
+	// Why the names, text, code and paths inside the choice can't be published ("" when they can; read once per choice)
+	string _itemRead = "";
+	string _itemWhy = "";
 
 	/// <summary>Opens the wizard on <paramref name="kind"/> ("" for the first) and <paramref name="choice"/> ("" for the first of it).</summary>
 	public static void Open( PicassoWorkshopPage page, string kind, string choice )
 	{
-		var modal = PicassoModal.Open( page, "m", "Publish", "To everyone on this server" );
+		var modal = PicassoModal.Open( page, "m", "Publish", "For everyone who plays Picasso" );
 		modal.Layer.ScrimCloses = false;
 		var wizard = modal.Body.AddChild( new PicassoWorkshopPublish( page, modal ) );
 		wizard.Start( kind, choice );
@@ -50,15 +68,28 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		var description = Field( form, "Description", share.Description, workshop.Rules.DescriptionLength );
 		var counter = form.AddChild( new PicassoWorkshopCounter( name, description, workshop.Rules.NameLength, workshop.Rules.DescriptionLength ) );
 		counter.AddClass( "ws-counter" );
+		var nameCheck = form.AddChild( new PicassoTextCheck( name, page.Profanity ) );
+		var descriptionCheck = form.AddChild( new PicassoTextCheck( description, page.Profanity ) );
 		if ( share.Held && !share.ReportsCleared ) form.AddChild( new Sandbox.UI.Label( "Saving clears its reports once and lists it again." ) ).AddClass( "ws-message" );
 		System.Action cancel = modal.Close;
 		modal.AddAction( "Cancel", "secondary", cancel );
 		System.Action save = () =>
 		{
+			// Read now, not after the pause: what is sent is what was checked
+			if ( nameCheck.Read( name.Text ?? "" ) | descriptionCheck.Read( description.Text ?? "" ) ) return;
+			if ( !workshop.Online )
+			{
+				workshop.Tell( workshop.OfflineReason + ": save once it's back." );
+				return;
+			}
 			workshop.Edit( share.Id, name.Text ?? "", description.Text ?? "" );
 			modal.Close();
 		};
-		modal.AddAction( "Save", "primary", save );
+		var saveButton = modal.AddAction( "Save", "primary", save );
+		System.Action<bool> flagged = f => saveButton.SetEnabled( !nameCheck.Flagged && !descriptionCheck.Flagged, nameCheck.Flagged ? nameCheck.Why : descriptionCheck.Why );
+		if ( !workshop.Online ) saveButton.SetEnabled( false, workshop.OfflineReason );
+		nameCheck.FlagChanged = flagged;
+		descriptionCheck.FlagChanged = flagged;
 		name.Focus();
 	}
 
@@ -81,6 +112,7 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		var scene = Game.ActiveScene;
 		_outfits = scene.GetSystem<PicassoOutfitSystem>();
 		_effects = scene.GetSystem<PicassoEffectsSystem>();
+		_viewModels = scene.GetSystem<PicassoViewModelSystem>();
 		_tryOn = new PicassoWorkshopTryOn( _effects, _apply );
 		_answersSeen = _workshop.Answers;
 		// The modal lives on the menu's root, outside the page: it takes the workshop's styles itself
@@ -135,11 +167,34 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		{
 			for ( int i = 0; i < _effects.EffectCount; i++ ) Choice( i.ToString(), _effects.EffectName( i ) );
 		}
+		else if ( kind == PicassoShareRules.ViewModelKind )
+		{
+			for ( int i = 0; _viewModels is not null && i < _viewModels.SkinCount(); i++ ) Choice( i.ToString(), _viewModels.SkinName( i ) );
+		}
+		else if ( kind == PicassoShareRules.ViewModelEffectKind )
+		{
+			// Effects for the hands (or arms): the ones that can run on first-person arms
+			for ( int i = 0; i < _effects.EffectCount; i++ )
+			{
+				var part = _effects.EffectPart( i );
+				if ( part == "hands" || part == "arms" ) Choice( i.ToString(), _effects.EffectName( i ) );
+			}
+		}
+		else if ( kind == PicassoShareRules.PoseKind )
+		{
+			var poses = Game.ActiveScene.GetSystem<PicassoPoseSystem>();
+			for ( int i = 0; i < poses.Count; i++ ) Choice( i.ToString(), poses.NameAt( i ) );
+		}
+		else if ( kind == PicassoShareRules.StickerKind )
+		{
+			// Stickers publish from the Stickers tool (PicassoWorkshopStickers.Publish): the design it offered
+			if ( PicassoWorkshopStickers.OfferedCode() != "" ) Choice( PicassoWorkshopStickers.OfferedChoice, PicassoWorkshopStickers.OfferedName() );
+		}
 		else if ( _rules.IsSkin( kind ) )
 		{
 			var targets = kind == PicassoShareRules.SkinKind ? _apply.SkinnedWeapons() : _apply.SkinnedCosmetics();
 			foreach ( var key in targets )
-				for ( int i = 0; i < _apply.SkinCount( key ); i++ ) Choice( key + "|" + i, _apply.TargetName( key ) + " · " + _apply.SkinName( key, i ) );
+				for ( int i = 0; i < _apply.SkinCount( key ); i++ ) Choice( key + "|" + i, _apply.TargetName( key ) + ": " + _apply.SkinName( key, i ) );
 		}
 		else if ( _apply.HasWeapons )
 		{
@@ -165,7 +220,10 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			var kept = Index( choice.Substring( 5 ) );
 			return kept >= 0 && kept < _outfits.Outfits.Count ? _outfits.Outfits[kept].Name : "";
 		}
-		if ( _rules.IsEffect( kind ) ) return _effects.EffectName( Index( choice ) );
+		if ( _rules.IsEffect( kind ) || kind == PicassoShareRules.ViewModelEffectKind ) return _effects.EffectName( Index( choice ) );
+		if ( kind == PicassoShareRules.ViewModelKind ) return _viewModels is null ? "" : _viewModels.SkinName( Index( choice ) );
+		if ( kind == PicassoShareRules.PoseKind ) return Game.ActiveScene.GetSystem<PicassoPoseSystem>().NameAt( Index( choice ) );
+		if ( kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.OfferedName();
 		if ( _rules.IsSkin( kind ) )
 		{
 			var bar = choice.LastIndexOf( '|' );
@@ -219,6 +277,31 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			share.Item = _effects.ExportEffect( index );
 			if ( kind == PicassoShareRules.WeaponEffectKind ) share.Target = _apply.HasWeapons ? _apply.HeldWeapon() : "";
 		}
+		else if ( kind == PicassoShareRules.ViewModelKind )
+		{
+			if ( _viewModels is null ) return null;
+			var index = Index( choice );
+			share.Item = _viewModels.ExportSkin( index );
+			share.Target = _viewModels.SkinArmsModel( index );
+		}
+		else if ( kind == PicassoShareRules.ViewModelEffectKind )
+		{
+			if ( _viewModels is null ) return null;
+			share.Item = _viewModels.ExportEffect( Index( choice ) );
+			share.Part = "hands";
+		}
+		else if ( kind == PicassoShareRules.PoseKind )
+		{
+			// The pose as kept, picture included; its model is the one it was made on (the server reads it from the item)
+			var poses = Game.ActiveScene.GetSystem<PicassoPoseSystem>();
+			share.Item = poses.Export( Index( choice ) );
+			if ( share.Item == "" ) return null;
+			var pose = PicassoWorkshopContents.ReadPose( share.Item );
+			if ( pose is null ) return null;
+			share.Model = pose.Model;
+			share.Items = string.Join( "|", pose.Mounts );
+		}
+		else if ( kind == PicassoShareRules.StickerKind ) share.Item = PicassoWorkshopStickers.OfferedCode();
 		else if ( _rules.IsSkin( kind ) )
 		{
 			var bar = choice.LastIndexOf( '|' );
@@ -260,9 +343,20 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		_workshop.Publish( draft.Kind, draft.Model, draft.Target, draft.Part, draft.Name, draft.Description, draft.Item );
 	}
 
+	// Whether the workshop was online when the buttons were last set
+	bool _onlineShown = true;
+
 	public override void Tick()
 	{
 		base.Tick();
+		_tryOn.Follow();
+		ShowProgress();
+		// Offline or back: Next and Publish follow
+		if ( _workshop.Online != _onlineShown )
+		{
+			_onlineShown = _workshop.Online;
+			ShowButtons( Why() );
+		}
 		// What's typed is kept for the other steps; the buttons follow the name
 		if ( _name is not null && _name.IsValid() && (_name.Text ?? "") != _nameText )
 		{
@@ -270,15 +364,43 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			ShowButtons( Why() );
 		}
 		if ( _description is not null && _description.IsValid() ) _descriptionText = _description.Text ?? "";
+		var checks = (_nameCheck is null ? 0 : _nameCheck.Changes) + (_descriptionCheck is null ? 0 : _descriptionCheck.Changes);
+		if ( checks != _checksShown )
+		{
+			_checksShown = checks;
+			ShowButtons( Why() );
+		}
 
 		if ( _workshop.Answers == _answersSeen ) return;
 		_answersSeen = _workshop.Answers;
 		if ( !_waiting || _workshop.Answer.EndsWith( "…" ) ) return;
 		_waiting = false;
 		_result = _workshop.Answer;
-		_published = _result.StartsWith( "Published" );
+		_resultShare = _workshop.AnswerShare ?? "";
+		_published = Succeeded( _result );
 		ShowStep();
+		// After the step is made again, so the light crosses what you see
+		if ( !_published ) return;
+		PicassoMotion.Sweep( _content );
+		PicassoUiSound.Confirm();
 	}
+
+	void ShowProgress()
+	{
+		if ( _progress is null || !_progress.IsValid() ) return;
+		var sent = _workshop.PublishSent;
+		var status = _workshop.PublishStatus;
+		if ( sent == _sentShown && status == _statusShown ) return;
+		_sentShown = sent;
+		_statusShown = status;
+		var total = _workshop.PublishTotal;
+		_progress.SetClass( "hidden", !_waiting || status == "" );
+		_progressFill.Style.Width = Sandbox.UI.Length.Percent( total > 0 ? 100f * sent / total : 0f );
+		_progressText.Text = status;
+	}
+
+	/// <summary>Whether the workshop's answer to a publish says it went in (published, or in review until it's checked).</summary>
+	public static bool Succeeded( string answer ) => answer.StartsWith( "Published" ) || answer.IndexOf( "is in review" ) >= 0;
 
 	void ShowStep()
 	{
@@ -295,22 +417,61 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 
 		_name = null;
 		_description = null;
+		_nameCheck = null;
+		_descriptionCheck = null;
 		_content.DeleteChildren( true );
 
+		// The step's fields first, so the reason reads their checks
+		if ( _step == 0 ) Details( "" );
 		var why = Why();
-		if ( _step == 0 ) Details( why );
-		else if ( _step == 1 ) Preview( Draft() );
-		else Review( Draft(), why );
+		if ( _step == 0 && _choiceValues.Count == 0 ) _content.AddChild( new Sandbox.UI.Label( why ) ).AddClass( "ws-message" );
+		if ( _workshop.PublishPaused && _step < 2 )
+		{
+			var paused = _content.AddChild( new Sandbox.UI.Label( Paused() ) );
+			paused.AddClass( "ws-message" );
+			paused.AddClass( "error" );
+		}
+		if ( _step == 1 ) Preview( Draft() );
+		else if ( _step == 2 ) Review( Draft(), why );
 		ShowButtons( why );
 	}
 
 	// Why it can't go on now; "" when it can
 	string Why()
 	{
+		if ( !_workshop.Online ) return _workshop.OfflineReason + ": publish once it's back.";
+		if ( _workshop.PublishPaused ) return Paused();
 		var draft = Draft();
 		var why = draft is null ? "You have nothing of this kind to publish yet." : _rules.Refusal( draft );
 		if ( draft is not null && why == "" && draft.Name == "" ) why = "Give it a name.";
+		if ( why == "" && _nameCheck is not null && _nameCheck.Flagged ) why = _nameCheck.Why;
+		if ( why == "" && _descriptionCheck is not null && _descriptionCheck.Flagged ) why = _descriptionCheck.Why;
+		if ( why == "" && (_page.Profanity.Flags( draft.Name ) || _page.Profanity.Flags( draft.Description )) ) why = PicassoTextCheck.Message;
+		if ( why == "" && (_page.Links.Flags( draft.Name ) || _page.Links.Flags( draft.Description )) ) why = PicassoLinks.Message;
+		if ( why == "" ) why = ItemWhy( draft );
 		return why;
+	}
+
+	// The account's pause, in the server's words when it said them
+	string Paused()
+	{
+		var answer = _workshop.Answer ?? "";
+		return answer.StartsWith( "Publishing is paused" ) ? answer : "Publishing is paused for your account for now.";
+	}
+
+	string ItemWhy( PicassoShare draft )
+	{
+		var key = _kindValue + "/" + _choiceValue;
+		if ( key == _itemRead ) return _itemWhy;
+		_itemRead = key;
+		var item = draft.Item ?? "";
+		// A pose's props name their game as "mount://hl2/models/…" (paths checked by the pose limits): not a link
+		// and its picture's base64 is no text to read
+		if ( _kindValue == PicassoShareRules.PoseKind ) item = PicassoWorkshopContents.LinkText( item );
+		_itemWhy = _page.Profanity.Flags( item ) ? "Change this before publishing: a name or text inside it contains a word that isn't allowed."
+			: _page.Links.FlagsItem( item ) ? PicassoLinks.Message
+			: "";
+		return _itemWhy;
 	}
 
 	void ShowButtons( string why )
@@ -323,8 +484,9 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 	void Details( string why )
 	{
 		var kind = new PicassoDropdown();
-		foreach ( var each in PicassoWorkshopPage.Kinds )
+		for ( int i = 0; i < PicassoWorkshopPage.KindCount; i++ )
 		{
+			var each = PicassoWorkshopPage.KindAt( i );
 			var label = _rules.KindName( each, false );
 			kind.Add( each, char.ToUpperInvariant( label[0] ) + label.Substring( 1 ) );
 		}
@@ -362,9 +524,10 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		_description.Placeholder = "One line on what it is (optional)";
 		_description.Text = _descriptionText;
 		Labelled( "Description", _description );
+		_nameCheck = _content.AddChild( new PicassoTextCheck( _name, _page.Profanity ) );
+		_descriptionCheck = _content.AddChild( new PicassoTextCheck( _description, _page.Profanity ) );
 		var counter = _content.AddChild( new PicassoWorkshopCounter( _name, _description, _rules.NameLength, _rules.DescriptionLength ) );
 		counter.AddClass( "ws-counter" );
-		if ( _choiceValues.Count == 0 ) _content.AddChild( new Sandbox.UI.Label( why ) ).AddClass( "ws-message" );
 		if ( _kindValue == PicassoShareRules.WeaponEffectKind ) _content.AddChild( new Sandbox.UI.Label( _apply.HasWeapons && _apply.HeldWeapon() != "" ? "It's listed for the " + _apply.TargetName( _apply.HeldWeapon() ) + " you hold." : "Hold a weapon to list it for that weapon." ) ).AddClass( "ws-message" );
 	}
 
@@ -399,15 +562,41 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		if ( draft is null ) return;
 		_content.AddChild( new Sandbox.UI.Label( draft.Name ) ).AddClass( "side-name" );
 		var what = _rules.KindName( draft.Kind, false );
-		if ( draft.Target != "" ) what += " · " + _apply.TargetName( draft.Target );
-		if ( draft.Model != "" ) what += " · " + _rules.NameOfPath( draft.Model );
+		if ( draft.Target != "" ) what += ", " + _apply.TargetName( draft.Target );
+		if ( draft.Model != "" ) what += ", " + _rules.NameOfPath( draft.Model );
 		_content.AddChild( new Sandbox.UI.Label( what ) ).AddClass( "side-kind" );
 		if ( draft.Description != "" ) _content.AddChild( new Sandbox.UI.Label( draft.Description ) ).AddClass( "ws-message" );
 		_content.AddChild( new Sandbox.UI.Label( (draft.Item.Length + 1023) / 1024 + " KB of " + _rules.MostBytes( draft.Kind ) / 1024 + " KB" ) ).AddClass( "ws-counter" );
-		var message = _result != "" ? _result : why != "" ? why : _waiting ? "Publishing…" : "Everyone on this server will see it, try it on and take a copy. You can unpublish or delete it later; copies players took stay theirs.";
+		var message = _result != "" ? _result : why != "" ? why : _waiting ? "Publishing…" : "Everyone will see it once it's checked (usually within an hour), try it on and take a copy. You can unpublish or delete it later; copies players took stay theirs.";
 		var label = _content.AddChild( new Sandbox.UI.Label( message ) );
 		label.AddClass( "ws-message" );
 		label.SetClass( "ok", _published );
 		label.SetClass( "error", _result != "" && !_published );
+		_progress = _content.AddChild<Sandbox.UI.Panel>( "ws-progress" );
+		var track = _progress.AddChild<Sandbox.UI.Panel>( "bar-track" );
+		_progressFill = track.AddChild<Sandbox.UI.Panel>( "bar-fill" );
+		_progressText = _progress.AddChild( new Sandbox.UI.Label( "" ) );
+		_progressText.AddClass( "ws-counter" );
+		System.Action cancel = () =>
+		{
+			_workshop.CancelPublish();
+			_waiting = false;
+			ShowStep();
+		};
+		_progress.AddChild( new PicassoButton( "Stop sending", "ghost", cancel ) );
+		_sentShown = -1;
+		_statusShown = "";
+		_progress.SetClass( "hidden", true );
+		if ( _published ) _content.AddChild( new Sandbox.UI.Label( "It shows as “In review” in Your shares until it's checked, usually within an hour." ) ).AddClass( "ws-counter" );
+		if ( _resultShare != "" && !_published )
+		{
+			var id = _resultShare;
+			System.Action open = () =>
+			{
+				_modal.Close();
+				_page.OpenShare( id );
+			};
+			_content.AddChild( new PicassoButton( "Open it", "secondary", open ) ).AddClass( "ws-open-existing" );
+		}
 	}
 }

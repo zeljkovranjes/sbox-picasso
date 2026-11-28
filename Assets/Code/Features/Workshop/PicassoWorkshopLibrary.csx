@@ -1,6 +1,6 @@
 /// <summary>
 /// The host's library, in its local data (<c>picasso/workshop.json</c>): the shares (items included, newest first, at
-/// most <see cref="PicassoShareRules.Kept"/>) and the vote and report tables (<see cref="Tally"/>). Saved at once on a
+/// most the server's setting, 2,000 by default) and the vote and report tables (<see cref="Tally"/>). Saved at once on a
 /// publish or delete, a few seconds later after votes. A file from before format 2 loads as it is, is copied aside
 /// once (<c>picasso/workshop-format0.json</c>), and its shares get their fingerprints and search metadata a few a frame;
 /// <see cref="Ready"/> is false until then.
@@ -49,11 +49,11 @@ public sealed class PicassoWorkshopLibrary
 		return null;
 	}
 
-	/// <summary>Adds <paramref name="share"/> (newest first), drops the oldest past the cap, saves.</summary>
-	public void Add( PicassoShare share )
+	/// <summary>Adds <paramref name="share"/> (newest first), drops the oldest past <paramref name="most"/>, saves.</summary>
+	public void Add( PicassoShare share, int most )
 	{
 		_rules.Insert( Shares, share );
-		while ( Shares.Count > _rules.Kept )
+		while ( Shares.Count > Math.Max( 1, most ) )
 		{
 			Tally.Forget( Shares[Shares.Count - 1].Id );
 			Shares.RemoveAt( Shares.Count - 1 );

@@ -13,6 +13,8 @@ public static class PicassoPresetsHalos
 			Effect.Name = "Sparkle halo";
 			Effect.Joint = Joint.Crown;
 			Effect.Offset = new Vector3( 0, 0, 4 );
+			// Locked to the head: it tilts and turns with it, never a frame behind
+			Effect.Bolted = true;
 
 			// Change these
 			var haloColor = Color.Parse( "#fff4b0" );
@@ -21,6 +23,7 @@ public static class PicassoPresetsHalos
 
 			// Sparkles kept evenly round a flat ring, turning with it
 			var stars = Sprite();
+			stars.Shader = Shader.Glitter;
 			stars.ComesFrom = ComesFrom.Ring;
 			stars.Facing = Facing.Flat;
 			stars.Spread = haloSize;
@@ -96,6 +99,8 @@ public static class PicassoPresetsHalos
 			drawn.Scale = 5.5;
 			drawn.Width = 0.35;
 			drawn.Color = thornColor;
+			// The crown is locked to the head; the drops fall away on their own
+			drawn.Bolted = true;
 
 			// Dark red drops, a few a second, falling from round the ring
 			var drops = Sprite();
@@ -122,6 +127,8 @@ public static class PicassoPresetsHalos
 			Effect.Name = "Rune rings";
 			Effect.Joint = Joint.Crown;
 			Effect.Offset = new Vector3( 0, 0, 5 );
+			// Locked to the head, so the rings ride it (the lean below comes on top)
+			Effect.Bolted = true;
 
 			// Change these
 			var runeColor = Color.Parse( "#7ad8ff" );
@@ -201,6 +208,8 @@ public static class PicassoPresetsHalos
 			Effect.Name = "Nimbus";
 			Effect.Joint = Joint.Head;
 			Effect.Offset = new Vector3( -4, 0, 2 );
+			// Locked to the head: the disc stays behind it as it turns and nods
+			Effect.Bolted = true;
 
 			// Change these
 			var gold = Color.Parse( "#ffcf4a" );

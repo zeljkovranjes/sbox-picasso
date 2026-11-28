@@ -30,6 +30,13 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 	float _prunedAt;
 	PicassoAdminBudget _budget = PicassoAdminBudget.Of( PicassoAdminBudget.Normal, 0, 0, 0 );
 	PicassoAdminBudget _ownBudget = PicassoAdminBudget.OfQuality( PicassoAdminView.High );
+	// The characters the host set (never saved), as synced; on the host, each force's part texts by player (parallel
+	// lists: a dictionary's script values can't be read back)
+	PicassoAdminForces _forces = new PicassoAdminForces();
+	string _forcesText = "";
+	bool _forcesUnsent;
+	List<string> _forcedPlayers = new List<string>();
+	List<string[]> _forcedTexts = new List<string[]>();
 
 	public PicassoServerRulesSystem( Scene scene ) : base( scene )
 	{
@@ -74,6 +81,7 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 		{
 			_hosting = false;
 			if ( _net is not null && _net.IsValid() && _net.Rules != _rulesText ) Read( _net.Rules );
+			if ( _net is not null && _net.IsValid() && (_net.Forces ?? "") != _forcesText ) ReadForces( _net.Forces ?? "" );
 		}
 	}
 
@@ -99,19 +107,91 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 			if ( inherited != "" && Networking.IsActive ) Read( inherited );
 			else Apply( _store.LoadRules(), false );
 			_unsent = true;
+			// Characters set by a previous host stay (their parts' texts are already on the players' objects)
+			var forces = _net is not null && _net.IsValid() ? _net.Forces ?? "" : "";
+			if ( forces != "" && Networking.IsActive ) ReadForces( forces );
+			_forcesUnsent = true;
 		}
 
 		if ( RealTime.Now - _prunedAt >= PruneSeconds )
 		{
 			_prunedAt = RealTime.Now;
 			if ( _rules.Prune( Now ) ) Commit( "Ended", "restrictions and blocks whose time ran out", "" );
+			LeaveForces();
 		}
 
-		if ( _unsent && _net is not null && _net.IsValid() )
+		if ( _net is not null && _net.IsValid() )
 		{
-			_net.Rules = _rulesText;
-			_unsent = false;
+			if ( _unsent )
+			{
+				_net.Rules = _rulesText;
+				_unsent = false;
+			}
+			if ( _forcesUnsent )
+			{
+				_net.Forces = _forcesText;
+				_forcesUnsent = false;
+			}
 		}
+	}
+
+	// A player: the host's forces arrived or changed
+	void ReadForces( string text )
+	{
+		PicassoAdminForces forces = null;
+		try
+		{
+			forces = text == "" ? new PicassoAdminForces() : Json.Deserialize<PicassoAdminForces>( text );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Picasso: couldn't read the server's set characters: {e.Message}" );
+		}
+		if ( forces is null ) forces = new PicassoAdminForces();
+		forces.Tidy();
+		_forces = forces;
+		_forcesText = text;
+		Version++;
+	}
+
+	// The host: a player who left takes their force with them
+	void LeaveForces()
+	{
+		if ( _forces.Players.Count == 0 || !Networking.IsActive ) return;
+		var connected = new List<string>();
+		foreach ( var connection in Connection.All )
+			if ( connection is not null ) connected.Add( connection.Id.ToString() );
+		var names = new List<string>();
+		foreach ( var force in _forces.Players )
+			if ( !force.Everyone && !connected.Contains( force.Connection ?? "" ) ) names.Add( force.Name );
+		if ( _forces.Leave( connected ) == 0 ) return;
+		DropTexts();
+		CommitForces( "Ended a set character (they left)", string.Join( ", ", names ), "" );
+	}
+
+	// Part texts whose force went
+	void DropTexts()
+	{
+		for ( int i = _forcedPlayers.Count - 1; i >= 0; i-- )
+		{
+			if ( _forces.Exactly( _forcedPlayers[i] ) is not null ) continue;
+			_forcedPlayers.RemoveAt( i );
+			_forcedTexts.RemoveAt( i );
+		}
+	}
+
+	/// <summary>
+	/// The host: the forces changed (by <see cref="Edits"/>): sent to everyone, never saved, logged as
+	/// <paramref name="action"/> on <paramref name="target"/>.
+	/// </summary>
+	public void CommitForces( string action, string target, string detail )
+	{
+		if ( !IsHost ) return;
+		_forcesText = Json.Serialize( _forces );
+		_forcesUnsent = true;
+		Version++;
+		AdminLog.Add( Now, action, target, detail );
+		_store.SaveLog( AdminLog );
 	}
 
 	// A player: the host's rules arrived or changed
@@ -264,6 +344,101 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 
 	/// <summary>Whether a share stays out of the workshop: blocked by fingerprint, or its author's work is hidden.</summary>
 	public bool ShareBlocked( string kind, string fingerprint, string author ) => _rules.BlocksShare( kind, fingerprint, author, Now );
+
+	// ---- Player models and set characters
+
+	/// <summary>
+	/// Why <paramref name="who"/> may not wear a model here, in words; "" when they may (the host always may, and so
+	/// may everyone the default citizen). <paramref name="source"/>, <paramref name="ident"/>, <paramref name="model"/>
+	/// and <paramref name="kind"/> are the model selector's (<c>PicassoModelChoice</c>), <paramref name="tags"/> a
+	/// package's tags, comma separated ("" when unknown). See <see cref="PicassoAdminModelRules.Refusal"/>.
+	/// </summary>
+	public string ModelRefusal( string source, string ident, string model, string kind, string tags, Connection who )
+	{
+		if ( IsHostOf( who ) ) return "";
+		return _rules.Models.Refusal( source, ident, model, kind, tags );
+	}
+
+	/// <summary>The characters the host set now (read only: change them through <see cref="Edits"/>).</summary>
+	public PicassoAdminForces Forces => _forces;
+
+	/// <summary>What the host set on <paramref name="who"/>'s character (their own, else the one for everyone); null for none, and always for the host.</summary>
+	public PicassoAdminForce ForceOn( Connection who ) => IsHostOf( who ) ? null : _forces.For( SteamOf( who ) );
+
+	/// <summary>
+	/// The host: the text the host writes as part <paramref name="section"/> (0 look, 1 cosmetics, 2 paint, 3 effects;
+	/// "" for cleared) of <paramref name="who"/>'s appearance in place of theirs; null when that part is theirs.
+	/// </summary>
+	public string ForcedText( Connection who, int section )
+	{
+		var force = ForceOn( who );
+		if ( force is null || !force.Sets( section ) ) return null;
+		var at = _forcedPlayers.IndexOf( force.Player );
+		if ( at < 0 ) return null;
+		var texts = _forcedTexts[at];
+		return section < texts.Length ? texts[section] ?? "" : null;
+	}
+
+	/// <summary>The host: the part texts set for <paramref name="player"/> ("" for everyone), or null.</summary>
+	public string[] ForcedTexts( string player )
+	{
+		var at = _forcedPlayers.IndexOf( player ?? "" );
+		return at < 0 ? null : _forcedTexts[at];
+	}
+
+	/// <summary>
+	/// The host: sets <paramref name="force"/> with its parts' <paramref name="texts"/> (look, cosmetics, paint,
+	/// effects; read only for the parts it sets); false when it isn't valid. Call <see cref="CommitForces"/> after.
+	/// </summary>
+	public bool SetForce( PicassoAdminForce force, string[] texts )
+	{
+		if ( !IsHost || force is null || !_forces.Set( force ) ) return false;
+		var kept = new string[4];
+		for ( int i = 0; i < 4; i++ ) kept[i] = texts is not null && i < texts.Length ? texts[i] ?? "" : "";
+		var at = _forcedPlayers.IndexOf( force.Player );
+		if ( at < 0 )
+		{
+			_forcedPlayers.Add( force.Player );
+			_forcedTexts.Add( kept );
+		}
+		else _forcedTexts[at] = kept;
+		return true;
+	}
+
+	/// <summary>The host: takes the force off <paramref name="player"/> ("" for everyone); false when there was none. Call <see cref="CommitForces"/> after.</summary>
+	public bool RemoveForce( string player )
+	{
+		if ( !IsHost || !_forces.Remove( player ?? "" ) ) return false;
+		DropTexts();
+		return true;
+	}
+
+	/// <summary>
+	/// The mounted games the Models tab lists, with their logos: filled by the model selector's link
+	/// (<c>PicassoAdminModelsLink</c>) when the Models feature is here; games named by bans are listed either way.
+	/// </summary>
+	public List<PicassoAdminGame> Games { get; set; } = new List<PicassoAdminGame>();
+
+	/// <summary>
+	/// Opens the model selector to pick a model (<see cref="PicassoAdminModelAsk"/>: its title, then told the pick);
+	/// null while the Models feature isn't here (the admin then types a path or package ident). See <see cref="PickModel"/>.
+	/// </summary>
+	public System.Action<PicassoAdminModelAsk> ModelPicker { get; set; }
+
+	/// <summary>Asks the model selector for a model titled <paramref name="title"/>; false when it isn't here.</summary>
+	public bool PickModel( string title, System.Action<PicassoAdminModelPick> picked )
+	{
+		var picker = ModelPicker;
+		if ( picker is null ) return false;
+		var ask = new PicassoAdminModelAsk();
+		ask.Title = title ?? "";
+		ask.Picked = picked;
+		picker( ask );
+		return true;
+	}
+
+	/// <summary>The model a player's body shows, as the model selector describes it (null while it isn't here, or unknown).</summary>
+	public System.Func<Connection, PicassoAdminModelPick> ModelOf { get; set; }
 
 	// ---- Players
 

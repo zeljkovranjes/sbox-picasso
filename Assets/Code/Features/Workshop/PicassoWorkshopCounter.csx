@@ -1,4 +1,4 @@
-/// <summary>A live count of a name's and a description's characters against their limits ("Name 12/32 · Description 40/160").</summary>
+/// <summary>A live count of a name's and a description's characters against their limits ("Name 12/32, Description 40/160").</summary>
 public sealed class PicassoWorkshopCounter : Sandbox.UI.Label
 {
 	Sandbox.UI.TextEntry _name;
@@ -25,7 +25,7 @@ public sealed class PicassoWorkshopCounter : Sandbox.UI.Label
 		if ( name == _nameShown && description == _descriptionShown ) return;
 		_nameShown = name;
 		_descriptionShown = description;
-		Text = "Name " + name + "/" + _nameMost + " · Description " + description + "/" + _descriptionMost;
+		Text = "Name " + name + "/" + _nameMost + ", Description " + description + "/" + _descriptionMost;
 		SetClass( "over", name > _nameMost || description > _descriptionMost );
 	}
 }

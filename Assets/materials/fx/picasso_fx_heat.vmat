@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_heat.shader"
+	HeatNormal "textures/fx/fx_heat_normal.png"
+	Puff "textures/fx/fx_puff.png"
+}

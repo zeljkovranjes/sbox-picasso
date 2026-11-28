@@ -308,6 +308,8 @@ public sealed class PicassoCosmeticEditor
 
 		Remember( Snapshot() );
 		var copy = Json.Deserialize<PicassoCosmetic>( Json.Serialize( _dresser.Cosmetics.Worn[Picked] ) );
+		// A copy of an avatar item is yours: it counts against the cap and taking it off leaves the avatar's alone
+		copy.Avatar = false;
 		_dresser.Cosmetics.Worn.Add( copy );
 		_changed();
 		Pick( _dresser.Cosmetics.Worn.Count - 1 );
@@ -359,6 +361,8 @@ public sealed class PicassoCosmeticEditor
 
 		_dresser.Cosmetics.Worn.Clear();
 		_dresser.Cosmetics.Worn.AddRange( saved.Worn );
+		// Avatar items taken off go with it: an undone take-off puts the avatar's item back, a redo takes it off again
+		_dresser.Cosmetics.Removed = saved.Removed ?? new List<string>();
 		_changed();
 		Pick( Picked < _dresser.Cosmetics.Worn.Count ? Picked : -1 );
 	}

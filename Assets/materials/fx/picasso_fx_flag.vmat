@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_flag.shader"
+	VatPosition "textures/fx/fx_vat_flag_pos.png"
+	VatNormal "textures/fx/fx_vat_flag_nrm.png"
+}

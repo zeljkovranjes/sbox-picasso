@@ -1,0 +1,7 @@
+Layer0
+{
+	shader "shaders/picasso/picasso_model_transition.shader"
+	F_GLITCH_PLAIN 1
+	GlitchA "textures/models/picasso_glitch_a.png"
+	GlitchB "textures/models/picasso_glitch_b.png"
+}

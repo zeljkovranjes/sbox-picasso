@@ -1,7 +1,7 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Server page: a quiet panel on the right, hairlines, uppercase monospace labels; gold only on what you touch or
-// have picked. Sizes in px at 1080p on the 4/8 spacing scale; text 16px and up. Colours are the theme's tokens: the
+// The Server page: black glass on the right, hairlines, uppercase monospace labels; white for what you touch or have
+// picked, the rest dimmer. Sizes in px at 1080p on the 4/8 spacing scale. Colours are the theme's tokens: the
 // rules sit in the `picasso-theme` mixin, included once per theme (PicassoThemeApply.scss).
 
 @mixin picasso-theme
@@ -12,109 +12,131 @@
 	top: 0;
 	right: 0;
 	bottom: 0;
-	width: 520px;
+	width: 440px;
 	flex-direction: column;
-	padding: 24px;
+	padding: 0 16px 16px 16px;
 	background-color: $bg-panel;
 	border: 1px solid $frame;
 	color: $text;
-	font-family: "Gothic A1";
+	font-family: $font-body;
 	font-weight: 500;
-	font-size: 18px;
+	font-size: $fs-body;
 	pointer-events: all;
 	animation: picasso-admin-in 300ms $ease-out 1;
 
 	.hidden { display: none; }
 
-	// ---- Head: badge, title, the line under it
+	// ---- Head: icon, title, the line under it
 
 	.admin-head
 	{
 		flex-shrink: 0;
 		flex-direction: row;
 		align-items: center;
-		gap: 16px;
-		height: 72px;
+		gap: 12px;
+		height: $header-h;
 	}
 
 	.admin-badge
 	{
-		width: 48px;
-		height: 48px;
+		width: 20px;
+		height: 20px;
 		flex-shrink: 0;
-		background-image: url( "/ui/icons/server.svg" );
+		background-image: url( "/ui/badges/server.svg" );
 		background-size: contain;
 		background-repeat: no-repeat;
+		background-tint: $icon-tint;
 	}
 
-	.admin-words { flex-direction: column; flex-grow: 1; }
+	.admin-words { flex-direction: column; flex-grow: 1; flex-shrink: 1; min-width: 0; }
 
 	.admin-title
 	{
-		font-size: 40px;
-		line-height: 44px;
+		font-family: $font-ui;
+		font-size: $fs-name;
+		line-height: 18px;
 		font-weight: 500;
+		letter-spacing: 0.12em;
 		text-transform: uppercase;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.admin-sub
 	{
-		font-size: 16px;
+		font-size: 13px;
 		color: $text-2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.admin-hairline
 	{
 		flex-shrink: 0;
-		width: 48px;
+		width: 24px;
 		height: 1px;
-		margin-bottom: 16px;
-		background-color: $gold;
+		margin-bottom: 12px;
+		background-color: $line-strong;
 		animation: picasso-admin-line 400ms cubic-bezier( 0.22, 1, 0.36, 1 ) 1;
 		transform-origin: 0% 50%;
 	}
 
-	// ---- Tabs: equal cells, the picked one cream with a gold underline
+	// ---- Tabs: equal cells at half strength, the picked one full with a line under it
 
 	.admin-nav
 	{
 		flex-shrink: 0;
 		flex-direction: row;
-		margin-bottom: 16px;
+		margin-bottom: 12px;
 		border-bottom: 1px solid $line;
 	}
 
 	.admin-tab
 	{
 		flex-grow: 1;
-		height: 44px;
+		height: $row;
 		justify-content: center;
 		align-items: center;
-		font-family: "Gothic A1";
-		font-weight: 700;
-		font-size: 16px;
-		letter-spacing: 0.02em;
-		padding: 0 4px;
+		font-family: $font-ui;
+		font-weight: 500;
+		font-size: $fs-label;
+		letter-spacing: 0.04em;
+		padding: 0 2px;
+		min-width: 0;
+		flex-shrink: 1;
 		white-space: nowrap;
 		text-transform: uppercase;
-		color: $text-2;
-		border-bottom: 2px solid rgba( $gold, 0 );
+		color: $text;
+		opacity: 0.5;
+		border-bottom: 1px solid rgba( $accent, 0 );
+		margin-bottom: -1px;
 		cursor: pointer;
-		transition: color $t-fast $ease-out, border-color $t-base $ease-out;
+		transition: opacity 300ms $ease-sine, border-color 500ms $ease-quint;
 
-		&:hover { color: $text; }
-		&.on { color: $text; border-bottom-color: $gold; }
+		&:hover { opacity: 1; transition: opacity 175ms $ease-out; }
+		&.on { opacity: 1; border-bottom-color: $accent; }
 	}
 
 	.admin-search
 	{
 		flex-shrink: 0;
 		flex-grow: 0;
-		height: 44px;
-		min-height: 44px;
-		max-height: 44px;
-		margin-bottom: 16px;
-		font-size: 16px;
+		height: $row;
+		min-height: $row;
+		max-height: $row;
+		margin-bottom: 12px;
+		padding: 0 4px;
+		align-items: center;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: 0.04em;
+		color: $text;
+		border-bottom: 1px solid $line;
+
+		&:focus { border-color: $line-strong; }
+		.placeholder { color: $text-2; }
 	}
 
 	// ---- Body: scrolls; a thin visible bar
@@ -131,23 +153,23 @@
 	{
 		flex-direction: column;
 		flex-shrink: 0;
-		gap: 16px;
+		gap: 12px;
 	}
 
 	.admin-foot
 	{
 		flex-shrink: 0;
-		margin-top: 16px;
-		padding-top: 12px;
+		margin-top: 12px;
+		padding-top: 8px;
 		border-top: 1px solid $line;
-		font-size: 16px;
+		font-size: $fs-body;
 		color: $text-2;
 	}
 
 	.admin-note
 	{
-		font-size: 16px;
-		line-height: 24px;
+		font-size: 13px;
+		line-height: 20px;
 		color: $text-2;
 	}
 
@@ -155,39 +177,37 @@
 
 	.picasso-section
 	{
-		.section-header { height: 44px; }
-		.section-title { font-family: "Roboto Mono"; font-size: 16px; letter-spacing: 0.12em; }
-		.section-rows { gap: 4px; padding: 0 12px 12px 12px; }
+		.section-rows { gap: 0px; padding: 0 0 12px 0; }
 	}
 
 	.picasso-row
 	{
 		flex-wrap: wrap;
 		align-items: center;
-		min-height: 44px;
+		min-height: $row;
 
 		.row-label
 		{
 			flex-grow: 1;
 			width: auto;
-			height: 44px;
-			font-family: "Roboto Mono";
-			font-size: 16px;
-			letter-spacing: 0.06em;
+			height: $row;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
 			text-transform: uppercase;
-			color: $text;
+			color: $text-2;
 		}
 
 		.row-hint
 		{
 			width: 100%;
-			padding-bottom: 8px;
-			font-size: 16px;
-			line-height: 22px;
+			padding-bottom: 6px;
+			font-size: $fs-body;
+			line-height: 18px;
 			color: $text-2;
 		}
 
-		.picasso-dropdown { width: 160px; flex-grow: 0; }
+		.picasso-dropdown { width: 136px; flex-grow: 0; }
 
 		&.off { display: none; }
 	}
@@ -204,7 +224,7 @@
 	{
 		cursor: pointer;
 
-		.row-label { color: $gold-text; text-transform: none; }
+		.row-label { color: $text; text-decoration: underline; }
 		&:hover .row-label { color: $text; }
 	}
 
@@ -213,43 +233,32 @@
 	.show-advanced .advanced.hidden, .searching .advanced.hidden, .advanced.off { display: none; }
 	.searching .more-row { display: none; }
 
-	// ---- Switch: 40×22, an 18px knob
+	// ---- Switch: a small circle at the row's end, hollow off, filled white on; a 32px hit area
 
 	.admin-switch
 	{
 		position: relative;
-		width: 40px;
-		height: 22px;
+		width: $hit;
+		height: $hit;
 		flex-shrink: 0;
-		background-color: $bg-sunken;
-		border: 1px solid $line-strong;
-		border-radius: 11px;
+		justify-content: flex-end;
+		align-items: center;
 		cursor: pointer;
-		transition: background-color 150ms $ease-out;
 
 		.knob
 		{
-			position: absolute;
-			top: 1px;
-			left: 1px;
-			width: 18px;
-			height: 18px;
-			border-radius: 9px;
-			background-color: $text-3;
-			transition: left 150ms $ease-out, background-color 150ms $ease-out;
+			width: 9px;
+			height: 9px;
+			border-radius: 5px;
+			border: 1px solid $line-strong;
+			transition: background-color $t-base $ease-out, border-color $t-base $ease-out;
 		}
 
-		&:hover { border-color: $text; }
+		&:hover .knob { border-color: $text; }
 
-		&.on
-		{
-			background-color: $gold;
-			border-color: $gold;
+		&.on .knob { background-color: $accent; border-color: $accent; }
 
-			.knob { left: 19px; background-color: $ink; }
-		}
-
-		&.disabled { opacity: 0.4; cursor: default; }
+		&.disabled { opacity: 0.35; cursor: default; }
 	}
 
 	// ---- Segmented control
@@ -264,21 +273,23 @@
 	.segment
 	{
 		flex-grow: 1;
-		height: 44px;
+		height: $row;
 		justify-content: center;
 		align-items: center;
-		font-family: "Gothic A1";
-		font-weight: 700;
-		font-size: 16px;
-		letter-spacing: 0.08em;
+		font-family: $font-ui;
+		font-weight: 500;
+		font-size: $fs-label;
+		letter-spacing: $track;
 		text-transform: uppercase;
-		color: $text-2;
-		border-bottom: 2px solid rgba( $gold, 0 );
+		color: $text;
+		opacity: 0.5;
+		border-bottom: 1px solid rgba( $accent, 0 );
+		margin-bottom: -1px;
 		cursor: pointer;
-		transition: color $t-fast $ease-out, border-color 250ms cubic-bezier( 0.22, 1, 0.36, 1 );
+		transition: opacity 300ms $ease-sine, border-color 500ms $ease-quint;
 
-		&:hover { color: $text; background-color: $bg-raised; }
-		&.picked { color: $text; border-bottom-color: $gold; }
+		&:hover { opacity: 1; transition: opacity 175ms $ease-out; }
+		&.picked { opacity: 1; border-bottom-color: $accent; }
 	}
 
 	.admin-for
@@ -290,16 +301,32 @@
 
 		.for-label
 		{
-			font-family: "Roboto Mono";
-			font-size: 16px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
 		.admin-segments { flex-grow: 1; }
+		// A row of buttons (Everyone, Give all back) shares the width
+		> .picasso-button-text { flex-grow: 1; flex-basis: 0; }
 	}
 
 	.admin-add { flex-direction: column; gap: 8px; flex-shrink: 0; }
+
+	// The Models screen: its views stack (a panel lays its children in a row unless told otherwise); "From" puts its
+	// four choices on their own line under the name
+	.admin-models, .admin-models-allow, .admin-models-add { flex-direction: column; flex-shrink: 0; gap: 8px; }
+	.admin-models .picasso-row.stacked
+	{
+		flex-direction: column;
+		align-items: stretch;
+		height: auto;
+		gap: 8px;
+		padding: 8px 0;
+		.admin-segments { width: 100%; }
+	}
 
 	// ---- Lists
 
@@ -309,35 +336,35 @@
 	{
 		flex-direction: row;
 		align-items: center;
-		min-height: 56px;
-		padding: 4px 4px 4px 12px;
-		gap: 12px;
+		min-height: 44px;
+		padding: 4px 0 4px 8px;
+		gap: 8px;
 		border-bottom: 1px solid $line;
-		border-left: 2px solid rgba( $gold, 0 );
+		border-left: 1px solid rgba( $accent, 0 );
 		transition: background-color $t-fast $ease-out;
 
 		&:hover { background-color: $bg-raised; }
 
 		.avatar
 		{
-			width: 40px;
-			height: 40px;
+			width: 28px;
+			height: 28px;
 			flex-shrink: 0;
-			background-color: $bg-sunken;
 			background-size: cover;
 			border: 1px solid $line;
 		}
 
 		.row-glyph
 		{
-			width: 40px;
-			height: 40px;
+			width: 28px;
+			height: 28px;
 			flex-shrink: 0;
 			justify-content: center;
 			align-items: center;
-			font-family: "Material Icons";
-			font-size: 22px;
-			color: $text-2;
+			background-size: 18px;
+			background-position: center;
+			background-repeat: no-repeat;
+			background-tint: $text-2;
 		}
 
 		.row-text
@@ -348,13 +375,13 @@
 			overflow: hidden;
 
 			&.clickable { cursor: pointer; }
-			&.clickable:hover .row-title { color: $gold-text; }
+			&.clickable:hover .row-title { text-decoration: underline; }
 		}
 
 		.row-title
 		{
-			font-weight: 700;
-			font-size: 18px;
+			font-weight: 500;
+			font-size: $fs-body;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
@@ -362,7 +389,7 @@
 
 		.row-detail
 		{
-			font-size: 16px;
+			font-size: 13px;
 			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -374,83 +401,82 @@
 
 	.detail-head { border-bottom: 1px solid $line-strong; }
 
-	// ---- Icon button: 40×40, a 20px glyph
+	// ---- Icon button: 32×32, a 16px glyph at 60%, full on hover
 
 	.admin-icon
 	{
-		width: 40px;
-		height: 40px;
+		width: $hit;
+		height: $hit;
 		justify-content: center;
 		align-items: center;
 		cursor: pointer;
-		border: 1px solid rgba( $gold, 0 );
-		transition: background-color $t-fast $ease-out;
+		border-bottom: 1px solid rgba( $accent, 0 );
+		transition: border-color $t-fast $ease-out;
 
-		.glyph
-		{
-			font-family: "Material Icons";
-			font-size: 20px;
-			color: $text-2;
-		}
+		.glyph { width: 20px; height: 20px; background-tint: $text-2; }
 
-		&:hover { background-color: $bg-sunken; .glyph { color: $text; } }
+		&:hover .glyph { background-tint: $text; }
 		&:active { transform: translateY( 1px ); }
-		&.active { border-color: $gold; .glyph { color: $gold-text; } }
-		&.danger:hover .glyph { color: $red-text; }
+		&.active { border-bottom-color: $accent; .glyph { background-tint: $text; } }
+		&.danger:hover .glyph { background-tint: $red-text; }
 		&.disabled { opacity: 0.4; cursor: default; }
 	}
 
-	// ---- Pager: ‹ 1 2 … 9 ›
+	// ---- Pager: chevrons, page numbers, a gap of drawn dots
 
 	.admin-pager
 	{
 		flex-direction: row;
 		justify-content: center;
 		align-items: center;
-		gap: 4px;
+		gap: 0px;
 		flex-shrink: 0;
 		padding-top: 8px;
 
 		.number, .arrow, .gap
 		{
-			min-width: 40px;
-			height: 40px;
+			min-width: 28px;
+			height: $hit;
 			justify-content: center;
 			align-items: center;
-			font-family: "Roboto Mono";
-			font-size: 16px;
+			font-family: $font-ui;
+			font-size: $fs-label;
 			color: $text-2;
 		}
 
 		.number, .arrow
 		{
 			cursor: pointer;
-			border-bottom: 2px solid rgba( $gold, 0 );
+			border-bottom: 1px solid rgba( $accent, 0 );
 
-			&:hover { color: $text; background-color: $bg-raised; }
+			&:hover { color: $text; }
 		}
 
-		.current { color: $gold-text; border-bottom-color: $gold; }
+		.current { color: $text; border-bottom-color: $accent; }
 		.arrow.disabled { opacity: 0.4; pointer-events: none; }
+		.arrow .picasso-icon { width: 16px; height: 16px; background-tint: $text-2; }
+		.arrow:hover .picasso-icon { background-tint: $text; }
+		.gap { gap: 3px; }
+		.gap .dot { width: 3px; height: 3px; border-radius: 50%; background-color: $text-2; }
 	}
 
 	// ---- Home: two numbers that open their screens
 
-	.admin-stats { flex-direction: row; gap: 16px; flex-shrink: 0; }
+	.admin-stats { flex-direction: row; gap: 12px; flex-shrink: 0; }
 
 	.admin-stat
 	{
 		flex-grow: 1;
 		flex-direction: column;
-		padding: 16px;
+		padding: 12px;
 		border: 1px solid $line;
 		cursor: pointer;
 		transition: border-color $t-fast $ease-out;
 
-		&:hover { border-color: $gold; }
+		&:hover { border-color: $line; }
 
-		.stat-number { font-family: "Roboto Mono"; font-size: 40px; line-height: 44px; }
-		.stat-title { font-family: "Roboto Mono"; font-size: 16px; text-transform: uppercase; color: $text-2; }
+		.stat-number { font-family: $font-ui; font-size: $fs-display; line-height: 24px; font-variant-numeric: tabular-nums; }
+		.stat-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	}
 
 	// ---- Budget table
@@ -462,14 +488,14 @@
 		flex-direction: row;
 		height: 32px;
 		align-items: center;
-		border-left: 2px solid rgba( $gold, 0 );
+		border-left: 1px solid rgba( $accent, 0 );
 		padding-left: 8px;
 
 		&.head .cell, &.head .cell-name { color: $text-2; }
-		&.picked { border-left-color: $gold; .cell-name { color: $gold-text; } }
+		&.picked { border-left-color: $accent; .cell-name { color: $text; } }
 
-		.cell-name { width: 120px; font-family: "Roboto Mono"; font-size: 16px; text-transform: uppercase; }
-		.cell { flex-grow: 1; justify-content: flex-end; padding-right: 16px; font-family: "Roboto Mono"; font-size: 16px; }
+		.cell-name { width: 112px; flex-shrink: 0; font-family: $font-ui; font-size: $fs-label; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.cell { flex-grow: 1; flex-basis: 0; min-width: 0; justify-content: flex-end; padding-right: 12px; font-family: $font-ui; font-size: $fs-label; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	}
 }
 }

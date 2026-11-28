@@ -31,12 +31,12 @@
 		.shelf-menu
 		{
 			position: absolute;
-			width: 600px;
-			height: 760px;
+			width: 480px;
+			height: 600px;
 			max-height: 92%;
 			flex-direction: column;
-			gap: 12px;
-			padding: 16px 24px 16px 24px;
+			gap: 8px;
+			padding: 12px 16px 12px 16px;
 			background-color: $bg-panel;
 			border: 1px solid $frame;
 			pointer-events: all;
@@ -52,30 +52,33 @@
 		.menu-type
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
 		.menu-title
 		{
-			font-family: $font-body;
-			font-size: 30px;
+			font-family: $font-ui;
+			font-size: $fs-name;
 			font-weight: 500;
-			line-height: 36px;
-			letter-spacing: 0.04em;
+			line-height: 18px;
+			letter-spacing: 0.12em;
 			text-transform: uppercase;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		.found
 		{
 			flex-shrink: 0;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -90,75 +93,72 @@
 			gap: 8px;
 		}
 
+		// A card: the picture in a hairline frame and the name under it; hover brightens both, a worn one is framed white
 		.item
 		{
 			position: relative;
-			width: 128px;
-			height: 160px;
+			// Four to a row, sharing the width: a quarter less its share of the three 8px gaps (the engine's calc
+			// takes no parentheses), less the 4px scroll gutter's share and a little spare for pixel snapping
+			width: calc( 25% - 8px );
+			height: 124px;
 			flex-direction: column;
 			align-items: center;
-			padding: 8px;
 			gap: 4px;
-			border: 1px solid $line;
-			background-color: $bg-sunken;
 			cursor: pointer;
-			transition: border-color $t-fast $ease-out, background-color $t-fast $ease-out;
 
 			&:hover
 			{
-				border-color: $gold;
-				background-color: $bg-raised;
-
-				.picture { transform: scale( 1.03 ); }
+				.picture { border-color: $line; }
+				.item-name { color: $text; }
 			}
 
 			&:active { transform: translateY( 1px ); }
 
 			&.worn
 			{
-				border-color: $gold-muted;
-				border-shape: polygon( 0px 0px, calc( 100% - 12px ) 0px, 100% 12px, 100% 100%, 0px 100% );
+				.picture { border-color: $accent; }
+				.item-name { color: $text; }
 			}
 		}
 
 		.picture
 		{
-			width: 104px;
-			height: 104px;
+			width: 100%;
+			height: 100px;
 			flex-shrink: 0;
+			border: 1px solid $line;
 			background-size: contain;
 			background-position: center;
 			background-repeat: no-repeat;
-			transition: transform 300ms $ease-out;
+			transition: border-color $t-fast $ease-out;
 
-			// A thumbnail that came out as the engine's error model: the item's initials and its part's badge on a tile
+			// A thumbnail that came out as the engine's error model: the item's initials and its part's icon
 			&.no-picture
 			{
 				position: relative;
 				justify-content: center;
 				align-items: center;
-				background-color: $bg-raised;
-				border: 1px solid $line-strong;
 			}
 
 			.initials
 			{
-				font-family: $font-body;
-				font-size: 40px;
-				font-weight: 700;
-				letter-spacing: 2px;
-				color: $text;
+				font-family: $font-ui;
+				font-size: $fs-name;
+				font-weight: 400;
+				letter-spacing: 0.12em;
+				color: $text-2;
 			}
 
 			.part-badge
 			{
 				position: absolute;
-				right: 4px;
-				bottom: 4px;
-				width: 32px;
-				height: 32px;
+				right: 6px;
+				bottom: 6px;
+				width: 16px;
+				height: 16px;
 				background-size: 100%;
 				background-repeat: no-repeat;
+				background-tint: $icon-tint-2;
 			}
 		}
 
@@ -166,45 +166,48 @@
 		{
 			width: 100%;
 			font-family: $font-body;
-			font-size: 16px;
+			font-size: $fs-body;
 			font-weight: 500;
-			line-height: 20px;
+			line-height: 16px;
 			text-align: center;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
-			color: $text;
+			color: $text-2;
+			transition: color $t-fast $ease-out;
 		}
 
 		.worn-mark
 		{
 			position: absolute;
-			top: 6px;
-			left: 6px;
-			min-width: 24px;
-			height: 24px;
+			top: 4px;
+			left: 4px;
+			min-width: 18px;
+			height: 18px;
 			padding: 0 4px;
 			justify-content: center;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			color: $on-gold;
-			background-color: $gold;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			color: $text;
+			background-color: $bg-solid;
+			border: 1px solid $accent;
+			.picasso-icon { width: 12px; height: 12px; background-tint: $text; }
 		}
 
 		// The picked cosmetic's colour, beside your character on the right
 		.cosmetic-paint
 		{
 			position: absolute;
-			right: 32px;
+			right: 24px;
 			top: 50%;
 			transform: translateY( -50% );
-			width: 440px;
+			width: 360px;
 			max-height: 88%;
 			flex-direction: column;
-			gap: 8px;
-			padding: 16px 24px 24px 24px;
+			gap: 6px;
+			padding: 12px 16px 16px 16px;
 			background-color: $bg-panel;
 			border: 1px solid $frame;
 			pointer-events: all;
@@ -221,7 +224,7 @@
 			gap: 8px;
 		}
 
-		// The cosmetic's skins: "As made" and each skin, the one in use gold with a bar and a clipped corner
+		// The cosmetic's skins: "As made" and each skin, the one in use white with a 1px line beside it
 		.skins-head
 		{
 			flex-direction: row;
@@ -236,7 +239,7 @@
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			max-height: 228px;
+			max-height: 192px;
 			overflow-y: scroll;
 		}
 
@@ -246,20 +249,18 @@
 			align-items: center;
 			flex-shrink: 0;
 			height: $row;
-			padding: 0 4px 0 12px;
+			padding: 0 0 0 8px;
 			gap: 8px;
-			border-left: 2px solid transparent;
+			border-left: 1px solid transparent;
 			cursor: pointer;
 			transition: background-color $t-fast $ease-out;
 
-			&:hover { background-color: $bg-raised; }
+			&:hover { background-color: $bg-raised; .skin-name { color: $text; } }
 
 			&.picked
 			{
-				border-left: 2px solid $gold;
-				background-color: $bg-raised;
-				border-shape: polygon( 0 0, calc( 100% - 10px ) 0, 100% 10px, 100% 100%, 0 100% );
-				.skin-name { color: $gold-text; }
+				border-left: 1px solid $accent;
+				.skin-name { color: $text; }
 			}
 		}
 
@@ -267,9 +268,9 @@
 		{
 			flex-grow: 1;
 			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 700;
-			color: $text;
+			font-size: $fs-body;
+			font-weight: 500;
+			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
@@ -284,16 +285,15 @@
 		.skin-rename, .skin-hex
 		{
 			flex-grow: 1;
-			height: $hit;
-			padding: 0 12px;
+			height: $row;
+			padding: 0 2px;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 17px;
+			font-size: $fs-label;
 			color: $text;
-			background-color: $bg-sunken;
-			border: 1px solid $line-strong;
+			border-bottom: 1px solid $line;
 
-			&:focus { border: 2px solid $gold; padding: 0 11px; }
+			&:focus { border-color: $line-strong; }
 		}
 
 		.skin-colour-field
@@ -303,8 +303,7 @@
 			flex-grow: 1;
 			gap: 8px;
 
-			.picasso-swatch { width: 40px; height: 40px; }
-			.picasso-swatch .swatch-strike { top: 18px; width: 46px; }
+			.picasso-swatch { width: 20px; height: 20px; }
 		}
 
 		.skin-look .hidden, .own-colours.hidden, .skin-look.hidden { display: none; }
@@ -314,9 +313,9 @@
 		.paint-type, .paint-heading
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -325,10 +324,12 @@
 
 		.paint-title
 		{
-			font-family: $font-body;
-			font-size: 24px;
-			font-weight: 700;
-			line-height: 30px;
+			font-family: $font-ui;
+			font-size: $fs-name;
+			font-weight: 500;
+			line-height: 18px;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
@@ -341,44 +342,50 @@
 			gap: 8px;
 		}
 
+		// The parts as words: half strength, full on hover; the picked one full with a line under it
 		.part-chip
 		{
-			height: $hit;
-			padding: 0 12px;
+			height: $row;
+			padding: 0 4px;
 			align-items: center;
-			border: 1px solid $line-strong;
+			border-bottom: 1px solid transparent;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out, border-color $t-fast $ease-out;
+			opacity: 0.5;
+			transition: opacity 300ms $ease-sine;
 
-			&:hover { background-color: $bg-raised; }
+			&:hover { opacity: 1; transition: opacity 175ms $ease-out; }
 
 			&.on
 			{
-				border: 2px solid $gold;
-				padding: 0 11px;
-				.part-chip-text { color: $gold-text; }
+				opacity: 1;
+				border-bottom: 1px solid $accent;
 			}
 		}
 
 		.part-chip-text
 		{
-			font-family: $font-body;
-			font-size: 16px;
-			font-weight: 700;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
 			color: $text;
+			max-width: 200px;
 			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		.paint-hint
 		{
 			font-family: $font-body;
-			font-size: 16px;
+			font-size: $fs-body;
 			font-weight: 500;
-			line-height: 22px;
+			line-height: 18px;
 			color: $text-2;
 		}
 
-		// The finishes: circles in their colours, the picked one ringed in gold
+		// The finishes: circles in their colours, the picked one ringed in white
 		.swatches
 		{
 			flex-direction: row;
@@ -388,16 +395,16 @@
 
 		.swatch
 		{
-			width: 36px;
-			height: 36px;
-			border-radius: 18px;
-			border: 1px solid $line-strong;
+			width: 24px;
+			height: 24px;
+			border-radius: 12px;
+			border: 1px solid $line;
 			cursor: pointer;
 			transition: transform $t-fast $ease-out;
 
-			&:hover { transform: scale( 1.1 ); border-color: $text; }
-			&.picked { border: 3px solid $gold; }
-			&.own { background-color: $logo-cream; }
+			&:hover { transform: scale( 1.1 ); }
+			&.picked { border: 1px solid $accent; }
+			&.own { background-color: $text; }
 		}
 
 		// The colour: a field with its swatch and hex; a click opens the picker
@@ -405,39 +412,38 @@
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: 12px;
+			gap: 8px;
 			height: $row;
-			padding: 0 12px 0 6px;
-			background-color: $bg-sunken;
-			border: 1px solid $line-strong;
-			border-radius: 4px;
+			padding: 0 0 0 0;
+			border-bottom: 1px solid $line;
 			cursor: pointer;
 
-			&:hover { border-color: $text-2; }
+			&:hover { border-color: $line; }
 
 			.picasso-icon { margin-left: auto; background-tint: $text-2; }
 		}
 
 		.colour-field-swatch
 		{
-			width: 32px;
-			height: 32px;
-			border: 1px solid $line-strong;
+			width: 20px;
+			height: 20px;
+			border: 1px solid $line;
 		}
 
 		.colour-field-hex
 		{
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
-			letter-spacing: 0.03em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 		}
 
 		// The strips under "Fine tune"
 		.picasso-slider.hue .bar, .picasso-slider.strength .bar
 		{
-			top: 3px;
-			height: 12px;
+			top: 5px;
+			height: 6px;
+			border: 1px solid $line;
 		}
 
 		.picasso-slider.hue .fill, .picasso-slider.strength .fill { display: none; }
@@ -449,12 +455,14 @@
 
 		.picasso-slider.hue .knob, .picasso-slider.strength .knob
 		{
-			border-radius: 9px;
+			border-radius: 6px;
+			border: 2px solid $text;
+			opacity: 1;
 			transform: none;
-			width: 18px;
-			height: 18px;
-			margin-left: -9px;
-			top: 0px;
+			width: 12px;
+			height: 12px;
+			margin-left: -6px;
+			top: 2px;
 		}
 
 		// What the gizmo is doing and its keys, over the bar
@@ -463,32 +471,53 @@
 			position: absolute;
 			left: 0;
 			right: 0;
-			bottom: 128px;
+			bottom: 104px;
 			justify-content: center;
 			text-align: center;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text;
 		}
 
-		// The worn bar along the bottom (not ".bar": the colour strips have one inside them)
-		.worn-bar
+		// With the avatar bar over the worn bar, the keys line stands over both
+		&.has-avatar .status { bottom: 158px; }
+
+		// The worn bar along the bottom (not ".bar": the colour strips have one inside them), its hint under it
+		.worn-dock
 		{
 			position: absolute;
 			left: 50%;
-			bottom: 32px;
+			bottom: 12px;
 			transform: translateX( -50% );
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 6px;
+		}
+
+		.worn-bar
+		{
 			flex-direction: row;
 			align-items: center;
-			gap: 24px;
-			height: 80px;
-			padding: 0 16px 0 24px;
+			gap: 12px;
+			height: 64px;
+			// The last thing on the right is an icon button with its own inner space: less padding there evens the sides
+			padding: 0 2px 0 16px;
 			background-color: $bg-panel;
 			border: 1px solid $frame;
 			pointer-events: all;
+		}
+
+		.bar-hint
+		{
+			padding-left: 1px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
 		}
 
 		.bar-group, .pose { flex-direction: column; }
@@ -496,9 +525,9 @@
 		.bar-type
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -506,8 +535,8 @@
 		.count
 		{
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
+			font-size: $fs-label;
+			font-weight: 400;
 			font-variant-numeric: tabular-nums;
 			color: $text;
 
@@ -523,9 +552,9 @@
 
 		.slot
 		{
-			width: 48px;
-			height: 48px;
-			border: 1px dashed $line-strong;
+			width: 36px;
+			height: 36px;
+			border: 1px dashed $line;
 			background-size: contain;
 			background-position: center;
 			background-repeat: no-repeat;
@@ -535,7 +564,6 @@
 			&.filled
 			{
 				border: 1px solid $line-strong;
-				background-color: $bg-sunken;
 				cursor: pointer;
 
 				&:hover { border-color: $text; transform: translateY( -1px ); }
@@ -543,8 +571,23 @@
 
 			&.picked
 			{
-				border: 2px solid $gold;
-				border-shape: polygon( 0px 0px, calc( 100% - 10px ) 0px, 100% 10px, 100% 100%, 0px 100% );
+				border: 1px solid $accent;
+			}
+		}
+
+		// Your s&box avatar's own items, over the worn bar: lower, and a taken-off one dimmed until put back
+		.avatar-bar
+		{
+			height: 48px;
+
+			.slot { width: 32px; height: 32px; }
+
+			.slot.removed
+			{
+				opacity: 0.4;
+				cursor: pointer;
+
+				&:hover { opacity: 0.8; border-color: $text; }
 			}
 		}
 
@@ -553,21 +596,21 @@
 			flex-direction: row;
 			align-items: center;
 			gap: 4px;
-			width: 300px;
+			max-width: 240px;
 		}
 
 		.worn-name
 		{
-			flex-grow: 1;
+			max-width: 168px;
 			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 700;
+			font-size: $fs-body;
+			font-weight: 500;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 
-			// The hint when nothing is picked wraps to a second line rather than losing its end
-			&.empty { font-weight: 500; color: $text-2; white-space: normal; line-height: 20px; }
+			// Nothing picked: no name (the hint under the bar says what to do)
+			&.empty { display: none; }
 		}
 
 		.pose-stepper
@@ -578,11 +621,14 @@
 
 		.pose-name
 		{
-			width: 120px;
+			min-width: 56px;
+			max-width: 160px;
+			padding: 0 2px;
 			justify-content: center;
-			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 700;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;

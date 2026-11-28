@@ -11,4 +11,10 @@ public sealed class PicassoCosmeticsRemote
 	public PicassoCosmeticRack Rack { get; set; }
 	public PicassoAppearanceSight Sight { get; set; }
 	public bool Shown { get; set; } = true;
+
+	/// <summary>Their avatar items they took off (clothing paths, heard with their cosmetics): hidden on their body here too.</summary>
+	public List<string> Removed { get; set; } = new List<string>();
+
+	/// <summary>Their avatar's clothing on their body, as the game dressed it here.</summary>
+	public PicassoAvatarWardrobe Wardrobe { get; set; }
 }

@@ -33,9 +33,11 @@ public sealed class PicassoAdminSeeing
 		System.Action<int> picked = page =>
 		{
 			_page = page;
+			PicassoUiMemory.SetNumber( "server/page/seeing", page );
 			Refresh();
 		};
 		_pager.Picked = picked;
+		_page = PicassoUiMemory.GetNumber( "server/page/seeing", 0 );
 	}
 
 	public bool Turn( int pages ) => _pager.Turn( pages );
@@ -63,9 +65,9 @@ public sealed class PicassoAdminSeeing
 			var detail = effects && skins ? "Effects and skins hidden for you" : effects ? "Effects hidden for you" : skins ? "Skins hidden for you" : "";
 			var row = _list.AddChild( new PicassoAdminListRow( player, "", name, detail ) );
 			System.Action hideEffects = () => server.HideForMe( player, name, true, !effects );
-			row.AddAction( "auto_awesome", "", hideEffects ).SetActive( effects, effects ? "Show their effects again" : "Hide their effects for you" );
+			row.AddAction( "effects", "", hideEffects ).SetActive( effects, effects ? "Show their effects again" : "Hide their effects for you" );
 			System.Action hideSkins = () => server.HideForMe( player, name, false, !skins );
-			row.AddAction( "palette", "", hideSkins ).SetActive( skins, skins ? "Show their skins again" : "Hide their skins for you" );
+			row.AddAction( "colour", "", hideSkins ).SetActive( skins, skins ? "Show their skins again" : "Hide their skins for you" );
 		}
 		_pager.Show( _page, PicassoAdminPaging.Pages( others.Count ) );
 	}

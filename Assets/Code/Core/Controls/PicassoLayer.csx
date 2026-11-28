@@ -108,7 +108,8 @@ public sealed class PicassoLayer : Sandbox.UI.Panel
 	public override void Tick()
 	{
 		base.Tick();
-		if ( IsClosing && RealTime.Now - _closedAt > ExitSeconds ) Delete( true );
+		// Deferred: deleting itself immediately here would let the engine's tick go on with a dead panel this frame
+		if ( IsClosing && RealTime.Now - _closedAt > ExitSeconds ) Delete( false );
 	}
 
 	/// <summary>

@@ -50,6 +50,23 @@ public sealed class PicassoAdminBudget
 	}
 
 	/// <summary>
+	/// How much host level <paramref name="level"/> scales every effect cap (<see cref="PicassoFxCaps.Use"/>): Low ×0.5,
+	/// Normal ×1, High ×2, Custom as its sprites against Normal's (<paramref name="sprites"/> / 400), all within
+	/// <see cref="PicassoFxCaps.LeastFactor"/>..<see cref="PicassoFxCaps.MostFactor"/>. One number from what the rules
+	/// already sync: nothing new travels.
+	/// </summary>
+	public static float FactorOf( string level, int sprites )
+	{
+		switch ( level )
+		{
+			case "low": return 0.5f;
+			case "high": return 2f;
+			case "custom": return Math.Clamp( sprites / (float)NormalSprites, PicassoFxCaps.LeastFactor, PicassoFxCaps.MostFactor );
+		}
+		return 1f;
+	}
+
+	/// <summary>
 	/// The most a player who picked <paramref name="quality"/> (<see cref="PicassoAdminView"/>) sees of anyone's
 	/// effects: High is as much as the host allows.
 	/// </summary>

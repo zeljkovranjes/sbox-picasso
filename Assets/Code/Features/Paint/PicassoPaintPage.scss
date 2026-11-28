@@ -1,7 +1,8 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Paint: the tool dock along the bottom (tools, colour, size and softness, undo and clear) and one line of help over
-// it. The colour picker is a popover above the dock (PicassoControls.scss). The mouse passes through elsewhere.
+// Paint: the tool dock along the bottom (tools, colour, size and softness, undo, redo and clear), the target bar over
+// it (what you paint on: the thing, its part, the isolation chip) and one line of help over that. The colour picker is
+// a popover above the dock (PicassoControls.scss). The mouse passes through elsewhere.
 
 @mixin picasso-theme
 {
@@ -20,13 +21,13 @@
 			position: absolute;
 			left: 0;
 			right: 0;
-			bottom: 136px;
+			bottom: 148px;
 			justify-content: center;
 			text-align: center;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text;
 		}
@@ -35,19 +36,89 @@
 		{
 			position: absolute;
 			left: 50%;
-			bottom: 32px;
+			bottom: 24px;
 			transform: translateX( -50% );
 			flex-direction: row;
 			align-items: center;
-			gap: 16px;
-			height: 88px;
-			padding: 0 16px;
+			gap: 12px;
+			height: 64px;
+			padding: 0 12px;
 			background-color: $bg-panel;
 			border: 1px solid $frame;
 			pointer-events: all;
 			animation: picasso-dock-in $t-enter $ease-out 1;
 
 			&.busy { opacity: 0.6; }
+		}
+
+		// What you paint on: a mono label, the thing and its part, and while one is isolated a chip letting go of it
+		.target-bar
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 72px;
+			transform: translateX( -50% );
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+			height: 44px;
+			padding: 0 12px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation: picasso-dock-in $t-enter $ease-out 1;
+
+			.painting
+			{
+				min-width: 260px;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				font-weight: 400;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text;
+				white-space: nowrap;
+				max-width: 420px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			.picasso-dropdown
+			{
+				flex-grow: 0;
+				flex-basis: auto;
+			}
+
+			.things { width: 180px; }
+			.parts { width: 180px; }
+			.parts.off { display: none; }
+
+			.isolated
+			{
+				display: none;
+				flex-direction: row;
+				align-items: center;
+				gap: 4px;
+				height: 32px;
+				padding: 0 0 0 10px;
+				border: 1px solid $line;
+
+				&.shown { display: flex; }
+			}
+
+			.isolated-text
+			{
+				font-family: $font-ui;
+				font-size: $fs-kbd;
+				font-weight: 400;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text;
+				white-space: nowrap;
+				max-width: 240px;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
 		}
 
 		.dock-group
@@ -57,57 +128,52 @@
 			gap: 4px;
 		}
 
+		.weapon-actions.off { display: none; }
+
 		.tool
 		{
-			width: 52px;
-			height: 52px;
+			width: 36px;
+			height: 36px;
 
-			.picasso-icon { width: 24px; height: 24px; }
-
-			&.active
-			{
-				background-color: $gold;
-				border-shape: polygon( 0px 0px, 100% 0px, 100% calc( 100% - 10px ), calc( 100% - 10px ) 100%, 0px 100% );
-				.picasso-icon { background-tint: $on-gold; }
-				&::after { display: none; }
-			}
+			.picasso-icon { width: 18px; height: 18px; }
 		}
 
 		.dock-divider
 		{
 			width: 1px;
-			height: 48px;
+			height: 32px;
 			background-color: $line;
 		}
 
 		.dock-type
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
+		// The colour: a swatch and its hex over a line, brighter on hover
 		.colour
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: 12px;
-			height: 56px;
-			padding: 0 12px 0 8px;
-			border: 1px solid $line-strong;
+			gap: 8px;
+			height: 40px;
+			padding: 0 4px 0 0;
+			border-bottom: 1px solid $line;
 			cursor: pointer;
 
-			&:hover { border-color: $gold; }
+			&:hover { border-color: $line; }
 		}
 
 		.colour-swatch
 		{
-			width: 40px;
-			height: 40px;
-			border: 1px solid $line-strong;
+			width: 24px;
+			height: 24px;
+			border: 1px solid $line;
 		}
 
 		.colour-words { flex-direction: column; }
@@ -115,16 +181,17 @@
 		.colour-hex
 		{
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 		}
 
 		.dock-slider
 		{
 			flex-direction: column;
-			width: 200px;
+			width: 160px;
 
-			.picasso-slider { height: 36px; }
+			.picasso-slider { height: 24px; }
 		}
 	}
 }

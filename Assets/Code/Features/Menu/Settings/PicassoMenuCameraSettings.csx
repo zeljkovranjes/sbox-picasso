@@ -1,14 +1,15 @@
 /// <summary>
 /// The menu camera: where it starts, in front of your character, and how Blender-style mouse moves drive it.
-/// Read live, so they tune in play.
+/// The start is fitted to your character's height and the camera's field of view, so the whole character shows at
+/// any screen size. Read live, so they tune in play.
 /// </summary>
 public sealed class PicassoMenuCameraSettings
 {
-	/// <summary>How far from your character the camera starts, in inches.</summary>
-	[Property, Range( 40f, 240f )] public float Distance { get; set; } = 100f;
-
-	/// <summary>The height on your character the camera turns round and looks at, in inches above the feet.</summary>
-	[Property, Range( 0f, 96f )] public float LookHeight { get; set; } = 36f;
+	/// <summary>
+	/// How much of the screen's height the start leaves free above your character's head (and below its feet), as a
+	/// share (0.1 is 10%). The camera starts as far away as that needs, and looks at the character's middle.
+	/// </summary>
+	[Property, Range( 0f, 0.4f )] public float Headroom { get; set; } = 0.1f;
 
 	/// <summary>How far round from straight in front the camera starts, in degrees.</summary>
 	[Property, Range( -180f, 180f )] public float Yaw { get; set; } = 20f;

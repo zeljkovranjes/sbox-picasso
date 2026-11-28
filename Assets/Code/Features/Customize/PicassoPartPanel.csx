@@ -44,7 +44,6 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		_options = options;
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-part-panel" );
-		AddClass( part.Accent );
 
 		var header = AddChild<Sandbox.UI.Panel>( "part-header" );
 		var titles = header.AddChild<Sandbox.UI.Panel>( "part-titles" );

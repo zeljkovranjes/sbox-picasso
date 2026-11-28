@@ -9,9 +9,9 @@ public sealed class PicassoPaintBrush
 	public const float MaxSize = 4f;
 
 	public PicassoPaintTool Tool { get; set; }
-	public float Red { get; set; } = 0.98f;
-	public float Green { get; set; } = 0.69f;
-	public float Blue { get; set; } = 0.01f;
+	public float Red { get; set; } = 1f;
+	public float Green { get; set; } = 1f;
+	public float Blue { get; set; } = 1f;
 	public float Size { get; set; } = 0.8f;
 	public float Softness { get; set; } = 0.5f;
 

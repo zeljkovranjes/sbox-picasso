@@ -14,13 +14,15 @@
 /// - Anything else takes the whole item's paint: <c>Tint</c> for a colour, <c>MaterialOverride</c> for a finish,
 ///   pattern or motion.
 /// Animated surfaces are reported seen each frame (with the camera's distance) so <see cref="PicassoItemSurfaces.Tick"/>
-/// moves them. Taking the look off puts back the renderer's tint, material override and shadow mode as they were.
+/// moves them. The skin's brush strokes show over all of it (<see cref="PicassoItemPaintOverlay"/>). Taking the look off
+/// puts back the renderer's tint, material override and shadow mode as they were.
 /// </summary>
 public sealed class PicassoItemSkinDresser
 {
 	const string HolderName = "Picasso skin";
 	const string GhostName = "Picasso skin outline";
-	const float OutlineWidth = 0.6f;
+	// About 2 px at 1080p (HighlightOutline's Width is ~15 px per unit there)
+	const float OutlineWidth = 0.14f;
 	// A lit translucent material (a hair cap's) made fully clear: the outline's copy draws nothing itself
 	const string ClearSource = "models/citizen_clothes/hair/hair_longbob/textures/hair_longbob_cap.vmat";
 	// Within this many inches an item counts as seen whichever way the camera looks; further, only in front of it
@@ -31,6 +33,7 @@ public sealed class PicassoItemSkinDresser
 	PicassoItemFinishCatalog _finishes;
 	PicassoItemPatterns _patterns;
 	PicassoItemSurfaces _surfaces;
+	PicassoItemPaintOverlay _paint;
 	PicassoItemCode _code = new PicassoItemCode();
 
 	SkinnedModelRenderer _renderer;
@@ -74,13 +77,24 @@ public sealed class PicassoItemSkinDresser
 	int _outlined = -1;
 	Material _invisible;
 
-	public PicassoItemSkinDresser( PicassoItemShapes shapes, PicassoItemFinishCatalog finishes, PicassoItemPatterns patterns, PicassoItemSurfaces surfaces )
+	public PicassoItemSkinDresser( PicassoItemShapes shapes, PicassoItemFinishCatalog finishes, PicassoItemPatterns patterns, PicassoItemSurfaces surfaces, PicassoItemCanvases canvases )
 	{
 		_shapes = shapes;
 		_finishes = finishes;
 		_patterns = patterns;
 		_surfaces = surfaces;
+		_paint = new PicassoItemPaintOverlay( shapes, canvases );
 	}
+
+	/// <summary>Whether it dresses one of your own items: a part you are painting shows the paint as it goes on.</summary>
+	public bool Mine
+	{
+		get => _paint.Mine;
+		set => _paint.Mine = value;
+	}
+
+	/// <summary>The brush strokes shown on the item (for checks).</summary>
+	public PicassoItemPaintOverlay Paint => _paint;
 
 	/// <summary>The renderer dressed now, or null.</summary>
 	public SkinnedModelRenderer Renderer => _renderer is not null && _renderer.IsValid() ? _renderer : null;
@@ -147,6 +161,7 @@ public sealed class PicassoItemSkinDresser
 			Apply( look, partsReady, piecesReady );
 		}
 		Keep();
+		_paint.Show( renderer, renderer.Model, look, code, Rigid, MatchShape );
 	}
 
 	// Whether an animated one-piece item's pieces are worked out for a look painted part by part (asking starts them)
@@ -163,6 +178,7 @@ public sealed class PicassoItemSkinDresser
 	/// <summary>Takes the look off the renderer dressed now (if it is still there) and forgets it.</summary>
 	public void Clear()
 	{
+		_paint.Clear();
 		Outline( -1 );
 		RemoveParts();
 		RemoveCopies();
@@ -199,7 +215,7 @@ public sealed class PicassoItemSkinDresser
 		ghost.MaterialOverride = Invisible();
 		ghost.RenderType = ModelRenderer.ShadowRenderType.Off;
 		var outline = _ghost.Components.Create<HighlightOutline>();
-		outline.Color = new Color( 1f, 0.69f, 0.01f );
+		outline.Color = new Color( 1f, 1f, 1f );
 		outline.Width = OutlineWidth;
 	}
 

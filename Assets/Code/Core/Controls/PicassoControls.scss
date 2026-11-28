@@ -2,8 +2,10 @@
 
 // Picasso's controls, in both themes. The menu loads this on its root, so every page and popup gets it. Coloured
 // rules sit in the theme mixin (see PicassoThemeApply.scss); sizes come from PicassoPalette.scss.
-// Rules: sharp corners (dropdown fields 4px, circles for knobs and markers); hairlines; gold only for what you touch
-// or have picked; clipped corners only on selected/interactive things; no blurred shadows; text ≥ 16px.
+// Rules: small precise type (mono uppercase labels 13px with tracking), black surfaces, white text, grey secondary text,
+// 1px hairlines (white 15% dividers, 50% for focus and leader lines); white is the only accent: picked things are full
+// white with a white line, the rest rests dimmer; no fills behind picked things, no boxes round controls, no shadows,
+// sharp corners (circles only for markers).
 
 @mixin picasso-theme
 {
@@ -11,40 +13,93 @@
 	.picasso-kbd
 	{
 		flex-shrink: 0;
-		height: 24px;
-		padding: 0 6px;
+		height: 18px;
+		padding: 0 4px;
 		align-items: center;
 		font-family: $font-ui;
-		font-size: 14px;
-		font-weight: 500;
+		font-size: $fs-kbd;
+		font-weight: 400;
+		letter-spacing: 0.04em;
 		color: $text-2;
-		border: 1px solid $line-strong;
+		border: 1px solid $line;
 		white-space: nowrap;
 	}
 
-	// Engine tooltips (TooltipClass "picasso-tooltip"): after 500ms, the name, a line of help, the key
-	.picasso-tooltip
+	// Text that could run past its box (PicassoText): one line cut with an ellipsis, or a wrapping block cut at its
+	// max-height with an ellipsis on the last line. The full text shows on hover (PicassoTooltip) only when it is cut.
+	// Any rule with text-overflow: ellipsis gets the same tooltip.
+	.picasso-clip
 	{
+		min-width: 0;
+		flex-shrink: 1;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	// The drawn separator between inline items of a row (PicassoText.Separator): no dot characters in UI text
+	.picasso-sep
+	{
+		width: 4px;
+		height: 4px;
+		flex-shrink: 0;
+		align-self: center;
+		margin: 0 4px;
+		background-color: $text-2;
+		pointer-events: none;
+	}
+
+	.picasso-clamp
+	{
+		min-width: 0;
+		flex-shrink: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	// PicassoTooltip's measure of a hovered label's full text: laid out, never seen
+	.picasso-measure
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	// Tooltips (PicassoTooltip, the menu's own, from a panel's Tooltip): beside what they name, kept on the screen
+	.picasso-tip
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
 		max-width: 320px;
-		padding: 8px 12px;
-		background-color: $bg-raised;
-		border: 1px solid $line-strong;
-		font-family: $font-body;
-		font-size: 16px;
-		font-weight: 500;
-		line-height: 24px;
-		letter-spacing: 0.02em;
+		padding: 6px 10px;
+		background-color: $bg-solid;
+		border: 1px solid $line;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		font-weight: 400;
+		line-height: 18px;
+		letter-spacing: 0.04em;
 		color: $text;
 		white-space: pre-line;
-		animation: picasso-fade-in $t-fast $ease-out 1;
+		pointer-events: none;
+		z-index: 10000;
+		display: none;
+		opacity: 0;
+		transition: opacity $t-fast $ease-out;
+
+		&.shown { display: flex; }
+		&.placed { opacity: 1; }
 	}
 
 	// ---------------------------------------------------------------- icons
 	// White art tinted by the theme
 	.picasso-icon
 	{
-		width: 20px;
-		height: 20px;
+		width: $icon;
+		height: $icon;
 		flex-shrink: 0;
 		background-size: 100%;
 		background-repeat: no-repeat;
@@ -53,6 +108,7 @@
 		pointer-events: none;
 	}
 
+	// 32×32 hit area, a 16px icon at half strength; full on hover; a toggle that's on keeps it full with a 1px line
 	.picasso-icon-button
 	{
 		position: relative;
@@ -62,139 +118,127 @@
 		justify-content: center;
 		align-items: center;
 		cursor: pointer;
-		transition: background-color $t-fast $ease-out, transform $t-fast $ease-out;
+		opacity: 0.6;
+		transition: opacity 400ms $ease-sine, transform $t-fast $ease-out;
 
-		.picasso-icon
-		{
-			background-tint: $text-2;
-			transition: background-tint $t-fast $ease-out;
-		}
+		.picasso-icon { background-tint: $text; }
 
-		&:hover
-		{
-			background-color: $bg-raised;
-			.picasso-icon { background-tint: $text; }
-		}
-
+		&:hover { opacity: 1; transition: opacity $t-base $ease-sine; }
 		&:active { transform: translateY( 1px ); }
 
 		&.active
 		{
-			.picasso-icon { background-tint: $gold-text; }
+			opacity: 1;
 
 			&::after
 			{
 				content: "";
 				position: absolute;
-				left: 10px;
-				right: 10px;
-				bottom: 4px;
-				height: 2px;
-				background-color: $gold;
+				left: 8px;
+				right: 8px;
+				bottom: 3px;
+				height: 1px;
+				background-color: $accent;
 			}
 		}
 
 		&.disabled
 		{
-			opacity: 0.4;
+			opacity: 0.25;
 			cursor: default;
-			&:hover { background-color: transparent; }
 		}
 	}
 
 	// ---------------------------------------------------------------- buttons
+	// Text in Gothic A1 capitals with a 1px line under it. Primary: the line always full and white. Secondary: a faint
+	// line that goes white on hover. Ghost: the line grows from the left on hover (800ms) and leaves to the right
+	// (500ms). Destructive: in red; a red fill only in a confirm dialog.
 	.picasso-button-text
 	{
 		position: relative;
 		height: $button-h;
-		min-width: 120px;
-		padding: 0 24px;
+		padding: 0 12px;
 		flex-shrink: 0;
 		justify-content: center;
 		align-items: center;
 		font-family: $font-body;
-		font-size: 17px;
+		font-size: $fs-label;
 		font-weight: 700;
-		letter-spacing: 0.08em;
+		letter-spacing: $track;
 		text-transform: uppercase;
 		white-space: nowrap;
+		max-width: 100%;
 		cursor: pointer;
-		transition: background-color $t-fast $ease-out, border-color $t-fast $ease-out, transform $t-fast $ease-out;
+		color: $text;
+		transition: opacity $t-base $ease-sine, transform $t-fast $ease-out;
 
-		.underline { display: none; }
+		// A label longer than the room for the button: cut with an ellipsis, the whole on hover
+		.label { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+
+		.underline
+		{
+			position: absolute;
+			left: 12px;
+			right: 12px;
+			bottom: 6px;
+			height: 1px;
+			background-color: $text;
+			transform: scaleX( 0 );
+			transform-origin: 100% 50%;
+			transition: transform 500ms $ease-quint;
+		}
+
+		&:hover .underline
+		{
+			transform: scaleX( 1 );
+			transform-origin: 0% 50%;
+			transition: transform 800ms $ease-quint;
+		}
 
 		&:active { transform: translateY( 1px ); }
 
+		// The view's main action: full-strength text over a full white line that brightens on hover
 		&.primary
 		{
-			background-color: $gold;
-			color: $on-gold;
-			// the clipped corner bottom right
-			border-shape: polygon( 0px 0px, 100% 0px, 100% calc( 100% - 10px ), calc( 100% - 10px ) 100%, 0px 100% );
-
-			&:hover { background-color: $gold-hover; }
-			&:focus { outline: 2px solid $text; }
+			.underline { transform: scaleX( 1 ); background-color: $accent; }
+			&:hover { opacity: 0.8; }
+			&:focus { outline: 1px solid $line; }
 		}
 
 		&.secondary
 		{
-			border: 1px solid $line-strong;
-			color: $text;
-
-			&:hover { background-color: $bg-raised; }
+			.underline { transform: scaleX( 1 ); background-color: $line; }
+			&:hover .underline { background-color: $text; }
 		}
 
-		// Text only; an underline grows from the left on hover and shrinks to the right on leave
 		&.ghost
 		{
-			min-width: 0;
 			height: $hit;
 			padding: 0 8px;
-			color: $text;
 
-			.underline
-			{
-				display: flex;
-				position: absolute;
-				left: 8px;
-				right: 8px;
-				bottom: 6px;
-				height: 1px;
-				background-color: $text;
-				transform: scaleX( 0 );
-				transform-origin: 100% 50%;
-				transition: transform $t-line $ease-quint;
-			}
-
-			&:hover .underline
-			{
-				transform: scaleX( 1 );
-				transform-origin: 0% 50%;
-				transition: transform 600ms $ease-quint;
-			}
+			.underline { left: 8px; right: 8px; }
 		}
 
 		&.destructive
 		{
-			border: 1px solid $red;
 			color: $red-text;
-
-			&:hover { background-color: rgba( $red, 0.12 ); }
+			.underline { background-color: $red-text; }
 
 			// only in a confirm dialog
 			&.danger
 			{
 				background-color: $red;
-				color: #fff8ee;
+				color: #ffffff;
+				padding: 0 16px;
+				.underline { display: none; }
 			}
 		}
 
 		&.disabled
 		{
-			opacity: 0.4;
+			opacity: 0.35;
 			cursor: default;
-			&:hover { background-color: transparent; }
-			&.primary:hover { background-color: $gold; }
+			&:hover .underline { transform: scaleX( 0 ); }
 		}
 	}
 
@@ -203,13 +247,14 @@
 	.picasso-scroll
 	{
 		overflow-y: scroll;
-		scrollbar-width: 6px;
+		scrollbar-width: 4px;
 		scrollbar-thumb-color: $line-strong;
 		scrollbar-track-color: transparent;
 		scrollbar-gutter: stable;
 	}
 
 	// ---------------------------------------------------------------- fields
+	// No boxes: a line under the text, brighter on hover and focus
 	.picasso-search-field
 	{
 		position: relative;
@@ -218,16 +263,13 @@
 		flex-direction: row;
 		align-items: center;
 		gap: 8px;
-		padding: 0 12px;
-		background-color: $bg-sunken;
-		border: 1px solid $line;
-		border-radius: 4px;
+		padding: 0 4px;
+		border-bottom: 1px solid $line;
 		transition: border-color $t-fast $ease-out;
 
 		.picasso-icon { background-tint: $text-2; }
 
-		&:hover { border-color: $line-strong; }
-		&:focus-within { border-color: $gold; }
+		&:focus-within { border-color: $line-strong; }
 	}
 
 	.picasso-search, .picasso-field
@@ -235,37 +277,34 @@
 		flex-grow: 1;
 		height: 100%;
 		align-items: center;
-		font-family: $font-body;
-		font-size: 17px;
-		font-weight: 500;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		font-weight: 400;
+		letter-spacing: 0.04em;
 		color: $text;
-		caret-color: $gold;
+		caret-color: $accent;
 
 		.placeholder { color: $text-2; }
 	}
 
 	.picasso-field
 	{
-		height: $hit;
-		padding: 0 12px;
-		background-color: $bg-sunken;
-		border: 1px solid $line;
-		border-radius: 4px;
+		height: $row;
+		padding: 0 4px;
+		border-bottom: 1px solid $line;
 
-		&:hover { border-color: $line-strong; }
-		&:focus { border: 2px solid $gold; padding: 0 11px; }
+		&:focus { border-color: $line-strong; }
 		&.invalid { border-color: $red; }
 	}
 
 	// ---------------------------------------------------------------- property section and row
+	// A section: a mono capitals header over a divider; open, its title is white and its rows show
 	.picasso-section
 	{
 		position: relative;
 		flex-direction: column;
 		flex-shrink: 0;
-		border: 1px solid transparent;
-		border-left: 3px solid transparent;
-		transition: border-color $t-base $ease-out;
+		border-bottom: 1px solid $line;
 
 		.section-header
 		{
@@ -273,20 +312,16 @@
 			align-items: center;
 			height: $row;
 			gap: 8px;
-			padding: 0 8px 0 12px;
+			padding: 0 0 0 0;
 			cursor: pointer;
 
-			&:hover
-			{
-				background-color: $bg-raised;
-				.section-title { color: $text; }
-			}
+			&:hover .section-title { color: $text; }
 		}
 
 		.section-chevron
 		{
-			width: 16px;
-			height: 16px;
+			width: 12px;
+			height: 12px;
 			background-tint: $text-2;
 			transition: transform $t-base $ease-out;
 		}
@@ -295,20 +330,21 @@
 		{
 			flex-grow: 1;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-weight: 500;
-			letter-spacing: 0.12em;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
+			transition: color $t-base $ease-sine;
 		}
 
 		.section-count
 		{
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-variant-numeric: tabular-nums;
 			color: $text-2;
 		}
@@ -323,17 +359,14 @@
 		{
 			display: none;
 			flex-direction: column;
-			gap: 4px;
-			padding: 4px 12px 16px 12px;
+			gap: 0px;
+			padding: 0 0 12px 0;
 		}
 
 		&.open
 		{
-			border-color: $gold-muted;
-			border-left-color: $gold;
-
 			.section-title { color: $text; }
-			.section-chevron { transform: rotate( 90deg ); background-tint: $gold-text; }
+			.section-chevron { transform: rotate( 90deg ); background-tint: $text; }
 			.section-rows
 			{
 				display: flex;
@@ -368,11 +401,11 @@
 
 		.changed-dot
 		{
-			width: 6px;
-			height: 6px;
+			width: 4px;
+			height: 4px;
 			flex-shrink: 0;
-			border-radius: 3px;
-			background-color: $gold;
+			border-radius: 2px;
+			background-color: $accent;
 			opacity: 0;
 			transition: opacity $t-base $ease-out;
 		}
@@ -380,36 +413,40 @@
 		.row-name
 		{
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-weight: 400;
-			letter-spacing: 0.06em;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
+			transition: color $t-base $ease-sine;
 		}
 
 		.row-hint
 		{
 			order: 10;
 			width: 100%;
-			margin-top: -6px;
-			padding-bottom: 8px;
+			margin-top: -4px;
+			padding-bottom: 6px;
 			font-family: $font-body;
-			font-size: 16px;
+			font-size: $fs-body;
 			font-weight: 500;
-			line-height: 22px;
+			line-height: 18px;
 			color: $text-2;
 		}
 
 		&:hover .row-name { color: $text; }
 		&.changed .changed-dot { opacity: 1; }
+		&.changed .row-name { color: $text; }
 		&.with-toggle { cursor: pointer; }
 		&.hidden { display: none; }
 	}
 
 	// ---------------------------------------------------------------- slider
+	// A 1px line scaled by the value over a faint full-length line, a tick at the default, the value right in tabular
+	// numbers; no handle until you hover or drag (a 7px circle)
 	.picasso-slider
 	{
 		flex-grow: 1;
@@ -418,14 +455,14 @@
 		flex-direction: row;
 		align-items: center;
 		gap: 12px;
-		height: $row;
+		height: $slider-row;
 		cursor: w-resize;
 
 		.track
 		{
 			position: relative;
 			flex-grow: 1;
-			height: 18px;
+			height: 16px;
 		}
 
 		.bar
@@ -434,10 +471,8 @@
 			left: 0;
 			right: 0;
 			top: 7px;
-			height: 4px;
-			background-color: $bg-sunken;
-			border: 1px solid $line;
-			transition: border-color $t-fast $ease-out;
+			height: 1px;
+			background-color: $line;
 		}
 
 		.fill
@@ -446,82 +481,75 @@
 			left: 0;
 			top: 0;
 			bottom: 0;
-			background-color: $gold;
+			background-color: $accent;
 		}
 
 		.default-tick
 		{
 			position: absolute;
-			top: 3px;
+			top: 4px;
 			width: 1px;
-			height: 12px;
+			height: 7px;
 			margin-left: -0.5px;
 			background-color: $line-strong;
 		}
 
-		// The diamond: a rotated square, ink outline
 		.knob
 		{
 			position: absolute;
-			top: 1px;
-			width: 16px;
-			height: 16px;
-			margin-left: -8px;
-			background-color: $gold;
-			border: 2px solid $ink;
-			transform: rotate( 45deg ) scale( 0.8 );
-			transition: transform $t-fast $ease-out;
+			top: 4px;
+			width: 7px;
+			height: 7px;
+			margin-left: -3.5px;
+			border-radius: 4px;
+			background-color: $accent;
+			opacity: 0;
+			transform: scale( 0.5 );
+			transition: opacity $t-fast $ease-out, transform $t-fast $ease-out;
 		}
 
 		.number
 		{
+			// Wide enough for "-0.50 in" on one line
 			width: 72px;
-			height: 32px;
+			white-space: nowrap;
+			height: 24px;
 			flex-shrink: 0;
 			justify-content: flex-end;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
+			font-size: $fs-label;
+			font-weight: 400;
 			font-variant-numeric: tabular-nums;
-			letter-spacing: 0.03em;
+			letter-spacing: 0.5px;
 			color: $text;
 			cursor: text;
 			border-bottom: 1px solid transparent;
 
-			&:hover { border-bottom-color: $line-strong; }
+			&:hover { border-bottom-color: $line; }
 		}
 
 		.number-entry
 		{
 			width: 72px;
-			height: 32px;
+			height: 24px;
 			flex-shrink: 0;
-			padding: 0 6px;
+			padding: 0 2px;
 			font-family: $font-ui;
-			font-size: 17px;
+			font-size: $fs-label;
 			color: $text;
-			background-color: $bg-sunken;
-			border: 2px solid $gold;
+			border-bottom: 1px solid $accent;
 		}
 
 		&.typing .number { display: none; }
 
-		&:hover
+		&:hover, &:focus, &.dragging
 		{
-			.bar { border-color: $line-strong; }
-			.knob { transform: rotate( 45deg ) scale( 0.9 ); }
-		}
-
-		&:focus .knob { border-color: $text; }
-
-		&.dragging
-		{
-			.knob { transform: rotate( 45deg ) scale( 1 ); }
+			.knob { opacity: 1; transform: scale( 1 ); }
 		}
 
 		// Shift held: finer steps, and the number says so
-		&.fine .number { color: $gold-text; }
+		&.fine .number { color: $text-2; }
 
 		// Upright: the top the most
 		&.vertical
@@ -529,13 +557,13 @@
 			flex-direction: column;
 			flex-grow: 0;
 			min-width: 0;
-			width: 28px;
+			width: 24px;
 			height: 100%;
 			gap: 0;
 
 			.track
 			{
-				width: 18px;
+				width: 16px;
 				height: auto;
 				flex-grow: 1;
 			}
@@ -546,7 +574,7 @@
 				right: auto;
 				top: 0;
 				bottom: 0;
-				width: 4px;
+				width: 1px;
 				height: auto;
 			}
 
@@ -560,18 +588,18 @@
 
 			.default-tick
 			{
-				left: 3px;
+				left: 4px;
 				top: auto;
-				width: 12px;
+				width: 7px;
 				height: 1px;
 				margin-left: 0;
 			}
 
 			.knob
 			{
-				left: 1px;
+				left: 4px;
 				margin-left: 0;
-				margin-top: -8px;
+				margin-top: -3.5px;
 			}
 
 			.number { display: none; }
@@ -579,45 +607,40 @@
 	}
 
 	// ---------------------------------------------------------------- toggle
+	// A small mark at the end of its row: a hollow circle off, filled white on (200ms); the hit area is 32×32
 	.picasso-toggle
 	{
 		position: relative;
-		width: 40px;
-		height: 22px;
+		width: $hit;
+		height: $hit;
 		flex-shrink: 0;
 		margin-left: auto;
-		background-color: $bg-sunken;
-		border: 1px solid $line-strong;
-		border-radius: 11px;
+		justify-content: flex-end;
+		align-items: center;
 		cursor: pointer;
-		transition: background-color 150ms $ease-out, border-color 150ms $ease-out;
 
 		.knob
 		{
-			position: absolute;
-			top: 1px;
-			left: 1px;
-			width: 18px;
-			height: 18px;
-			border-radius: 9px;
-			background-color: $text-3;
-			transition: transform 150ms $ease-out, background-color 150ms $ease-out;
+			width: 9px;
+			height: 9px;
+			border-radius: 5px;
+			border: 1px solid $line-strong;
+			background-color: transparent;
+			transition: background-color $t-base $ease-out, border-color $t-base $ease-out;
 		}
 
-		&.on
-		{
-			background-color: $gold;
-			border-color: $gold;
+		&:hover .knob { border-color: $text; }
 
-			.knob
-			{
-				transform: translateX( 18px );
-				background-color: $ink;
-			}
+		&.on .knob
+		{
+			background-color: $accent;
+			border-color: $accent;
 		}
 	}
 
 	// ---------------------------------------------------------------- segmented control / tabs
+	// Equal cells of mono capitals at half strength; the picked one full with a 1px line under it that moves to the
+	// next pick; hover lifts the text and brings it to full
 	.picasso-segmented
 	{
 		position: relative;
@@ -640,48 +663,44 @@
 			flex-direction: row;
 			justify-content: center;
 			align-items: center;
-			gap: 8px;
-			padding: 0 8px;
+			gap: 6px;
+			padding: 0 6px;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
-
-			.picasso-icon { background-tint: $text-2; }
+			opacity: 0.5;
+			transition: opacity 300ms $ease-sine;
 
 			&:hover
 			{
-				background-color: $bg-raised;
-				.cell-label { color: $text; transform: translateY( -1px ); }
+				opacity: 1;
+				transition: opacity 175ms $ease-out;
+				.cell-label { transform: translateY( -1px ); }
 			}
 
-			&.active
-			{
-				.cell-label { color: $text; }
-				.picasso-icon { background-tint: $gold-text; }
-			}
+			&.active { opacity: 1; }
 		}
 
 		.cell-label
 		{
-			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 700;
-			letter-spacing: 0.08em;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
 			text-transform: uppercase;
-			color: $text-2;
+			color: $text;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
-			transition: transform $t-fast $ease-out, color $t-fast $ease-out;
+			transition: transform 175ms $ease-out;
 		}
 
 		.underline
 		{
 			position: absolute;
 			bottom: -1px;
-			height: 2px;
-			background-color: $gold;
+			height: 1px;
+			background-color: $accent;
 			opacity: 0;
-			transition: left 250ms $ease-quint, width 250ms $ease-quint, opacity $t-base $ease-out;
+			transition: left 500ms $ease-quint, width 500ms $ease-quint, opacity $t-base $ease-out;
 
 			&.shown { opacity: 1; }
 		}
@@ -693,48 +712,64 @@
 		flex-direction: row;
 		justify-content: center;
 		align-items: center;
-		gap: 4px;
+		gap: 0px;
 		flex-shrink: 0;
-		height: 48px;
+		height: $row;
 
 		.numbers
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: 4px;
+			gap: 0px;
 		}
 
 		.number, .gap
 		{
-			min-width: $hit;
+			min-width: 28px;
 			height: $hit;
 			justify-content: center;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
+			font-size: $fs-label;
 			font-variant-numeric: tabular-nums;
 			color: $text-2;
 		}
 
+		.gap { flex-direction: row; gap: 3px; }
+		.gap .dot { width: 3px; height: 3px; border-radius: 50%; background-color: $text-2; }
+
 		.number
 		{
+			position: relative;
 			cursor: pointer;
-			border-bottom: 2px solid transparent;
 
-			&:hover { color: $text; background-color: $bg-raised; }
-			&.current { color: $text; border-bottom-color: $gold; }
+			&:hover { color: $text; }
+			&.current
+			{
+				color: $text;
+				&::after
+				{
+					content: "";
+					position: absolute;
+					left: 8px;
+					right: 8px;
+					bottom: 6px;
+					height: 1px;
+					background-color: $accent;
+				}
+			}
 		}
 
 		&.single { display: none; }
 	}
 
 	// ---------------------------------------------------------------- dropdown
+	// The value over a line, a small chevron; open, the line goes white
 	.picasso-dropdown
 	{
 		flex-grow: 1;
 		flex-basis: 0;
-		min-width: 140px;
+		min-width: 120px;
 		flex-direction: column;
 
 		.field
@@ -743,23 +778,22 @@
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
-			height: $hit;
-			padding: 0 8px 0 12px;
-			background-color: $bg-sunken;
-			border: 1px solid $line-strong;
-			border-radius: 4px;
+			height: $row;
+			padding: 0 0 0 0;
+			border-bottom: 1px solid $line;
 			cursor: pointer;
 			transition: border-color $t-fast $ease-out;
 
-			&:hover { border-color: $text-2; }
+			&:hover { border-color: $line; }
 		}
 
 		.text
 		{
 			flex-grow: 1;
-			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 500;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 			color: $text;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -768,16 +802,16 @@
 
 		.chevron
 		{
-			width: 18px;
-			height: 18px;
+			width: 12px;
+			height: 12px;
 			background-tint: $text-2;
 			transition: transform $t-base $ease-out;
 		}
 
 		&.open
 		{
-			.field { border: 2px solid $gold; padding: 0 7px 0 11px; }
-			.chevron { transform: rotate( 180deg ); background-tint: $gold-text; }
+			.field { border-color: $accent; }
+			.chevron { transform: rotate( 180deg ); background-tint: $text; }
 		}
 	}
 
@@ -814,13 +848,12 @@
 	{
 		position: absolute;
 		flex-direction: column;
-		min-width: 320px;
+		min-width: 240px;
 		max-height: 80%;
-		padding: 16px;
-		gap: 8px;
+		padding: 12px 16px;
+		gap: 4px;
 		background-color: $bg-solid;
-		border: 1px solid $line-strong;
-		box-shadow: 6px 6px 0px $shadow;
+		border: 1px solid $line;
 		color: $text;
 		pointer-events: all;
 		opacity: 0;
@@ -833,18 +866,20 @@
 
 		&.dropdown-popover
 		{
-			min-width: 360px;
-			max-height: 480px;
-			padding: 8px;
+			min-width: 240px;
+			max-width: 480px;
+			max-height: 400px;
+			padding: 4px 0;
 		}
 
 		&.context-popover
 		{
-			min-width: 260px;
+			min-width: 200px;
+			max-width: 400px;
 			padding: 4px 0;
 		}
 
-		&.colour-popover { padding: 24px; }
+		&.colour-popover { padding: 16px; }
 	}
 
 	.dropdown-list
@@ -854,22 +889,22 @@
 
 		.list-heading
 		{
-			height: 32px;
+			height: 28px;
 			padding: 0 12px;
 			align-items: flex-end;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-weight: 500;
-			letter-spacing: 0.12em;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
 		.list-empty
 		{
-			padding: 16px 12px;
+			padding: 12px;
 			font-family: $font-body;
-			font-size: 17px;
+			font-size: $fs-body;
 			color: $text-2;
 		}
 
@@ -880,41 +915,52 @@
 			height: $row;
 			padding: 0 12px;
 			align-items: center;
-			border-left: 2px solid transparent;
+			overflow: hidden;
+			border-left: 1px solid transparent;
 			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-base $ease-sine;
 
-			&:hover, &.highlight { background-color: $bg-raised; }
+			&:hover, &.highlight { opacity: 1; background-color: $bg-raised; }
 
 			&.selected
 			{
-				border-left-color: $gold;
-				.option-text { color: $gold-text; }
+				opacity: 1;
+				border-left-color: $accent;
 			}
 		}
 
 		.option-text
 		{
-			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 500;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 			color: $text;
 			white-space: nowrap;
+			flex-shrink: 0;
 
-			&.match { color: $gold-text; font-weight: 700; }
+			&.match { font-weight: 700; text-decoration: underline; }
+			// The rest of a long option: cut with an ellipsis (the row is picasso-clip-joined: the whole option on hover)
+			&:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 		}
 	}
 
+	.dropdown-popover > .picasso-search-field { margin: 4px 12px; }
+
+	// Modals: sized to their content up to a limit; a hairline frame
 	.picasso-modal
 	{
 		flex-direction: column;
 		background-color: $bg-solid;
 		border: 1px solid $frame;
-		box-shadow: 6px 6px 0px $shadow;
 		color: $text;
+		max-width: 92%;
+		max-height: 90%;
 		animation: picasso-modal-in $t-enter $ease-out 1;
 
-		&.size-m { width: 960px; height: 640px; max-width: 94%; max-height: 92%; }
-		&.size-l { width: 1280px; height: 800px; max-width: 94%; max-height: 92%; }
+		&.size-m { width: 560px; min-height: 240px; }
+		&.size-l { width: 880px; height: 600px; }
 
 		&.size-sheet
 		{
@@ -922,11 +968,12 @@
 			top: 0;
 			right: 0;
 			bottom: 0;
-			width: 720px;
+			width: 480px;
+			max-height: 100%;
 			animation: picasso-sheet-in $t-enter $ease-out 1;
 		}
 
-		&.confirm.size-m { width: 720px; height: 480px; }
+		&.confirm.size-m { width: 440px; min-height: 0px; }
 
 		.modal-header
 		{
@@ -935,7 +982,7 @@
 			align-items: center;
 			gap: 8px;
 			height: $header-h;
-			padding: 0 24px 0 32px;
+			padding: 0 12px 0 24px;
 			border-bottom: 1px solid $line;
 		}
 
@@ -948,10 +995,10 @@
 
 		.modal-title
 		{
-			font-family: $font-body;
-			font-size: 28px;
-			font-weight: 700;
-			letter-spacing: 0.02em;
+			font-family: $font-ui;
+			font-size: $fs-name;
+			font-weight: 500;
+			letter-spacing: 0.1em;
 			text-transform: uppercase;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -960,7 +1007,7 @@
 		.modal-subtitle
 		{
 			font-family: $font-body;
-			font-size: 16px;
+			font-size: $fs-body;
 			font-weight: 500;
 			color: $text-2;
 		}
@@ -968,23 +1015,23 @@
 		.modal-tools
 		{
 			flex-direction: row;
-			gap: 4px;
+			gap: 0px;
 		}
 
 		.modal-body
 		{
 			flex-grow: 1;
 			flex-direction: column;
-			gap: 16px;
-			padding: 32px;
+			gap: 12px;
+			padding: 24px;
 		}
 
 		.modal-text
 		{
 			font-family: $font-body;
-			font-size: 18px;
+			font-size: $fs-body;
 			font-weight: 500;
-			line-height: 28px;
+			line-height: 20px;
 			color: $text;
 		}
 
@@ -994,9 +1041,9 @@
 			flex-direction: row;
 			justify-content: flex-end;
 			align-items: center;
-			gap: 16px;
-			height: 88px;
-			padding: 0 32px;
+			gap: 8px;
+			height: 56px;
+			padding: 0 24px;
 			border-top: 1px solid $line;
 		}
 	}
@@ -1005,14 +1052,14 @@
 	.picasso-context
 	{
 		flex-direction: column;
-		min-width: 260px;
+		min-width: 200px;
 		padding: 4px 0;
 		background-color: $bg-solid;
 		color: $text;
 
 		// as a plain child (older pages place it themselves)
 		position: absolute;
-		border: 1px solid $line-strong;
+		border: 1px solid $line;
 		z-index: 100;
 
 		.item
@@ -1020,57 +1067,66 @@
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 12px;
+			gap: 10px;
 			height: $row;
-			padding: 0 12px 0 10px;
-			border-left: 2px solid transparent;
+			padding: 0 12px 0 11px;
+			border-left: 1px solid transparent;
 			cursor: pointer;
+
+			.picasso-icon { background-tint: $text-2; }
+			.item-label { color: $text-2; }
 
 			&:hover, &.open
 			{
 				background-color: $bg-raised;
-				border-left-color: $gold;
+				border-left-color: $accent;
 				.picasso-icon { background-tint: $text; }
+				.item-label { color: $text; }
 			}
 
 			&.disabled
 			{
-				opacity: 0.4;
+				opacity: 0.35;
 				cursor: default;
 				&:hover { background-color: transparent; border-left-color: transparent; }
 			}
 
-			.picasso-icon { background-tint: $text-2; }
 			.picasso-kbd { margin-left: 16px; }
 		}
 
 		.item-icon-slot
 		{
-			width: 20px;
-			height: 20px;
+			width: $icon;
+			height: $icon;
 			flex-shrink: 0;
 		}
 
 		.item-label
 		{
 			flex-grow: 1;
-			font-family: $font-body;
-			font-size: 17px;
-			font-weight: 500;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
 			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			transition: color $t-fast $ease-out;
 		}
 
-		.submenu-mark { width: 16px; height: 16px; }
+		.submenu-mark { width: 12px; height: 12px; }
 
 		.context-heading
 		{
-			height: 32px;
-			padding: 0 12px 0 44px;
+			height: 28px;
+			padding: 0 12px 0 38px;
 			align-items: flex-end;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-weight: 500;
-			letter-spacing: 0.12em;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -1097,7 +1153,7 @@
 		position: absolute;
 		left: 0;
 		right: 0;
-		bottom: 32px;
+		bottom: 24px;
 		flex-direction: column-reverse;
 		align-items: center;
 		gap: 8px;
@@ -1105,32 +1161,39 @@
 		pointer-events: none;
 	}
 
+	// A line of mono capitals over a hairline; a 1px mark on the left in the status's colour (white for news)
 	.picasso-toast
 	{
-		width: 480px;
-		min-height: 56px;
+		width: 400px;
+		min-height: 40px;
 		flex-direction: row;
 		align-items: center;
 		gap: 12px;
-		padding: 0 8px 0 16px;
-		background-color: $bg-raised;
+		padding: 0 4px 0 12px;
+		background-color: $bg-solid;
 		border: 1px solid $line;
-		border-left: 3px solid $text-2;
+		border-left: 1px solid $text-2;
 		pointer-events: all;
 		animation: picasso-toast-in 250ms $ease-out 1;
 
 		&.ok { border-left-color: $ok; }
 		&.error { border-left-color: $red; }
-		&.info { border-left-color: $gold; }
+		&.info { border-left-color: $accent; }
 
+		// Up to three lines, then an ellipsis (the whole on hover)
 		.toast-text
 		{
 			flex-grow: 1;
-			font-family: $font-body;
-			font-size: 16px;
-			font-weight: 700;
-			line-height: 24px;
-			letter-spacing: 0.10em;
+			flex-shrink: 1;
+			min-width: 0;
+			max-height: 54px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			line-height: 18px;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text;
 		}
@@ -1146,28 +1209,30 @@
 	.picasso-swatch
 	{
 		position: relative;
-		width: 28px;
-		height: 28px;
+		width: 20px;
+		height: 20px;
 		flex-shrink: 0;
-		border: 1px solid $line-strong;
+		border: 1px solid $line;
 		cursor: pointer;
 
 		.swatch-fill
 		{
 			position: absolute;
-			top: 2px;
-			left: 2px;
-			right: 2px;
-			bottom: 2px;
+			top: 0px;
+			left: 0px;
+			right: 0px;
+			bottom: 0px;
 		}
+
+		&:hover { border-color: $line; }
 
 		.swatch-strike
 		{
 			display: none;
 			position: absolute;
 			left: -3px;
-			top: 12px;
-			width: 32px;
+			top: 8px;
+			width: 24px;
 			height: 2px;
 			background-color: $red;
 			transform: rotate( -45deg );
@@ -1184,24 +1249,24 @@
 	.picasso-colour-panel
 	{
 		flex-direction: column;
-		width: 560px;
+		width: 448px;
 		gap: 8px;
 
 		.colour-top
 		{
 			flex-direction: row;
-			gap: 16px;
-			height: 320px;
+			gap: 12px;
+			height: 232px;
 			flex-shrink: 0;
 		}
 
 		.colour-square
 		{
 			position: relative;
-			width: 280px;
-			height: 280px;
+			width: 220px;
+			height: 220px;
 			flex-shrink: 0;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 			cursor: crosshair;
 		}
 
@@ -1228,23 +1293,23 @@
 		.square-mark
 		{
 			position: absolute;
-			width: 16px;
-			height: 16px;
-			margin-left: -8px;
-			margin-top: -8px;
-			border-radius: 8px;
+			width: 12px;
+			height: 12px;
+			margin-left: -6px;
+			margin-top: -6px;
+			border-radius: 6px;
 			border: 2px solid #ffffff;
-			box-shadow: 0px 0px 0px 1px $ink;
+			box-shadow: 0px 0px 0px 1px rgba( #000000, 0.6 );
 			pointer-events: none;
 		}
 
 		.colour-hue
 		{
 			position: relative;
-			width: 24px;
-			height: 280px;
+			width: 16px;
+			height: 220px;
 			flex-shrink: 0;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 			background-image: linear-gradient( to bottom, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000 );
 			cursor: ns-resize;
 		}
@@ -1252,12 +1317,12 @@
 		.hue-mark
 		{
 			position: absolute;
-			left: -4px;
-			right: -4px;
-			height: 6px;
-			margin-top: -3px;
+			left: -3px;
+			right: -3px;
+			height: 4px;
+			margin-top: -2px;
 			border: 2px solid #ffffff;
-			box-shadow: 0px 0px 0px 1px $ink;
+			box-shadow: 0px 0px 0px 1px rgba( #000000, 0.6 );
 			pointer-events: none;
 		}
 
@@ -1271,9 +1336,9 @@
 		.colour-compare
 		{
 			flex-direction: row;
-			height: 64px;
+			height: 40px;
 			flex-shrink: 0;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 		}
 
 		.compare-old, .compare-new { flex-grow: 1; }
@@ -1288,9 +1353,9 @@
 		.colour-caption, .colour-heading
 		{
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
 			font-weight: 500;
-			letter-spacing: 0.12em;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -1303,46 +1368,51 @@
 			align-items: center;
 			gap: 8px;
 			height: $hit;
+
+			// The eyedropper's icon lines up with the panel's right edge (its hit area reaches into the padding)
+			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
 		.colour-hex
 		{
 			flex-grow: 1;
-			height: $hit;
-			padding: 0 12px;
+			height: $row;
+			padding: 0 2px;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 17px;
+			font-size: $fs-label;
+			letter-spacing: 0.04em;
 			color: $text;
-			background-color: $bg-sunken;
-			border: 1px solid $line-strong;
+			border-bottom: 1px solid $line;
 
-			&:focus { border: 2px solid $gold; padding: 0 11px; }
+			&:focus { border-color: $line-strong; }
 		}
 
 		.colour-swatches
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
-			gap: 8px;
-			min-height: 32px;
+			gap: 4px;
+			min-height: 20px;
 		}
 
 		.colour-swatch
 		{
-			width: 32px;
-			height: 32px;
-			border: 1px solid $line-strong;
+			// The palette's 18 to a row, sharing the width: an 18th less its share of the 17 4px gaps and its own two
+			// 1px borders, which the engine adds outside the width (no parentheses in calc); square
+			width: calc( 5.555% - 5.78px );
+			aspect-ratio: 1;
+			border: 1px solid $line;
 			cursor: pointer;
-			transition: transform $t-fast $ease-out;
+			transition: border-color $t-fast $ease-out;
 
-			&:hover { transform: scale( 1.12 ); border-color: $text; }
+			&:hover { border-color: $line; }
 		}
 
 		.colour-empty
 		{
 			font-family: $font-body;
-			font-size: 16px;
+			font-size: 13px;
 			color: $text-2;
 		}
 	}
@@ -1364,10 +1434,9 @@
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
-			padding: 8px 12px 8px 8px;
+			padding: 6px 10px 6px 6px;
 			background-color: $bg-solid;
-			border: 1px solid $line-strong;
-			box-shadow: 6px 6px 0px 0px $shadow;
+			border: 1px solid $line;
 			pointer-events: none;
 
 			&.hidden { display: none; }
@@ -1375,15 +1444,15 @@
 
 		.loupe-fill
 		{
-			width: 48px;
-			height: 48px;
-			border: 1px solid $line-strong;
+			width: 32px;
+			height: 32px;
+			border: 1px solid $line;
 		}
 
 		.loupe-hex
 		{
 			font-family: $font-ui;
-			font-size: 17px;
+			font-size: 13px;
 			font-weight: 500;
 			color: $text;
 		}
@@ -1394,20 +1463,22 @@
 			top: 24px;
 			left: 50%;
 			transform: translateX( -50% );
-			padding: 8px 16px;
-			font-family: $font-body;
-			font-size: 16px;
-			font-weight: 700;
-			letter-spacing: 0.1em;
+			padding: 6px 12px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text;
 			background-color: $bg-solid;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 			pointer-events: none;
 		}
 	}
 
 	// ---------------------------------------------------------------- page frame
+	// Black glass in a hairline frame; the title in spaced capitals over a short line; tools top right; the footer's
+	// actions bottom right
 	.picasso-page
 	{
 		position: relative;
@@ -1434,25 +1505,25 @@
 			flex-direction: row;
 			align-items: center;
 			height: $header-h;
-			padding: 0 16px 0 24px;
-			gap: 8px;
+			padding: 0 8px 0 16px;
+			gap: 4px;
 		}
 
 		.page-titles
 		{
 			flex-grow: 1;
 			flex-direction: column;
-			gap: 8px;
+			gap: 6px;
 			overflow: hidden;
 		}
 
 		.page-title
 		{
-			font-family: $font-body;
-			font-size: 32px;
+			font-family: $font-ui;
+			font-size: $fs-name;
 			font-weight: 500;
-			line-height: 36px;
-			letter-spacing: 0.04em;
+			line-height: 18px;
+			letter-spacing: 0.12em;
 			text-transform: uppercase;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -1460,27 +1531,31 @@
 
 		.page-hairline
 		{
-			width: 48px;
+			width: 24px;
 			height: 1px;
-			background-color: $gold;
+			background-color: $line-strong;
 			transform-origin: 0% 50%;
-			animation: picasso-line-in $t-line $ease-quint 1;
+			animation: picasso-line-in 800ms $ease-quint 1;
 		}
 
 		.page-tools
 		{
 			flex-direction: row;
-			gap: 4px;
+			gap: 0px;
 		}
 
-		> .picasso-search-field { margin: 0 24px 8px 24px; }
+		> .picasso-search-field { margin: 0 16px 4px 16px; }
 
 		.page-body
 		{
 			flex-grow: 1;
 			flex-direction: column;
-			gap: 8px;
-			padding: 16px 24px 24px 24px;
+			gap: 4px;
+			padding: 8px 16px 16px 16px;
+
+			// The scroll bar's stable gutter (4px bar, 5px with its edge) sits inside the right padding, so the
+			// content's right inset matches its left
+			&.picasso-scroll { padding-right: 11px; }
 		}
 
 		.page-footer
@@ -1489,9 +1564,9 @@
 			flex-direction: row;
 			justify-content: flex-end;
 			align-items: center;
-			gap: 16px;
-			height: 88px;
-			padding: 0 24px;
+			gap: 8px;
+			height: $footer-h;
+			padding: 0 16px;
 			border-top: 1px solid $line;
 
 			&.empty { display: none; }
@@ -1503,21 +1578,23 @@
 	{
 		flex-direction: column;
 		align-items: center;
-		gap: 12px;
-		padding: 48px 24px;
+		gap: 8px;
+		padding: 32px 16px;
 
 		.empty-title
 		{
-			font-family: $font-body;
-			font-size: 20px;
-			font-weight: 700;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
 			color: $text;
 		}
 
 		.empty-text
 		{
 			font-family: $font-body;
-			font-size: 17px;
+			font-size: $fs-body;
 			font-weight: 500;
 			color: $text-2;
 			text-align: center;
@@ -1531,22 +1608,12 @@
 	}
 
 	// ---------------------------------------------------------------- motion
-	.stagger-in
-	{
-		animation-name: picasso-row-in;
-		animation-duration: 250ms;
-		animation-timing-function: $ease-out;
-		animation-iteration-count: 1;
-		animation-fill-mode: both;
-	}
+	// Stagger, flicker, hover lines, picks, sweeps and section titles: PicassoMotion.scss (imported at the end)
 
-	.flicker-a { animation: picasso-flicker-a 600ms $ease-out 1; }
-	.flicker-b { animation: picasso-flicker-b 600ms $ease-out 1; }
-
-	// Reduce motion: no slides, staggers or flicker
+	// Reduce motion: no slides (PicassoMotion.scss turns its own motion off)
 	&.reduce-motion
 	{
-		.stagger-in, .flicker-a, .flicker-b, .picasso-page, .picasso-popover.placed, .picasso-modal, .picasso-toast
+		.picasso-page, .picasso-popover.placed, .picasso-modal, .picasso-toast
 		{
 			animation: picasso-fade-in 100ms linear 1;
 		}
@@ -1589,12 +1656,6 @@
 	100% { opacity: 1; transform: translateX( 0px ); }
 }
 
-@keyframes picasso-row-in
-{
-	0% { opacity: 0; transform: translateY( -8px ); }
-	100% { opacity: 1; transform: translateY( 0px ); }
-}
-
 @keyframes picasso-rows-in
 {
 	0% { opacity: 0; }
@@ -1632,3 +1693,4 @@
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";
+@import "/Code/Core/Controls/PicassoMotion.scss";

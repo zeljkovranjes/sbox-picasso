@@ -15,6 +15,9 @@ public sealed class PicassoCosmeticItem
 	public string Icon { get; set; } = "";
 	public string Model { get; set; } = "";
 
+	/// <summary>The model's material group it is shown in ("" for the default): colour variants share one model.</summary>
+	public string MaterialGroup { get; set; } = "";
+
 	/// <summary>Whether its picture drew (<see cref="PicassoCosmeticPicture"/>: unknown, drawn, failed), found once.</summary>
 	public int Picture { get; set; }
 

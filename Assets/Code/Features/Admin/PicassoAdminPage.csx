@@ -15,8 +15,8 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 	const float PollSeconds = 3f;
 
 	Scene _scene;
-	List<string> _tabs = new List<string> { "home", "players", "rules", "workshop", "blocked", "log" };
-	List<string> _tabTitles = new List<string> { "Home", "Players", "Rules", "Workshop", "Blocked", "Log" };
+	List<string> _tabs = new List<string> { "home", "players", "models", "rules", "workshop", "blocked", "log" };
+	List<string> _tabTitles = new List<string> { "Home", "Players", "Models", "Rules", "Workshop", "Blocked", "Log" };
 	List<Sandbox.UI.Label> _tabLabels = new List<Sandbox.UI.Label>();
 	Sandbox.UI.Panel _nav;
 	Sandbox.UI.Label _title;
@@ -127,12 +127,14 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 	{
 		if ( !Rules.IsHost ) tab = "home";
 		_tab = tab;
+		if ( Rules.IsHost && _tabs.Contains( tab ) ) PicassoUiMemory.Set( "server/tab", tab );
 		var picked = tab == "player" ? "players" : tab;
 		for ( int i = 0; i < _tabs.Count; i++ ) _tabLabels[i].SetClass( "on", _tabs[i] == picked );
 
 		PicassoAdminScreen screen = null;
 		if ( tab == "players" ) screen = new PicassoAdminPlayers( _navigator );
 		else if ( tab == "player" ) screen = new PicassoAdminPlayerDetail( _navigator, _navigator.Player, _navigator.PlayerName );
+		else if ( tab == "models" ) screen = new PicassoAdminModelsScreen( _navigator );
 		else if ( tab == "rules" ) screen = new PicassoAdminRulesScreen( _navigator );
 		else if ( tab == "workshop" ) screen = new PicassoAdminModeration( _navigator );
 		else if ( tab == "blocked" ) screen = new PicassoAdminBlocked( _navigator );
@@ -230,17 +232,19 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		_nav.SetClass( "hidden", !_hostShown );
 		_title.Text = _hostShown ? "Server" : "What you see";
 		_foot.Text = _hostShown
-			? "Saved on this machine and applied whenever you host. Nothing here changes a player's own saves."
-			: "Only on your screen, kept on your machine, on every server.";
+			? "Applied whenever you host. Nothing here changes a player's own saves."
+			: "Only on your screen, on every server.";
 		ShowHeadline();
-		Open( "home" );
+		// The tab you left (the host's; Home for everyone else)
+		var kept = PicassoUiMemory.Get( "server/tab", "home" );
+		Open( _tabs.Contains( kept ) ? kept : "home" );
 	}
 
 	void ShowHeadline()
 	{
 		var others = Connection.All.Count - 1;
 		_sub.Text = _hostShown
-			? "You host · " + (others <= 0 ? "nobody else here" : others == 1 ? "1 other player" : others + " other players")
+			? "You host, " + (others <= 0 ? "nobody else here" : others == 1 ? "1 other player" : others + " other players")
 			: "The host decides what players can do here";
 	}
 }

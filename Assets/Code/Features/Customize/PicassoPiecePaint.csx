@@ -21,6 +21,8 @@ public sealed class PicassoPiecePaint
 	PicassoPaintMaterial _material = new PicassoPaintMaterial();
 
 	SkinnedModelRenderer _body;
+	// The body's model when the piece was found: another model on the same body is found afresh
+	Model _model;
 	// The model's body group for the piece ("" for none) and its choice that shows nothing
 	string _group = "";
 	int _hidden = -1;
@@ -46,14 +48,33 @@ public sealed class PicassoPiecePaint
 
 	public string Key => _key;
 
-	/// <summary>Keeps to <paramref name="body"/>: a new one (a respawn) starts afresh.</summary>
+	/// <summary>Keeps to <paramref name="body"/>: a new one (a respawn), or another model on it (a switch), starts afresh.</summary>
 	public void Follow( SkinnedModelRenderer body )
 	{
-		if ( _body == body ) return;
+		if ( _body == body && _model == body.Model ) return;
 
 		Release();
 		_body = body;
+		_model = body.Model;
 		FindPiece( body );
+	}
+
+	/// <summary>
+	/// Something else rewrote the body (a re-dress clears its material overrides and makes new clothing): the paint
+	/// goes over the body, the copy and the clothing again, and the clothing bringing the piece is looked for again.
+	/// </summary>
+	public void Rewritten()
+	{
+		var made = _material.Made;
+		if ( made is null ) return;
+		if ( _copy is not null && _copy.IsValid() ) _copy.SetMaterialOverride( made, SkinTarget );
+		if ( _clothing is not null && _clothing.IsValid() ) _clothing.SetMaterialOverride( made, SkinTarget );
+		else
+		{
+			_clothing = null;
+			_lookedForClothing = false;
+		}
+		_onBody = false;
 	}
 
 	/// <summary>Whether its material must be made again.</summary>
@@ -112,11 +133,13 @@ public sealed class PicassoPiecePaint
 	/// <summary>Puts everything back: the body's own piece, its clothing's skin, no copy.</summary>
 	public void Release()
 	{
-		if ( _body is not null && _body.IsValid() )
+		// The piece's own choice goes back only on the model it was taken from (a switched model has other groups)
+		if ( _body is not null && _body.IsValid() && _body.Model == _model )
 		{
 			if ( _shown >= 0 ) _body.SetBodyGroup( _group, _shown );
 			if ( _onBody ) _body.SetMaterialOverride( null, SkinTarget );
 		}
+		else if ( _body is not null && _body.IsValid() && _onBody ) _body.SetMaterialOverride( null, SkinTarget );
 		if ( _clothing is not null && _clothing.IsValid() ) _clothing.SetMaterialOverride( null, SkinTarget );
 		if ( _copyObject is not null && _copyObject.IsValid() ) _copyObject.Destroy();
 

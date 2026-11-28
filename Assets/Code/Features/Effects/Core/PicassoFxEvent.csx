@@ -15,6 +15,10 @@ public sealed class PicassoFxEvent
 	public const int Hurt = 7;
 	public const int Kill = 8;
 	public const int Key = 9;
+	/// <summary>A held key let go (<c>OnKeyUp</c>); a key's press is <see cref="Key"/> (<c>OnKey</c> and <c>OnKeyDown</c>).</summary>
+	public const int KeyUp = 10;
+	/// <summary>How many kinds there are (kinds run 1 to Kinds - 1).</summary>
+	public const int Kinds = 11;
 
 	public int Kind { get; set; }
 
@@ -24,13 +28,17 @@ public sealed class PicassoFxEvent
 	/// <summary>The damage taken (hurt).</summary>
 	public float Number { get; set; }
 
-	/// <summary>A shot's muzzle and where it ended (its hit, or as far as it went), and whether it hit something.</summary>
+	/// <summary>A shot's muzzle and where it ended (its hit, or as far as it went), and whether it hit something; for a hurt, where the damage came from and where it struck (both zero when the source isn't known).</summary>
 	public Vector3 From { get; set; }
 	public Vector3 To { get; set; }
 	public bool Struck { get; set; }
 
 	/// <summary>The body part a shot hit ("" for something not a body).</summary>
 	public string Part { get; set; } = "";
+
+	/// <summary>A shot's hit, when traced here: the surface's way out where it struck (zero when not known) and what it struck (<see cref="PicassoFxShot.HitNone"/> when not known).</summary>
+	public Vector3 Normal { get; set; }
+	public int HitKind { get; set; }
 
 	/// <summary>The event function each kind runs.</summary>
 	public static string FunctionOf( int kind )
@@ -46,6 +54,7 @@ public sealed class PicassoFxEvent
 			case Hurt: return "OnHurt";
 			case Kill: return "OnKill";
 			case Key: return "OnKey";
+			case KeyUp: return "OnKeyUp";
 		}
 		return "";
 	}

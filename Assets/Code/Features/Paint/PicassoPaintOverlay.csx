@@ -8,7 +8,8 @@
 /// </summary>
 public sealed class PicassoPaintOverlay
 {
-	const string CopyName = "Picasso paint layer";
+	/// <summary>The copies' object name (every name starting "Picasso paint" is never copied itself).</summary>
+	public string CopyName { get; set; } = "Picasso paint layer";
 	const string ClothingTag = "clothing";
 	const string SkinTarget = "skin";
 	const string FaceTarget = "face";
@@ -20,6 +21,8 @@ public sealed class PicassoPaintOverlay
 	// What each copy wears, by layer key ("" for nothing yet), so a material is set only when it changes
 	List<string> _skinShown = new List<string>();
 	List<string> _faceShown = new List<string>();
+	// The shaders' level of detail on each copy (-1 not set yet), so the combo is written only when it changes
+	List<int> _levels = new List<int>();
 	int _sinceScan = RescanFrames;
 	Material _clear;
 	PicassoBodyChoices _choices = new PicassoBodyChoices();
@@ -27,8 +30,8 @@ public sealed class PicassoPaintOverlay
 	/// <summary>
 	/// Keeps a copy on each renderer drawing <paramref name="body"/>'s skin, every frame, wearing the paint layers given
 	/// for the skin and the face: each a layer's key and its material, "" and null for nothing painted there. A key
-	/// is put on only when it changes. <paramref name="faceShapes"/> copies the body's face shapes onto its copy, so
-	/// face paint moves with them.
+	/// is put on only when it changes; the shaders' level of detail is set on each copy every frame.
+	/// <paramref name="faceShapes"/> copies the body's face shapes onto its copy, so face paint moves with them.
 	/// </summary>
 	public void Show( SkinnedModelRenderer body, string skinKey, Material skinLook, string faceKey, Material faceLook, bool faceShapes )
 	{
@@ -38,6 +41,7 @@ public sealed class PicassoPaintOverlay
 			Rescan( body );
 		}
 
+		var lod = body.Scene.GetSystem<PicassoShaderLodSystem>();
 		for ( int i = 0; i < _targets.Count; i++ )
 		{
 			var target = _targets[i];
@@ -50,6 +54,7 @@ public sealed class PicassoPaintOverlay
 
 			if ( copy.BodyGroups != target.BodyGroups ) copy.BodyGroups = target.BodyGroups;
 			if ( copy.MaterialGroup != target.MaterialGroup ) copy.MaterialGroup = target.MaterialGroup;
+			if ( lod is not null ) _levels[i] = lod.Keep( copy, _levels[i] );
 
 			if ( _skinShown[i] != skinKey )
 			{
@@ -111,6 +116,7 @@ public sealed class PicassoPaintOverlay
 		_copies.Clear();
 		_skinShown.Clear();
 		_faceShown.Clear();
+		_levels.Clear();
 		_sinceScan = RescanFrames;
 	}
 
@@ -125,12 +131,16 @@ public sealed class PicassoPaintOverlay
 			_copies.RemoveAt( i );
 			_skinShown.RemoveAt( i );
 			_faceShown.RemoveAt( i );
+			_levels.RemoveAt( i );
 		}
 
 		var path = body.Model?.ResourcePath ?? "";
 		foreach ( var renderer in body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( true ) )
 		{
-			if ( renderer.GameObject.Name == CopyName || _targets.Contains( renderer ) ) continue;
+			// Its own copies, the Paint section's outlines and shades ("Picasso paint focus") and the switch's glitch
+			// copies (the body's own model, gone in under a second) aren't skin to copy
+			var name = renderer.GameObject.Name;
+			if ( name.StartsWith( "Picasso paint" ) || name == PicassoGlitchSwap.CopyName || _targets.Contains( renderer ) ) continue;
 
 			var sameModel = (renderer.Model?.ResourcePath ?? "") == path;
 			var skinClothing = renderer.GameObject.Tags.Has( ClothingTag ) && HasSkin( renderer.Model );
@@ -155,6 +165,7 @@ public sealed class PicassoPaintOverlay
 		// Unset, so the first Show puts both materials on
 		_skinShown.Add( "-" );
 		_faceShown.Add( "-" );
+		_levels.Add( -1 );
 	}
 
 	static void CopyFaceShapes( SkinnedModelRenderer body, SkinnedModelRenderer copy )
@@ -162,8 +173,8 @@ public sealed class PicassoPaintOverlay
 		foreach ( var name in body.Morphs.Names ) copy.Morphs.Set( name, body.Morphs.Get( name ) );
 	}
 
-	// Whether a model brings body skin: one of its materials is a body's (as Customize tells it)
-	static bool HasSkin( Model model )
+	/// <summary>Whether a model brings body skin: one of its materials is a body's (as Customize tells it).</summary>
+	public static bool HasSkin( Model model )
 	{
 		if ( model is null ) return false;
 		foreach ( var material in model.Materials )

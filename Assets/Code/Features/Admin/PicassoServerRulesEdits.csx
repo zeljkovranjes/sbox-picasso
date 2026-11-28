@@ -80,6 +80,26 @@ public sealed class PicassoServerRulesEdits
 		_system.Commit( "Set auto-delete of held shares", "workshop", Rules.HeldHours == 0 ? "never" : "after " + Rules.HeldHours + " h" );
 	}
 
+	/// <summary>Sets the cloud workshop this server uses ("" for the one this host keeps).</summary>
+	public void SetCloudUrl( string url )
+	{
+		if ( !_system.IsHost ) return;
+		var before = Rules.CloudUrl;
+		Rules.CloudUrl = url ?? "";
+		Rules.Tidy();
+		if ( Rules.CloudUrl == before ) return;
+		_system.Commit( "Set the cloud workshop", "workshop", Rules.CloudUrl == "" ? "kept by this server" : Rules.CloudUrl );
+	}
+
+	/// <summary>Sets the most shares the host-kept workshop keeps.</summary>
+	public void SetWorkshopMost( int most )
+	{
+		if ( !_system.IsHost || Rules.WorkshopMost == most ) return;
+		Rules.WorkshopMost = most;
+		Rules.Tidy();
+		_system.Commit( "Set the shares kept", "workshop", Rules.WorkshopMost + " shares" );
+	}
+
 	// ---- One player
 
 	/// <summary>Takes <paramref name="what"/> from the player for <paramref name="duration"/> (<see cref="PicassoAdminDuration"/>).</summary>
@@ -174,5 +194,131 @@ public sealed class PicassoServerRulesEdits
 	{
 		if ( !_system.IsHost || !Rules.Unfilter( author ) ) return;
 		_system.Commit( "Showed an author's work again", name, "" );
+	}
+
+	// ---- Player models
+
+	/// <summary>Sets where models may come from (<see cref="PicassoAdminModelRules"/> All, OnlyWorkshop, OnlyMounts, OnlyListed).</summary>
+	public void SetModelMode( string mode )
+	{
+		if ( !_system.IsHost || !Rules.Models.SetMode( mode ) ) return;
+		_system.Commit( "Set the models allowed", "everyone", PicassoAdminModelRules.ModeTitle( mode ) );
+	}
+
+	/// <summary>Lets players wear animal (<paramref name="birds"/> false) or bird models, or not.</summary>
+	public void SetCreatures( bool birds, bool on )
+	{
+		if ( !_system.IsHost ) return;
+		var models = Rules.Models;
+		if ( (birds ? models.Birds : models.Animals) == on ) return;
+		if ( birds ) models.Birds = on;
+		else models.Animals = on;
+		_system.Commit( (on ? "Turned on " : "Turned off ") + (birds ? "bird models" : "animal models"), "everyone", "" );
+	}
+
+	/// <summary>
+	/// Turns <paramref name="key"/> of <paramref name="kind"/> (<see cref="PicassoAdminModelRule"/>) off for everyone:
+	/// every player wearing it goes back to their own character at once. "" when done, else why not, in words.
+	/// </summary>
+	public string BanModel( string kind, string key, string title, string reason )
+	{
+		if ( !_system.IsHost ) return "Only the host can do this.";
+		var rule = Rule( kind, key, title, reason );
+		if ( rule is null ) return KeyRefusal( kind );
+		if ( !Rules.Models.Ban( rule ) ) return "The list is full: turn something back on first.";
+		_system.Commit( "Turned off " + PicassoAdminModelRule.KindTitle( kind ).ToLowerInvariant(), rule.Name, rule.Reason );
+		return "";
+	}
+
+	/// <summary>Turns <paramref name="key"/> of <paramref name="kind"/> back on.</summary>
+	public void UnbanModel( string kind, string key, string name )
+	{
+		if ( !_system.IsHost || !Rules.Models.Unban( kind, key ) ) return;
+		_system.Commit( "Turned on " + PicassoAdminModelRule.KindTitle( kind ).ToLowerInvariant(), name, "" );
+	}
+
+	/// <summary>Lists <paramref name="key"/> of <paramref name="kind"/> as allowed (when only listed models are). "" when done, else why not.</summary>
+	public string ListModel( string kind, string key, string title )
+	{
+		if ( !_system.IsHost ) return "Only the host can do this.";
+		var rule = Rule( kind, key, title, "" );
+		if ( rule is null ) return KeyRefusal( kind );
+		if ( !Rules.Models.Allow( rule ) ) return "The list is full: take something off first.";
+		_system.Commit( "Listed " + PicassoAdminModelRule.KindTitle( kind ).ToLowerInvariant(), rule.Name, "" );
+		return "";
+	}
+
+	/// <summary>Takes <paramref name="key"/> of <paramref name="kind"/> off the allowed list.</summary>
+	public void UnlistModel( string kind, string key, string name )
+	{
+		if ( !_system.IsHost || !Rules.Models.Unlist( kind, key ) ) return;
+		_system.Commit( "Unlisted " + PicassoAdminModelRule.KindTitle( kind ).ToLowerInvariant(), name, "" );
+	}
+
+	PicassoAdminModelRule Rule( string kind, string key, string title, string reason )
+	{
+		var normal = PicassoAdminModelRule.Normal( kind, key );
+		if ( normal == "" ) return null;
+		var rule = new PicassoAdminModelRule();
+		rule.Kind = kind;
+		rule.Key = normal;
+		rule.Title = title ?? "";
+		rule.Reason = reason ?? "";
+		rule.Since = _system.Now;
+		return rule;
+	}
+
+	static string KeyRefusal( string kind ) => "That isn't valid here. " + PicassoAdminModelRule.KeyHint( kind ) + ".";
+
+	// ---- Set characters
+
+	/// <summary>
+	/// Sets a player's character (<paramref name="player"/> their Steam id and <paramref name="connection"/> their
+	/// connection id; both "" for everyone but the host): <paramref name="model"/> to wear (null: their own) and the
+	/// parts of their appearance <paramref name="parts"/> marks (look, cosmetics, paint, effects) as
+	/// <paramref name="texts"/> ("" clears that part). It lasts until they leave or it is reverted, and replaces what
+	/// was set on them before. "" when done, else why not, in words.
+	/// </summary>
+	public string Force( string player, string connection, string name, string reason, PicassoAdminModelPick model, bool[] parts, string[] texts )
+	{
+		if ( !_system.IsHost ) return "Only the host can do this.";
+		var force = new PicassoAdminForce();
+		force.Player = player ?? "";
+		force.Connection = force.Player == "" ? "" : connection ?? "";
+		force.Name = force.Player == "" ? "Everyone" : name ?? "";
+		force.Reason = reason ?? "";
+		force.By = Connection.Local is not null ? Connection.Local.DisplayName ?? "" : "";
+		force.Since = _system.Now;
+		if ( model is not null )
+		{
+			force.ModelSource = model.Source ?? "";
+			force.ModelIdent = model.Ident ?? "";
+			force.ModelPath = model.Model ?? "";
+			force.ModelKind = model.Kind ?? "";
+			force.ModelTitle = model.Name;
+			if ( !force.ModelValid() ) return "That model can't be set: use a package ident (org.name) or a model path.";
+		}
+		for ( int i = 0; i < 4; i++ ) force.Set( i, parts is not null && i < parts.Length && parts[i] );
+		if ( !force.Any ) return "Pick a model or a part of their appearance to set.";
+		if ( !_system.SetForce( force, texts ) ) return "Too many characters are set: revert one first.";
+		_system.CommitForces( "Set the character of", force.Name, force.Summary() + (force.Reason != "" ? ": " + force.Reason : "") );
+		return "";
+	}
+
+	/// <summary>Gives <paramref name="player"/> ("" everyone) their own character back.</summary>
+	public void Revert( string player, string name )
+	{
+		if ( !_system.RemoveForce( player ?? "" ) ) return;
+		_system.CommitForces( "Gave back the character of", (player ?? "") == "" ? "everyone" : name, "" );
+	}
+
+	/// <summary>Gives every player their own character back.</summary>
+	public void RevertAll()
+	{
+		if ( !_system.IsHost || _system.Forces.Players.Count == 0 ) return;
+		var players = new List<string>();
+		foreach ( var force in _system.Forces.Players ) players.Add( force.Player );
+		foreach ( var player in players ) _system.RemoveForce( player );
+		_system.CommitForces( "Gave every character back", "everyone", players.Count + " set" );
 	}
 }

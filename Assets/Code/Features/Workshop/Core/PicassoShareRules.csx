@@ -1,15 +1,18 @@
 /// <summary>
 /// The workshop's rules, the Player Model Selector's where it has them:
-/// - kinds: outfits, effects, weapon skins, cosmetic skins, weapon effects (effects meant for weapons) and finishes;
+/// - kinds: outfits, effects, weapon skins, cosmetic skins, weapon effects (effects meant for weapons), finishes, view
+///   model skins and view model effects (appearance code as text, at most 16,000 characters; Target the arms model made
+///   for, "" fits any arms; a view model effect's Part is "hands");
 /// - a name is at most 32 characters, a description 160, trimmed, control characters and runs of spaces taken out, and
 ///   no profanity (<see cref="PicassoShareProfanity"/>, checked by the host);
 /// - an outfit's own JSON is at most 96 KB, an effect's, skin's, weapon effect's or finish's 32 KB, and a whole
 ///   record (the share with its item, as saved) at most 120 KB, so each fits one 128 KB database row with room; votes
 ///   and reports live in tables of their own (<see cref="PicassoShareTally"/>), so no record grows with popularity;
-/// - each player keeps at most 5 outfits per character, 5 skins per weapon or cosmetic, 20 effects, 20 weapon effects
-///   and 10 finishes published; the server keeps the newest 500;
-/// - nothing is published twice: the same script (or outfit) has one fingerprint (<see cref="PicassoFingerprint"/>,
-///   the effects library's), whatever its name or spacing;
+/// - there is no cap per player: only the publishing rate (the server's rules) and the most the server keeps (2,000 by
+///   default, a host setting; the cloud workshop's server has its own);
+/// - nothing is published twice, whoever published it and whether listed or not: the same script (or outfit) has one
+///   fingerprint (<see cref="PicassoFingerprint"/>, the effects library's), whatever its name or spacing; and one author
+///   has no two near-identical names (case and spaces aside) of one kind on one character, weapon or cosmetic;
 /// - lists run newest first, top voted first, or trending first (votes of the last 7 days, newer counting more);
 /// - an author may unpublish their share (hidden from everyone else, kept to publish again) or delete it for good;
 /// - reports: one per player per share, never on your own; a share is held (hidden) once at least 5 players (the
@@ -27,6 +30,12 @@ public sealed class PicassoShareRules
 	public const string CosmeticSkinKind = "cosmetic-skin";
 	public const string WeaponEffectKind = "weapon-effect";
 	public const string FinishKind = "finish";
+	public const string ViewModelKind = "viewmodel";
+	public const string ViewModelEffectKind = "viewmodel-effect";
+	/// <summary>A pose (Poses' PicassoPoseFile as JSON, picture included); Model = what it was made on; Items = the games it needs.</summary>
+	public const string PoseKind = "pose";
+	/// <summary>A sticker design: its code as text (Stickers' PicassoStickerCode, starting with "Sticker"), no address in it.</summary>
+	public const string StickerKind = "sticker";
 
 	public const string Newest = "newest";
 	public const string Top = "top";
@@ -41,12 +50,10 @@ public sealed class PicassoShareRules
 	const int MostDescription = 160;
 	const int MostOutfit = 96 * 1024;
 	const int MostSmall = 32 * 1024;
+	const int MostViewModel = 16000;
+	const int MostPose = 48 * 1024;
+	const int MostSticker = 16 * 1024;
 	const int MostRecordLength = 120 * 1024;
-	const int OutfitsPerCharacter = 5;
-	const int SkinsPerTarget = 5;
-	const int EffectsPerPlayer = 20;
-	const int FinishesPerPlayer = 10;
-	const int MostKept = 500;
 	const int VotesAtOnce = 10;
 	const int AsksAtOnce = 30;
 	const double LimitSeconds = 10.0;
@@ -62,8 +69,21 @@ public sealed class PicassoShareRules
 	/// <summary>What a report can say.</summary>
 	public string[] ReportReasons = new string[] { "offensive", "broken", "stolen", "spam" };
 
-	/// <summary>The most kept on the server; older ones go first.</summary>
-	public int Kept => MostKept;
+	/// <summary>A name lower case with no spaces: one author can't have two names that differ only in those.</summary>
+	public string NameKey( string name )
+	{
+		var key = new System.Text.StringBuilder();
+		foreach ( var c in name ?? "" )
+			if ( !char.IsWhiteSpace( c ) ) key.Append( char.ToLowerInvariant( c ) );
+		return key.ToString();
+	}
+
+	/// <summary>Whether <paramref name="kept"/> is <paramref name="author"/>'s with a near-identical name to <paramref name="share"/>, on the same kind and target.</summary>
+	public bool IsSameName( PicassoShare kept, PicassoShare share, string author )
+	{
+		if ( kept.Author != author || kept.Kind != share.Kind || kept.Model != share.Model || kept.Target != share.Target ) return false;
+		return NameKey( kept.Name ) == NameKey( share.Name );
+	}
 
 	/// <summary>The saved library's format now.</summary>
 	public int Format => CurrentFormat;
@@ -148,6 +168,10 @@ public sealed class PicassoShareRules
 			: kind == CosmeticSkinKind ? "cosmetic skin"
 			: kind == WeaponEffectKind ? "weapon effect"
 			: kind == FinishKind ? "finish"
+			: kind == ViewModelKind ? "view model skin"
+			: kind == ViewModelEffectKind ? "view model effect"
+			: kind == PoseKind ? "pose"
+			: kind == StickerKind ? "sticker"
 			: "thing";
 		if ( !many ) return name;
 		return kind == FinishKind ? "finishes" : name + "s";
@@ -157,7 +181,10 @@ public sealed class PicassoShareRules
 	public bool IsKind( string kind ) => MostBytes( kind ) > 0;
 
 	/// <summary>Whether shares of <paramref name="kind"/> are for something (<see cref="PicassoShare.Target"/>): skins, weapon effects.</summary>
-	public bool HasTarget( string kind ) => IsSkin( kind ) || kind == WeaponEffectKind;
+	public bool HasTarget( string kind ) => IsSkin( kind ) || kind == WeaponEffectKind || IsViewModel( kind );
+
+	/// <summary>Whether <paramref name="kind"/> is a view model share: appearance code as text, made for an arms model (<see cref="PicassoShare.Target"/>, "" for any).</summary>
+	public bool IsViewModel( string kind ) => kind == ViewModelKind || kind == ViewModelEffectKind;
 
 	/// <summary>Whether <paramref name="kind"/> is a skin, a weapon's or a cosmetic's (one skin API, keyed by what it is for).</summary>
 	public bool IsSkin( string kind ) => kind == SkinKind || kind == CosmeticSkinKind;
@@ -169,8 +196,11 @@ public sealed class PicassoShareRules
 	public int MostBytes( string kind )
 	{
 		if ( kind == OutfitKind ) return MostOutfit;
+		if ( IsViewModel( kind ) ) return MostViewModel;
 		if ( IsSkin( kind ) ) return MostSmall;
 		if ( kind == EffectKind || kind == WeaponEffectKind || kind == FinishKind ) return MostSmall;
+		if ( kind == PoseKind ) return MostPose;
+		if ( kind == StickerKind ) return MostSticker;
 		return 0;
 	}
 
@@ -184,35 +214,9 @@ public sealed class PicassoShareRules
 		if ( share.Kind == OutfitKind && share.Model == "" ) return "An outfit needs the character it was made on.";
 		if ( share.Kind == SkinKind && share.Target == "" ) return "A weapon skin needs the weapon it was made on.";
 		if ( share.Kind == CosmeticSkinKind && share.Target == "" ) return "A cosmetic skin needs the cosmetic it was made on.";
+		if ( share.Kind == StickerKind && !share.Item.StartsWith( "Sticker" ) ) return "That isn't a sticker's code.";
+		if ( share.Kind == StickerKind && (share.Item.IndexOf( "http", System.StringComparison.OrdinalIgnoreCase ) >= 0 || share.Item.Contains( "://" )) ) return "Links aren't allowed: remove it to post.";
 		return "";
-	}
-
-	/// <summary>How many of <paramref name="kind"/> a player may have published (on one character, weapon or cosmetic, for outfits and skins).</summary>
-	public int MostOf( string kind )
-	{
-		if ( kind == OutfitKind ) return OutfitsPerCharacter;
-		if ( IsSkin( kind ) ) return SkinsPerTarget;
-		if ( kind == FinishKind ) return FinishesPerPlayer;
-		return EffectsPerPlayer;
-	}
-
-	/// <summary>Whether <paramref name="kept"/> counts towards the cap <paramref name="share"/>'s author meets in publishing it.</summary>
-	public bool Counts( PicassoShare kept, PicassoShare share )
-	{
-		if ( kept.Author != share.Author || kept.Kind != share.Kind ) return false;
-		if ( share.Kind == OutfitKind ) return kept.Model == share.Model;
-		if ( IsSkin( share.Kind ) ) return kept.Target == share.Target;
-		return true;
-	}
-
-	/// <summary>What a player is told who has published <paramref name="count"/> of <paramref name="kind"/>, the most.</summary>
-	public string CapReached( string kind, int count )
-	{
-		var what = kind == OutfitKind ? "outfits for this character"
-			: kind == SkinKind ? "skins for this weapon"
-			: kind == CosmeticSkinKind ? "skins for this cosmetic"
-			: KindName( kind, true );
-		return "You've published " + count + " " + what + ": take one down first.";
 	}
 
 	/// <summary>
@@ -235,7 +239,10 @@ public sealed class PicassoShareRules
 		if ( !share.IsListed() && !query.WithUnlisted ) return false;
 		if ( query.Author != "" && share.Author != query.Author ) return false;
 		if ( query.AuthorName != "" && !Has( share.AuthorName, query.AuthorName ) ) return false;
-		if ( query.Model != "" && share.Model != query.Model ) return false;
+		if ( query.Model != "" && !PicassoCharacterBinding.Same( share.Model, query.Model ) ) return false;
+		// "For my model": made on this character, or for these arms; a share made for neither fits any
+		if ( query.ForModel != "" && !PicassoCharacterBinding.Fits( share.Model, query.ForModel ) ) return false;
+		if ( query.ForArms != "" && IsViewModel( share.Kind ) && !PicassoCharacterBinding.Fits( share.Target, query.ForArms ) ) return false;
 		if ( query.Character != "" && !Has( share.Model, query.Character ) ) return false;
 		if ( query.Target != "" && share.Target != query.Target ) return false;
 		if ( query.Targets.Count > 0 && !query.Targets.Contains( share.Target ) && !HasAny( share.Items, query.Targets ) ) return false;

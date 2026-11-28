@@ -226,8 +226,13 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		var index = _effects.Library.IndexOf( _id );
 		if ( index < 0 || _event.Value == "" ) return;
 
+		// The code open on it: what was typed is kept first (the code window doesn't save until asked)
 		var editing = _effects.Editing == _id && _editor.IsOpen;
-		if ( editing ) _editor.Close();
+		if ( editing )
+		{
+			_editor.Save();
+			_editor.Close();
+		}
 		index = _effects.Library.IndexOf( _id );
 		var source = _effects.EffectSource( index );
 

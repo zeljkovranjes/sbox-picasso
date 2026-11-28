@@ -1,0 +1,175 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Stickers: the tool's panel on the paint page (picker with material chips and pages, the picked sticker's sliders)
+// and the sticker editor in its large modal (code, add buttons, chips, preview).
+
+@mixin picasso-theme
+{
+	.sticker-tool
+	{
+		position: absolute;
+		right: 24px;
+		bottom: 148px;
+		width: $page-wide;
+		flex-direction: column;
+		gap: 8px;
+		padding: 16px;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		pointer-events: all;
+		color: $text;
+	}
+
+	.sticker-head
+	{
+		flex-direction: row;
+		justify-content: space-between;
+		align-items: center;
+	}
+
+	.sticker-chips
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.sticker-chip
+	{
+		height: $hit;
+		padding: 0 12px;
+		align-items: center;
+		font-family: $font-ui;
+		font-size: $fs-kbd;
+		letter-spacing: $track;
+		border: 1px solid $line;
+		cursor: pointer;
+		transition: all $t-fast $ease-out;
+
+		&:hover { background-color: $bg-raised; }
+		&.active { border-color: $accent; background-color: $bg-raised; }
+	}
+
+	.sticker-grid
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.sticker-cell
+	{
+		width: 104px;
+		height: 104px;
+		background-color: $bg-sunken;
+		background-size: contain;
+		background-repeat: no-repeat;
+		background-position: center;
+		border: 1px solid $line;
+		cursor: pointer;
+		transition: all $t-fast $ease-out;
+
+		&:hover { border-color: $line-strong; }
+		&.chosen { border: 2px solid $accent; }
+		&.loading { opacity: 0.5; }
+		&.empty { opacity: 0; pointer-events: none; }
+	}
+
+	.sticker-edit
+	{
+		flex-direction: column;
+		gap: 4px;
+
+		&.hidden { display: none; }
+	}
+
+	.sticker-slider
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		height: $slider-row;
+
+		.dock-type { width: 64px; }
+		.picasso-slider { flex-grow: 1; }
+	}
+
+	.sticker-status
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		color: $text-2;
+	}
+
+	.sticker-editor
+	{
+		flex-direction: row;
+		gap: 24px;
+		flex-grow: 1;
+		color: $text;
+	}
+
+	.sticker-editor-left
+	{
+		flex-direction: column;
+		gap: 8px;
+		flex-grow: 1;
+	}
+
+	.sticker-editor-adds
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.sticker-code
+	{
+		min-height: 320px;
+		flex-grow: 1;
+		padding: 12px;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		background-color: $bg-sunken;
+		border: 1px solid $line;
+		white-space: pre;
+	}
+
+	.sticker-errors
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		color: $red-text;
+
+		&.hidden { display: none; }
+	}
+
+	.sticker-editor-right
+	{
+		flex-direction: column;
+		gap: 12px;
+		width: 400px;
+	}
+
+	.sticker-preview
+	{
+		width: 400px;
+		height: 400px;
+		background-color: $bg-sunken;
+		background-size: contain;
+		background-repeat: no-repeat;
+		background-position: center;
+		border: 1px solid $line;
+
+		&.loading { opacity: 0.6; }
+	}
+
+	.sticker-help
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		color: $text-2;
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

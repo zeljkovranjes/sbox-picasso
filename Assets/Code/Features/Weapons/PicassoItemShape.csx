@@ -19,6 +19,10 @@ public sealed class PicassoItemShape
 	// Corners closer than a hundredth of an inch are one
 	const float WeldUnits = 100f;
 	const long WeldOffset = 1048576L;
+	// A part's model sits this far (inches) out along its normals: the item draws a coarser level of detail from a
+	// distance, which would otherwise hide patches of the paint drawn over it (proved on a beanie: 0.4 toward the camera
+	// showed the whole stroke)
+	const float PartLift = 0.2f;
 
 	const int StageRead = 0;
 	const int StageWeld = 1;
@@ -445,8 +449,16 @@ public sealed class PicassoItemShape
 		_cursor = end;
 		if ( _cursor < _triangleCount ) return;
 
-		for ( int i = Parts.Count - 1; i >= 0; i-- )
-			if ( Parts[i].Triangles.Count == 0 ) Parts.RemoveAt( i );
+		// Parts no triangle uses go; each triangle's part number follows the parts that stay
+		var remap = new int[Parts.Count];
+		var kept = 0;
+		for ( int i = 0; i < Parts.Count; i++ ) remap[i] = Parts[i].Triangles.Count == 0 ? -1 : kept++;
+		if ( kept < Parts.Count )
+		{
+			for ( int i = Parts.Count - 1; i >= 0; i-- )
+				if ( Parts[i].Triangles.Count == 0 ) Parts.RemoveAt( i );
+			for ( int t = 0; t < _triangleCount; t++ ) _trianglePart[t] = remap[_trianglePart[t]];
+		}
 		_map = new int[_vertices.Length];
 		_mapStamp = new int[_vertices.Length];
 		_stage = StageBuild;
@@ -520,7 +532,9 @@ public sealed class PicassoItemShape
 		{
 			_mapStamp[vertex] = stamp;
 			_map[vertex] = corners.Count;
-			corners.Add( _vertices[vertex] );
+			var corner = _vertices[vertex];
+			corner.Position = corner.Position + corner.Normal * PartLift;
+			corners.Add( corner );
 		}
 		return _map[vertex];
 	}
@@ -558,13 +572,24 @@ public sealed class PicassoItemShape
 
 	/// <summary>
 	/// The index of the part that the ray from <paramref name="from"/> along <paramref name="along"/> (both in the
-	/// model's own space) meets first among those <paramref name="bodyGroups"/> shows, or -1 when it misses them. Tests
-	/// part bounds, then each run of <see cref="ChunkSize"/> triangles' bounds, then only those runs' triangles (each
-	/// first by its bounding sphere): a few tens of thousands of instructions on the physgun's 27,000 triangles.
+	/// model's own space) meets first among those <paramref name="bodyGroups"/> shows, or -1 when it misses them.
 	/// </summary>
 	public int PartAt( Vector3 from, Vector3 along, ulong bodyGroups )
 	{
-		if ( !Ready || _spheres is null ) return -1;
+		var hit = HitAt( from, along, bodyGroups );
+		return hit is null ? -1 : hit.Part;
+	}
+
+	/// <summary>
+	/// Where the ray from <paramref name="from"/> along <paramref name="along"/> (both in the model's own space) first
+	/// meets a part <paramref name="bodyGroups"/> shows: the part, the triangle, the point and its texture coordinate;
+	/// null when it misses them. Tests part bounds, then each run of <see cref="ChunkSize"/> triangles' bounds, then
+	/// only those runs' triangles (each first by its bounding sphere): a few tens of thousands of instructions on the
+	/// physgun's 27,000 triangles.
+	/// </summary>
+	public PicassoItemShapeHit HitAt( Vector3 from, Vector3 along, ulong bodyGroups )
+	{
+		if ( !Ready || _spheres is null ) return null;
 		var d = along.Normal;
 		var ox = from.x;
 		var oy = from.y;
@@ -574,6 +599,7 @@ public sealed class PicassoItemShape
 		var iz = MathF.Abs( d.z ) < 0.000001f ? float.MaxValue : 1f / d.z;
 
 		var found = -1;
+		var foundTriangle = -1;
 		var nearest = float.MaxValue;
 		for ( int p = 0; p < Parts.Count; p++ )
 		{
@@ -617,11 +643,49 @@ public sealed class PicassoItemShape
 					if ( distance <= 0f || distance >= nearest ) continue;
 					nearest = distance;
 					found = p;
+					foundTriangle = triangles[i];
 				}
 			}
 		}
-		return found;
+		if ( found < 0 ) return null;
+
+		var hit = new PicassoItemShapeHit();
+		hit.Part = found;
+		hit.Triangle = foundTriangle;
+		hit.Distance = nearest;
+		hit.Point = from + d * nearest;
+		hit.Uv = UvAt( foundTriangle, hit.Point );
+		return hit;
 	}
+
+	/// <summary>Corner <paramref name="corner"/> (0 to 2) of triangle <paramref name="triangle"/>, in the model's space.</summary>
+	public Vector3 CornerAt( int triangle, int corner )
+	{
+		var at = triangle * 9 + corner * 3;
+		return new Vector3( _corners[at], _corners[at + 1], _corners[at + 2] );
+	}
+
+	/// <summary>The texture coordinate of corner <paramref name="corner"/> of triangle <paramref name="triangle"/> (its first set, as made: it may run past 0 to 1).</summary>
+	public Vector2 CornerUv( int triangle, int corner )
+	{
+		var vertex = Corner( triangle, corner );
+		if ( vertex < 0 ) return Vector2.Zero;
+		var uv = _vertices[vertex].TexCoord0;
+		return new Vector2( uv.x, uv.y );
+	}
+
+	/// <summary>The texture coordinate at <paramref name="point"/> (model space) on triangle <paramref name="triangle"/>.</summary>
+	public Vector2 UvAt( int triangle, Vector3 point )
+	{
+		var weights = PicassoItemTriangles.Weights( point, CornerAt( triangle, 0 ), CornerAt( triangle, 1 ), CornerAt( triangle, 2 ) );
+		return PicassoItemTriangles.Uv( weights, CornerUv( triangle, 0 ), CornerUv( triangle, 1 ), CornerUv( triangle, 2 ) );
+	}
+
+	/// <summary>The part triangle <paramref name="triangle"/> belongs to (an index into <see cref="Parts"/>), or -1.</summary>
+	public int PartOf( int triangle ) => !Ready || triangle < 0 || triangle >= _triangleCount ? -1 : _trianglePart[triangle];
+
+	/// <summary>How many triangles the model has (its most detailed level).</summary>
+	public int TriangleCount => _triangleCount;
 
 	/// <summary>How far along the ray it enters the box <paramref name="min"/>–<paramref name="max"/> (0 from inside), or -1 when it misses.</summary>
 	public static float Enters( Vector3 from, Vector3 along, Vector3 min, Vector3 max )

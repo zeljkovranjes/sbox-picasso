@@ -57,6 +57,6 @@ public sealed class PicassoCalloutSettings
 	/// <summary>The flat run of the leader line from its elbow into the label.</summary>
 	[Property, Range( 0f, 60f )] public float TailLength { get; set; } = 12f;
 
-	/// <summary>How thick a leader line is (the spec's world labels: 2px).</summary>
-	[Property, Range( 1f, 10f )] public float LineThickness { get; set; } = 2f;
+	/// <summary>How thick a leader line is, in px (a hairline).</summary>
+	[Property, Range( 1f, 10f )] public float LineThickness { get; set; } = 1f;
 }

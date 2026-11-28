@@ -1,7 +1,8 @@
 /// <summary>
 /// Takes the game camera while the menu is open: points it at your character, hides your first-person arms, the
-/// weapon's crosshair and the HUD, and stops mouse look. The weapon in your character's hands stays in view.
-/// Remembers how each of those was, and puts every one back on release.
+/// weapon's crosshair and the HUD, and stops mouse look. The weapon in your character's hands stays in view. In the
+/// View model section it turns to your view model standing on the stage in your place, or looks through your eyes
+/// there (<see cref="Hands"/>). Remembers how each of those was, and puts every one back on release.
 /// </summary>
 public sealed class PicassoMenuCamera
 {
@@ -30,6 +31,18 @@ public sealed class PicassoMenuCamera
 	bool _hadWeaponHudHidden;
 	bool _hadCosmeticsHidden;
 	float _hudOpacity;
+	// Where your character stands while the menu is open: it doesn't walk or slide on (held horizontally; it can
+	// still settle onto the ground)
+	Vector3 _heldAt;
+	// Your view model on the stage in your place (the View model section, a view model try-on): drawn, the camera
+	// round it (its start is home for Home) or in your eyes there (first person in the studio: turning looks round)
+	bool _hands;
+	bool _eye;
+	Vector3 _handsTarget;
+	float _handsDistance;
+	float _handsYaw;
+	float _handsPitch;
+	Vector3 _eyeAt;
 
 	PicassoMenuOrbit _orbit = new PicassoMenuOrbit();
 
@@ -54,6 +67,8 @@ public sealed class PicassoMenuCamera
 		_player.UseCameraControls = false;
 		_player.UseLookControls = false;
 		_player.ThirdPerson = true;
+		_heldAt = _player.WorldPosition;
+		Hold();
 
 		var tags = _camera.RenderExcludeTags;
 		_hadViewModelHidden = tags.Has( ViewModelTag );
@@ -71,13 +86,53 @@ public sealed class PicassoMenuCamera
 			_hud.Opacity = 0f;
 		}
 
-		// In front of the character, turned round to look back at it
-		_orbit.Target = _player.WorldPosition + Vector3.Up * settings.LookHeight;
+		// In front of the character, turned round to look back at it, far enough away for all of it to show
+		_orbit.Target = _player.WorldPosition + Vector3.Up * (CharacterHeight() * 0.5f);
 		_orbit.Yaw = _player.EyeAngles.yaw + 180f + settings.Yaw;
 		_orbit.Pitch = settings.Pitch;
-		_orbit.Distance = settings.Distance;
+		_orbit.Distance = HomeDistance( settings );
 
+		_hands = false;
+		_eye = false;
 		IsHeld = true;
+	}
+
+	/// <summary>Whether the camera looks through your eyes on the stage (<see cref="Hands"/>).</summary>
+	public bool IsEye => IsHeld && _eye;
+
+	/// <summary>
+	/// Your view model on the stage in your place (<paramref name="on"/>): the camera draws it and flies round it, to
+	/// look at <paramref name="pivot"/> from <paramref name="yaw"/> degrees off where your eyes look
+	/// (<paramref name="eyeTurn"/>) and <paramref name="pitch"/> down, far enough for a sphere of
+	/// <paramref name="radius"/> inches with <paramref name="fit"/> room; Home flies back there. With
+	/// <paramref name="eye"/> it flies into your eyes (<paramref name="eyeAt"/>) instead: first person in the studio,
+	/// where turning looks round and sliding or zooming do nothing. Off: back to your character as it was before. Call
+	/// every frame; it flies only on a change. Release ends it.
+	/// </summary>
+	public void Hands( bool on, bool eye, Vector3 pivot, float radius, Vector3 eyeAt, Rotation eyeTurn, float yaw, float pitch, float fit, float seconds )
+	{
+		if ( !IsHeld ) return;
+		eye = on && eye;
+		var look = eyeTurn.Angles();
+		_handsTarget = pivot;
+		_handsDistance = HandsDistance( radius, fit );
+		_handsYaw = look.yaw + yaw;
+		_handsPitch = pitch;
+		_eyeAt = eyeAt;
+		if ( on == _hands && eye == _eye ) return;
+
+		if ( on != _hands && _camera.IsValid() ) _camera.RenderExcludeTags.Set( ViewModelTag, !on );
+		_hands = on;
+		_eye = eye;
+		if ( !on ) ClearFocus( seconds );
+		else if ( eye ) FocusOn( eyeAt, 0f, look.yaw, look.pitch, seconds );
+		else FocusOn( _handsTarget, _handsDistance, _handsYaw, _handsPitch, seconds );
+	}
+
+	// How far the camera stands from a sphere of radius inches for it to fill 1/fit of the view's height
+	float HandsDistance( float radius, float fit )
+	{
+		return MathF.Max( radius * fit / MathF.Tan( HalfVerticalFov() ), 1f );
 	}
 
 	/// <summary>Puts the camera, controls, tags and HUD back as they were before <see cref="Take"/>.</summary>
@@ -104,6 +159,8 @@ public sealed class PicassoMenuCamera
 			tags.Set( WeaponHudTag, _hadWeaponHudHidden );
 			tags.Set( CosmeticsTag, _hadCosmeticsHidden );
 		}
+		_hands = false;
+		_eye = false;
 
 		if ( _hud.IsValid() )
 			_hud.Opacity = _hudOpacity;
@@ -123,8 +180,19 @@ public sealed class PicassoMenuCamera
 	public void ResetView( PicassoMenuCameraSettings settings )
 	{
 		if ( !IsHeld || !_player.IsValid() ) return;
+		// Your view model on the stage: back to its start, or, through your eyes, looking straight ahead
+		if ( _hands && _eye )
+		{
+			Fly( _eyeAt, 0f, _orbit.Yaw, 0f, settings.FlightSeconds );
+			return;
+		}
+		if ( _hands )
+		{
+			Fly( _handsTarget, _handsDistance, _handsYaw, _handsPitch, settings.FlightSeconds );
+			return;
+		}
 		_hasHome = false;
-		Fly( _player.WorldPosition + Vector3.Up * settings.LookHeight, settings.Distance, _player.EyeAngles.yaw + 180f + settings.Yaw, settings.Pitch, settings.FlightSeconds );
+		Fly( _player.WorldPosition + Vector3.Up * (CharacterHeight() * 0.5f), HomeDistance( settings ), _player.EyeAngles.yaw + 180f + settings.Yaw, settings.Pitch, settings.FlightSeconds );
 	}
 
 	/// <summary>
@@ -144,6 +212,13 @@ public sealed class PicassoMenuCamera
 
 		// Your hand on the camera ends a flight
 		_flying = false;
+		// Through your eyes: turning looks round from them; nothing else moves them
+		if ( _eye )
+		{
+			if ( drag != PicassoMenuDrag.Turn ) return;
+			_orbit.Target = _eyeAt;
+			_orbit.Distance = 0f;
+		}
 		if ( drag == PicassoMenuDrag.Turn ) _orbit.Turn( pixels, settings.TurnSpeed );
 		else if ( drag == PicassoMenuDrag.Slide ) _orbit.Slide( pixels, InchesPerPixel() );
 		// Dragging up comes nearer, as in Blender
@@ -153,6 +228,7 @@ public sealed class PicassoMenuCamera
 	/// <summary>Moves nearer or further by wheel notches; negative is nearer.</summary>
 	public void Zoom( float notches, PicassoMenuCameraSettings settings )
 	{
+		if ( _eye ) return;
 		_flying = false;
 		_orbit.Zoom( notches, settings.ZoomStep, settings.MinDistance, settings.MaxDistance );
 	}
@@ -259,7 +335,9 @@ public sealed class PicassoMenuCamera
 	/// </summary>
 	public void Apply()
 	{
-		if ( !IsHeld || !_camera.IsValid() ) return;
+		if ( !IsHeld ) return;
+		Hold();
+		if ( !_camera.IsValid() ) return;
 
 		// During a flight the sideways shift rides the same curve, so the whole move is one glide
 		if ( _flying )
@@ -277,7 +355,48 @@ public sealed class PicassoMenuCamera
 	// How far the world at the pivot moves for one pixel, so a slide keeps the pivot under the mouse
 	float InchesPerPixel()
 	{
-		var halfFov = _camera.FieldOfView * 0.5f * MathF.PI / 180f;
-		return 2f * _orbit.Distance * MathF.Tan( halfFov ) / Screen.Height;
+		return 2f * _orbit.Distance * MathF.Tan( HalfVerticalFov() ) / Screen.Height;
+	}
+
+	// Half the camera's vertical field of view, in radians (its field of view can be set on either axis)
+	float HalfVerticalFov()
+	{
+		var half = _camera.FieldOfView * 0.5f * MathF.PI / 180f;
+		if ( _camera.FovAxis == CameraComponent.Axis.Horizontal && Screen.Width > 0f )
+			half = MathF.Atan( MathF.Tan( half ) * Screen.Height / Screen.Width );
+		return half;
+	}
+
+	// Your character's height in inches: its model's height at its scale (72 without a model)
+	float CharacterHeight()
+	{
+		var body = _player.IsValid() ? _player.Renderer : null;
+		if ( !body.IsValid() || body.Model is null ) return 72f;
+		var height = body.Model.Bounds.Size.z * body.WorldScale.z;
+		return height > 1f ? height : 72f;
+	}
+
+	// How far the start stands from your character's middle so the top of its head is Headroom of the screen's height
+	// under the top edge. Seen from above at the start's pitch, the head is the nearer end, so it decides: the head's
+	// offset from the middle, half the height h, makes an angle with the view whose tangent is
+	// (h/2 · cos pitch) / (d − h/2 · sin pitch), and that must equal (1 − 2 · Headroom) · tan(half the vertical view)
+	float HomeDistance( PicassoMenuCameraSettings settings )
+	{
+		var half = CharacterHeight() * 0.5f;
+		var pitch = settings.Pitch * MathF.PI / 180f;
+		var reach = (1f - 2f * Math.Clamp( settings.Headroom, 0f, 0.4f )) * MathF.Tan( HalfVerticalFov() );
+		return MathF.Max( half * (MathF.Cos( pitch ) / reach + MathF.Sin( pitch )), settings.MinDistance );
+	}
+
+	// Stops your character where the menu found it: no walking on, no sliding with the speed it had
+	void Hold()
+	{
+		if ( !_player.IsValid() ) return;
+		_player.WishVelocity = Vector3.Zero;
+		var body = _player.Body;
+		if ( body.IsValid() ) body.Velocity = body.Velocity.WithX( 0f ).WithY( 0f );
+		var at = _player.WorldPosition;
+		if ( MathF.Abs( at.x - _heldAt.x ) > 0.01f || MathF.Abs( at.y - _heldAt.y ) > 0.01f )
+			_player.WorldPosition = new Vector3( _heldAt.x, _heldAt.y, at.z );
 	}
 }

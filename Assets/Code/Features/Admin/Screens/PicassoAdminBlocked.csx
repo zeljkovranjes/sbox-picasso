@@ -34,7 +34,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 		_which.Add( Things, "Things", "Shares, cosmetics, categories and weapons blocked here" );
 		_which.Add( AuthorsList, "Authors", "Authors whose work is hidden here" );
 		_which.Add( PlayersList, "Players", "Players with something turned off" );
-		_which.Add( AddList, "Add", "Block a cosmetic, a category or skins on a weapon" );
+		_which.Add( AddList, "Add", "Block a cosmetic, a category, skins on a weapon, a prop or a game's props" );
 		_which.Set( Things );
 		System.Action<string> which = value =>
 		{
@@ -48,6 +48,8 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 		_addKind.Add( PicassoAdminItemKind.Cosmetic, "Cosmetic", "" );
 		_addKind.Add( PicassoAdminItemKind.CosmeticCategory, "Category", "" );
 		_addKind.Add( PicassoAdminItemKind.Weapon, "Weapon skins", "" );
+		_addKind.Add( PicassoAdminItemKind.Prop, "Prop", "A posing prop: type its model path in the search box" );
+		_addKind.Add( PicassoAdminItemKind.Mount, "Game props", "Every posing prop of a mounted game" );
 		_addKind.Set( PicassoAdminItemKind.Cosmetic );
 		_addKind.Changed = which;
 		var forRow = _addBar.AddChild<Sandbox.UI.Panel>( "admin-for" );
@@ -62,9 +64,11 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 		System.Action<int> picked = page =>
 		{
 			_page = page;
+			PicassoUiMemory.SetNumber( "server/page/blocked", page );
 			Refresh();
 		};
 		_pager.Picked = picked;
+		_page = PicassoUiMemory.GetNumber( "server/page/blocked", 0 );
 	}
 
 	public override bool Turn( int pages ) => _pager.Turn( pages );
@@ -97,7 +101,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 	{
 		if ( _which.Value == AuthorsList ) return "No authors are hidden. Hide one from a player's controls or a reported share.";
 		if ( _which.Value == PlayersList ) return "Nobody has anything turned off.";
-		if ( _which.Value == AddList ) return "Search for a cosmetic, a category or a weapon above.";
+		if ( _which.Value == AddList ) return _addKind.Value == PicassoAdminItemKind.Prop ? "Type a prop's model path in the search box, e.g. mount://hl2/models/props_c17/chair01.mdl.vmdl." : "Search for a cosmetic, a category, a weapon or a game above.";
 		return "Nothing is blocked. Block a share from Workshop, something a player wears from their controls, or a cosmetic or weapon from Add.";
 	}
 
@@ -122,7 +126,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 			var block = found[i];
 			var whom = block.Player == "" ? "everyone" : "one player";
 			var via = block.Origin != "" ? ", hidden with its author" : "";
-			var detail = PicassoAdminItemKind.Title( block.Kind ) + " · for " + whom + via + " · " + PicassoAdminDuration.Left( block.Until, now );
+			var detail = PicassoAdminItemKind.Title( block.Kind ) + " for " + whom + via + ", " + PicassoAdminDuration.Left( block.Until, now );
 			var row = _list.AddChild( new PicassoAdminListRow( "", PicassoAdminModeration.Glyph( block.Kind ), block.Name == "" ? block.Key : block.Name, detail ) );
 			var kind = block.Kind;
 			var key = block.Key;
@@ -130,7 +134,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 			var name = block.Name;
 			System.Action unblock = () => Server.Edits.UnblockItem( kind, key, player, name );
 			// A block an author filter made goes with the filter
-			if ( block.Origin == "" ) row.AddAction( "lock_open", "Unblock", unblock );
+			if ( block.Origin == "" ) row.AddAction( "unlock", "Unblock", unblock );
 		}
 		return found.Count;
 	}
@@ -148,13 +152,13 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 			if ( !OnPage( i ) ) continue;
 			var filter = found[i];
 			var kinds = filter.Kinds.Count == 0 ? "everything" : string.Join( ", ", filter.Kinds );
-			var row = _list.AddChild( new PicassoAdminListRow( filter.Author, "", filter.AuthorName, "Hidden: " + kinds + " · " + PicassoAdminDuration.Left( filter.Until, now ) ) );
+			var row = _list.AddChild( new PicassoAdminListRow( filter.Author, "", filter.AuthorName, "Hidden: " + kinds + ", " + PicassoAdminDuration.Left( filter.Until, now ) ) );
 			var author = filter.Author;
 			var name = filter.AuthorName;
 			System.Action open = () => Owner.OpenPlayer( author, name );
 			row.Opened = open;
 			System.Action lift = () => Server.Edits.Unfilter( author, name );
-			row.AddAction( "visibility", "Show their work again", lift );
+			row.AddAction( "preview", "Show their work again", lift );
 		}
 		return found.Count;
 	}
@@ -184,7 +188,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 			var player = players[i];
 			var name = names[player];
 			var here = Server.Find( player ) is not null ? "here" : "not here";
-			var row = _list.AddChild( new PicassoAdminListRow( player, "", name, counts[player] + " turned off · " + here ) );
+			var row = _list.AddChild( new PicassoAdminListRow( player, "", name, counts[player] + " turned off, " + here ) );
 			System.Action open = () => Owner.OpenPlayer( player, name );
 			row.Opened = open;
 			System.Action giveBack = () => Server.Edits.LiftAll( player, name );
@@ -200,6 +204,8 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 		var keys = new List<string>();
 		var titles = new List<string>();
 		if ( kind == PicassoAdminItemKind.Weapon ) AddWeapons( keys, titles );
+		else if ( kind == PicassoAdminItemKind.Prop ) AddProp( keys, titles );
+		else if ( kind == PicassoAdminItemKind.Mount ) AddMounts( keys, titles );
 		else AddCosmetics( kind == PicassoAdminItemKind.CosmeticCategory, keys, titles );
 		_page = PicassoAdminPaging.Clamp( _page, keys.Count );
 
@@ -247,6 +253,32 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 			if ( !Matches( title + " " + key ) ) continue;
 			keys.Add( key );
 			titles.Add( title );
+		}
+	}
+
+	// A prop is typed in the search box by its model path
+	void AddProp( List<string> keys, List<string> titles )
+	{
+		var path = _query.Trim();
+		if ( !PicassoAdminModelRule.IsModelPath( path ) ) return;
+		keys.Add( path );
+		titles.Add( PicassoCharacterName.Of( path ) );
+	}
+
+	// The mounted games known (the model selector's list), or one typed by its ident
+	void AddMounts( List<string> keys, List<string> titles )
+	{
+		foreach ( var game in Server.Games )
+		{
+			if ( game is null || !PicassoAdminModelRule.IsWord( game.Ident ) || !Matches( game.Title + " " + game.Ident ) ) continue;
+			keys.Add( game.Ident );
+			titles.Add( (game.Title ?? "") != "" ? game.Title : game.Ident );
+		}
+		var typed = _query.Trim();
+		if ( PicassoAdminModelRule.IsWord( typed ) && !keys.Contains( typed ) )
+		{
+			keys.Add( typed );
+			titles.Add( typed );
 		}
 	}
 

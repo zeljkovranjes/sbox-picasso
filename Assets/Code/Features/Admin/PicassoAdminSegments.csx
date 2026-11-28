@@ -1,5 +1,5 @@
 /// <summary>
-/// A segmented control: a row of equal cells, one picked (cream text, a 2px gold underline). For two to five choices
+/// A segmented control: a row of equal cells, one picked (full white with a 1px line under it, the rest at half strength). For two to five choices
 /// instead of a dropdown. Values are strings; picking one tells <see cref="Changed"/>.
 /// </summary>
 public sealed class PicassoAdminSegments : Sandbox.UI.Panel

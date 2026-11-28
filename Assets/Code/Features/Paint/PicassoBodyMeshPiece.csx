@@ -7,6 +7,9 @@
 public sealed class PicassoBodyMeshPiece
 {
 	public string Name { get; set; } = "";
+
+	/// <summary>Its place among the model's pieces.</summary>
+	public int Index { get; set; }
 	public ulong GroupMask { get; set; }
 	public int GroupPart { get; set; }
 	public string Layer { get; set; } = "";
@@ -23,6 +26,9 @@ public sealed class PicassoBodyMeshPiece
 	public bool Ready { get; set; }
 
 	public List<PicassoBodyMeshBucket> Buckets { get; set; } = new List<PicassoBodyMeshBucket>();
+
+	/// <summary>Its buckets again, by the bone they follow, each bone's inside one sphere.</summary>
+	public List<PicassoBodyMeshBoneGroup> Bones { get; set; } = new List<PicassoBodyMeshBoneGroup>();
 
 	/// <summary>Whether a renderer showing <paramref name="mask"/> (its BodyGroups) draws it.</summary>
 	public bool ShownBy( ulong mask ) => (GroupMask & mask) != 0UL;

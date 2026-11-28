@@ -1,31 +1,44 @@
 /// <summary>
 /// The paint over one skin material (the citizen's body, or one head): a picture laid out as that material's
-/// texture, transparent where nothing is painted, shown through a translucent material copied from a hair cap's (lit,
-/// drawn over the skin the way a cap is). The pixels live in script memory for blending and in a bitmap the texture
-/// is uploaded from, once a frame at most. Strokes are kept to one part by the part mask: each texel's part, drawn
-/// from the body's triangles (see <see cref="PicassoBodyMesh.DrawParts"/>).
+/// texture, transparent where nothing is painted, shown through a copy of the addon's paint material
+/// (<c>materials/picasso_paint.vmat</c>, Picasso's paint shader: lit and translucent, with the finish maps' slots and
+/// the shaders' level of detail; drawn over the skin the way a hair cap is). It is kept as strokes (<see cref="Strokes"/>, the same vector strokes items
+/// keep, each on its body part) over a base picture (<see cref="PicassoPaintRaster.Base"/>: paint saved before strokes
+/// were kept, or an imported picture), played into the pixels (<see cref="PicassoPaintRaster"/>, where every dab lands)
+/// and copied to a bitmap the texture is uploaded from, the changed rectangle only, once a frame at most. A stroke
+/// edited is drawn again over its rectangle only (<see cref="Rerender"/>), a share a frame, the picture shown unchanged
+/// until done. Strokes are kept to one part by the part mask: each texel's part, drawn from the body's triangles (see
+/// <see cref="PicassoBodyMesh.DrawParts"/>). Strokes with a finish add the finish maps
+/// (<see cref="PicassoPaintFinishMaps"/>).
 /// </summary>
 public sealed class PicassoPaintLayer
 {
 	/// <summary>The picture's width and height, in texels.</summary>
 	public const int Size = 512;
-	// A lit, translucent skin-side material: the citizen's hair caps lie on the scalp exactly this way
+	// Picasso's lit, translucent paint material whose metalness, glow and normal maps are slots of its own: a texture
+	// set at run time only reaches the shader for slots the material file declares
+	const string PaintMaterial = "materials/picasso_paint.vmat";
+	// The engine's own hair cap material, the paint material's model: what paint is drawn with (without finishes) where
+	// the addon's material isn't (a player whose game lacks the addon's files), never the error material
 	const string CapMaterial = "models/citizen_clothes/hair/hair_longbob/textures/hair_longbob_cap.vmat";
-	const float PaintedAlpha = 0.004f;
 
 	string _key;
-	Color[] _pixels;
+	PicassoPaintRaster _raster;
+	PicassoPaintReplay _replay = new PicassoPaintReplay();
+	PicassoPaintFinishMaps _maps;
 	Bitmap _bitmap;
 	Texture _texture;
 	Material _material;
-	Color32[] _mask;
-	bool _dirty;
+	// Strokes waiting for the part mask before they are played (a layer loaded before the body was read); meanwhile
+	// the saved finished picture shows, and its surface is what is saved and sent
+	bool _waiting;
+	byte[] _waitingChannels;
 
 	/// <param name="key">The material's file name, lower case (e.g. "body_mode_dark_03").</param>
 	public PicassoPaintLayer( string key )
 	{
 		_key = key;
-		_pixels = new Color[Size * Size];
+		_raster = new PicassoPaintRaster( Size );
 		_bitmap = new Bitmap( Size, Size );
 		_bitmap.Clear( Color.Transparent );
 		_texture = _bitmap.ToTexture( false );
@@ -37,224 +50,217 @@ public sealed class PicassoPaintLayer
 	/// <summary>The material that shows it, put over the skin by <see cref="PicassoPaintOverlay"/>.</summary>
 	public Material Look => _material;
 
+	/// <summary>Where its dabs land: the pixels, stroke ids, surface and the part mask.</summary>
+	public PicassoPaintRaster Raster => _raster;
+
+	/// <summary>Its strokes, oldest first (each one's id in <see cref="PicassoPaintRaster.Ids"/> is its place plus one).</summary>
+	public List<PicassoItemPaintStroke> Strokes { get; set; } = new List<PicassoItemPaintStroke>();
+
 	/// <summary>Whether it has its part mask yet: strokes wait for it.</summary>
-	public bool HasMask => _mask is not null;
+	public bool HasMask => _raster.Mask is not null;
 
 	/// <summary>Whether anything is painted: set by every stroke, worked out again by <see cref="Recount"/>.</summary>
-	public bool HasPaint { get; private set; }
+	public bool HasPaint => _raster.HasPaint || Strokes.Count > 0;
 
-	/// <summary>The pixels, for reading (a copy is <see cref="Snapshot"/>).</summary>
-	public Color[] Pixels => _pixels;
+	/// <summary>Whether strokes are being drawn again (an edit, an undo, a load).</summary>
+	public bool Busy => _replay.Busy || _waiting;
+
+	/// <summary>The pixels, for reading.</summary>
+	public Color[] Pixels => _raster.Pixels;
 
 	/// <summary>Each texel's part in its red channel (see <see cref="PartAt"/>), or null without a mask. For reading.</summary>
-	public Color32[] PartMask => _mask;
+	public Color32[] PartMask => _raster.Mask;
 
 	/// <summary>The part of the texel at <paramref name="x"/>, <paramref name="y"/> (0 where no triangle lies), or -1 without a mask.</summary>
-	public int PartAt( int x, int y ) => _mask is null ? -1 : _mask[y * Size + x].r;
+	public int PartAt( int x, int y ) => _raster.Mask is null ? -1 : _raster.Mask[y * Size + x].r;
 
-	/// <summary>Takes the part mask, drawn into a bitmap of <see cref="Size"/>.</summary>
-	public void SetMask( Bitmap parts ) => _mask = parts.GetPixels32();
-
-	/// <summary>
-	/// Lays one dab of <paramref name="brush"/> at texture coordinate <paramref name="uv"/>, <paramref name="radius"/>
-	/// texels wide, only on texels of <paramref name="part"/>: a covering disc, or for the spray a scatter of fine dots
-	/// over it; the eraser takes paint away instead.
-	/// </summary>
-	public void Stamp( Vector2 uv, float radius, PicassoPaintBrush brush, int part, System.Random random )
+	/// <summary>Takes the part mask, drawn into a bitmap of <see cref="Size"/>; strokes waiting for it are played.</summary>
+	public void SetMask( Bitmap parts )
 	{
-		if ( _mask is null ) return;
-
-		var x = Wrap( uv.x ) * Size;
-		var y = Wrap( uv.y ) * Size;
-		var colour = brush.Colour();
-		var tool = brush.Tool;
-
-		if ( tool.Glows )
-		{
-			// A soft halo of the colour, then a bright core a third as wide
-			Disc( x, y, radius, radius * 0.1f, colour, tool.Flow, false, part );
-			var core = radius * 0.32f;
-			Disc( x, y, core, core * 0.6f, brush.GlowCore(), 0.9f, false, part );
-			return;
-		}
-
-		if ( !tool.Scatters )
-		{
-			Disc( x, y, radius, brush.Core( radius ), colour, tool.Flow, tool.Erases, part );
-			return;
-		}
-
-		// The spray: dots thinning out toward the rim, each a texel or two wide
-		var dots = (int)Math.Clamp( radius * radius * 0.12f, 3f, 80f );
-		for ( int i = 0; i < dots; i++ )
-		{
-			var angle = (float)random.NextDouble() * MathF.PI * 2f;
-			var along = radius * MathF.Sqrt( (float)random.NextDouble() );
-			var size = 0.7f + (float)random.NextDouble() * 0.9f;
-			Disc( x + MathF.Cos( angle ) * along, y + MathF.Sin( angle ) * along, size, size, colour, tool.Flow, false, part );
-		}
+		_raster.Mask = parts.GetPixels32();
+		if ( _waiting ) Rebuild();
 	}
 
-	/// <summary>Paints the whole of <paramref name="part"/> in <paramref name="colour"/>.</summary>
-	public void Fill( int part, Color colour )
-	{
-		if ( _mask is null ) return;
-		var solid = new Color( colour.r, colour.g, colour.b, 1f );
-		for ( int i = 0; i < _pixels.Length; i++ )
-			if ( _mask[i].r == part ) _pixels[i] = solid;
-		Refresh();
-		HasPaint = true;
-	}
-
-	/// <summary>Takes all paint off <paramref name="part"/>; true when there was some.</summary>
+	/// <summary>Takes all paint off <paramref name="part"/>: its strokes and its base paint; true when there was some.</summary>
 	public bool ClearPart( int part )
 	{
-		if ( _mask is null ) return false;
-
-		// One pass over the texels (the instruction budget allows few): clears the part and sees what paint is left
-		var cleared = false;
-		var left = false;
-		for ( int i = 0; i < _pixels.Length; i++ )
+		if ( _raster.Mask is null ) return false;
+		var had = false;
+		for ( int i = Strokes.Count - 1; i >= 0; i-- )
 		{
-			var alpha = _pixels[i].a;
-			if ( alpha <= 0f ) continue;
-			if ( _mask[i].r != part )
-			{
-				if ( alpha > PaintedAlpha ) left = true;
-				continue;
-			}
-			_pixels[i] = Color.Transparent;
-			cleared = true;
+			if ( Strokes[i].Part != part ) continue;
+			had = true;
 		}
-		if ( cleared ) Refresh();
-		HasPaint = left;
-		return cleared;
+		if ( had )
+		{
+			var kept = new List<PicassoItemPaintStroke>();
+			foreach ( var stroke in Strokes )
+				if ( stroke.Part != part ) kept.Add( stroke );
+			Strokes = kept;
+		}
+		var cleared = _raster.ClearPart( part );
+		if ( had ) Rebuild();
+		return had || cleared;
 	}
 
-	/// <summary>Takes all paint off.</summary>
+	/// <summary>Takes all paint off, base and strokes.</summary>
 	public void ClearAll()
 	{
-		_pixels = new Color[Size * Size];
-		Refresh();
-		HasPaint = false;
-	}
-
-	/// <summary>A copy of the pixels, to undo back to.</summary>
-	public Color[] Snapshot() => _pixels.ToArray();
-
-	/// <summary>Puts back pixels from <see cref="Snapshot"/>.</summary>
-	public void Restore( Color[] pixels )
-	{
-		_pixels = pixels;
-		Refresh();
-		Recount();
+		_replay.Stop();
+		_waiting = false;
+		Strokes = new List<PicassoItemPaintStroke>();
+		_raster.ClearAll();
 	}
 
 	/// <summary>Works out again whether anything is painted (a stroke of the eraser may have taken it all).</summary>
-	public void Recount()
+	public void Recount() => _raster.Recount();
+
+	/// <summary>Draws the whole layer again from its base and strokes (a share a frame; at once without strokes).</summary>
+	public void Rebuild()
 	{
-		HasPaint = false;
-		for ( int i = 0; i < _pixels.Length; i++ )
+		if ( _raster.Mask is null && Strokes.Count > 0 )
 		{
-			if ( _pixels[i].a <= PaintedAlpha ) continue;
-			HasPaint = true;
+			_waiting = true;
 			return;
 		}
+		_waiting = false;
+		_waitingChannels = null;
+		_replay.Whole( _raster, Strokes, 0 );
 	}
 
-	/// <summary>Uploads the picture to the texture if it changed since.</summary>
+	/// <summary>Draws the rectangle (texels inclusive) again from the strokes as they are now.</summary>
+	public void Rerender( int left, int top, int right, int bottom )
+	{
+		if ( _raster.Mask is null ) return;
+		_replay.Rect( _raster, Strokes, 0, left, top, right, bottom );
+	}
+
+	/// <summary>Gives the stroke ids new numbers after an edit removed or moved a stroke (a share a frame, before <see cref="Rerender"/>'s drawing).</summary>
+	public void Renumber( int[] map ) => _replay.Renumber( _raster, map );
+
+	/// <summary>A frame's drawing again, about <paramref name="texels"/> texels.</summary>
+	public void Step( float texels ) => _replay.Step( texels );
+
+	/// <summary>Draws everything waiting now.</summary>
+	public void Finish()
+	{
+		if ( !_waiting ) _replay.Finish();
+	}
+
+	/// <summary>
+	/// Uploads what changed of the picture since (nothing while strokes are drawn again) and draws a frame's share of
+	/// the finish maps.
+	/// </summary>
 	public void Upload()
 	{
-		if ( !_dirty ) return;
-		_dirty = false;
-		_texture.Update( _bitmap );
+		_maps?.Step();
+		if ( Busy ) return;
+		if ( _raster.Channels is not null && _maps is null )
+		{
+			_maps = new PicassoPaintFinishMaps( Size );
+			_maps.Attach( _material );
+		}
+		if ( PicassoPaintPicture.Copy( _raster, _bitmap, _maps ) ) _texture.Update( _bitmap );
 	}
 
 	/// <summary>The picture as a PNG, <paramref name="size"/> texels square (smaller than <see cref="Size"/> to save room).</summary>
-	public byte[] ToPng( int size ) => size >= Size ? _bitmap.ToPng() : _bitmap.Resize( size, size, true ).ToPng();
-
-	/// <summary>Takes the picture from a PNG of any size (scaled to <see cref="Size"/>); false when it can't be read.</summary>
-	public bool FromPng( byte[] png )
+	public byte[] ToPng( int size )
 	{
-		if ( png is null || png.Length == 0 ) return false;
-
-		var loaded = Bitmap.CreateFromBytes( png );
-		if ( loaded is null || !loaded.IsValid ) return false;
-		if ( loaded.Width != Size || loaded.Height != Size ) loaded = loaded.Resize( Size, Size, true );
-
-		_bitmap.Dispose();
-		_bitmap = loaded;
-		_pixels = _bitmap.GetPixels();
-		_dirty = true;
-		Recount();
-		return true;
+		_replay.Finish();
+		Upload();
+		return size >= Size ? _bitmap.ToPng() : _bitmap.Resize( size, size, true ).ToPng();
 	}
 
-	// Blends a disc into the pixels: over them, or out of them for the eraser; covered fully inside <paramref name="core"/>
-	// and eased out to the rim (a core as wide as the disc: a hard dot)
-	void Disc( float cx, float cy, float radius, float core, Color colour, float flow, bool erases, int part )
+	/// <summary>The base paint as a PNG (<paramref name="size"/> texels square), or null for none.</summary>
+	public byte[] BaseToPng( int size )
 	{
-		var left = (int)MathF.Floor( cx - radius );
-		var right = (int)MathF.Ceiling( cx + radius );
-		var top = (int)MathF.Floor( cy - radius );
-		var bottom = (int)MathF.Ceiling( cy + radius );
+		if ( _raster.Base is null ) return null;
+		var picture = new Bitmap( Size, Size );
+		picture.SetPixels( _raster.Base );
+		var png = size >= Size ? picture.ToPng() : picture.Resize( size, size, true ).ToPng();
+		picture.Dispose();
+		return png;
+	}
 
-		for ( int ty = top; ty <= bottom; ty++ )
+	/// <summary>The surface (finish channels) as a PNG, or null when every stroke is matte.</summary>
+	public byte[] ChannelsToPng( int size )
+	{
+		if ( _waiting ) return _waitingChannels;
+		_replay.Finish();
+		return PicassoPaintFinishMaps.ToPng( _raster.Channels, Size, size );
+	}
+
+	/// <summary>
+	/// Takes a saved layer: its base picture (<paramref name="basePng"/>, null for none) and surface
+	/// (<paramref name="channelsPng"/>), then its strokes played over them. Until they can be played (the body's part
+	/// mask is drawn once the Paint page opens), the saved finished picture (<paramref name="shownPng"/>) and surface
+	/// (<paramref name="shownChannels"/>) show. False when the base can't be read.
+	/// </summary>
+	public bool Load( byte[] basePng, byte[] channelsPng, List<PicassoItemPaintStroke> strokes, byte[] shownPng, byte[] shownChannels )
+	{
+		_replay.Stop();
+		_waiting = false;
+		_waitingChannels = null;
+		var good = true;
+		_raster.Base = null;
+		_raster.BaseChannels = null;
+		_raster.Channels = null;
+		if ( basePng is not null && basePng.Length > 0 )
 		{
-			var wy = ((ty % Size) + Size) % Size;
-			var dy = ty + 0.5f - cy;
-			for ( int tx = left; tx <= right; tx++ )
+			var loaded = Bitmap.CreateFromBytes( basePng );
+			if ( loaded is null || !loaded.IsValid ) good = false;
+			else
 			{
-				var dx = tx + 0.5f - cx;
-				var distance = MathF.Sqrt( dx * dx + dy * dy );
-				if ( distance >= radius ) continue;
-				var t = distance <= core ? 1f : (radius - distance) / (radius - core);
-				var cover = t * t * (3f - 2f * t);
-				if ( cover <= 0f ) continue;
-
-				var wx = ((tx % Size) + Size) % Size;
-				var i = wy * Size + wx;
-				if ( _mask[i].r != part ) continue;
-
-				var amount = cover * flow;
-				var old = _pixels[i];
-				Color blended;
-				if ( erases ) blended = new Color( old.r, old.g, old.b, old.a * (1f - amount) );
-				else
-				{
-					var alpha = amount + old.a * (1f - amount);
-					var keep = old.a * (1f - amount) / alpha;
-					var lay = amount / alpha;
-					blended = new Color( colour.r * lay + old.r * keep, colour.g * lay + old.g * keep, colour.b * lay + old.b * keep, alpha );
-					HasPaint = true;
-				}
-
-				_pixels[i] = blended;
-				_bitmap.SetPixel( wx, wy, blended );
-				_dirty = true;
+				if ( loaded.Width != Size || loaded.Height != Size ) loaded = loaded.Resize( Size, Size, true );
+				_raster.Base = loaded.GetPixels();
+				loaded.Dispose();
 			}
 		}
+		var channels = PicassoPaintFinishMaps.FromPng( channelsPng, Size );
+		if ( channels is not null )
+		{
+			_raster.BaseChannels = channels;
+			_raster.Channels = channels.ToArray();
+		}
+		Strokes = strokes is null ? new List<PicassoItemPaintStroke>() : new List<PicassoItemPaintStroke>( strokes );
+		if ( Strokes.Count == 0 )
+		{
+			_raster.ResetRect( 0, 0, Size - 1, Size - 1 );
+			_raster.Recount();
+		}
+		else
+		{
+			Rebuild();
+			if ( _waiting ) Show( shownPng, shownChannels );
+		}
+		return good;
 	}
 
-	// After a change to many pixels: the bitmap takes them all at once
-	void Refresh()
+	// Shows a saved finished picture and surface while the strokes wait to be played
+	void Show( byte[] png, byte[] channels )
 	{
-		_bitmap.SetPixels( _pixels );
-		_dirty = true;
+		_waitingChannels = channels;
+		if ( png is null || png.Length == 0 ) return;
+		var loaded = Bitmap.CreateFromBytes( png );
+		if ( loaded is null || !loaded.IsValid ) return;
+		if ( loaded.Width != Size || loaded.Height != Size ) loaded = loaded.Resize( Size, Size, true );
+		_bitmap.Dispose();
+		_bitmap = loaded;
+		_texture.Update( _bitmap );
+		var surface = PicassoPaintFinishMaps.FromPng( channels, Size );
+		if ( surface is null ) return;
+		_maps ??= new PicassoPaintFinishMaps( Size );
+		_maps.Attach( _material );
+		_maps.Mark( surface, 0, 0, Size - 1, Size - 1 );
 	}
 
-	static float Wrap( float value ) => value - MathF.Floor( value );
-
-	/// <summary>A lit translucent material showing <paramref name="texture"/> over the skin (its alpha: how much shows).</summary>
+	/// <summary>
+	/// A lit translucent material showing <paramref name="texture"/> over the skin (its alpha: how much shows): the
+	/// addon's paint material, or the engine's hair cap where the addon's files aren't here.
+	/// </summary>
 	public static Material Translucent( Texture texture )
 	{
-		var made = Material.Load( CapMaterial )?.CreateCopy();
-		if ( made is null )
-		{
-			Log.Warning( $"Picasso paint: {CapMaterial} is missing; paint is drawn with a plain translucent material" );
-			made = Material.Create( "picasso_paint_layer", "shaders/complex.shader" );
-			made.SetFeature( "F_TRANSLUCENT", 1 );
-		}
+		var made = PicassoShipped.Copy( PaintMaterial ) ?? Material.Load( CapMaterial ).CreateCopy();
 		made.Set( "g_tColor", texture );
 		return made;
 	}

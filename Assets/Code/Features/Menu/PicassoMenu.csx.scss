@@ -1,0 +1,2 @@
+// Intentionally empty. A PanelComponent loads "<its source file>.scss" by itself, and without this file the
+// engine logs "Error opening stylesheet". The real styles are loaded in code (see the .csx).

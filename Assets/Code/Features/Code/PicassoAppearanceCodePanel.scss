@@ -1,113 +1,19 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Appearance code: the design system's sheet (720px down the right edge; its header, footer and colours are the
-// modal's, PicassoControls.scss) holding the IDE, and the IDE's reference between the badges and the sheet. The world
-// on the left keeps the mouse, so your character can be turned while you type.
+// Appearance code: a layer over the whole menu that only holds the IDE's floating window (its rules are
+// PicassoCodeEditor.scss). The layer itself lets the mouse through, so the world beside the window keeps it and your
+// character can be turned while you type.
 
 @mixin picasso-theme
 {
-	.picasso-appearance-code.picasso-effects
+	.picasso-appearance-code
 	{
 		position: absolute;
 		top: 0;
 		left: 0;
 		right: 0;
 		bottom: 0;
-		font-family: $font-body;
 		pointer-events: none;
-
-		.code-sheet
-		{
-			min-width: 720px;
-			min-height: 480px;
-			border-top-width: 0;
-			border-right-width: 0;
-			border-bottom-width: 0;
-			box-shadow: none;
-			pointer-events: all;
-		}
-
-		.code-type-line
-		{
-			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			color: $gold-text;
-		}
-
-		.modal-title
-		{
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		.code-subtitle
-		{
-			flex-shrink: 0;
-			padding: 12px 32px;
-			font-family: $font-body;
-			font-size: 16px;
-			color: $text-2;
-			border-bottom: 1px solid $line;
-		}
-
-		.code-body
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			flex-direction: column;
-			min-height: 0;
-			padding: 16px 24px 0 24px;
-			overflow: hidden;
-		}
-
-		// The IDE fills the sheet's body instead of standing where the Effects page puts it
-		.code-editor
-		{
-			position: relative;
-			left: 0;
-			top: 0;
-			bottom: auto;
-			width: 100%;
-			height: 100%;
-			flex-grow: 1;
-			pointer-events: all;
-
-			.name-entry { display: none; }
-		}
-
-		// Between the badges and the sheet (its width set from code: 480 at most, what fits)
-		.code-reference
-		{
-			position: absolute;
-			left: auto;
-			top: 32px;
-			bottom: 32px;
-			right: 736px;
-			pointer-events: all;
-		}
-
-		.modal-footer
-		{
-			justify-content: space-between;
-		}
-
-		.code-problem
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			max-height: 48px;
-			overflow: hidden;
-			font-family: $font-body;
-			font-size: 16px;
-			line-height: 24px;
-			color: $text-2;
-
-			&.error { color: $red-text; }
-		}
 	}
 }
 

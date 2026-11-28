@@ -17,17 +17,19 @@ public sealed class PicassoWeaponRemotes
 	PicassoItemPatterns _patterns;
 	PicassoItemSurfaces _surfaces;
 	PicassoItemPresets _presets;
+	PicassoItemCanvases _canvases;
 	PicassoItemFinishSource _finishCode = new PicassoItemFinishSource();
 	PicassoItemSkinSource _skinCode = new PicassoItemSkinSource();
 	List<PicassoWeaponRemote> _remotes = new List<PicassoWeaponRemote>();
 
-	public PicassoWeaponRemotes( Scene scene, PicassoItemShapes shapes, PicassoItemPatterns patterns, PicassoItemSurfaces surfaces, PicassoItemPresets presets )
+	public PicassoWeaponRemotes( Scene scene, PicassoItemShapes shapes, PicassoItemPatterns patterns, PicassoItemSurfaces surfaces, PicassoItemPresets presets, PicassoItemCanvases canvases )
 	{
 		_scene = scene;
 		_shapes = shapes;
 		_patterns = patterns;
 		_surfaces = surfaces;
 		_presets = presets;
+		_canvases = canvases;
 	}
 
 	/// <summary>Takes <paramref name="player"/>'s payload (<paramref name="payload"/>, null for nothing), replacing any earlier one.</summary>
@@ -75,6 +77,20 @@ public sealed class PicassoWeaponRemotes
 		return Shown( remote, key );
 	}
 
+	/// <summary>The skin code shown on the weapon <paramref name="player"/> holds now (as <see cref="SourceOf"/>); "" for none.</summary>
+	public string HeldSourceOf( GameObject player )
+	{
+		var remote = Of( player );
+		return remote is null ? "" : SourceOf( player, remote.Held );
+	}
+
+	/// <summary>The finish called <paramref name="name"/> as <paramref name="player"/>'s items resolve it here (their own only while finishes show), or null.</summary>
+	public PicassoItemFinish FinishOf( GameObject player, string name )
+	{
+		var remote = Of( player );
+		return remote is null ? null : remote.Finishes.Find( name );
+	}
+
 	/// <summary>Lays <paramref name="lines"/> ("key\tstatement") over <paramref name="player"/>'s skins; true when that changed anything.</summary>
 	public bool Overlay( GameObject player, List<string> lines )
 	{
@@ -97,14 +113,15 @@ public sealed class PicassoWeaponRemotes
 	public PicassoItemSkinDresser NewDresser( GameObject player )
 	{
 		var remote = Ensure( player );
-		return new PicassoItemSkinDresser( _shapes, remote.Finishes, _patterns, _surfaces );
+		return new PicassoItemSkinDresser( _shapes, remote.Finishes, _patterns, _surfaces, _canvases );
 	}
 
 	/// <summary>
-	/// Every frame: each player's held weapon in its skin (<paramref name="lookOf"/> reads code into a look). True when
+	/// Every frame: each player's held weapon in its skin (<paramref name="skins"/> reads code into a look). True when
 	/// the rules changed what shows of anyone (the caller bumps the finishes' version so other dressers show it again).
+	/// No delegate is kept or passed: the kept GameMenu objects can't hotload-upgrade a stored lambda.
 	/// </summary>
-	public bool Show( System.Func<string, PicassoItemLook> lookOf )
+	public bool Show( PicassoWeaponSkins skins )
 	{
 		var rules = Rules();
 		var version = rules is null ? 0 : rules.Version;
@@ -138,7 +155,7 @@ public sealed class PicassoWeaponRemotes
 			var key = renderer is not null && renderer.IsValid() && renderer.Model is not null ? renderer.Model.ResourcePath ?? "" : "";
 			remote.Held = key;
 			var source = key != "" ? Shown( remote, key ) : "";
-			remote.Dresser.Show( renderer, lookOf.Invoke( source ), source, remote.Version );
+			remote.Dresser.Show( renderer, skins.LookOf( source ), source, remote.Version );
 		}
 		return changed;
 	}
@@ -157,6 +174,7 @@ public sealed class PicassoWeaponRemotes
 
 		remote.Finishes.Custom = rules is null || rules.Shows( PicassoAdminCapability.Finishes, who ) ? remote.SentFinishes : new List<PicassoItemFinish>();
 		var effects = rules is null || rules.Shows( PicassoAdminCapability.WeaponEffects, who );
+		var paint = rules is null || rules.Shows( PicassoAdminCapability.Paint, who );
 		remote.WeaponSkinsShow = rules is null || rules.Shows( PicassoAdminCapability.WeaponSkins, who );
 		remote.CosmeticSkinsShow = rules is null || rules.Shows( PicassoAdminCapability.CosmeticSkins, who );
 
@@ -164,8 +182,19 @@ public sealed class PicassoWeaponRemotes
 		{
 			var source = remote.Sent[key];
 			if ( rules is not null && !Shows( rules, key, source, who ) ) continue;
-			remote.Sources[key] = rules is null ? source : WithoutHeldEffects( rules, source, effects, who );
+			var shown = rules is null ? source : WithoutHeldEffects( rules, source, effects, who );
+			remote.Sources[key] = paint ? shown : WithoutPaint( shown );
 		}
+	}
+
+	// The skin's code without its brush strokes (the server hides this player's paint); the code as it is when it has none
+	string WithoutPaint( string source )
+	{
+		if ( !source.Contains( ".Paint(" ) ) return source;
+		var look = _skinCode.Read( source );
+		foreach ( var part in look.Parts ) part.Strokes.Clear();
+		look.Tidy();
+		return _skinCode.Write( look );
 	}
 
 	static bool Shows( PicassoServerRulesSystem rules, string key, string source, Connection who )
@@ -204,7 +233,7 @@ public sealed class PicassoWeaponRemotes
 		remote = new PicassoWeaponRemote();
 		remote.Player = player;
 		remote.Finishes = new PicassoItemFinishCatalog( _presets );
-		remote.Dresser = new PicassoItemSkinDresser( _shapes, remote.Finishes, _patterns, _surfaces );
+		remote.Dresser = new PicassoItemSkinDresser( _shapes, remote.Finishes, _patterns, _surfaces, _canvases );
 		_remotes.Add( remote );
 		return remote;
 	}

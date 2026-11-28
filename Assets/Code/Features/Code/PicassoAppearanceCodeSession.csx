@@ -23,6 +23,8 @@ public sealed class PicassoAppearanceCodeSession
 	string _wornPaint = "";
 	string _wornEffects = "";
 	List<PicassoAppearanceWeapon> _wornWeapons = new List<PicassoAppearanceWeapon>();
+	string _wornViewModel = "";
+	string _wornStickers = "";
 
 	/// <summary>"Your appearance" or the outfit's name.</summary>
 	public string Title { get; private set; } = "";
@@ -49,7 +51,7 @@ public sealed class PicassoAppearanceCodeSession
 	public int Previews { get; private set; }
 
 	/// <param name="outfit">The outfit to open, or null for what you wear now.</param>
-	/// <param name="focus">"", "look", "cosmetics", "paint", "effects" or "weapons".</param>
+	/// <param name="focus">"", "look", "cosmetics", "paint", "effects", "weapons" or "viewmodel".</param>
 	public PicassoAppearanceCodeSession( Scene scene, PicassoOutfit outfit, string focus )
 	{
 		_scene = scene;
@@ -74,6 +76,27 @@ public sealed class PicassoAppearanceCodeSession
 	PicassoEffectsSystem Effects => _scene.GetSystem<PicassoEffectsSystem>();
 	PicassoWeaponSystem Weapons => _scene.GetSystem<PicassoWeaponSystem>();
 	PicassoOutfitSystem Outfits => _scene.GetSystem<PicassoOutfitSystem>();
+	PicassoViewModelSystem ViewModels => _scene.GetSystem<PicassoViewModelSystem>();
+	PicassoStickerSystem Stickers => _scene.GetSystem<PicassoStickerSystem>();
+
+	// The stickers as one set's JSON (placed on your character now), "" for none
+	string StickersJson( PicassoAppearance appearance )
+	{
+		if ( appearance.Stickers.Count == 0 ) return "";
+		var set = new PicassoStickerSet();
+		set.Character = Outfits.Character;
+		foreach ( var p in appearance.Stickers ) set.Placements.Add( p );
+		return Json.Serialize( set );
+	}
+
+	void SaveStickers( PicassoAppearance appearance )
+	{
+		var stickers = Stickers;
+		var json = StickersJson( appearance );
+		if ( stickers is null || json == _wornStickers ) return;
+		var skipped = stickers.Import( json );
+		if ( skipped != "" ) Note = skipped;
+	}
 
 	// ---- Reading
 
@@ -138,6 +161,21 @@ public sealed class PicassoAppearanceCodeSession
 			var wanted = SourceOf( appearance.Weapons, key );
 			if ( wanted != SourceOf( _wornWeapons, key ) ) weapons.TryOn( key, wanted );
 		}
+
+		var stickers = Stickers;
+		if ( stickers is not null && !IsOutfit )
+		{
+			var wanted = StickersJson( appearance );
+			stickers.TryOn( wanted != _wornStickers ? wanted : null );
+		}
+
+		// Your view model (not an outfit's: outfits don't carry one) shows in first person, to you alone
+		var viewModels = ViewModels;
+		if ( viewModels is not null && !IsOutfit )
+		{
+			if ( (appearance.ViewModel ?? "") != _wornViewModel ) viewModels.TryOnCode( appearance.ViewModel ?? "" );
+			else viewModels.StopTryOn();
+		}
 	}
 
 	/// <summary>Takes every try-on off: you look exactly as you did before (or as last saved).</summary>
@@ -148,6 +186,8 @@ public sealed class PicassoAppearanceCodeSession
 		Paint.StopTryOn();
 		Effects.StopTryOnOutfit();
 		Weapons.StopTryOn();
+		ViewModels?.StopTryOn();
+		Stickers?.TryOn( null );
 	}
 
 	/// <summary>
@@ -168,6 +208,8 @@ public sealed class PicassoAppearanceCodeSession
 		if ( IsOutfit ) SaveOutfit( appearance );
 		else SaveWorn( appearance );
 		SaveWeapons( appearance );
+		if ( !IsOutfit ) SaveViewModel( appearance );
+		if ( !IsOutfit ) SaveStickers( appearance );
 
 		Revert();
 		Remember( Current() );
@@ -180,8 +222,14 @@ public sealed class PicassoAppearanceCodeSession
 		var look = Json.Serialize( appearance.Outfit.Look );
 		if ( here && look != _wornLook ) Looks.Wear( Json.Deserialize<PicassoLook>( look ) );
 
+		// Your avatar's items taken off: as written, and any avatar item whose line was deleted (as Take off does)
+		var removed = new List<string>( appearance.AvatarRemoved ?? new List<string>() );
+		foreach ( var was in Dresser.Cosmetics.Worn )
+			if ( was.Avatar && PicassoAvatarClothes.AvatarIndex( appearance.Outfit.Cosmetics, was.Item ) < 0 && !removed.Contains( was.Item ?? "" ) ) removed.Add( was.Item ?? "" );
+
 		var cosmetics = Json.Serialize( appearance.Outfit.Cosmetics );
 		if ( cosmetics != _wornCosmetics ) Dresser.WearAll( CopyCosmetics( cosmetics ) );
+		if ( !SameKeys( removed, Dresser.AvatarRemoved ) ) Dresser.SetAvatarRemoved( removed );
 
 		var paint = PaintJson( appearance );
 		if ( here && paint != _wornPaint ) Paint.Import( paint );
@@ -218,6 +266,21 @@ public sealed class PicassoAppearanceCodeSession
 		foreach ( var key in WeaponKeys( appearance ) )
 		{
 			var wanted = Find( appearance.Weapons, key );
+			// As made: no skin in use (your skins kept)
+			if ( wanted is not null && wanted.Original )
+			{
+				if ( weapons.ActiveSkin( key ) >= 0 ) weapons.UseSkin( key, -1 );
+				continue;
+			}
+			// A named skin put back to the plain look, and worn
+			if ( wanted is not null && wanted.Plain )
+			{
+				var plain = SkinIndex( key, wanted.Skin ?? "" );
+				if ( plain < 0 ) continue;
+				if ( weapons.SkinSource( key, plain ) != "" ) weapons.SetSkinSource( key, plain, "" );
+				weapons.UseSkin( key, plain );
+				continue;
+			}
 			if ( SourceOf( appearance.Weapons, key ) == SourceOf( _wornWeapons, key ) ) continue;
 
 			if ( wanted is null )
@@ -245,6 +308,16 @@ public sealed class PicassoAppearanceCodeSession
 		}
 	}
 
+	// Your view model is yours alone: kept when its code changed
+	void SaveViewModel( PicassoAppearance appearance )
+	{
+		var viewModels = ViewModels;
+		var code = appearance.ViewModel ?? "";
+		if ( viewModels is null || code == _wornViewModel ) return;
+		var why = viewModels.SetCode( code );
+		if ( why != "" ) Note = "The view model wasn't kept: " + why;
+	}
+
 	// ---- What you wear, as an appearance
 
 	PicassoAppearance Current()
@@ -254,9 +327,14 @@ public sealed class PicassoAppearanceCodeSession
 		outfit.Model = Outfits.Character;
 		outfit.Look = Json.Deserialize<PicassoLook>( Json.Serialize( Looks.Look ) ) ?? new PicassoLook();
 		outfit.Cosmetics = CopyCosmetics( Json.Serialize( Dresser.Cosmetics.Worn ) );
+		appearance.AvatarRemoved = new List<string>( Dresser.AvatarRemoved );
 		appearance.Effects = EffectsOf( Effects.Export() );
 		if ( Paint.HasPaint ) PaintOf( appearance, Paint.Export() );
 		appearance.Weapons = WornWeapons();
+		var viewModels = ViewModels;
+		appearance.ViewModel = viewModels is null ? "" : viewModels.CurrentCode();
+		var stickers = Stickers;
+		if ( stickers is not null ) foreach ( var p in stickers.Mine.Placements ) appearance.Stickers.Add( p.Copy() );
 		return appearance;
 	}
 
@@ -268,6 +346,8 @@ public sealed class PicassoAppearanceCodeSession
 		_wornPaint = PaintJson( worn );
 		_wornEffects = EffectsJson( worn );
 		_wornWeapons = worn.Weapons;
+		_wornViewModel = worn.ViewModel ?? "";
+		_wornStickers = StickersJson( worn );
 	}
 
 	static PicassoAppearance FromOutfit( PicassoOutfit outfit )
@@ -293,6 +373,15 @@ public sealed class PicassoAppearanceCodeSession
 		outfit.Paint = PaintJson( appearance );
 		outfit.Created = appearance.Outfit.Created;
 		return outfit;
+	}
+
+	// Whether two lists of clothing paths hold the same paths, in any order
+	static bool SameKeys( List<string> a, List<string> b )
+	{
+		if ( a.Count != b.Count ) return false;
+		foreach ( var key in a )
+			if ( !b.Contains( key ) ) return false;
+		return true;
 	}
 
 	static List<PicassoCosmetic> CopyCosmetics( string json )
@@ -347,6 +436,10 @@ public sealed class PicassoAppearanceCodeSession
 		var paint = new PicassoAppearancePaint();
 		paint.Model = appearance.PaintModel ?? "";
 		paint.Layers = appearance.Pictures;
+		// Layers kept with their strokes need the format that reads them
+		paint.Version = 1;
+		foreach ( var layer in paint.Layers )
+			if ( layer.Strokes is not null ) paint.Version = PicassoPaintSave.StrokesVersion;
 		return Json.Serialize( paint );
 	}
 
@@ -365,10 +458,12 @@ public sealed class PicassoAppearanceCodeSession
 		foreach ( var key in weapons.KnownWeapons() )
 		{
 			var active = weapons.ActiveSkin( key );
-			if ( active < 0 ) continue;
+			if ( active < 0 && weapons.SkinCount( key ) == 0 ) continue;
 			var weapon = new PicassoAppearanceWeapon();
 			weapon.Weapon = key;
-			weapon.Skin = weapons.SkinName( key, active );
+			// A weapon with skins worn as made says so (.Original())
+			if ( active < 0 ) weapon.Original = true;
+			else weapon.Skin = weapons.SkinName( key, active );
 			worn.Add( weapon );
 		}
 		return worn;
@@ -398,7 +493,7 @@ public sealed class PicassoAppearanceCodeSession
 	string SourceOf( List<PicassoAppearanceWeapon> weapons, string key )
 	{
 		var weapon = Find( weapons, key );
-		if ( weapon is null ) return "";
+		if ( weapon is null || weapon.Original || weapon.Plain ) return "";
 		if ( (weapon.Source ?? "") != "" ) return weapon.Source;
 		var index = SkinIndex( key, weapon.Skin ?? "" );
 		return index >= 0 ? Weapons.SkinSource( key, index ) : "";
@@ -447,9 +542,12 @@ public sealed class PicassoAppearanceCodeSession
 		foreach ( var item in dresser.Catalog.Items ) catalog.Items.Add( item.Path );
 		foreach ( var cosmetic in dresser.Cosmetics.Worn )
 			if ( !catalog.Items.Contains( cosmetic.Item ?? "" ) ) catalog.Items.Add( cosmetic.Item ?? "" );
+		foreach ( var path in dresser.AvatarRemoved )
+			if ( !catalog.Items.Contains( path ) ) catalog.Items.Add( path );
 		foreach ( var cosmetic in opened.Outfit.Cosmetics )
 			if ( !catalog.Items.Contains( cosmetic.Item ?? "" ) ) catalog.Items.Add( cosmetic.Item ?? "" );
-		catalog.MostCosmetics = dresser.Rules.Cap;
+		// Your avatar's own items don't count against the cap
+		catalog.MostCosmetics = dresser.Rules.Cap + dresser.Rules.AvatarCap;
 
 		var effects = Effects;
 		catalog.Effects = new List<PicassoEffectShare>();
@@ -458,6 +556,7 @@ public sealed class PicassoAppearanceCodeSession
 			var share = new PicassoEffectShare();
 			share.Name = effect.Name;
 			share.Source = effect.Source;
+			share.Params = effect.Params ?? "";
 			catalog.Effects.Add( share );
 		}
 

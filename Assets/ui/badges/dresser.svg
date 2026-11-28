@@ -1,13 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 110 110" width="128" height="128">
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <polygon points="12,27 62,9 99,31 92,92 26,100" fill="#EEDAB6" stroke="#F8EBD4" stroke-width="9"/>
-    <polygon points="12,27 62,9 99,31 92,92 26,100" fill="#EEDAB6" stroke="#0A0706" stroke-width="5"/>
-    <polygon points="12,27 62,9 55,52 19,63" fill="#E11103"/>
-    <polygon points="62,9 99,31 92,92 55,52" fill="#FAB103"/>
-    <polygon points="19,63 55,52 92,92 26,100" fill="#295FC4"/>
-    <polygon points="12,27 62,9 99,31 92,92 26,100" fill="none" stroke="#0A0706" stroke-width="5"/>
-    <path d="M45 36 Q45 26 55 26 Q65 26 65 36 Q65 42 55 47 L55 53" fill="none" stroke="#0A0706" stroke-width="6"/>
-    <path d="M55 52 L85 72 L85 77 L26 77 L26 72 Z" fill="#F8EBD4" stroke="#0A0706" stroke-width="6"/>
-    <path d="M43 76 L48 67" fill="none" stroke="#0A0706" stroke-width="5"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+  <path d="M9.5 7C9.5 3 15 3 15 6.5C15 8.5 12 8.5 12 11L21 16.5V19H3V16.5L12 11"/>
 </svg>

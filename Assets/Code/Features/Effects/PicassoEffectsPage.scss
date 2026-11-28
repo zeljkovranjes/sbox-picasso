@@ -1,15 +1,8 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
 // The Effects section on the design system's themed tokens (dark and light share every name): the page frame on the
-// right (library, presets, an effect's page), the code editor on the left, the reference as a sheet over the right.
-// The IDE reads code in Roboto Mono at 16px with 24px lines; line numbers in secondary text; the code's own colours
-// are set from code per theme (VS Code's Dark+ / Light+). Gold only on what you touch or have picked. The IDE's rules
-// stay under `.picasso-effects .code-editor` / `.picasso-effects .code-reference`: the appearance code sheet reuses
-// them (its root has the picasso-effects class too).
-
-$code-line: 24px;
-$code-size: 16px;
-$gutter-w: 72px;
+// right (library, presets, an effect's page). The code editor is its own floating window with its own stylesheets
+// (PicassoCodeEditor.scss, PicassoCodeReference.scss).
 
 @mixin picasso-theme
 {
@@ -32,13 +25,13 @@ $gutter-w: 72px;
 	.picasso-effects > .effects-frame
 	{
 		position: absolute;
-		top: 32px;
-		right: 32px;
-		bottom: 32px;
+		top: 24px;
+		right: 24px;
+		bottom: 24px;
 		width: $page-w;
 		height: auto;
 
-		.page-body { gap: 12px; }
+		.page-body { gap: 8px; }
 
 		.tabs { flex-shrink: 0; }
 
@@ -48,10 +41,9 @@ $gutter-w: 72px;
 		.fx-rules
 		{
 			flex-shrink: 0;
-			padding: 8px 12px;
-			border-left: 3px solid $red;
-			background-color: $bg-raised;
-			font-size: 16px;
+			padding: 4px 12px;
+			border-left: 1px solid $red;
+			font-size: $fs-body;
 			font-weight: 500;
 			color: $text;
 			white-space: normal;
@@ -61,9 +53,9 @@ $gutter-w: 72px;
 		{
 			flex-shrink: 0;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
@@ -72,7 +64,7 @@ $gutter-w: 72px;
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 4px;
+			gap: 0px;
 		}
 
 		.fx-row
@@ -81,21 +73,19 @@ $gutter-w: 72px;
 			align-items: center;
 			flex-shrink: 0;
 			min-height: $row;
-			gap: 12px;
-			padding: 0 12px;
-			border-left: 2px solid transparent;
+			gap: 8px;
+			padding: 0 8px;
+			border-left: 1px solid transparent;
 			cursor: pointer;
 			transition: background-color $t-fast $ease-out;
 
-			&:hover { background-color: $bg-raised; }
+			&:hover { background-color: $bg-raised; .fx-name { color: $text; } }
 
 			&.picked
 			{
-				border-left: 2px solid $gold;
-				background-color: $bg-raised;
-				border-shape: polygon( 0% 0%, calc( 100% - 12px ) 0%, 100% 12px, 100% 100%, 0% 100% );
+				border-left: 1px solid $accent;
 
-				.fx-name { color: $gold-text; }
+				.fx-name { color: $text; }
 			}
 
 			.picasso-toggle
@@ -110,9 +100,10 @@ $gutter-w: 72px;
 				flex-grow: 1;
 				flex-shrink: 1;
 				min-width: 0;
-				font-size: 18px;
-				font-weight: 700;
-				letter-spacing: 0.02em;
+				font-size: $fs-body;
+				font-weight: 500;
+				letter-spacing: $track-name;
+				color: $text-2;
 				white-space: nowrap;
 				text-overflow: ellipsis;
 				overflow: hidden;
@@ -121,9 +112,13 @@ $gutter-w: 72px;
 			.fx-part
 			{
 				flex-shrink: 0;
+				max-width: 140px;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
 				font-family: $font-ui;
-				font-size: 16px;
-				letter-spacing: 0.06em;
+				font-size: 13px;
+				letter-spacing: $track;
 				text-transform: uppercase;
 				color: $text-2;
 			}
@@ -131,15 +126,11 @@ $gutter-w: 72px;
 			.fx-fault
 			{
 				flex-shrink: 0;
-				width: 24px;
-				height: 24px;
+				width: 18px;
+				height: 18px;
 				justify-content: center;
 				align-items: center;
-				border: 1px solid $red;
-				font-family: $font-ui;
-				font-size: 16px;
-				font-weight: 700;
-				color: $red-text;
+				.picasso-icon { width: 16px; height: 16px; background-tint: $red-text; }
 			}
 
 			&.faulty .fx-name { color: $red-text; }
@@ -150,8 +141,8 @@ $gutter-w: 72px;
 				flex-direction: column;
 				align-items: stretch;
 				justify-content: center;
-				gap: 4px;
-				padding: 0 12px;
+				gap: 0px;
+				padding: 0 8px;
 			}
 
 			.fx-line
@@ -159,13 +150,13 @@ $gutter-w: 72px;
 				flex-direction: row;
 				align-items: center;
 				min-height: $row;
-				gap: 12px;
+				gap: 8px;
 			}
 
 			.fx-summary
 			{
-				padding-bottom: 12px;
-				font-size: 16px;
+				padding-bottom: 8px;
+				font-size: $fs-body;
 				font-weight: 500;
 				color: $text-2;
 				white-space: normal;
@@ -176,11 +167,12 @@ $gutter-w: 72px;
 
 		.empty-badge
 		{
-			width: 64px;
-			height: 64px;
+			width: 32px;
+			height: 32px;
 			background-size: contain;
 			background-repeat: no-repeat;
 			background-position: center;
+			background-tint: $icon-tint-2;
 		}
 
 		// An effect's page
@@ -199,25 +191,24 @@ $gutter-w: 72px;
 
 		.name-field .picasso-field
 		{
-			font-size: 20px;
-			font-weight: 700;
+			font-size: $fs-name;
+			font-weight: 500;
 		}
 
 		.detail-part
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			letter-spacing: 0.06em;
+			font-size: 13px;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
 		.detail-fault
 		{
-			padding: 8px 12px;
-			border-left: 3px solid $red;
-			background-color: $bg-raised;
-			font-size: 16px;
+			padding: 4px 12px;
+			border-left: 1px solid $red;
+			font-size: $fs-body;
 			font-weight: 500;
 			color: $red-text;
 			white-space: normal;
@@ -234,6 +225,10 @@ $gutter-w: 72px;
 			border-bottom: 1px solid $line;
 
 			.destructive .picasso-icon { background-tint: $red-text; }
+			// The icons line up with the text above (hit areas reach into the padding); Delete stands apart at the
+			// right edge
+			> .picasso-icon-button:first-child { margin-left: -8px; }
+			> .picasso-icon-button.destructive { margin-left: auto; margin-right: -8px; }
 		}
 
 		.plays
@@ -253,10 +248,35 @@ $gutter-w: 72px;
 
 		.plays-note
 		{
-			font-size: 16px;
+			font-size: 13px;
 			font-weight: 500;
 			color: $text-2;
 			white-space: normal;
+		}
+
+		// Shaders: a layer a row, its picked shader's preview beside the dropdown
+		.fx-shaders
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		.fx-shader-preview
+		{
+			width: 32px;
+			height: 32px;
+			flex-shrink: 0;
+			border: 1px solid $line;
+			background-color: #000;
+			background-size: cover;
+			background-position: center;
+		}
+
+		.fx-shaders .picasso-dropdown
+		{
+			flex-grow: 1;
+			min-width: 0;
 		}
 
 		// Footers: the count on the left, the primary action on the right
@@ -266,7 +286,7 @@ $gutter-w: 72px;
 			flex-direction: row;
 			align-items: center;
 			justify-content: flex-end;
-			gap: 16px;
+			gap: 8px;
 		}
 
 		.fx-spacer { flex-grow: 1; }
@@ -275,663 +295,13 @@ $gutter-w: 72px;
 		{
 			flex-grow: 1;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 	}
-
-	// ---- The code editor (left of the character)
-
-	.picasso-effects .code-editor
-	{
-		position: absolute;
-		left: 128px;
-		top: 112px;
-		bottom: 32px;
-		width: 760px;
-		flex-direction: column;
-		background-color: $bg-panel;
-		border: 1px solid $frame;
-		color: $text;
-		pointer-events: all;
-		font-family: $font-body;
-		font-size: 16px;
-
-		// Widened: from beside the menu's toolbar up to the page (right-docked, 520 wide, 32 from the edge)
-		&.wide { width: auto; right: 584px; }
-		&.wide.beside-reference { right: 784px; }
-
-		// A word you click (find's toggles, Replace / All)
-		.tool
-		{
-			flex-shrink: 0;
-			min-width: $hit;
-			height: $hit;
-			padding: 0 8px;
-			justify-content: center;
-			align-items: center;
-			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			color: $text-2;
-			cursor: pointer;
-			border-bottom: 2px solid transparent;
-			transition: color $t-fast $ease-out, background-color $t-fast $ease-out;
-
-			&:hover { color: $text; background-color: $bg-raised; }
-			&.on { color: $gold-text; border-bottom: 2px solid $gold; }
-			&.disabled { opacity: 0.4; pointer-events: none; }
-		}
-
-		.editor-header
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			height: $header-h;
-			gap: 8px;
-			padding: 0 12px 0 8px;
-			border-bottom: 1px solid $line;
-		}
-
-		.tools
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			gap: 4px;
-		}
-
-		.name-entry
-		{
-			flex-grow: 1;
-			min-width: 0;
-			height: $hit;
-			align-items: center;
-			padding: 0 8px;
-			font-family: $font-body;
-			font-size: 20px;
-			font-weight: 700;
-			color: $text;
-			border-bottom: 1px solid $line;
-
-			&:focus { border-bottom: 2px solid $gold; }
-		}
-
-		// ---- Find, replace, go to line
-		.find-bar
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 4px;
-			padding: 8px 12px;
-			border-bottom: 1px solid $line;
-			background-color: $bg-raised;
-		}
-
-		.find-row
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 8px;
-		}
-
-		.find-label
-		{
-			width: 56px;
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			letter-spacing: 0.06em;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.find-entry
-		{
-			flex-grow: 1;
-			min-width: 0;
-			height: $hit;
-			padding: 0 8px;
-			align-items: center;
-			background-color: $bg-sunken;
-			border: 1px solid $line-strong;
-			border-radius: 4px;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text;
-
-			&:focus { border: 1px solid $gold; }
-
-			.content-label { font-family: $font-ui; font-size: 16px; }
-		}
-
-		.find-count
-		{
-			flex-shrink: 0;
-			min-width: 88px;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text-2;
-		}
-
-		// ---- The code: line numbers and the text, scrolling inside the text entry
-		.code-body
-		{
-			position: relative;
-			flex-direction: row;
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-height: 0;
-			overflow: hidden;
-			background-color: $bg-sunken;
-		}
-
-		.gutter
-		{
-			position: relative;
-			flex-shrink: 0;
-			width: $gutter-w;
-			overflow: hidden;
-			border-right: 1px solid $line;
-		}
-
-		.numbers
-		{
-			position: absolute;
-			right: 12px;
-			top: 0;
-			margin-top: 12px;
-			font-family: $font-ui;
-			font-size: $code-size;
-			line-height: $code-line;
-			color: $text-2;
-			white-space: pre;
-			text-align: right;
-		}
-
-		.code
-		{
-			flex-grow: 1;
-			min-width: 0;
-			min-height: 0;
-			padding: 12px 16px 96px 12px;
-			align-items: flex-start;
-			justify-content: flex-start;
-			overflow: scroll;
-			cursor: text;
-			background-color: transparent;
-			border: 0;
-			font-family: $font-ui;
-			font-size: $code-size;
-			color: $text;
-			scrollbar-width: 6px;
-			scrollbar-thumb-color: $line-strong;
-			scrollbar-track-color: transparent;
-
-			.content-label
-			{
-				flex-shrink: 0;
-				min-width: 0;
-				white-space: pre;
-				font-family: $font-ui;
-				font-size: $code-size;
-				line-height: $code-line;
-			}
-		}
-
-		// A colour written in the code: its swatch in the gutter beside its line; click it for the colour panel
-		.code-swatch
-		{
-			position: absolute;
-			width: 12px;
-			height: 12px;
-			z-index: 2;
-
-			.swatch-fill { top: 1px; left: 1px; right: 1px; bottom: 1px; }
-			.swatch-strike { top: 5px; width: 18px; }
-
-			&:hover { border: 1px solid $gold; }
-		}
-
-		// The first mistake, in words, at the end of its line (or under it)
-		.inline-error
-		{
-			position: absolute;
-			display: none;
-			z-index: 3;
-			height: $code-line;
-			align-items: center;
-			padding: 0 8px;
-			border-left: 2px solid $red;
-			background-color: $bg-raised;
-			font-family: $font-body;
-			font-size: 16px;
-			font-weight: 700;
-			color: $red-text;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-			cursor: pointer;
-			pointer-events: all;
-
-			&.shown { display: flex; }
-		}
-
-		// ---- Popups over the code: completion, signature, hover help
-		.popup
-		{
-			position: absolute;
-			z-index: 10;
-			flex-direction: column;
-			background-color: $bg-solid;
-			border: 1px solid $line-strong;
-			box-shadow: 6px 6px 0px $shadow;
-			padding: 4px;
-			max-width: 560px;
-			display: none;
-			pointer-events: all;
-
-			&.shown { display: flex; }
-		}
-
-		.completion { width: 520px; }
-
-		.completion-list
-		{
-			flex-direction: column;
-			max-height: 400px;
-			overflow-y: scroll;
-			scrollbar-width: 6px;
-			scrollbar-thumb-color: $line-strong;
-			scrollbar-track-color: transparent;
-		}
-
-		.completion-row
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			height: 40px;
-			gap: 8px;
-			padding: 0 8px;
-			border-left: 2px solid transparent;
-			cursor: pointer;
-
-			&:hover { background-color: $bg-raised; }
-
-			&.picked
-			{
-				background-color: $bg-raised;
-				border-left: 2px solid $gold;
-
-				.completion-label { color: $gold-text; }
-			}
-		}
-
-		.completion-kind
-		{
-			width: 24px;
-			flex-shrink: 0;
-			justify-content: center;
-			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 700;
-			color: $text-2;
-
-			&.kind-f, &.kind-m, &.kind-e { color: $gold-text; }
-			&.kind-p, &.kind-v, &.kind-c, &.kind-i { color: $blue-text; }
-			&.kind-t { color: $ok; }
-			&.kind-k { color: $text; }
-		}
-
-		.completion-swatch
-		{
-			width: 16px;
-			height: 16px;
-			flex-shrink: 0;
-			border: 1px solid $line-strong;
-		}
-
-		.completion-label
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text;
-		}
-
-		.completion-detail
-		{
-			flex-grow: 1;
-			min-width: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.completion-doc
-		{
-			padding: 8px;
-			border-top: 1px solid $line;
-			font-size: 16px;
-			font-weight: 500;
-			color: $text-2;
-			white-space: normal;
-		}
-
-		.signature-text
-		{
-			padding: 4px 8px;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text;
-		}
-
-		.hover
-		{
-			gap: 8px;
-			padding: 12px;
-			max-width: 560px;
-		}
-
-		.hover-title
-		{
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text;
-			white-space: normal;
-		}
-
-		.hover-doc
-		{
-			font-size: 16px;
-			font-weight: 500;
-			color: $text-2;
-			white-space: normal;
-		}
-
-		.hover-example
-		{
-			padding: 8px;
-			background-color: $bg-sunken;
-			font-family: $font-ui;
-			font-size: 16px;
-			line-height: $code-line;
-			color: $text;
-			white-space: pre;
-		}
-
-		.hover-more
-		{
-			display: none;
-			align-self: flex-start;
-			height: 32px;
-			align-items: center;
-			font-weight: 700;
-			letter-spacing: 0.08em;
-			text-transform: uppercase;
-			color: $gold-text;
-			border-bottom: 1px solid $gold;
-			cursor: pointer;
-		}
-
-		.hover.has-more .hover-more { display: flex; }
-
-		// ---- The status bar
-		.editor-footer
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 4px;
-			padding: 8px 16px;
-			border-top: 1px solid $line;
-		}
-
-		.status-bar
-		{
-			flex-direction: row;
-			align-items: center;
-			min-height: $hit;
-			gap: 16px;
-		}
-
-		.status-chip
-		{
-			flex-shrink: 0;
-			height: 28px;
-			align-items: center;
-			padding: 0 10px;
-			border: 1px solid $line-strong;
-			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
-			text-transform: uppercase;
-			color: $text-2;
-
-			&.ok { border-color: $ok; color: $ok; }
-			&.error { border-color: $red; color: $red-text; }
-		}
-
-		.status-item
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text-2;
-
-			&.over { color: $red-text; }
-		}
-
-		.status
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-width: 0;
-			font-size: 16px;
-			font-weight: 500;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-
-			&.error { color: $red-text; cursor: pointer; }
-		}
-
-		.caret-doc, .printed
-		{
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-	}
-
-	// ---- The reference: a sheet down the right, over the page frame
-
-	.picasso-effects .code-reference
-	{
-		position: absolute;
-		top: 32px;
-		right: 32px;
-		bottom: 32px;
-		width: 720px;
-		z-index: 20;
-		flex-direction: column;
-		background-color: $bg-solid;
-		border: 1px solid $frame;
-		color: $text;
-		pointer-events: all;
-		font-family: $font-body;
-		animation: picasso-effects-sheet-in $t-enter $ease-out 1;
-
-		.reference-header
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			height: $header-h;
-			gap: 8px;
-			padding: 0 24px 0 8px;
-		}
-
-		.reference-title
-		{
-			flex-grow: 1;
-			font-family: $font-body;
-			font-size: 32px;
-			font-weight: 500;
-			line-height: 36px;
-			letter-spacing: 0.04em;
-			text-transform: uppercase;
-		}
-
-		.reference-search-field { margin: 0 24px 12px 24px; }
-
-		.reference-columns
-		{
-			flex-direction: row;
-			flex-grow: 1;
-			min-height: 0;
-			border-top: 1px solid $line;
-		}
-
-		.reference-list
-		{
-			width: 248px;
-			flex-shrink: 0;
-			flex-direction: column;
-			padding: 8px 0;
-			border-right: 1px solid $line;
-		}
-
-		.list-group
-		{
-			flex-shrink: 0;
-			padding: 16px 16px 4px 16px;
-			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.list-row
-		{
-			flex-shrink: 0;
-			min-height: $hit;
-			align-items: center;
-			padding: 0 16px;
-			border-left: 2px solid transparent;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $text;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-			cursor: pointer;
-
-			&:hover { background-color: $bg-raised; }
-			&.picked { color: $gold-text; border-left: 2px solid $gold; background-color: $bg-raised; }
-		}
-
-		.reference-page
-		{
-			flex-grow: 1;
-			min-width: 0;
-			flex-direction: column;
-			gap: 12px;
-			padding: 24px;
-		}
-
-		.page-title
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 20px;
-			font-weight: 500;
-			color: $text;
-			white-space: normal;
-		}
-
-		.page-category
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			letter-spacing: 0.06em;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.page-signature
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: 16px;
-			color: $gold-text;
-			white-space: normal;
-		}
-
-		.page-summary
-		{
-			flex-shrink: 0;
-			font-size: 18px;
-			font-weight: 500;
-			line-height: 26px;
-			color: $text-2;
-			white-space: normal;
-		}
-
-		.page-actions
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			gap: 12px;
-		}
-
-		.page-example
-		{
-			flex-shrink: 0;
-			min-height: 120px;
-			padding: 12px;
-			align-items: flex-start;
-			justify-content: flex-start;
-			overflow-x: scroll;
-			background-color: $bg-sunken;
-			border: 1px solid $line;
-			font-family: $font-ui;
-			font-size: $code-size;
-			color: $text;
-			scrollbar-width: 6px;
-			scrollbar-thumb-color: $line-strong;
-			scrollbar-track-color: transparent;
-
-			.content-label
-			{
-				flex-shrink: 0;
-				white-space: pre;
-				font-family: $font-ui;
-				font-size: $code-size;
-				line-height: $code-line;
-			}
-		}
-	}
-}
-
-@keyframes picasso-effects-sheet-in
-{
-	0% { opacity: 0; transform: translateX( 40px ); }
-	100% { opacity: 1; transform: translateX( 0px ); }
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

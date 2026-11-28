@@ -1,0 +1,174 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The View model page inside the shared page frame (PicassoControls.scss .picasso-page): the held weapon, presets,
+// sections of property rows, skins as quiet list rows; what is picked is full white with a 1px line beside it.
+
+@mixin picasso-theme
+{
+	.picasso-viewmodel
+	{
+		width: 100%;
+		height: 100%;
+		flex-direction: column;
+		pointer-events: all;
+		color: $text;
+
+		.hidden { display: none; }
+
+		.picasso-hint
+		{
+			flex-shrink: 0;
+			padding: 4px 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 500;
+			line-height: 20px;
+			color: $text-2;
+
+			&.warning
+			{
+				padding: 4px 12px;
+				border-left: 1px solid $red;
+				color: $text;
+			}
+		}
+
+		.vm-weapon
+		{
+			flex-direction: row;
+			align-items: baseline;
+			flex-shrink: 0;
+			gap: 12px;
+			padding: 4px 0 8px 0;
+		}
+
+		.vm-scope { flex-shrink: 0; }
+
+		.vm-caption
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.vm-weapon-name
+		{
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 600;
+			letter-spacing: $track-name;
+			color: $text;
+			min-width: 0;
+			flex-grow: 1;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.picasso-row.inert .picasso-dropdown { opacity: 0.4; pointer-events: none; }
+
+		.vm-skins
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 0px;
+		}
+
+		.list-row
+		{
+			position: relative;
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: 8px;
+			padding: 0 0 0 8px;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+			transition: background-color $t-fast $ease-out;
+
+			&:hover
+			{
+				background-color: $bg-raised;
+				.row-text { color: $text; }
+			}
+
+			&:active { transform: translateY( 1px ); }
+
+			&.selected
+			{
+				border-left: 1px solid $accent;
+				.row-text { color: $text; }
+			}
+
+			&.hidden { display: none; }
+
+			.row-text
+			{
+				flex-grow: 1;
+				flex-shrink: 1;
+				font-family: $font-body;
+				font-size: $fs-body;
+				font-weight: 500;
+				letter-spacing: $track-name;
+				color: $text-2;
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				overflow: hidden;
+			}
+
+			.row-value
+			{
+				flex-shrink: 0;
+				margin-right: 8px;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: 0.03em;
+				color: $text-2;
+				max-width: 50%;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+			}
+
+			.row-more { flex-shrink: 0; }
+
+			.picasso-field { flex-grow: 1; margin-right: 8px; }
+		}
+
+		// The arms' colour field (PicassoWeaponColour): swatch, text, reset
+		.picasso-weapon-colour
+		{
+			flex-grow: 1;
+			flex-basis: 0;
+			min-width: 160px;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			height: $row;
+
+			.picasso-swatch { width: 20px; height: 20px; }
+
+			.colour-text
+			{
+				flex-grow: 1;
+				min-width: 0;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: 0.04em;
+				text-transform: uppercase;
+			}
+
+			&.unset .colour-text { color: $text-2; }
+			// The reset's hit area reaches into the row's padding, so its icon lines up with the row's right edge
+			> .picasso-icon-button:last-child { margin-right: -8px; }
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

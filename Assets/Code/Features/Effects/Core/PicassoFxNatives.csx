@@ -21,13 +21,55 @@ public sealed class PicassoFxNatives
 	public bool Call( int id, int first, int count )
 	{
 		var m = _m;
-		if ( id >= PicassoFxLibrary.StockShape ) return Stock( id - PicassoFxLibrary.StockShape, first );
+		if ( id >= PicassoFxExtraNames.FirstId ) return m.Extras.Call( id, first, count );
+		if ( id >= PicassoFxLibrary.StockShape && id < PicassoFxLibrary.StockShape + m.Library.StockNames.Count ) return Stock( id - PicassoFxLibrary.StockShape, first );
 
 		switch ( id )
 		{
 			case PicassoFxLibrary.SpriteLayer: return Layer( first, PicassoFxLayer.KindSprite );
 			case PicassoFxLibrary.LightLayer: return Layer( first, PicassoFxLayer.KindLight );
 			case PicassoFxLibrary.TrailLayer: return Layer( first, PicassoFxLayer.KindTrail );
+			case PicassoFxLibrary.BeamLayer:
+				if ( CountOf( PicassoFxLayer.KindBeam ) >= PicassoFxCaps.BeamsPerEffect ) return m.Fail( $"An effect has at most {PicassoFxCaps.BeamsPerEffect} beams" );
+				return Layer( first, PicassoFxLayer.KindBeam );
+			case PicassoFxLibrary.GhostLayer:
+				if ( CountOf( PicassoFxLayer.KindGhost ) >= PicassoFxCaps.GhostLayersPerEffect ) return m.Fail( $"An effect has at most {PicassoFxCaps.GhostLayersPerEffect} ghost layer" );
+				return Layer( first, PicassoFxLayer.KindGhost );
+			case PicassoFxLibrary.ShapesSlash:
+			{
+				if ( !Numbers( first, 2, "Slash's values" ) ) return false;
+				var arc = (float)m.X[first];
+				var width = (float)m.X[first + 1];
+				var shape = MakeShape( first );
+				if ( shape is null ) return false;
+				PicassoFxStockShapes.Slash( shape, arc, width );
+				return true;
+			}
+			case PicassoFxLibrary.KeyHeld:
+			case PicassoFxLibrary.KeyHeldFor:
+			{
+				if ( !m.IsKind( first, PicassoFxOps.KindText, "The key" ) ) return false;
+				var key = (string)m.O[first];
+				var keys = m.Effect.Keys;
+				if ( id == PicassoFxLibrary.KeyHeld ) m.SetBool( first, keys.Held( key ) );
+				else m.SetNumber( first, keys.HeldFor( key, m.Effect.Clock ) );
+				return true;
+			}
+			case PicassoFxLibrary.FaceSet:
+			{
+				if ( !m.IsKind( first, PicassoFxOps.KindText, "Face.Set's name" ) || !m.IsNumber( first + 1, "Face.Set's amount" ) ) return false;
+				if ( !m.Effect.Face.Set( (string)m.O[first], (float)m.X[first + 1] ) ) Say( $"An effect sets at most {PicassoFxFace.Most} face shapes, each named in {PicassoFxFace.LongestName} letters" );
+				m.SetNil( first );
+				return true;
+			}
+			case PicassoFxLibrary.FaceGet:
+				if ( !m.IsKind( first, PicassoFxOps.KindText, "Face.Get's name" ) ) return false;
+				m.SetNumber( first, m.Effect.Face.Get( (string)m.O[first] ) );
+				return true;
+			case PicassoFxLibrary.FaceReset:
+				m.Effect.Face.Reset();
+				m.SetNil( first );
+				return true;
 			case PicassoFxLibrary.DrawLayer:
 			{
 				var shape = m.O[first] as PicassoFxShape;
@@ -132,6 +174,18 @@ public sealed class PicassoFxNatives
 				m.SetNil( first );
 				return true;
 			}
+			case PicassoFxLibrary.StickersFlash:
+				return StickerCall( first, count, "Flash", false );
+			case PicassoFxLibrary.StickersGlow:
+				return StickerCall( first, count, "Glow", false );
+			case PicassoFxLibrary.StickersRun:
+				return StickerCall( first, count, "BorderRun", false );
+			case PicassoFxLibrary.StickersMaterial:
+				return StickerCall( first, count, "Material", true );
+			case PicassoFxLibrary.StickersColour:
+				return StickerCall( first, count, "Colour", true );
+			case PicassoFxLibrary.StickersBorder:
+				return StickerCall( first, count, "Effect", true );
 			case PicassoFxLibrary.JointOf:
 			{
 				if ( !m.IsKind( first, PicassoFxOps.KindText, "Joint.Of's part" ) ) return false;
@@ -238,6 +292,47 @@ public sealed class PicassoFxNatives
 
 	static double Corner( double x, double y ) => PicassoFxRandom.Hash( x * 0.7919 + y * 13.13 );
 
+	// Stickers.X( [value,] seconds [, sticker] ): queued on the effect for the stickers feature (the newest 16 a frame)
+	bool StickerCall( int first, int count, string action, bool hasValue )
+	{
+		var m = _m;
+		var at = first;
+		var call = new PicassoFxStickerCall();
+		call.Action = action;
+		if ( hasValue )
+		{
+			if ( action == "Colour" )
+			{
+				if ( !m.IsKind( at, PicassoFxOps.KindColour, "Stickers.Colour's colour" ) ) return false;
+				call.Value = "#" + Hex2( m.X[at] ) + Hex2( m.Y[at] ) + Hex2( m.Z[at] );
+			}
+			else
+			{
+				if ( !m.IsKind( at, PicassoFxOps.KindText, action == "Material" ? "Stickers.Material's material" : "Stickers.Border's effect" ) ) return false;
+				call.Value = (string)m.O[at] ?? "";
+				if ( call.Value.Length > 32 ) call.Value = call.Value.Substring( 0, 32 );
+				call.Border = action == "Effect";
+			}
+			at++;
+		}
+
+		if ( !m.IsNumber( at, "the seconds" ) ) return false;
+		call.Seconds = (float)Math.Clamp( m.X[at], 0.05, 30.0 );
+		if ( first + count > at + 1 )
+		{
+			if ( !m.IsNumber( at + 1, "the sticker's number" ) ) return false;
+			call.Index = (int)Math.Clamp( m.X[at + 1], 0.0, 64.0 ) - 1;
+		}
+
+		var calls = m.Effect.StickerCalls;
+		if ( calls.Count >= PicassoFxStickerCall.MaxPerFrame ) calls.RemoveAt( 0 );
+		calls.Add( call );
+		m.SetNil( first );
+		return true;
+	}
+
+	static string Hex2( double channel ) => ( (int)Math.Clamp( channel * 255.0 + 0.5, 0.0, 255.0 ) ).ToString( "x2" );
+
 	bool Numbers( int first, int count, string what )
 	{
 		for ( int i = 0; i < count; i++ )
@@ -246,6 +341,24 @@ public sealed class PicassoFxNatives
 		}
 
 		return true;
+	}
+
+	// How many layers of kind the effect has made
+	int CountOf( int kind )
+	{
+		var count = 0;
+		var layers = _m.Effect.Layers;
+		for ( int i = 0; i < layers.Count; i++ ) if ( layers[i].Kind == kind ) count++;
+		return count;
+	}
+
+	/// <summary>Shows a note in the code window, as <c>Print</c> does, without stopping the effect.</summary>
+	public void Say( string note )
+	{
+		var printed = _m.Printed;
+		if ( printed.Count > 0 && printed[printed.Count - 1] == note ) return;
+		printed.Add( note );
+		if ( printed.Count > MaxPrinted ) printed.RemoveAt( 0 );
 	}
 
 	bool Layer( int at, int kind )

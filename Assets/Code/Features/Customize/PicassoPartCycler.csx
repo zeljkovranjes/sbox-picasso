@@ -1,11 +1,11 @@
 /// <summary>
 /// How a cycling part (the Head, the Torso, the limbs) opens instead of a panel:
-/// - an arrow either side of it, drawn like the menu's badges, steps through its own body group's looks (the Head's
+/// - a round arrow button either side of it steps through its own body group's looks (the Head's
 ///   shapes) or, without one, the model's skins (the Torso); your avatar's first, wrapping round at either end. Only
 ///   looks that show the part: nothing here can make a part invisible. With nothing to step through, no arrows;
 /// - above it (the Torso and below: upright beside it, on its label's side), its paint (<see cref="PicassoPaint"/>):
 ///   the Player Model Selector's finishes as swatches (the skin itself first), two colour strips, a hue and how
-///   strongly it tints, each with a round handle in the part's current colour, and after a thin ink mark, the badge
+///   strongly it tints, each with a round handle in the part's current colour, and after a thin divider, the line icon
 ///   of each other painted part: a click matches it (the body takes the head's finish and colour). No words; the
 ///   marks name themselves on hover.
 /// Built from the player's current model (see <see cref="PicassoPartOptions"/>). <see cref="PicassoCallouts"/> places it
@@ -31,6 +31,10 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 	int _at;
 	Sandbox.UI.Panel _previous;
 	Sandbox.UI.Panel _next;
+	// Plain holders code moves every frame: an arrow has CSS transitions, and moving a panel with transitions starts
+	// them again (two copies of its whole style each frame)
+	Sandbox.UI.Panel _previousAt;
+	Sandbox.UI.Panel _nextAt;
 	Sandbox.UI.Panel _look;
 	List<Sandbox.UI.Panel> _swatches = new List<Sandbox.UI.Panel>();
 	List<string> _swatchFinishes = new List<string>();
@@ -47,7 +51,6 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		_paint = looks.Look.Paint( part.Paint );
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-part-cycler" );
-		AddClass( part.Accent );
 		_beside = part.PaintBeside;
 		SetClass( "beside", _beside );
 
@@ -56,14 +59,16 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		if ( _group != "" ) GroupLooks( model, options );
 		else if ( options.HasSkin( part, model ) ) SkinLooks( model );
 
-		_previous = AddChild<Sandbox.UI.Panel>( "arrow previous" );
+		_previousAt = AddChild<Sandbox.UI.Panel>( "arrow-at" );
+		_previous = _previousAt.AddChild<Sandbox.UI.Panel>( "arrow previous" );
 		PicassoIcons.Add( _previous, "chevron-left" );
 		_previous.Tooltip = "Previous look";
 		_previous.TooltipClass = "picasso-tooltip";
 		System.Action back = () => Step( -1 );
 		_previous.AddEventListener( "onclick", back );
 
-		_next = AddChild<Sandbox.UI.Panel>( "arrow next" );
+		_nextAt = AddChild<Sandbox.UI.Panel>( "arrow-at" );
+		_next = _nextAt.AddChild<Sandbox.UI.Panel>( "arrow next" );
 		PicassoIcons.Add( _next, "chevron-right" );
 		_next.Tooltip = "Next look";
 		_next.TooltipClass = "picasso-tooltip";
@@ -125,7 +130,7 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		System.Action pickColour = PickColour;
 		_colourSwatch.Clicked = pickColour;
 
-		// One badge per other piece's paint (the torso and arms share the chest's)
+		// One icon per other piece's paint (the torso and arms share the chest's)
 		var matched = new List<string>();
 		foreach ( var other in parts.All )
 		{
@@ -252,10 +257,10 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 	/// </summary>
 	public void Place( Vector2 previous, Vector2 next, Vector2 look, bool left )
 	{
-		_previous.Style.Left = Sandbox.UI.Length.Pixels( previous.x );
-		_previous.Style.Top = Sandbox.UI.Length.Pixels( previous.y );
-		_next.Style.Left = Sandbox.UI.Length.Pixels( next.x );
-		_next.Style.Top = Sandbox.UI.Length.Pixels( next.y );
+		_previousAt.Style.Left = Sandbox.UI.Length.Pixels( previous.x );
+		_previousAt.Style.Top = Sandbox.UI.Length.Pixels( previous.y );
+		_nextAt.Style.Left = Sandbox.UI.Length.Pixels( next.x );
+		_nextAt.Style.Top = Sandbox.UI.Length.Pixels( next.y );
 		_look.Style.Left = Sandbox.UI.Length.Pixels( look.x );
 		_look.Style.Top = Sandbox.UI.Length.Pixels( look.y );
 		// Beside the part, it stands out to the left of its point on the left side, to the right on the right

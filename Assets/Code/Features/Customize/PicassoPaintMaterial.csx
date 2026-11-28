@@ -12,8 +12,8 @@ public sealed class PicassoPaintMaterial
 	const float MotionRate = 30f;
 	const float GlowLift = 0.6f;
 
-	// One animator for every paint: it keeps no state of its own between calls
-	static readonly PicassoSkinAnimator _animator = new PicassoSkinAnimator();
+	// One animator for every paint (PicassoMenuSystem's): it keeps no state of its own between calls; taken on Make
+	PicassoSkinAnimator _animator;
 
 	Material _made;
 	// What it was made for: the head choice (-1 for none), the skin, and the finish
@@ -47,6 +47,11 @@ public sealed class PicassoPaintMaterial
 		_group = group;
 		_finish = paint.Finish;
 		_hueShown = -1f;
+		if ( _animator is null )
+		{
+			var system = PicassoMenuSystem.Current();
+			if ( system is not null ) _animator = system.PaintAnimator;
+		}
 
 		var finish = finishes.Find( paint.Finish );
 		_made = worn is null ? null : finish is null ? worn.CreateCopy() : Finished( finish, worn );
@@ -57,7 +62,7 @@ public sealed class PicassoPaintMaterial
 	public void Colour( PicassoPaint paint, PicassoFinishes finishes, PicassoFaceColours colours )
 	{
 		if ( _made is null ) return;
-		if ( paint.Motion != "" && _animator.Has( paint.Motion ) )
+		if ( paint.Motion != "" && _animator is not null && _animator.Has( paint.Motion ) )
 		{
 			Move( paint, finishes, colours );
 			return;

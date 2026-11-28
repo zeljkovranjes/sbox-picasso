@@ -1,4 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="48" height="48" preserveAspectRatio="none">
-<!-- A mouth corner: a small ink tick turning up and out (the other side's is mirrored). -->
-<path d="M2 9L10 3" fill="none" stroke="#0A0706" stroke-width="1.6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="48" height="48" preserveAspectRatio="none" fill="none" stroke="#FFFFFF" stroke-linecap="square" stroke-linejoin="miter">
+  <path d="M2 9L10 3" fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
 </svg>

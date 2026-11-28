@@ -34,6 +34,12 @@ public sealed class PicassoFxMembers
 				if ( o is PicassoFxShot shot ) return GetShot( at, shot, member );
 				if ( o is PicassoFxWeapon weapon ) return GetWeapon( at, weapon, member );
 				if ( o is PicassoFxSkinPart part ) return GetSkinPart( at, part, member );
+				if ( o is PicassoFxHurt hurt ) return GetHurt( at, hurt, member );
+				if ( o is PicassoFxStep step ) return GetStep( at, step, member );
+				if ( o is PicassoFxLand land ) return GetLand( at, land, member );
+				if ( o is PicassoFxOverlay overlay ) return GetOverlay( at, overlay, member );
+				var extra = m.Extras.Get( at, o, member );
+				if ( extra >= 0 ) return extra == 1;
 				break;
 			}
 		}
@@ -107,8 +113,10 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Fill: m.SetBool( at, l.Fill ); return true;
 			case PicassoFxLibrary.Keep: m.SetNumber( at, l.Keep ); return true;
 			case PicassoFxLibrary.Follow: m.SetBool( at, l.Follow ); return true;
+			case PicassoFxLibrary.Bolted: m.SetBool( at, l.Bolted ); return true;
 			case PicassoFxLibrary.Solid: m.SetBool( at, l.Solid ); return true;
-			case PicassoFxLibrary.Picture: m.SetChoice( at, l.Picture, PicassoFxLibrary.ChoicePicture ); return true;
+			case PicassoFxLibrary.ShaderField: m.SetChoice( at, l.ShaderId, PicassoFxLibrary.ChoiceShader ); return true;
+			case PicassoFxLibrary.ShaderAmount: m.SetNumber( at, l.ShaderAmount ); return true;
 			case PicassoFxLibrary.Width: m.SetNumber( at, l.Width ); return true;
 			case PicassoFxLibrary.RotationField: Vector( at, l.Turn ); return true;
 			case PicassoFxLibrary.Spin: m.SetNumber( at, l.Spin ); return true;
@@ -123,8 +131,50 @@ public sealed class PicassoFxMembers
 				if ( l.Shape is null ) return m.Fail( "This layer has no shape" );
 				m.SetObject( at, PicassoFxOps.KindObject, l.Shape );
 				return true;
+			case PicassoFxLibrary.Picture:
+				if ( l.Picture == PicassoFxLibrary.PictureOfShape && (l.PictureShape is not null || l.Extras.Pixels is not null) )
+				{
+					m.SetObject( at, PicassoFxOps.KindObject, l.PictureShape is not null ? (object)l.PictureShape : l.Extras.Pixels );
+					return true;
+				}
+				m.SetChoice( at, l.Picture, PicassoFxLibrary.ChoicePicture );
+				return true;
+			case PicassoFxLibrary.Rhythm: m.SetChoice( at, l.RhythmId, PicassoFxLibrary.ChoiceRhythm ); return true;
+			case PicassoFxLibrary.RhythmSpeed: m.SetNumber( at, l.RhythmSpeed ); return true;
+			case PicassoFxLibrary.RhythmAmount: m.SetNumber( at, l.RhythmAmount ); return true;
+			case PicassoFxLibrary.ColorMode: m.SetChoice( at, l.ColourMode, PicassoFxLibrary.ChoiceColorMode ); return true;
+			case PicassoFxLibrary.Palette:
+			{
+				var list = new PicassoFxList( l.PaletteCount );
+				for ( int i = 0; i < l.PaletteCount; i++ )
+				{
+					list.K[i] = PicassoFxOps.KindColour;
+					list.X[i] = l.PaletteR[i];
+					list.Y[i] = l.PaletteG[i];
+					list.Z[i] = l.PaletteB[i];
+					list.W[i] = 1;
+				}
+				m.SetObject( at, PicassoFxOps.KindList, list );
+				return true;
+			}
+			case PicassoFxLibrary.Align: m.SetChoice( at, l.AlignId, PicassoFxLibrary.ChoiceAlign ); return true;
+			case PicassoFxLibrary.When: m.SetChoice( at, l.WhenId, PicassoFxLibrary.ChoiceWhen ); return true;
+			case PicassoFxLibrary.Burst: m.SetNumber( at, l.Burst ); return true;
+			case PicassoFxLibrary.ShowFor: m.SetNumber( at, l.ShowFor ); return true;
+			case PicassoFxLibrary.FadeWithSpeed: m.SetBool( at, l.FadeWithSpeed ); return true;
+			case PicassoFxLibrary.Sweep: m.SetNumber( at, l.Sweep ); return true;
+			case PicassoFxLibrary.ToJoint: m.SetChoice( at, l.ToJointId >= 0 ? l.ToJointId : m.Effect.JointOf( l ), PicassoFxLibrary.ChoiceJoint ); return true;
+			case PicassoFxLibrary.Angle: m.SetNumber( at, l.Angle ); return true;
+			case PicassoFxLibrary.Every: m.SetNumber( at, l.Every ); return true;
+			case PicassoFxLibrary.OnlyWhenMoving: m.SetBool( at, l.OnlyWhenMoving ); return true;
+			case PicassoFxLibrary.Copies: m.SetNumber( at, l.Copies ); return true;
+			case PicassoFxLibrary.WithWeapon: m.SetBool( at, l.WithWeapon ); return true;
+			case PicassoFxLibrary.SlashArc: m.SetNumber( at, l.SlashArc ); return true;
+			case PicassoFxLibrary.SlashWidth: m.SetNumber( at, l.SlashWidth ); return true;
 		}
 
+		var extra = m.Extras.GetLayer( at, l, member );
+		if ( extra >= 0 ) return extra == 1;
 		return NoSuch( at, member );
 	}
 
@@ -139,6 +189,9 @@ public sealed class PicassoFxMembers
 			if ( o is PicassoFxParticle particle ) return SetParticle( particle, member, value );
 			if ( o is PicassoFxEffect effect ) return SetEffect( effect, member, value );
 			if ( o is PicassoFxSkinPart part ) return SetSkinPart( part, member, value );
+			if ( o is PicassoFxOverlay overlay ) return SetOverlay( overlay, member, value );
+			var extra = m.Extras.Set( o, member, value );
+			if ( extra >= 0 ) return extra == 1;
 		}
 
 		if ( m.K[at] == PicassoFxOps.KindVector || m.K[at] == PicassoFxOps.KindColour ) return m.Fail( "A vector's or colour's parts are read only: make a new one" );
@@ -176,21 +229,77 @@ public sealed class PicassoFxMembers
 				l.ComesFrom = (int)m.X[v];
 				return true;
 			case PicassoFxLibrary.Picture:
+			{
+				// A shape is a picture too: its strokes and fills drawn into the sprite
+				var pictured = m.K[v] == PicassoFxOps.KindObject ? m.O[v] as PicassoFxShape : null;
+				// A pixel picture (Pixels( ... )): drawn pixel for pixel, its own colours
+				var pixels = m.K[v] == PicassoFxOps.KindObject ? m.O[v] as PicassoFxPixels : null;
+				if ( pixels is not null && l.Kind != PicassoFxLayer.KindSprite ) return m.Fail( "Only sprite layers show pixel pictures" );
+				l.Extras.Pixels = pixels;
+				if ( pictured is not null || pixels is not null )
+				{
+					l.PictureShape = pictured;
+					l.Picture = PicassoFxLibrary.PictureOfShape;
+					return true;
+				}
 				if ( !Choice( v, PicassoFxLibrary.ChoicePicture, "Picture" ) ) return false;
 				l.Picture = (int)m.X[v];
+				l.PictureShape = null;
 				return true;
+			}
+			case PicassoFxLibrary.Rhythm:
+				if ( !Choice( v, PicassoFxLibrary.ChoiceRhythm, "Rhythm" ) ) return false;
+				l.RhythmId = (int)m.X[v];
+				return true;
+			case PicassoFxLibrary.ColorMode:
+				if ( !Choice( v, PicassoFxLibrary.ChoiceColorMode, "ColorMode" ) ) return false;
+				l.ColourMode = (int)m.X[v];
+				return true;
+			case PicassoFxLibrary.Palette:
+				if ( !m.IsKind( v, PicassoFxOps.KindList, "Palette" ) ) return false;
+				l.SetPalette( (PicassoFxList)m.O[v] );
+				return true;
+			case PicassoFxLibrary.Align:
+				if ( !Choice( v, PicassoFxLibrary.ChoiceAlign, "Align" ) ) return false;
+				l.AlignId = (int)m.X[v];
+				return true;
+			case PicassoFxLibrary.When:
+				if ( !Choice( v, PicassoFxLibrary.ChoiceWhen, "When" ) ) return false;
+				l.WhenId = (int)m.X[v];
+				l.ShowUntil = -1f;
+				return true;
+			case PicassoFxLibrary.ToJoint:
+				if ( !Choice( v, PicassoFxLibrary.ChoiceJoint, "ToJoint" ) ) return false;
+				l.ToJointId = (int)m.X[v];
+				if ( l.ComesFrom == PicassoFxLibrary.ComesFromPoint ) l.ComesFrom = PicassoFxLibrary.ComesFromLine;
+				return true;
+			case PicassoFxLibrary.FadeWithSpeed:
+			case PicassoFxLibrary.OnlyWhenMoving:
+			case PicassoFxLibrary.WithWeapon:
+			{
+				if ( !m.IsKind( v, PicassoFxOps.KindBool, "It" ) ) return false;
+				var yes = m.X[v] != 0;
+				if ( member == PicassoFxLibrary.FadeWithSpeed ) l.FadeWithSpeed = yes;
+				else if ( member == PicassoFxLibrary.OnlyWhenMoving ) l.OnlyWhenMoving = yes;
+				else l.WithWeapon = yes;
+				return true;
+			}
+			case PicassoFxLibrary.ShaderField:
+				return SetShader( l, v );
 			case PicassoFxLibrary.Facing:
 				if ( !Choice( v, PicassoFxLibrary.ChoiceFacing, "Facing" ) ) return false;
 				l.Facing = (int)m.X[v];
 				return true;
 			case PicassoFxLibrary.Fill:
 			case PicassoFxLibrary.Follow:
+			case PicassoFxLibrary.Bolted:
 			case PicassoFxLibrary.Solid:
 			{
 				if ( !m.IsKind( v, PicassoFxOps.KindBool, "It" ) ) return false;
 				var on = m.X[v] != 0;
 				if ( member == PicassoFxLibrary.Fill ) l.Fill = on;
 				else if ( member == PicassoFxLibrary.Follow ) l.Follow = on;
+				else if ( member == PicassoFxLibrary.Bolted ) l.Bolted = on;
 				else l.Solid = on;
 				return true;
 			}
@@ -218,6 +327,9 @@ public sealed class PicassoFxMembers
 				return true;
 		}
 
+		var extra = m.Extras.SetLayer( l, member, v );
+		if ( extra >= 0 ) return extra == 1;
+
 		if ( !m.IsNumber( v, "It" ) ) return false;
 		var n = (float)m.X[v];
 		switch ( member )
@@ -233,6 +345,17 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Width: l.SetWidth( n ); return true;
 			case PicassoFxLibrary.Spin: l.SetSpin( n ); return true;
 			case PicassoFxLibrary.Scale: l.SetScale( n ); return true;
+			case PicassoFxLibrary.ShaderAmount: l.SetShaderAmount( n ); return true;
+			case PicassoFxLibrary.RhythmSpeed: l.SetRhythmSpeed( n ); return true;
+			case PicassoFxLibrary.RhythmAmount: l.SetRhythmAmount( n ); return true;
+			case PicassoFxLibrary.Burst: l.SetBurst( n ); return true;
+			case PicassoFxLibrary.ShowFor: l.SetShowFor( n ); return true;
+			case PicassoFxLibrary.Sweep: l.SetSweep( n ); return true;
+			case PicassoFxLibrary.Angle: l.SetAngle( n ); return true;
+			case PicassoFxLibrary.Every: l.SetEvery( n ); return true;
+			case PicassoFxLibrary.Copies: l.SetCopies( n ); return true;
+			case PicassoFxLibrary.SlashArc: l.SetSlashArc( n ); return true;
+			case PicassoFxLibrary.SlashWidth: l.SetSlashWidth( n ); return true;
 		}
 
 		return m.Fail( "That member of a layer is read only" );
@@ -258,6 +381,8 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Offset: m.SetVector( at, s.OutX[i], s.OutY[i], s.OutZ[i] ); return true;
 		}
 
+		var extra = m.Extras.GetParticle( at, p, member );
+		if ( extra >= 0 ) return extra == 1;
 		return NoSuch( at, member );
 	}
 
@@ -270,21 +395,20 @@ public sealed class PicassoFxMembers
 		{
 			case PicassoFxLibrary.ColorField:
 				if ( !m.IsKind( v, PicassoFxOps.KindColour, "A sprite's Color" ) ) return false;
-				s.OutR[i] = Math.Clamp( (float)m.X[v], 0f, 1f );
-				s.OutG[i] = Math.Clamp( (float)m.Y[v], 0f, 1f );
-				s.OutB[i] = Math.Clamp( (float)m.Z[v], 0f, 1f );
+				s.OutR[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.X[v] ), 0f, 1f );
+				s.OutG[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.Y[v] ), 0f, 1f );
+				s.OutB[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.Z[v] ), 0f, 1f );
 				return true;
 			case PicassoFxLibrary.Offset:
 				if ( !m.IsKind( v, PicassoFxOps.KindVector, "A sprite's Offset" ) ) return false;
-				s.OutX[i] = Math.Clamp( (float)m.X[v], -96f, 96f );
-				s.OutY[i] = Math.Clamp( (float)m.Y[v], -96f, 96f );
-				s.OutZ[i] = Math.Clamp( (float)m.Z[v], -96f, 96f );
+				s.OutX[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.X[v] ), -96f, 96f );
+				s.OutY[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.Y[v] ), -96f, 96f );
+				s.OutZ[i] = Math.Clamp( PicassoFxCaps.Clean( (float)m.Z[v] ), -96f, 96f );
 				return true;
 		}
 
 		if ( !m.IsNumber( v, "It" ) ) return false;
-		var n = (float)m.X[v];
-		if ( n != n ) n = 0f;
+		var n = PicassoFxCaps.Clean( (float)m.X[v] );
 		switch ( member )
 		{
 			case PicassoFxLibrary.Alpha: s.OutAlpha[i] = Math.Clamp( n, 0f, 1f ); return true;
@@ -305,6 +429,7 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Offset: Vector( at, e.Offset ); return true;
 			case PicassoFxLibrary.Count: m.SetNumber( at, e.Layers.Count ); return true;
 			case PicassoFxLibrary.Hidden: m.SetBool( at, e.Hidden ); return true;
+			case PicassoFxLibrary.Bolted: m.SetBool( at, e.Bolted ); return true;
 		}
 
 		return NoSuch( at, member );
@@ -331,13 +456,17 @@ public sealed class PicassoFxMembers
 				if ( !m.IsKind( v, PicassoFxOps.KindVector, "Effect.Offset" ) ) return false;
 				var o = VectorAt( v );
 				var most = PicassoFxLayer.MaxOffset;
-				e.Offset = new Vector3( Math.Clamp( o.x, -most, most ), Math.Clamp( o.y, -most, most ), Math.Clamp( o.z, -most, most ) );
+				e.Offset = new Vector3( Math.Clamp( PicassoFxCaps.Clean( o.x ), -most, most ), Math.Clamp( PicassoFxCaps.Clean( o.y ), -most, most ), Math.Clamp( PicassoFxCaps.Clean( o.z ), -most, most ) );
 				return true;
 			}
 			case PicassoFxLibrary.Hidden:
 				if ( !m.IsKind( v, PicassoFxOps.KindBool, "Effect.Hidden" ) ) return false;
 				if ( m.X[v] != 0 ) e.Hide();
 				else e.Show( 0f );
+				return true;
+			case PicassoFxLibrary.Bolted:
+				if ( !m.IsKind( v, PicassoFxOps.KindBool, "Effect.Bolted" ) ) return false;
+				e.Bolted = m.X[v] != 0;
 				return true;
 		}
 
@@ -370,6 +499,8 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Part: m.SetObject( at, PicassoFxOps.KindText, s.Part ); return true;
 		}
 
+		var extra = m.Extras.Get( at, s, member );
+		if ( extra >= 0 ) return extra == 1;
 		return NoSuch( at, member );
 	}
 
@@ -382,6 +513,105 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Muzzle: Vector( at, w.Muzzle ); return true;
 			case PicassoFxLibrary.Direction: Vector( at, w.Aim ); return true;
 			case PicassoFxLibrary.Ammo: m.SetNumber( at, w.Ammo ); return true;
+		}
+
+		var extra = m.Extras.Get( at, w, member );
+		if ( extra >= 0 ) return extra == 1;
+		return NoSuch( at, member );
+	}
+
+	bool GetOverlay( int at, PicassoFxOverlay b, int member )
+	{
+		var m = _m;
+		switch ( member )
+		{
+			case PicassoFxLibrary.Overlay: m.SetObject( at, PicassoFxOps.KindText, b.Look == PicassoFxOverlay.Off ? "" : PicassoFxOverlay.Names()[b.Look] ); return true;
+			case PicassoFxLibrary.OverlayColor: Colour( at, b.Colour ); return true;
+			case PicassoFxLibrary.OverlayAmount: m.SetNumber( at, b.Amount ); return true;
+			case PicassoFxLibrary.OverlayCosmetics: m.SetBool( at, b.Cosmetics ); return true;
+		}
+
+		return NoSuch( at, member );
+	}
+
+	// Body.Overlay = Shader.Rim; or by name ("hologram", "frozen", "" for none); the others take a colour, a number, a bool
+	bool SetOverlay( PicassoFxOverlay b, int member, int v )
+	{
+		var m = _m;
+		switch ( member )
+		{
+			case PicassoFxLibrary.Overlay:
+			{
+				int look;
+				if ( m.K[v] == PicassoFxOps.KindText )
+				{
+					look = PicassoFxOverlay.LookNamed( (string)m.O[v] );
+					if ( look == -2 ) return m.Fail( "Body.Overlay is one of " + string.Join( ", ", PicassoFxOverlay.Names() ) + ", or \"\" for none" );
+				}
+				else
+				{
+					if ( !Choice( v, PicassoFxLibrary.ChoiceShader, "Body.Overlay" ) ) return false;
+					var shader = (int)m.X[v];
+					look = shader == PicassoFxShaders.Default ? PicassoFxOverlay.Off : PicassoFxOverlay.LookOfShader( shader );
+					if ( look == -1 && shader != PicassoFxShaders.Default ) return m.Fail( "That shader has no body overlay: use Shader.Rim, Shader.Dissolve, Shader.Glitter or Shader.Fire, or \"hologram\" / \"frozen\"" );
+				}
+				b.SetLook( look );
+				return true;
+			}
+			case PicassoFxLibrary.OverlayColor:
+				if ( !m.IsKind( v, PicassoFxOps.KindColour, "Body.OverlayColor" ) ) return false;
+				b.SetColour( ColourAt( v ) );
+				return true;
+			case PicassoFxLibrary.OverlayAmount:
+				if ( !m.IsNumber( v, "Body.OverlayAmount" ) ) return false;
+				b.SetAmount( (float)m.X[v] );
+				return true;
+			case PicassoFxLibrary.OverlayCosmetics:
+				if ( !m.IsKind( v, PicassoFxOps.KindBool, "Body.OverlayCosmetics" ) ) return false;
+				b.Cosmetics = m.X[v] != 0;
+				return true;
+		}
+
+		return m.Fail( "Body has Overlay, OverlayColor, OverlayAmount and OverlayCosmetics" );
+	}
+
+	bool GetHurt( int at, PicassoFxHurt h, int member )
+	{
+		var m = _m;
+		switch ( member )
+		{
+			case PicassoFxLibrary.Amount: m.SetNumber( at, h.Amount ); return true;
+			case PicassoFxLibrary.Direction: Vector( at, h.Direction ); return true;
+			case PicassoFxLibrary.Part: m.SetObject( at, PicassoFxOps.KindText, h.Part ); return true;
+		}
+
+		return NoSuch( at, member );
+	}
+
+	bool GetStep( int at, PicassoFxStep s, int member )
+	{
+		var m = _m;
+		switch ( member )
+		{
+			case PicassoFxLibrary.Foot: m.SetChoice( at, s.Foot, PicassoFxLibrary.ChoiceJoint ); return true;
+			case PicassoFxLibrary.Speed: m.SetNumber( at, s.Speed ); return true;
+			case PicassoFxLibrary.Surface: m.SetObject( at, PicassoFxOps.KindText, s.Surface ); return true;
+			case PicassoFxLibrary.Place: Vector( at, s.Place ); return true;
+			case PicassoFxLibrary.InWater: m.SetBool( at, s.InWater ); return true;
+		}
+
+		return NoSuch( at, member );
+	}
+
+	bool GetLand( int at, PicassoFxLand l, int member )
+	{
+		var m = _m;
+		switch ( member )
+		{
+			case PicassoFxLibrary.Force: m.SetNumber( at, l.Force ); return true;
+			case PicassoFxLibrary.Surface: m.SetObject( at, PicassoFxOps.KindText, l.Surface ); return true;
+			case PicassoFxLibrary.Place: Vector( at, l.Place ); return true;
+			case PicassoFxLibrary.InWater: m.SetBool( at, l.InWater ); return true;
 		}
 
 		return NoSuch( at, member );
@@ -424,6 +654,8 @@ public sealed class PicassoFxMembers
 		var m = _m;
 		var o = m.K[at] == PicassoFxOps.KindObject ? m.O[at] : null;
 		var a = at + 1;
+		var extra = m.Extras.Call( at, o, method, count );
+		if ( extra >= 0 ) return extra == 1;
 		if ( method == PicassoFxLibrary.Emit )
 		{
 			var layer = o as PicassoFxLayer;
@@ -439,7 +671,9 @@ public sealed class PicassoFxMembers
 			var layer = o as PicassoFxLayer;
 			if ( layer is null || layer.Kind != PicassoFxLayer.KindSprite ) return m.Fail( $"A {Describe( at )} can't EmitAt: sprite layers can" );
 			if ( !m.IsKind( a, PicassoFxOps.KindVector, "EmitAt's place" ) || !m.IsNumber( a + 1, "EmitAt's count" ) ) return false;
-			layer.Swarm.EmitAt( VectorAt( a ), (int)m.X[a + 1] );
+			// Only near the wearer: no bursts across the map (a shot's reach from a gun by the body)
+			var place = VectorAt( a );
+			if ( PicassoFxCaps.Within( place, m.Effect.Anchor, PicassoFxCaps.MostReach + PicassoFxCaps.MostFromBody ) ) layer.Swarm.EmitAt( place, (int)PicassoFxCaps.Clean( (float)m.X[a + 1] ) );
 			m.SetNil( at );
 			return true;
 		}
@@ -552,7 +786,43 @@ public sealed class PicassoFxMembers
 		return m.Fail( $"{what} must be one of {ChoiceSpace( kind )}" );
 	}
 
-	static string ChoiceSpace( int kind ) => kind == PicassoFxLibrary.ChoiceJoint ? "Joint.*" : kind == PicassoFxLibrary.ChoiceComesFrom ? "ComesFrom.*" : kind == PicassoFxLibrary.ChoiceFacing ? "Facing.*" : "Picture.*";
+	static string ChoiceSpace( int kind ) => kind == PicassoFxLibrary.ChoiceJoint ? "Joint.*" : kind == PicassoFxLibrary.ChoiceComesFrom ? "ComesFrom.*" : kind == PicassoFxLibrary.ChoiceFacing ? "Facing.*"
+		: kind == PicassoFxLibrary.ChoiceShader ? "Shader.*" : kind == PicassoFxLibrary.ChoiceRhythm ? "Rhythm.*" : kind == PicassoFxLibrary.ChoiceColorMode ? "ColorMode.*"
+		: kind == PicassoFxLibrary.ChoiceAlign ? "Align.*" : kind == PicassoFxLibrary.ChoiceWhen ? "When.*" : "Picture.* (or a shape)";
+
+	// layer.Shader = Shader.LitSmoke; or by name, layer.Shader = "lit smoke"; an unknown name draws with Default and
+	// says so in the code window (as Print does), never stopping the effect. Lights and drawn shapes take none.
+	bool SetShader( PicassoFxLayer l, int v )
+	{
+		var m = _m;
+		if ( l.Kind == PicassoFxLayer.KindGhost )
+		{
+			// A ghost is a body: Default draws it as a see-through glow; Rim glow, Dissolve, Glitter and Fire as the body overlay's looks
+			if ( !Choice( v, PicassoFxLibrary.ChoiceShader, "A ghost's Shader" ) ) return false;
+			var shader = (int)m.X[v];
+			if ( shader != PicassoFxShaders.Default && PicassoFxOverlay.LookOfShader( shader ) < 0 ) return m.Fail( "A ghost draws with Shader.Default, Shader.Rim, Shader.Dissolve, Shader.Glitter or Shader.Fire" );
+			l.ShaderId = shader;
+			return true;
+		}
+		if ( l.Kind != PicassoFxLayer.KindSprite && l.Kind != PicassoFxLayer.KindTrail ) return m.Fail( "Only sprite, trail and ghost layers take a shader" );
+		if ( m.K[v] == PicassoFxOps.KindText )
+		{
+			var name = (string)m.O[v];
+			var id = PicassoFxShaders.Find( name );
+			if ( id < 0 )
+			{
+				id = PicassoFxShaders.Default;
+				m.Printed.Add( $"No shader called \"{name}\": drawn with Default" );
+				if ( m.Printed.Count > PicassoFxNatives.MaxPrinted ) m.Printed.RemoveAt( 0 );
+			}
+			l.ShaderId = id;
+			return true;
+		}
+
+		if ( !Choice( v, PicassoFxLibrary.ChoiceShader, "Shader" ) ) return false;
+		l.ShaderId = (int)m.X[v];
+		return true;
+	}
 
 	float F( int at ) => (float)_m.X[at];
 

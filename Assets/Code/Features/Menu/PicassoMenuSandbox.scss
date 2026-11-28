@@ -1,0 +1,71 @@
+@import "/UI/Theme.scss";
+
+// The "Picasso menu key" window in Sandbox's C menu (PicassoMenuSandboxEntry): Sandbox's own UIModal in its confirm
+// layout, so it looks like the game's windows, not like Picasso. Sandbox's palette and mixins, in its dark and light
+// themes (component-theme + Apply.scss, as Sandbox's own stylesheets do).
+
+@mixin component-theme
+{
+	UIModal.picasso-key-modal
+	{
+		width: 420px;
+
+		.key-line
+		{
+			flex-direction: row;
+			align-items: center;
+			justify-content: center;
+			gap: 10px;
+			margin-bottom: 10px;
+		}
+
+		.key-name
+		{
+			font-size: $ui-settings-font;
+			font-weight: 600;
+			color: $ui-text-label;
+		}
+
+		.picasso-key-field
+		{
+			@include ui-text-entry;
+			width: 140px;
+			height: 28px;
+			justify-content: center;
+			font-size: 13px;
+			font-weight: 600;
+			color: $ui-text-strong;
+			caret-color: transparent;
+			cursor: pointer;
+
+			.content-label
+			{
+				flex-grow: 1;
+				text-align: center;
+				color: $ui-text-strong;
+			}
+
+			&.waiting
+			{
+				border-color: $ui-hover-border;
+
+				.content-label { color: $ui-text-muted; }
+			}
+		}
+
+		.message
+		{
+			margin-bottom: 10px;
+			color: $ui-text-muted;
+
+			&.warned { color: $ui-text-strong; }
+		}
+
+		.buttons > UIButton
+		{
+			width: 120px;
+		}
+	}
+}
+
+@import "/UI/Theme/Apply.scss";

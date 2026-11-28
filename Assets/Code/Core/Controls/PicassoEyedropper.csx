@@ -38,7 +38,7 @@ public sealed class PicassoEyedropper : Sandbox.UI.Panel
 		_loupeFill = _loupe.AddChild<Sandbox.UI.Panel>( "loupe-fill" );
 		_loupeHex = _loupe.AddChild( new Sandbox.UI.Label( "" ) );
 		_loupeHex.AddClass( "loupe-hex" );
-		AddChild( new Sandbox.UI.Label( "Click to pick a colour  ·  Esc to go back" ) ).AddClass( "eyedropper-hint" );
+		AddChild( new Sandbox.UI.Label( "Click to pick a colour. Esc to go back" ) ).AddClass( "eyedropper-hint" );
 	}
 
 	/// <summary>Whether the view has been read (the frame after opening, once the layer has its size).</summary>

@@ -32,6 +32,31 @@ public sealed class PicassoFxCompleter
 		var found = new List<PicassoFxCompletion>();
 		source = source ?? "";
 		caret = Math.Clamp( caret, 0, source.Length );
+		var quote = QuoteBefore( source, caret );
+		if ( quote >= 0 )
+		{
+			// Inside a text: the values its call's argument or its member takes, if they are known
+			WordStart = quote + 1;
+			var set = SetAt( source, quote );
+			if ( set is null ) return found;
+			var typed = source.Substring( quote + 1, caret - quote - 1 );
+			var values = _docs.Values.Values( set );
+			for ( int i = 0; i < values.Count; i++ )
+			{
+				if ( !Matches( values[i], typed ) || values[i] == typed ) continue;
+				var item = new PicassoFxCompletion();
+				item.Label = values[i];
+				item.Insert = values[i];
+				item.Detail = "\"" + values[i] + "\"";
+				item.Summary = _docs.Values.DocOf( set, i );
+				item.Kind = PicassoFxDoc.KindConstant;
+				found.Add( item );
+			}
+			Sort( found, typed );
+			while ( found.Count > MostShown ) found.RemoveAt( found.Count - 1 );
+			return found;
+		}
+
 		WordStart = PicassoFxCodeText.WordStart( source, caret );
 		var prefix = source.Substring( WordStart, caret - WordStart );
 		if ( prefix.Length > 0 && prefix[0] >= '0' && prefix[0] <= '9' ) return found;
@@ -85,6 +110,19 @@ public sealed class PicassoFxCompleter
 		source = source ?? "";
 		caret = Math.Clamp( caret, 0, source.Length );
 		var edit = new PicassoFxCompletionEdit();
+		var quote = QuoteBefore( source, caret );
+		if ( quote >= 0 )
+		{
+			// A text's value: everything between the quotes is replaced, and the caret goes past the closing one
+			var close = caret;
+			while ( close < source.Length && source[close] != '"' && source[close] != '\n' ) close++;
+			edit.Start = quote + 1;
+			edit.End = close;
+			edit.Text = item.Insert;
+			edit.Caret = quote + 1 + item.Insert.Length + (close < source.Length && source[close] == '"' ? 1 : 0);
+			return edit;
+		}
+
 		var start = PicassoFxCodeText.WordStart( source, caret );
 		var end = PicassoFxCodeText.WordEnd( source, caret );
 		edit.Start = start;
@@ -116,6 +154,45 @@ public sealed class PicassoFxCompleter
 		edit.Text = item.Insert;
 		edit.Caret = start + item.Insert.Length;
 		return edit;
+	}
+
+	/// <summary>Where the text the caret is in starts (its opening quote), or -1 outside a text (a line's quotes counted, escapes skipped).</summary>
+	public static int QuoteBefore( string source, int caret )
+	{
+		var open = -1;
+		var lineStart = PicassoFxCodeText.LineStart( source, caret );
+		for ( int i = lineStart; i < caret && i < source.Length; i++ )
+		{
+			var c = source[i];
+			if ( open < 0 && c == '/' && i + 1 < caret && source[i + 1] == '/' ) return -1;
+			if ( c == '\\' && open >= 0 )
+			{
+				i++;
+				continue;
+			}
+			if ( c == '"' ) open = open < 0 ? i : -1;
+		}
+		return open;
+	}
+
+	/// <summary>The value set the text opening at <paramref name="quote"/> takes: its call's argument's (<c>Decal( "</c>), or its member's (<c>x.Model = "</c>, <c>x.Surface == "</c>); null when unknown.</summary>
+	public string SetAt( string source, int quote )
+	{
+		var i = quote - 1;
+		while ( i >= 0 && source[i] == ' ' ) i--;
+		if ( i < 0 ) return null;
+		if ( source[i] == '(' || source[i] == ',' )
+		{
+			var call = CallAt( source, quote );
+			return call is null ? null : _docs.Values.SetFor( call.Key, Argument );
+		}
+		if ( source[i] != '=' ) return null;
+		i--;
+		if ( i >= 0 && (source[i] == '=' || source[i] == '!') ) i--;
+		while ( i >= 0 && source[i] == ' ' ) i--;
+		if ( i < 0 || !PicassoFxCodeText.IsWordCharacter( source[i] ) ) return null;
+		var key = KeyAt( source, i );
+		return key == "" ? null : _docs.Values.SetFor( key.StartsWith( "." ) || key.IndexOf( '.' ) < 0 ? key : key.Substring( key.LastIndexOf( '.' ) ), -1 );
 	}
 
 	void Offer( List<PicassoFxCompletion> found, string label, PicassoFxDoc entry, string prefix )
@@ -222,10 +299,23 @@ public sealed class PicassoFxCompleter
 				if ( end == 0 || !PicassoFxCodeText.IsWordCharacter( source[end - 1] ) ) return null;
 				Argument = commas;
 				var entry = DocAt( source, end - 1 );
+				// A method of an input (Weapon.Part, Effect.Blend) has its own entry under its owner's name
+				if ( entry is null || entry.Signature.IndexOf( '(' ) < 0 ) entry = OwnedAt( source, end - 1 );
 				return entry is not null && entry.Signature.IndexOf( '(' ) >= 0 ? entry : null;
 			}
 		}
 
 		return null;
+	}
+
+	// The entry "Owner.word" for the word at at that follows "Owner.", or null
+	PicassoFxDoc OwnedAt( string source, int at )
+	{
+		var start = PicassoFxCodeText.WordStart( source, at );
+		if ( start < 2 || source[start - 1] != '.' ) return null;
+		var ownerStart = PicassoFxCodeText.WordStart( source, start - 1 );
+		var owner = source.Substring( ownerStart, start - 1 - ownerStart );
+		var end = PicassoFxCodeText.WordEnd( source, at );
+		return owner == "" ? null : _docs.Find( owner + "." + source.Substring( start, end - start ) );
 	}
 }

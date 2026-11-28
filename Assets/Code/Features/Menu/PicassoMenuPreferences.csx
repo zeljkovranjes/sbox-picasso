@@ -1,7 +1,6 @@
 /// <summary>
 /// Your menu preferences, in <c>picasso/settings.json</c> (FileSystem.Data):
-/// - <see cref="Theme"/>: "dark", "light", or "" to follow Sandbox's own interface theme (its <c>sandbox.ui_theme</c>
-///   preference, <c>GamePreferences.Theme</c>), dark when that can't be read;
+/// - <see cref="Theme"/>: "" (or "dark") for the dark theme, the default; "light" for the light one;
 /// - <see cref="ReduceMotion"/>: fades only, no slides, staggers or flicker;
 /// - <see cref="Grid"/>: the studio floor's grid.
 /// </summary>
@@ -36,26 +35,6 @@ public sealed class PicassoMenuPreferences
 		FileSystem.Data.WriteAllText( FilePath, Json.Serialize( this ) );
 	}
 
-	/// <summary>Whether the menu is dark now: your pick, else Sandbox's interface theme, else dark.</summary>
-	public bool IsDark
-	{
-		get
-		{
-			if ( Theme == "dark" ) return true;
-			if ( Theme == "light" ) return false;
-			return SystemIsDark();
-		}
-	}
-
-	static bool SystemIsDark()
-	{
-		try
-		{
-			return GamePreferences.Theme != InterfaceTheme.Light;
-		}
-		catch ( System.Exception )
-		{
-			return true;
-		}
-	}
+	/// <summary>Whether the menu is dark now: always, unless you picked the light theme.</summary>
+	public bool IsDark => Theme != "light";
 }

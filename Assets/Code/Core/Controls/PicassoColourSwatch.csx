@@ -40,7 +40,7 @@ public sealed class PicassoColourSwatch : Sandbox.UI.Panel
 		IsValidColour = colour.HasValue;
 		SetClass( "invalid", !IsValidColour );
 		if ( IsValidColour ) _fill.Style.BackgroundColor = colour.Value;
-		Tooltip = IsValidColour ? PicassoColours.Hex( colour.Value ) : "Not a colour yet: try #FAB103, gold or rgb( 250, 177, 3 )";
+		Tooltip = IsValidColour ? PicassoColours.Hex( colour.Value ) : "Not a colour yet: try #FF5A47, red or rgb( 255, 90, 71 )";
 	}
 
 	public override void Tick()

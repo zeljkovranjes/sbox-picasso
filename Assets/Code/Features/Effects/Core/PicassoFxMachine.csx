@@ -10,7 +10,9 @@ public sealed class PicassoFxMachine
 {
 	public const int Registers = 1024;
 	public const int MaxDepth = 32;
-	public const int MaxListValues = 16384;
+	public const int MaxListValues = 4096;
+	/// <summary>The longest text a script can join (<c>+</c>): a text doubling itself in a loop stops here, not at the memory's end.</summary>
+	public const int MaxTextLength = 256;
 	// Room left above a frame's locals for the values its expressions push (nesting is capped when compiling)
 	const int StackRoom = 160;
 	public const int MaxShapes = 32;
@@ -35,6 +37,8 @@ public sealed class PicassoFxMachine
 	public PicassoFxEffect Effect { get; private set; }
 	public PicassoFxMembers Members { get; private set; }
 	public PicassoFxNatives Natives { get; private set; }
+	/// <summary>The effect-code additions' functions, members and inputs (ids from <see cref="PicassoFxExtraNames.FirstId"/>).</summary>
+	public PicassoFxExtras Extras { get; private set; }
 
 	/// <summary>Why the last run stopped early (null when it finished), and the script line it stopped at.</summary>
 	public string Fault { get; private set; }
@@ -59,6 +63,7 @@ public sealed class PicassoFxMachine
 		Effect = effect;
 		Members = new PicassoFxMembers( this );
 		Natives = new PicassoFxNatives( this );
+		Extras = new PicassoFxExtras( this );
 	}
 
 	/// <summary>Runs the script's top within <paramref name="budget"/> instructions, making the effect's layers. False on a fault.</summary>
@@ -505,6 +510,13 @@ public sealed class PicassoFxMachine
 			case PicassoFxLibrary.InputAlive: SetBool( at, e.Alive ); return;
 			case PicassoFxLibrary.InputSprinting: SetBool( at, e.Sprinting ); return;
 			case PicassoFxLibrary.InputWeapon: SetObject( at, PicassoFxOps.KindObject, e.Weapon ); return;
+			case PicassoFxLibrary.InputBody: SetObject( at, PicassoFxOps.KindObject, e.Overlay ); return;
+		}
+
+		if ( input >= PicassoFxExtraNames.FirstId )
+		{
+			Extras.Input( at, input );
+			return;
 		}
 
 		SetObject( at, PicassoFxOps.KindObject, e );
@@ -545,13 +557,16 @@ public sealed class PicassoFxMachine
 			var r = X[b];
 			X[a] = op == PicassoFxOps.Add ? l + r : op == PicassoFxOps.Subtract ? l - r : op == PicassoFxOps.Multiply ? l * r
 				: r == 0 ? 0 : op == PicassoFxOps.Divide ? l / r : l % r;
-			if ( X[a] != X[a] ) X[a] = 0;
+			if ( !double.IsFinite( X[a] ) ) X[a] = 0;
 			return true;
 		}
 
 		if ( op == PicassoFxOps.Add && (ka == PicassoFxOps.KindText || kb == PicassoFxOps.KindText) )
 		{
-			SetObject( a, PicassoFxOps.KindText, Show( a ) + Show( b ) );
+			var left = Show( a );
+			var right = Show( b );
+			if ( left.Length + right.Length > MaxTextLength ) return Fail( $"A text is at most {MaxTextLength} characters" );
+			SetObject( a, PicassoFxOps.KindText, left + right );
 			return true;
 		}
 
@@ -574,6 +589,7 @@ public sealed class PicassoFxMachine
 				W[a] += sign * W[b];
 			}
 
+			Clean( a );
 			return true;
 		}
 
@@ -602,6 +618,16 @@ public sealed class PicassoFxMachine
 		Y[at] *= f;
 		Z[at] *= f;
 		if ( kind == PicassoFxOps.KindColour ) W[at] *= f;
+		Clean( at );
+	}
+
+	// A vector's or colour's parts that went infinite or NaN read 0
+	void Clean( int at )
+	{
+		if ( !double.IsFinite( X[at] ) ) X[at] = 0;
+		if ( !double.IsFinite( Y[at] ) ) Y[at] = 0;
+		if ( !double.IsFinite( Z[at] ) ) Z[at] = 0;
+		if ( !double.IsFinite( W[at] ) ) W[at] = 0;
 	}
 
 	static string OpName( int op ) => op == PicassoFxOps.Add ? "add" : op == PicassoFxOps.Subtract ? "subtract" : op == PicassoFxOps.Multiply ? "multiply" : op == PicassoFxOps.Divide ? "divide" : "take the remainder of";
@@ -623,7 +649,8 @@ public sealed class PicassoFxMachine
 			{
 				var o = O[at];
 				return o is PicassoFxLayer layer ? layer.KindName : o is PicassoFxShape ? "Shape" : o is PicassoFxParticle ? "Particle"
-					: o is PicassoFxShot ? "Shot" : o is PicassoFxWeapon ? "Weapon" : o is PicassoFxSkinPart ? "skin part" : "Effect";
+					: o is PicassoFxShot ? "Shot" : o is PicassoFxWeapon ? "Weapon" : o is PicassoFxSkinPart ? "skin part"
+					: o is PicassoFxHurt ? "Hurt" : o is PicassoFxStep ? "Step" : o is PicassoFxLand ? "Land" : o is PicassoFxOverlay ? "Body" : PicassoFxExtras.Show( o ) ?? "Effect";
 			}
 		}
 

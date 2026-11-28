@@ -132,7 +132,7 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 			var why = Server.WhyHidden( what );
 			if ( why == "" ) continue;
 			any = true;
-			_heldBack.AddChild( new PicassoAdminListRow( "", "visibility_off", PicassoAdminCapability.Title( what ), why ) );
+			_heldBack.AddChild( new PicassoAdminListRow( "", "preview-off", PicassoAdminCapability.Title( what ), why ) );
 		}
 		if ( !any ) Kit.Note( _heldBack, "Nothing. Everything you make shows to the others here." );
 	}

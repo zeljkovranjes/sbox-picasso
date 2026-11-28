@@ -1,0 +1,200 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The reference: a pane inside the code editor's window, right of the code (hidden until F1 or the Reference tool).
+// Its list of entries above, the picked entry under it; both scroll. Themed tokens only, Roboto Mono labels.
+
+$code-line: 20px;
+$code-size: 13px;
+$label-size: 13px;
+
+@mixin picasso-theme
+{
+	.code-reference
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		width: 42%;
+		min-width: 300px;
+		max-width: 600px;
+		min-height: 0;
+		background-color: $bg-solid;
+		border-left: 1px solid $line;
+		color: $text;
+		pointer-events: all;
+		font-family: $font-ui;
+
+		&.hidden { display: none; }
+
+		.reference-header
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: 32px;
+			gap: 8px;
+			padding: 0 12px 0 4px;
+		}
+
+		.reference-header .picasso-button-text
+		{
+			height: 24px;
+			min-width: 0;
+			padding: 0 8px;
+			font-size: $label-size;
+		}
+
+		.reference-title
+		{
+			flex-grow: 1;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.reference-search-field
+		{
+			height: 28px;
+			margin: 0 12px 8px 12px;
+		}
+
+		.reference-columns
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			border-top: 1px solid $line;
+		}
+
+		.reference-list
+		{
+			height: 38%;
+			flex-shrink: 0;
+			flex-direction: column;
+			padding: 4px 0;
+			border-bottom: 1px solid $line;
+		}
+
+		.list-group
+		{
+			flex-shrink: 0;
+			padding: 10px 12px 2px 12px;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-3;
+		}
+
+		.list-row
+		{
+			flex-shrink: 0;
+			min-height: 26px;
+			align-items: center;
+			padding: 0 12px;
+			border-left: 1px solid transparent;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			cursor: pointer;
+
+			&:hover { color: $text; background-color: $bg-raised; }
+			&.picked { color: $text; border-left: 1px solid $text; background-color: $bg-raised; }
+		}
+
+		.reference-page
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			gap: 8px;
+			padding: 12px;
+		}
+
+		.page-title
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: 15px;
+			color: $text;
+			white-space: normal;
+		}
+
+		.page-category
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-3;
+		}
+
+		.page-signature
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+			white-space: normal;
+		}
+
+		.page-summary
+		{
+			flex-shrink: 0;
+			font-family: $font-body;
+			font-size: $label-size;
+			line-height: 20px;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.page-actions
+		{
+			flex-direction: row;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		.page-actions .picasso-button-text
+		{
+			height: 28px;
+			min-width: 0;
+			padding: 0 12px;
+			font-size: $label-size;
+		}
+
+		.page-example
+		{
+			flex-shrink: 0;
+			min-height: 80px;
+			padding: 8px;
+			align-items: flex-start;
+			justify-content: flex-start;
+			overflow-x: scroll;
+			background-color: $bg-sunken;
+			border: 1px solid $line;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+			scrollbar-width: 6px;
+			scrollbar-thumb-color: $line-strong;
+			scrollbar-track-color: transparent;
+
+			.content-label
+			{
+				flex-shrink: 0;
+				white-space: pre;
+				font-family: $font-ui;
+				font-size: $code-size;
+				line-height: $code-line;
+			}
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

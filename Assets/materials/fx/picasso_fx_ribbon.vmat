@@ -1,0 +1,5 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_ribbon.shader"
+	Strands "textures/fx/fx_ribbon.png"
+}

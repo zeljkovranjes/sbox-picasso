@@ -13,6 +13,10 @@ public sealed class PicassoPaintRemote
 	public PicassoPaintSave Record { get; set; }
 	public string Hash { get; set; } = "";
 	public Dictionary<string, Material> Looks { get; set; } = new Dictionary<string, Material>();
+
+	// The finish maps of layers with finished strokes, by layer key (made at a quarter of a layer's texels)
+	Dictionary<string, PicassoPaintFinishMaps> _maps = new Dictionary<string, PicassoPaintFinishMaps>();
+	const int MapSize = 256;
 	public PicassoPaintOverlay Overlay { get; set; } = new PicassoPaintOverlay();
 
 	/// <summary>Whether its materials were let go (far away): <see cref="Take"/> makes them again.</summary>
@@ -54,6 +58,7 @@ public sealed class PicassoPaintRemote
 				if ( texture is null ) continue;
 				if ( Looks.ContainsKey( saved.Key ) ) Looks[saved.Key].Set( "g_tColor", texture );
 				else Looks[saved.Key] = PicassoPaintLayer.Translucent( texture );
+				ShowFinish( saved );
 				kept.Add( saved.Key );
 			}
 		}
@@ -62,8 +67,38 @@ public sealed class PicassoPaintRemote
 		foreach ( var key in Looks.Keys )
 			if ( !kept.Contains( key ) ) gone.Add( key );
 		foreach ( var key in gone ) Looks.Remove( key );
+		DropMaps( kept );
 		Unloaded = false;
 		Stale = true;
+	}
+
+	// A layer's strokes' finishes (metal, gloss, glow) on its material, when it has any
+	void ShowFinish( PicassoPaintLayerSave saved )
+	{
+		var channels = PicassoPaintFinishMaps.FromPng( saved.Channels, MapSize );
+		if ( channels is null ) return;
+		if ( !_maps.ContainsKey( saved.Key ) ) _maps[saved.Key] = new PicassoPaintFinishMaps( MapSize );
+		var maps = _maps[saved.Key];
+		maps.Mark( channels, 0, 0, MapSize - 1, MapSize - 1 );
+		maps.Attach( Looks[saved.Key] );
+	}
+
+	/// <summary>Draws a frame's share of each finished layer's finish maps (their surface comes in whole).</summary>
+	public void StepMaps()
+	{
+		foreach ( var maps in _maps.Values ) maps.Step();
+	}
+
+	void DropMaps( List<string> kept )
+	{
+		var gone = new List<string>();
+		foreach ( var key in _maps.Keys )
+			if ( !kept.Contains( key ) ) gone.Add( key );
+		foreach ( var key in gone )
+		{
+			_maps[key].Dispose();
+			_maps.Remove( key );
+		}
 	}
 
 	/// <summary>Takes the paint off the body and lets its materials go, keeping the record to make them again.</summary>
@@ -71,6 +106,7 @@ public sealed class PicassoPaintRemote
 	{
 		Overlay.Hide();
 		Looks.Clear();
+		DropMaps( new List<string>() );
 		Unloaded = true;
 		Stale = true;
 	}

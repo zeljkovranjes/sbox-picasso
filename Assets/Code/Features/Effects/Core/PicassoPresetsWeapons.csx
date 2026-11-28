@@ -19,6 +19,7 @@ public static class PicassoPresetsWeapons
 
 			// A short glow where the shot lands, made only by EmitAt
 			var spark = Sprite();
+			spark.Shader = Shader.Sparks;
 			spark.Color = Color.Parse( "#fff6d8" );
 			spark.ColorEnd = Color.Parse( "#ff9a3a" );
 			spark.Size = 4;
@@ -51,6 +52,7 @@ public static class PicassoPresetsWeapons
 
 			// Flames thrown out of the muzzle, moving with the weapon
 			var flames = Sprite();
+			flames.Shader = Shader.Fire;
 			flames.ComesFrom = ComesFrom.Sphere;
 			flames.Spread = 1;
 			flames.Picture = Picture.Ember;
@@ -109,6 +111,7 @@ public static class PicassoPresetsWeapons
 
 			// A trail behind the weapon, short so it shows the swing
 			var trail = Trail();
+			trail.Shader = Shader.Ribbon;
 			trail.Color = Color.Parse( "#d8ecff" );
 			trail.ColorEnd = Color.Parse( "#5a9aff" );
 			trail.Size = 3;
@@ -116,6 +119,7 @@ public static class PicassoPresetsWeapons
 
 			// Sparks where a swing (or a shot) strikes, falling away
 			var sparks = Sprite();
+			sparks.Shader = Shader.Sparks;
 			sparks.ComesFrom = ComesFrom.Sphere;
 			sparks.Spread = 1;
 			sparks.Picture = Picture.Ember;

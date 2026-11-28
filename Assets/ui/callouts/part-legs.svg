@@ -1,8 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" width="128" height="128">
-<!-- The Legs callout: a pair of legs, hips to ankles, knees marked. Drawn like the menu's badges: an irregular cream shape in a 5-unit ink outline, cut into shards of the
-     logo's colours, with an ink drawing on top. -->
-<path d="M14 6 L94 12 L104 58 L92 104 L16 100 L6 40 Z" fill="#F8EBD4" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
-<path d="M15 7 L58 10 L50 48 L6 40 Z" fill="#E11103"/><path d="M58 10 L93 13 L104 58 L50 48 Z" fill="#EEDAB6"/><path d="M6 40 L50 48 L46 101 L16 99 Z" fill="#295FC4"/><path d="M50 48 L104 58 L92 103 L46 101 Z" fill="#FAB103"/>
-<path d="M14 6 L94 12 L104 58 L92 104 L16 100 L6 40 Z" fill="none" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
-<path d="M34 20 L76 20 L74 52 L70 92 L60 92 L58 54 L52 54 L50 92 L40 92 L36 52 Z" fill="#F8EBD4" stroke-width="5" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/><path d="M37 56 L49 56 M61 56 L73 56" stroke-width="3" fill="none" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+  <path d="M6.5 3.5H17.5L19 20.5H13.5L12 11L10.5 20.5H5ZM6.5 7H17.5M12 3.5V7"/>
 </svg>

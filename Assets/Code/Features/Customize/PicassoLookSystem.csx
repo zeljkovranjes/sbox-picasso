@@ -11,8 +11,10 @@ public sealed class PicassoLookSystem : GameObjectSystem
 
 	// The character whose look is loaded (its model's path); null until a body is first seen
 	string _character = null;
-
-	PlayerController _player;
+	// The watch's count of answered rewrites last seen: another system rewrote your body, the look goes on again
+	int _redresses;
+	// The look as last read or written for the character (JSON): a save of the same isn't written again
+	string _written;
 
 	// Puts the look on your body; one more for each other player whose look is shown
 	PicassoLookWearer _wearer = new PicassoLookWearer();
@@ -46,26 +48,24 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		Listen( GameObjectSystem.Stage.FinishUpdate, 0, Apply, "PicassoLook" );
 	}
 
-	/// <summary>The local player's body, or null while there is none.</summary>
-	public SkinnedModelRenderer Body
-	{
-		get
-		{
-			if ( !_player.IsValid() ) _player = Scene.GetAllComponents<PlayerController>().FirstOrDefault( x => !x.IsProxy );
-			return _player.IsValid() ? _player.Renderer : null;
-		}
-	}
+	/// <summary>The local player's body as drawn now, or null while there is none (see <see cref="PicassoCharacterWatch"/>).</summary>
+	public SkinnedModelRenderer Body => Scene.GetSystem<PicassoCharacterWatch>().Body;
 
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 
-		var body = Body;
-		if ( body.IsValid() )
+		var watch = Scene.GetSystem<PicassoCharacterWatch>();
+		var body = watch.Body;
+		if ( body.IsValid() && body.Model is not null )
 		{
-			var character = body.Model?.ResourcePath ?? "";
-			if ( character != _character ) SwitchTo( character );
+			if ( watch.Character != _character ) SwitchTo( watch.Character );
+			if ( watch.Redresses != _redresses )
+			{
+				_redresses = watch.Redresses;
+				_wearer.Rewritten();
+			}
 			if ( _tryOn is not null ) _wearer.Wear( body, Shown( "", _tryOn, -1 - _tryOnVersion ) );
 			else _wearer.Wear( body, Shown( "", Look, Changes ) );
 		}
@@ -116,8 +116,26 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// <summary>Stops showing <paramref name="id"/>'s look (they left, or changed character).</summary>
 	public void ForgetRemote( string id ) => ShowRemote( id, null, null, null );
 
+	/// <summary>
+	/// Another player's body was rewritten by something else (their game Dresser finished dressing it, clearing its
+	/// material overrides): their look's paints go on again at the next frame it is kept up.
+	/// </summary>
+	public void RemoteRewritten( string id )
+	{
+		var index = RemoteIndex( id );
+		if ( index >= 0 ) _remotes[index].Rewritten();
+	}
+
 	/// <summary>How many other players' looks are shown, for checks.</summary>
 	public int RemoteCount => _remotes.Count;
+
+	/// <summary>The look shown on <paramref name="id"/>'s body ("" yours: a try-on while one shows), null when none is known (effects read its colours).</summary>
+	public PicassoLook LookOf( string id )
+	{
+		if ( string.IsNullOrEmpty( id ) ) return _tryOn ?? Look;
+		var index = RemoteIndex( id );
+		return index >= 0 ? _remotes[index].Look : null;
+	}
 
 	int RemoteIndex( string id )
 	{
@@ -242,34 +260,51 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		Save();
 	}
 
-	/// <summary>Writes the look to your local data, for the character it is on.</summary>
+	/// <summary>
+	/// Writes the look to your local data, for the character it is on; a look the same as the one last read or
+	/// written isn't written again (switching away from a character you didn't change leaves its file as it was).
+	/// </summary>
 	public void Save()
 	{
 		Changes++;
 		if ( _character is null ) return;
-		PicassoCharacterFiles.Write( _character, FileName, Json.Serialize( Look ) );
+		var json = Json.Serialize( Look );
+		if ( json == _written ) return;
+		_written = json;
+		PicassoCharacterFiles.Write( _character, FileName, json );
 	}
 
 	/// <summary>The character whose look this is (its model's path); "" before a body is seen.</summary>
 	public string Character => _character ?? "";
 
-	// Another character: the last one's look is kept, this one's is loaded (or starts from its avatar)
+	// Another character: the last one's look is kept, this one's is loaded (or it starts at its avatar's, Original:
+	// nothing carries over). A look tried on was for the last one, so it stops.
 	void SwitchTo( string character )
 	{
 		Save();
+		_tryOn = null;
+		_tryOnJson = "";
+		_effectLooks.Remove( "" );
 		_character = character;
-		Look = new PicassoLook();
+		Look = ReadLook( character );
+		_written = Json.Serialize( Look );
+	}
+
+	// The look saved for <paramref name="character"/>, or a fresh one
+	static PicassoLook ReadLook( string character )
+	{
 		var text = PicassoCharacterFiles.Read( character, FileName );
-		if ( text is null ) return;
+		if ( text is null ) return new PicassoLook();
 
 		try
 		{
 			var saved = Json.Deserialize<PicassoLook>( text );
-			if ( saved is not null ) Look = saved;
+			if ( saved is not null ) return saved;
 		}
 		catch ( Exception e )
 		{
 			Log.Warning( $"Picasso: couldn't read this character's saved look, starting from your avatar: {e.Message}" );
 		}
+		return new PicassoLook();
 	}
 }

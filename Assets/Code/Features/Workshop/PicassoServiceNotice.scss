@@ -1,0 +1,137 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The service notice (PicassoServiceNotice): a slim bar along the very bottom of the menu while a service the cloud
+// workshop depends on is in trouble. Black glass like the pages, a 1px line on top in the state's colour (muted amber
+// degraded, red down), one line per service: a warning icon, the state in mono capitals, the player's words; the eye
+// button on the right hides it. Loaded on the menu's root, which carries service-notice-1 / -2 while it shows: what
+// stands along the bottom (pages, the sections, the worn bar in the Dresser, windows, toasts) moves up by its height.
+
+// One line is 41px high (1px line, 8px padding, 24px line), two 69px (a 4px gap between): the offsets below use them
+$notice-line: 24px;
+$notice-gap: 4px;
+$notice-pad: 8px;
+
+@mixin picasso-theme
+{
+	.picasso-service-notice
+	{
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		display: none;
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+		padding: $notice-pad 4px $notice-pad 16px;
+		// The menu's glass, like the pages
+		background-color: $bg-panel;
+		backdrop-filter: blur( 12px );
+		border-top: 1px solid $line;
+		color: $text;
+		pointer-events: all;
+		z-index: 650;
+
+		&.shown
+		{
+			display: flex;
+			animation: picasso-notice-in $t-enter $ease-out 1;
+		}
+
+		.notice-lines
+		{
+			flex-grow: 1;
+			flex-direction: column;
+			gap: $notice-gap;
+			min-width: 0;
+		}
+
+		.notice-line
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 10px;
+			height: $notice-line;
+
+			.notice-icon
+			{
+				width: 16px;
+				height: 16px;
+				flex-shrink: 0;
+				background-size: contain;
+				background-repeat: no-repeat;
+				background-position: center;
+			}
+
+			.notice-state
+			{
+				flex-shrink: 0;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				font-weight: 500;
+				letter-spacing: $track;
+				text-transform: uppercase;
+			}
+
+			.notice-words
+			{
+				// Like the toasts' text: it takes the line's free width
+				flex-grow: 1;
+				font-family: $font-body;
+				font-size: 16px;
+				font-weight: 500;
+				line-height: $notice-line;
+				color: $text;
+			}
+
+			.notice-more
+			{
+				flex-shrink: 0;
+				margin-left: 8px;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text-2;
+			}
+		}
+
+		.notice-hide { flex-shrink: 0; }
+	}
+
+	// The docks along the bottom move up while the notice shows
+	&.service-notice-1
+	{
+		.callout-host, .window-host, .code-host { bottom: 41px; }
+		.page-host, .toolbar, .picasso-toasts { bottom: 65px; }
+	}
+
+	&.service-notice-2
+	{
+		.callout-host, .window-host, .code-host { bottom: 69px; }
+		.page-host, .toolbar, .picasso-toasts { bottom: 93px; }
+	}
+}
+
+@keyframes picasso-notice-in
+{
+	from { opacity: 0; transform: translateY( 8px ); }
+	to { opacity: 1; transform: translateY( 0px ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";
+
+// The state's colours, per theme (no theme token has them): muted amber for degraded, not the gold that marks what you
+// touch (9.4:1 on the dark stage, 5.9:1 on the light one); red for down (the theme's red text)
+.theme-dark .picasso-service-notice { border-top-color: #d9a54a; }
+.theme-dark .picasso-service-notice.down { border-top-color: #ff5a47; }
+.theme-dark .picasso-service-notice .notice-line .notice-icon { background-tint: #d9a54a; }
+.theme-dark .picasso-service-notice .notice-line .notice-state { color: #d9a54a; }
+.theme-dark .picasso-service-notice .notice-line.down .notice-icon { background-tint: #ff5a47; }
+.theme-dark .picasso-service-notice .notice-line.down .notice-state { color: #ff5a47; }
+.theme-light .picasso-service-notice { border-top-color: #8a5a00; }
+.theme-light .picasso-service-notice.down { border-top-color: #b3261e; }
+.theme-light .picasso-service-notice .notice-line .notice-icon { background-tint: #8a5a00; }
+.theme-light .picasso-service-notice .notice-line .notice-state { color: #8a5a00; }
+.theme-light .picasso-service-notice .notice-line.down .notice-icon { background-tint: #b3261e; }
+.theme-light .picasso-service-notice .notice-line.down .notice-state { color: #b3261e; }

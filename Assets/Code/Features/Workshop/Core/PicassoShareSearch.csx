@@ -110,6 +110,7 @@ public sealed class PicassoShareSearch
 		if ( kind == "weapon-skin" || kind == "skins" ) return PicassoShareRules.SkinKind;
 		if ( kind == "effects" ) return PicassoShareRules.EffectKind;
 		if ( kind == "finishes" ) return PicassoShareRules.FinishKind;
+		if ( kind == "stickers" ) return PicassoShareRules.StickerKind;
 		return kind;
 	}
 

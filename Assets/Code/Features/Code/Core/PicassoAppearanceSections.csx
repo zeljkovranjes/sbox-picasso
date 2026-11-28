@@ -15,6 +15,7 @@ public static class PicassoAppearanceSections
 			case "paint": return "// Paint";
 			case "effects": return "// Effects";
 			case "weapons": return "// Weapons";
+			case "viewmodel": return "// View model";
 		}
 		return "";
 	}
@@ -61,6 +62,7 @@ public static class PicassoAppearanceSections
 			case "paint": return "// Paint: nothing painted yet. Paint on your character in the Paint section; it shows here as pictures.\n";
 			case "effects": return "// Effects: none worn yet. For example:\n// Effects.Wear( \"Halo\" );\n";
 			case "weapons": return "// Weapons: no skins in use yet. For example:\n// Weapon( \"weapons/pistol/w_pistol.vmdl\" ).Skin( \"Gold rush\" );\n";
+			case "viewmodel": return "// View model: the game's own. For example:\n// ViewModel.Fov = 68;\n// ViewModel.Offset = new Vector3( 0, 2, -1 );\n// Weapon( \"weapons/m4a1/w_m4a1.vmdl\" ).ViewModel.Scale = 0.9;\n";
 		}
 		return "";
 	}

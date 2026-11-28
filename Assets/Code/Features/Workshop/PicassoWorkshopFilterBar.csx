@@ -1,7 +1,7 @@
 /// <summary>
 /// The workshop's search at the top of the page: one field where free words and filters (<c>author:… kind:…
 /// effect:halo</c>, see <see cref="PicassoShareSearch"/>) are typed, with suggestions as you type (↑ ↓ move, Enter or
-/// Tab takes one, the typed part in gold), the active filters as chips (each with a remove button, "Clear all"), and a
+/// Tab takes one, the typed part underlined), the active filters as chips (each with a remove button, "Clear all"), and a
 /// filter button that opens the filter sheet: quick filters, then every key to start typing. Filtering runs over the
 /// listing you hold: nothing is sent.
 /// </summary>
@@ -45,6 +45,9 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		_suggestions = AddChild<Sandbox.UI.Panel>( "suggestions" );
 		_chips = AddChild<Sandbox.UI.Panel>( "chips" );
 		BuildSheet();
+		// The search you left, without opening its suggestions
+		_box.Text = PicassoUiMemory.Get( "workshop/search", "" );
+		_shownText = Text;
 		ShowTokens();
 		ShowSuggestions();
 	}
@@ -120,6 +123,7 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		var text = Text;
 		if ( text == _shownText ) return;
 		_shownText = text;
+		PicassoUiMemory.Set( "workshop/search", text );
 		ShowTokens();
 		_search.Suggest( text, _workshop.Vocabulary, _found );
 		_highlight = 0;

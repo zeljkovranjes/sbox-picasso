@@ -83,6 +83,7 @@ public static class PicassoAppearanceCodeTests
 		var plain = new PicassoPaint();
 		plain.Part = "band";
 		beanie.Parts.Add( plain );
+		beanie.PaintCode = PaintedCode();
 		outfit.Cosmetics.Add( beanie );
 
 		var second = new PicassoCosmetic();
@@ -94,6 +95,16 @@ public static class PicassoAppearanceCodeTests
 		odd.Item = "models/9 odd/var.clothing";
 		odd.Pitch = 1e-7f;
 		outfit.Cosmetics.Add( odd );
+
+		// One of your s&box avatar's own items, edited, and two taken off
+		var shirt = new PicassoCosmetic();
+		shirt.Item = "models/citizen_clothes/shirt/chef_shirt/chef_shirt.clothing";
+		shirt.Avatar = true;
+		shirt.Paint.Finish = "Clay";
+		shirt.Paint.Tint = 0.5f;
+		outfit.Cosmetics.Add( shirt );
+		appearance.AvatarRemoved.Add( "models/citizen_clothes/shoes/trainers/trainers.clothing" );
+		appearance.AvatarRemoved.Add( "models/cosmetics/bugulma/teashade_sunglasses/black_teashade.clothing" );
 
 		appearance.PaintModel = "models/citizen/citizen.vmdl";
 		var small = new PicassoAppearancePicture();
@@ -127,6 +138,8 @@ public static class PicassoAppearanceCodeTests
 		var coded = new PicassoAppearanceWeapon();
 		coded.Weapon = "weapons/smg/w_smg.vmdl";
 		coded.Source = "Skin.Finish = \"Gold\";\nPart( \"Barrel\" ).Color = Color.Parse( \"#e11103\" );\n";
+		var paintedLook = new PicassoItemSkinSource().Read( coded.Source + PaintedCode() );
+		coded.Source = new PicassoItemSkinSource().Write( paintedLook );
 		appearance.Weapons.Add( coded );
 		var both = new PicassoAppearanceWeapon();
 		both.Weapon = "weapons/rpg/w_rpg.vmdl";
@@ -134,6 +147,33 @@ public static class PicassoAppearanceCodeTests
 		both.Source = "Skin.Motion = \"Rainbow\";";
 		appearance.Weapons.Add( both );
 		return appearance;
+	}
+
+	// Brush strokes as item code: a spray stroke long enough to be written in pieces, a fill, and a marker on "Barrel"
+	static string PaintedCode()
+	{
+		var points = new System.Text.StringBuilder();
+		for ( int i = 0; i < 60; i++ ) PicassoItemPaintPoints.Add( points, i * 61, 4000 - i * 33, 64 + i );
+		var look = new PicassoItemLook();
+		var spray = new PicassoItemPaintStroke();
+		spray.Tool = "spray";
+		spray.Colour = "#e11103";
+		spray.Softness = 0.35f;
+		spray.Seed = 1907;
+		spray.Points = points.ToString();
+		look.Part( "Body" ).Strokes.Add( spray );
+		var fill = new PicassoItemPaintStroke();
+		fill.Tool = "fill";
+		fill.Colour = "#295fc4";
+		look.Part( "Grip" ).Strokes.Add( fill );
+		var marker = new PicassoItemPaintStroke();
+		marker.Tool = "marker";
+		marker.Colour = "#ffffff";
+		marker.Softness = 0f;
+		marker.Seed = 3;
+		marker.Points = "AAAAAgBBBBBg";
+		look.Part( "Barrel" ).Strokes.Add( marker );
+		return new PicassoItemSkinSource().Write( look );
 	}
 
 	static void RoundTrip( List<string> failures, string name, PicassoAppearance appearance, PicassoAppearanceCatalog catalog )
@@ -306,15 +346,28 @@ public static class PicassoAppearanceCodeTests
 	{
 		var docs = new PicassoAppearanceDocs( catalog );
 		var effects = new PicassoFxDocs( new PicassoFxLibrary() );
+		var own = effects.Entries.Count;
+		// Open in the code window, appearance code's entries stand in for the effects language's of the same key (Wear)
+		effects.SetExtra( docs.Entries );
 		var keys = new List<string>();
 		foreach ( var entry in docs.Entries )
 		{
 			if ( keys.Contains( entry.Key ) ) failures.Add( $"Reference key {entry.Key} twice" );
 			keys.Add( entry.Key );
-			if ( effects.Find( entry.Key ) is not null ) failures.Add( $"Reference key {entry.Key} is the effects language's too" );
+			var shown = effects.Find( entry.Key );
+			if ( shown is null || shown.Summary != entry.Summary ) failures.Add( $"Reference key {entry.Key} shows the effects language's entry in appearance code" );
 			if ( entry.Summary == "" || entry.Example == "" || entry.Signature == "" || entry.Name == "" ) failures.Add( $"{entry.Key}: no name, signature, description or example" );
 			var result = new PicassoAppearanceReader().Read( entry.Example, catalog );
 			if ( !result.IsGood ) failures.Add( $"{entry.Key}: its example doesn't read: {result.FirstError()}" );
+		}
+		effects.SetExtra( null );
+		var fresh = new PicassoFxDocs( new PicassoFxLibrary() );
+		if ( effects.Entries.Count != own ) failures.Add( $"Closing appearance code left {effects.Entries.Count - own} entries in the effects reference" );
+		foreach ( var entry in docs.Entries )
+		{
+			var back = effects.Find( entry.Key );
+			var language = fresh.Find( entry.Key );
+			if ( (back is null) != (language is null) || (back is not null && back.Summary != language.Summary) ) failures.Add( $"Reference key {entry.Key} isn't the effects language's again after appearance code closed" );
 		}
 
 		var wanted = new List<string> { "Appearance code", "Outfit.Name", "Outfit.Character", "Outfit.Created", "Look.Skin", "Look.BodyGroup", "Look.Morph", "Look.Colour", "Wear", ".Move", ".Turn", "Wear.Size", ".Colour", "Wear.Part", ".Motion", "Paint.Model", "Paint.Picture", "Effects.Wear", "Effects.Code", "Weapon.Skin", "Weapon.Code", "Finish.None" };
@@ -338,9 +391,11 @@ public static class PicassoAppearanceCodeTests
 		foreach ( var paint in look.Paints ) text.Append( "look " + Paint( paint ) + "\n" );
 		foreach ( var cosmetic in outfit.Cosmetics )
 		{
-			text.Append( $"cosmetic [{cosmetic.Item}] {Bits( cosmetic.Forward )} {Bits( cosmetic.Left )} {Bits( cosmetic.Up )} {Bits( cosmetic.Pitch )} {Bits( cosmetic.Yaw )} {Bits( cosmetic.Roll )} {Bits( cosmetic.Scale )} {Paint( cosmetic.Paint )}\n" );
+			text.Append( $"cosmetic [{cosmetic.Item}] avatar {cosmetic.Avatar} {Bits( cosmetic.Forward )} {Bits( cosmetic.Left )} {Bits( cosmetic.Up )} {Bits( cosmetic.Pitch )} {Bits( cosmetic.Yaw )} {Bits( cosmetic.Roll )} {Bits( cosmetic.Scale )} {Paint( cosmetic.Paint )}\n" );
 			foreach ( var part in cosmetic.Parts ) text.Append( "  part " + Paint( part ) + "\n" );
+			text.Append( $"  paint [{cosmetic.PaintCode}]\n" );
 		}
+		foreach ( var removed in appearance.AvatarRemoved ) text.Append( $"avatar off [{removed}]\n" );
 
 		text.Append( $"paint model [{appearance.PaintModel}]\n" );
 		foreach ( var picture in appearance.Pictures ) text.Append( $"picture [{picture.Key}] [{picture.Png}]\n" );

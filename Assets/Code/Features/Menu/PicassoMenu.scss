@@ -1,6 +1,6 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The menu's own layout: the logo top left with "Go back" beside it, the section badges in a column on the left, the
+// The menu's own layout: the wordmark top left with "Go back" beside it, the sections in a column on the left, the
 // page slot on the right, the world (your character in the studio) behind. Controls are in PicassoControls.scss.
 
 @mixin picasso-theme
@@ -13,7 +13,7 @@
 		right: 0;
 		bottom: 0;
 		font-family: $font-body;
-		font-size: 17px;
+		font-size: 13px;
 		font-weight: 500;
 		color: $text;
 		pointer-events: all;
@@ -34,7 +34,7 @@
 		bottom: 0;
 	}
 
-	// Overlays drawn over the world, under the logo and the buttons (Customize's callouts, Paint, the Dresser,
+	// Overlays drawn over the world, under the wordmark and the buttons (Customize's callouts, Paint, the Dresser,
 	// Effects); the mouse passes through to the camera
 	.callout-host
 	{
@@ -46,57 +46,66 @@
 		pointer-events: none;
 	}
 
-	// The logo, top left: 160×52 (the image is 640×208), drawn in once per open with a gold hairline under it
+	// The wordmark, top left: PICASSO in spaced mono capitals over a short hairline, drawn in once per open
 	.brand
 	{
 		position: absolute;
 		top: 24px;
-		left: 32px;
-		width: 160px;
-		height: 64px;
+		left: 24px;
+		height: 32px;
 		flex-direction: column;
+		justify-content: center;
 		gap: 6px;
 		pointer-events: none;
 	}
 
-	.brand-logo
+	.brand-name
 	{
-		width: 160px;
-		height: 52px;
-		flex-shrink: 0;
-		background-image: url( "/ui/branding/picasso.png" );
-		background-size: contain;
-		background-repeat: no-repeat;
+		font-family: $font-ui;
+		font-size: $fs-name;
+		font-weight: 500;
+		line-height: 18px;
+		letter-spacing: 0.3em;
+		text-transform: uppercase;
+		max-width: 320px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: $text;
 	}
 
 	.brand-line
 	{
-		width: 48px;
+		width: 24px;
 		height: 1px;
-		background-color: $gold;
+		background-color: $line-strong;
 		transform-origin: 0% 50%;
 	}
 
 	.brand.flicker-a, .brand.flicker-b
 	{
-		.brand-logo { animation: picasso-brand-in 800ms $ease-out 1; }
+		.brand-name { animation: picasso-brand-in 800ms $ease-out 1; }
 		.brand-line { animation: picasso-brand-line 800ms $ease-quint 1; }
 	}
 
-	// The one way back, beside the logo: "Go back" only (no icon, no box), its underline growing on hover. Shown
-	// while there is somewhere to go back to
+	// The one way back, 12px after the wordmark on its baseline: "Go back" only (no icon, no box), its underline
+	// growing on hover. Shown while there is somewhere to go back to
 	.go-back
 	{
 		position: absolute;
-		top: 24px;
-		left: 216px;
-		height: 52px;
+		top: 23px;
+		left: 124px;
+		height: 32px;
 		display: none;
 		flex-direction: column;
 		justify-content: center;
 		padding: 0 8px;
 		cursor: pointer;
 		pointer-events: all;
+		opacity: 0.6;
+		transition: opacity $t-base $ease-sine;
+
+		&:hover { opacity: 1; }
 
 		&.shown
 		{
@@ -108,11 +117,15 @@
 	.go-back-words
 	{
 		font-family: $font-body;
-		font-size: 17px;
+		font-size: $fs-label;
 		font-weight: 700;
-		letter-spacing: 0.08em;
+		line-height: 18px;
+		letter-spacing: $track;
 		text-transform: uppercase;
+		max-width: 240px;
 		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		color: $text;
 	}
 
@@ -123,63 +136,63 @@
 		background-color: $text;
 		transform: scaleX( 0 );
 		transform-origin: 100% 50%;
-		transition: transform $t-line $ease-quint;
+		transition: transform 500ms $ease-quint;
 	}
 
 	.go-back:hover .go-back-line
 	{
 		transform: scaleX( 1 );
 		transform-origin: 0% 50%;
-		transition: transform 600ms $ease-quint;
+		transition: transform 800ms $ease-quint;
 	}
 
-	// the badges stand in a column on the left side, centred top to bottom, the menu's tools under them
+	// The sections stand in a column on the left side, centred top to bottom, the menu's tools under them
 	.toolbar
 	{
 		position: absolute;
-		top: 112px;
+		top: 80px;
 		bottom: 24px;
 		left: 24px;
-		width: 80px;
+		width: 152px;
 		flex-direction: column;
 		justify-content: center;
-		align-items: center;
-		gap: 24px;
+		align-items: flex-start;
+		gap: 16px;
 	}
 
 	.toolbar-sections
 	{
 		position: relative;
 		flex-direction: column;
-		gap: 8px;
 	}
 
-	// Beside the picked badge: a 3px gold bar that slides from the last one
+	// Beside the picked section: a 1px line that slides from the last one
 	.toolbar-marker
 	{
 		position: absolute;
 		left: -12px;
 		top: 0px;
-		width: 3px;
-		height: 72px;
-		background-color: $gold;
+		width: 1px;
+		height: 48px;
+		background-color: $accent;
 		opacity: 0;
 		transform: scaleY( 0 );
-		transition: top 250ms $ease-quint, opacity $t-base $ease-out, transform 250ms $ease-quint;
+		transition: top 500ms $ease-quint, opacity $t-base $ease-out, transform 500ms $ease-quint;
 
 		&.shown
 		{
 			opacity: 1;
-			transform: scaleY( 1 );
+			transform: scaleY( 0.5 );
 		}
 	}
 
 	.toolbar-tools
 	{
-		flex-direction: column;
+		flex-direction: row;
 		align-items: center;
-		gap: 4px;
-		padding-top: 16px;
+		gap: 0px;
+		margin-left: -8px;
+		padding-top: 8px;
 		border-top: 1px solid $line;
 	}
 
@@ -187,16 +200,35 @@
 	.page-host
 	{
 		position: absolute;
-		top: 32px;
-		bottom: 32px;
-		right: 32px;
+		top: 24px;
+		bottom: 24px;
+		right: 24px;
 		width: $page-w;
 		pointer-events: none;
+	}
+
+	// First person in the studio (the View model section): the page docks beside the sections, clear of the weapon,
+	// which sits right of the middle as in play
+	&.viewmodel-eye .page-host
+	{
+		left: 200px;
+		right: auto;
 	}
 
 	// Appearance code over everything else (its sheet down the right edge); the sections stay as they were under it,
 	// out of sight and out of the mouse's way, until it closes
 	.code-host
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+	}
+
+	// Floating windows (the Workshop, moderation, the inbox): the whole screen; each window places itself in it
+	.window-host
 	{
 		position: absolute;
 		top: 0;
@@ -221,18 +253,19 @@
 
 	.picasso-palette
 	{
-		width: 640px;
+		width: 520px;
 		max-height: 70%;
 		flex-direction: column;
-		gap: 8px;
-		padding: 16px;
+		gap: 4px;
+		padding: 8px 0;
 		background-color: $bg-solid;
-		border: 1px solid $line-strong;
-		box-shadow: 6px 6px 0px $shadow;
+		border: 1px solid $line;
 		color: $text;
 		pointer-events: all;
 		animation: picasso-fade-in $t-base $ease-out 1;
 	}
+
+	.picasso-palette > .picasso-search-field { margin: 0 16px 4px 16px; }
 
 	.palette-list
 	{
@@ -248,28 +281,30 @@
 		align-items: center;
 		gap: 12px;
 		height: $row;
-		padding: 0 12px 0 10px;
-		border-left: 2px solid transparent;
+		padding: 0 16px 0 15px;
+		border-left: 1px solid transparent;
 		cursor: pointer;
 
-		.item-icon-slot { width: 20px; height: 20px; flex-shrink: 0; }
+		.item-icon-slot { width: $icon; height: $icon; flex-shrink: 0; }
 		.picasso-icon { background-tint: $text-2; }
+		.palette-title { color: $text-2; }
 
 		&.picked
 		{
 			background-color: $bg-raised;
-			border-left-color: $gold;
+			border-left-color: $accent;
 			.picasso-icon { background-tint: $text; }
+			.palette-title { color: $text; }
 		}
 	}
 
 	.palette-group
 	{
-		width: 120px;
+		width: 96px;
 		flex-shrink: 0;
 		font-family: $font-ui;
-		font-size: 16px;
-		font-weight: 500;
+		font-size: $fs-kbd;
+		font-weight: 400;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: $text-2;
@@ -278,18 +313,22 @@
 	.palette-title
 	{
 		flex-grow: 1;
-		font-family: $font-body;
-		font-size: 17px;
-		font-weight: 500;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		font-weight: 400;
+		letter-spacing: 0.04em;
 		white-space: nowrap;
-		color: $text;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.palette-empty
 	{
 		display: none;
 		padding: 12px;
-		font-size: 16px;
+		font-size: 13px;
 		color: $text-2;
 
 		&.shown { display: flex; }
@@ -302,7 +341,7 @@
 		width: 100%;
 		height: 100%;
 		flex-direction: column;
-		padding: 16px 24px 24px 24px;
+		padding: 0 16px 16px 16px;
 		background-color: $bg-panel;
 		border: 1px solid $frame;
 		color: $text;
@@ -319,57 +358,65 @@
 		pointer-events: none;
 	}
 
-	// A section badge, 72px: nothing behind it until picked. Hover lifts it to 106% (120ms); picked, the tile takes the
-	// section's accent
+	// A section: its line icon and name, at half strength until hovered (200ms in, 400ms out) or picked; a 48px row
+	// (the hit area), the icon 20px
 	.picasso-button
 	{
 		position: relative;
-		width: 72px;
-		height: 72px;
-		justify-content: center;
+		height: 48px;
+		flex-direction: row;
 		align-items: center;
+		gap: 12px;
+		padding-right: 8px;
 		cursor: pointer;
-		transition: background-color $t-base $ease-out;
+		opacity: 0.5;
+		transition: opacity 400ms $ease-sine;
 
 		.badge
 		{
-			width: 56px;
-			height: 56px;
+			width: 20px;
+			height: 20px;
+			flex-shrink: 0;
 			background-size: contain;
 			background-repeat: no-repeat;
 			background-position: center;
+			background-tint: $icon-tint;
 			pointer-events: none;
-			transition: transform $t-fast $ease-out;
 		}
 
-		&:hover .badge { transform: scale( 1.06 ); }
-		&:active .badge { transform: scale( 0.98 ); }
-
-		&.selected
+		.section-name
 		{
-			animation: picasso-snap 200ms $ease-out 1;
-			// the clipped corner of a picked thing
-			border-shape: polygon( 0px 0px, 100% 0px, 100% calc( 100% - 12px ), calc( 100% - 12px ) 100%, 0px 100% );
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			line-height: 18px;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: $text;
+			pointer-events: none;
 		}
 
-		&.accent-red.selected { background-color: rgba( $logo-red, 0.85 ); }
-		&.accent-blue.selected { background-color: rgba( $logo-blue, 0.9 ); }
-		&.accent-yellow.selected { background-color: rgba( $logo-gold, 0.9 ); }
-		&.accent-sky.selected { background-color: rgba( #8caed6, 0.9 ); }
+		&:hover { opacity: 1; transition: opacity $t-base $ease-sine; }
+		&:active { transform: translateY( 1px ); }
+		&.selected { opacity: 1; }
 	}
 
 	// The menu's settings popover
 	.menu-settings
 	{
-		width: 440px;
-		gap: 4px;
+		width: 320px;
+		gap: 0px;
 
 		.popover-title
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 			margin-bottom: 4px;
@@ -377,7 +424,7 @@
 
 		.picasso-row.stacked
 		{
-			.row-label { width: 100%; min-height: 32px; }
+			.row-label { width: 100%; min-height: 24px; }
 		}
 	}
 }
@@ -394,15 +441,6 @@
 	100% { opacity: 1; }
 }
 
-// A picked badge: a quick squeeze to 94%, a small overshoot, then rest
-@keyframes picasso-snap
-{
-	0% { transform: scale( 1 ); }
-	35% { transform: scale( 0.94 ); }
-	75% { transform: scale( 1.02 ); }
-	100% { transform: scale( 1 ); }
-}
-
 @keyframes picasso-theme-fade-a
 {
 	0% { opacity: 0.4; }
@@ -415,12 +453,11 @@
 	100% { opacity: 1; }
 }
 
-// The mark: shards settle in as the logo clears from a slight blur of position, ~800ms, once per open
+// The wordmark slides in from the left as it fades in, once per open
 @keyframes picasso-brand-in
 {
-	0% { opacity: 0; transform: translateX( -12px ) scale( 0.96 ); }
-	40% { opacity: 1; }
-	100% { opacity: 1; transform: translateX( 0px ) scale( 1 ); }
+	0% { opacity: 0; transform: translateX( -10px ); }
+	100% { opacity: 1; transform: translateX( 0px ); }
 }
 
 @keyframes picasso-brand-line

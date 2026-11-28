@@ -1,0 +1,5 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_litsmoke.shader"
+	SmokeSheet "textures/fx/fx_smoke_sheet.png"
+}

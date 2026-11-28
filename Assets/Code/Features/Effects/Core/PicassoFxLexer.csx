@@ -116,7 +116,9 @@ public sealed class PicassoFxLexer
 			return;
 		}
 
-		while ( _at < _source.Length && _source[_at] != '\n' ) _at++;
+		// A native search to the line's end (appearance code carries long lines)
+		var end = _source.IndexOf( '\n', _at );
+		_at = end < 0 ? _source.Length : end;
 		Comment( start );
 	}
 
@@ -180,10 +182,34 @@ public sealed class PicassoFxLexer
 		Add( PicassoFxToken.Number, _source.Substring( start, _at - start ), value, start );
 	}
 
+	// What ends a text's plain run: its closing quote, an escape, or a line break
+	static bool IsTextStop( char c )
+	{
+		switch ( c )
+		{
+			case '"': return true;
+			case '\\': return true;
+			case '\n': return true;
+		}
+		return false;
+	}
+
 	void ReadText()
 	{
 		var start = _at;
 		_at++;
+		var stop = _at;
+		while ( stop < _source.Length && !IsTextStop( _source[stop] ) ) stop++;
+		if ( stop >= _source.Length ) stop = -1;
+		if ( stop >= 0 && _source[stop] == '"' )
+		{
+			var plain = _source.Substring( _at, stop - _at );
+			_at = stop + 1;
+			if ( plain.Length > MaxTextLength ) Fail( $"A text is at most {MaxTextLength} characters", start );
+			Add( PicassoFxToken.Text, plain, 0, start );
+			return;
+		}
+
 		var text = new System.Text.StringBuilder();
 		while ( _at < _source.Length && _source[_at] != '"' )
 		{

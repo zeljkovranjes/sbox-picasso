@@ -18,7 +18,52 @@ public static class PicassoWorkshopRulesTests
 		Duplicates( failures, rules );
 		Searches( failures, rules );
 		Orders( failures, rules );
+		ViewModels( failures, rules );
+		Stickers( failures, rules );
 		return failures;
+	}
+
+	// View model kinds: 16,000 characters, a target that may be empty, and the "For my model" filter
+	static void ViewModels( List<string> failures, PicassoShareRules rules )
+	{
+		var skin = Share( "v", PicassoShareRules.ViewModelKind, "me", 1 );
+		skin.Item = new string( 'a', 16000 );
+		if ( rules.Refusal( skin ) != "" ) failures.Add( "ViewModel: 16,000 characters refused" );
+		skin.Item = new string( 'a', 16001 );
+		if ( rules.Refusal( skin ) == "" ) failures.Add( "ViewModel: 16,001 characters allowed" );
+		if ( !rules.HasTarget( PicassoShareRules.ViewModelEffectKind ) || rules.KindName( PicassoShareRules.ViewModelKind, false ) != "view model skin" ) failures.Add( "ViewModel: kind names or target" );
+		var arms = Share( "w", PicassoShareRules.ViewModelEffectKind, "me", 1 );
+		arms.Target = "arms/a.vmdl";
+		var any = Share( "x", PicassoShareRules.ViewModelKind, "me", 1 );
+		var outfit = Share( "y", PicassoShareRules.OutfitKind, "me", 1 );
+		outfit.Model = "models/b.vmdl";
+		var query = new PicassoShareQuery();
+		query.ForArms = "arms/b.vmdl";
+		query.ForModel = "models/a.vmdl";
+		if ( rules.Shows( arms, query ) || !rules.Shows( any, query ) || rules.Shows( outfit, query ) ) failures.Add( "ViewModel: For my model shows the wrong shares" );
+		query.ForArms = "arms/a.vmdl";
+		query.ForModel = "models/b.vmdl";
+		if ( !rules.Shows( arms, query ) || !rules.Shows( outfit, query ) ) failures.Add( "ViewModel: For my model hides a match" );
+	}
+
+	// Stickers: code as text starting with "Sticker", 16 KB at most, no address, "kind:stickers" in search
+	static void Stickers( List<string> failures, PicassoShareRules rules )
+	{
+		var sticker = Share( "s", PicassoShareRules.StickerKind, "me", 1 );
+		sticker.Item = "Sticker.Name( \"Star\" );";
+		if ( !rules.IsKind( PicassoShareRules.StickerKind ) || rules.Refusal( sticker ) != "" ) failures.Add( "Sticker: its code refused" );
+		if ( rules.KindName( PicassoShareRules.StickerKind, false ) != "sticker" || rules.KindName( PicassoShareRules.StickerKind, true ) != "stickers" ) failures.Add( "Sticker: kind names" );
+		sticker.Item = "Sticker" + new string( 'a', 16 * 1024 - 7 );
+		if ( rules.Refusal( sticker ) != "" ) failures.Add( "Sticker: 16 KB refused" );
+		sticker.Item += "a";
+		if ( rules.Refusal( sticker ) == "" ) failures.Add( "Sticker: over 16 KB allowed" );
+		sticker.Item = "{\"Source\":\"x\"}";
+		if ( rules.Refusal( sticker ) == "" ) failures.Add( "Sticker: code not starting with Sticker allowed" );
+		sticker.Item = "Sticker.Name( \"see HTTP here\" );";
+		if ( rules.Refusal( sticker ) == "" ) failures.Add( "Sticker: http allowed" );
+		sticker.Item = "Sticker.Name( \"a://b\" );";
+		if ( rules.Refusal( sticker ) == "" ) failures.Add( "Sticker: :// allowed" );
+		if ( new PicassoShareSearch().KindOf( "stickers" ) != PicassoShareRules.StickerKind ) failures.Add( "Sticker: kind:stickers not read" );
 	}
 
 	static PicassoShare Share( string id, string kind, string author, long created )
@@ -121,16 +166,21 @@ public static class PicassoWorkshopRulesTests
 		if ( rules.Refusal( skin ) == "" ) failures.Add( "A weapon skin without its weapon was taken" );
 		var unknown = Share( "u", "hat", "me", 1 );
 		if ( rules.Refusal( unknown ) == "" ) failures.Add( "An unknown kind was taken" );
-		if ( rules.MostOf( PicassoShareRules.OutfitKind ) != 5 || rules.MostOf( PicassoShareRules.SkinKind ) != 5 || rules.MostOf( PicassoShareRules.CosmeticSkinKind ) != 5
-			|| rules.MostOf( PicassoShareRules.EffectKind ) != 20 || rules.MostOf( PicassoShareRules.WeaponEffectKind ) != 20 || rules.MostOf( PicassoShareRules.FinishKind ) != 10 )
-			failures.Add( "A per-kind cap is off" );
-		var a = Share( "a", PicassoShareRules.SkinKind, "me", 1 );
-		a.Target = "w1";
-		var b = Share( "b", PicassoShareRules.SkinKind, "me", 2 );
-		b.Target = "w2";
-		if ( rules.Counts( a, b ) ) failures.Add( "A skin on another weapon counted towards this weapon's cap" );
-		b.Target = "w1";
-		if ( !rules.Counts( a, b ) ) failures.Add( "A skin on the same weapon didn't count" );
+		// No cap per player: the rules have none to ask (a player's hundredth outfit on one character is refused only for
+		// being a duplicate or by the publishing rate)
+		var many = new List<PicassoShare>();
+		for ( int i = 0; i < 100; i++ )
+		{
+			var mine = Share( "m" + i, PicassoShareRules.OutfitKind, "me", i );
+			mine.Model = "models/citizen/citizen.vmdl";
+			mine.Fingerprint = "f" + i;
+			many.Add( mine );
+		}
+		var hundredth = Share( "h", PicassoShareRules.OutfitKind, "me", 200 );
+		hundredth.Model = "models/citizen/citizen.vmdl";
+		hundredth.Fingerprint = "new";
+		foreach ( var kept in many )
+			if ( rules.IsDuplicate( kept, hundredth ) || rules.IsSameName( kept, hundredth, "me" ) ) failures.Add( "A new outfit after 100 of one player's was refused" );
 		var name = rules.Name( "  A\tname   with\u0001  spaces that runs far past thirty-two  " );
 		if ( name.Length > 32 || name.Contains( "\t" ) || name.Contains( "  " ) ) failures.Add( "A name wasn't tidied: “" + name + "”" );
 	}
@@ -153,6 +203,20 @@ public static class PicassoWorkshopRulesTests
 		if ( rules.IsDuplicate( skin, other ) ) failures.Add( "The same skin on another weapon was a duplicate" );
 		other.Target = "w1";
 		if ( !rules.IsDuplicate( skin, other ) ) failures.Add( "The same skin on the same weapon wasn't a duplicate" );
+		// Near-identical names: case and spaces aside, one author, one kind, one target
+		var named = Share( "n", PicassoShareRules.SkinKind, "me", 1 );
+		named.Name = "Neon Jacket";
+		named.Target = "w1";
+		var renamed = Share( "r", PicassoShareRules.SkinKind, "me", 2 );
+		renamed.Name = "neon  JACKET";
+		renamed.Target = "w1";
+		if ( !rules.IsSameName( named, renamed, "me" ) ) failures.Add( "A near-identical name wasn't refused" );
+		renamed.Target = "w2";
+		if ( rules.IsSameName( named, renamed, "me" ) ) failures.Add( "The same name on another weapon was refused" );
+		renamed.Target = "w1";
+		if ( rules.IsSameName( named, renamed, "you" ) ) failures.Add( "Another author's same name was refused" );
+		renamed.Name = "Neon Jackets";
+		if ( rules.IsSameName( named, renamed, "me" ) ) failures.Add( "A different name was refused" );
 	}
 
 	static void Searches( List<string> failures, PicassoShareRules rules )

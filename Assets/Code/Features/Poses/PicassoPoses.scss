@@ -1,0 +1,278 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Poses: the page's tabs and cards (a small picture, the name, what kind), the editor's panel (status, tools, props),
+// the prop browser's chips and cards.
+
+@mixin picasso-theme
+{
+	.picasso-poses
+	{
+		width: 100%;
+		height: 100%;
+		flex-direction: column;
+		pointer-events: all;
+		color: $text;
+
+		.picasso-hint
+		{
+			flex-shrink: 0;
+			padding: 4px 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
+
+			&.empty { padding: 16px 0; }
+		}
+
+		.pose-grid
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			flex-shrink: 0;
+			gap: $s-2;
+			padding: $s-2 0;
+		}
+
+		.pose-card
+		{
+			position: relative;
+			// Three to a row, sharing the width: a third less its share of the two 8px gaps and its two 1px borders
+			// (no parentheses in calc)
+			width: calc( 33.333% - 7.34px );
+			flex-direction: column;
+			gap: 4px;
+			padding: 4px;
+			border: 1px solid transparent;
+			cursor: pointer;
+			transition: background-color $t-fast $ease-out;
+
+			&:hover { background-color: $bg-raised; .pose-name { color: $text; } }
+			&:active { transform: translateY( 1px ); }
+			&.playing
+			{
+				border: 1px solid $accent;
+				.pose-name { color: $text; }
+			}
+			&.unavailable { opacity: 0.5; }
+
+			.pose-more { position: absolute; top: 4px; right: 4px; opacity: 0; }
+			&:hover .pose-more { opacity: 1; }
+		}
+
+		.pose-picture
+		{
+			width: 100%;
+			height: 128px;
+			background-size: cover;
+			background-position: center;
+			background-color: $bg-sunken;
+			border: 1px solid $line;
+
+			&.waiting { opacity: 0.5; }
+		}
+
+		.pose-favourite
+		{
+			position: absolute;
+			top: 8px;
+			left: 8px;
+			width: 16px;
+			height: 16px;
+			background-tint: $accent;
+		}
+
+		.pose-name
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 600;
+			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.pose-kind
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-3;
+		}
+
+		.pose-editor
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: $s-2;
+		}
+
+		.pose-status
+		{
+			min-height: 48px;
+			padding: $s-2 $s-3;
+			border-left: 1px solid $accent;
+			color: $text;
+		}
+
+		.pose-tools
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 4px;
+		}
+
+		.pose-prop
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: $row;
+			padding-left: $s-2;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+
+			&:hover { background-color: $bg-raised; }
+			&.selected { border-left: 1px solid $accent; .pose-prop-name { color: $text; } }
+		}
+
+		.pose-prop-name
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.pose-prop-anchor
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-3;
+		}
+	}
+
+	.pose-props-browser
+	{
+		width: 100%;
+		height: 100%;
+		flex-direction: column;
+		gap: $s-3;
+		color: $text;
+
+		.pose-props-top
+		{
+			flex-direction: row;
+			gap: $s-3;
+			align-items: center;
+
+			.picasso-field { flex-grow: 1; }
+		}
+
+		.pose-props-chips
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: $s-2;
+		}
+
+		.pose-props-chip
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: $hit;
+			padding: 0 $s-3;
+			border: 1px solid $line;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			cursor: pointer;
+
+			&:hover { color: $text; border: 1px solid $line-strong; }
+			&.selected { color: $text; border: 1px solid $accent; }
+		}
+
+		.pose-props-logo
+		{
+			width: 72px;
+			height: 24px;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+		}
+
+		.picasso-hint
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+		}
+
+		.pose-props-grid
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: $s-2;
+			overflow-y: scroll;
+		}
+
+		.pose-props-card
+		{
+			width: 140px;
+			flex-direction: column;
+			gap: 4px;
+			padding: $s-2;
+			border: 1px solid $line;
+			cursor: pointer;
+
+			&:hover { background-color: $bg-raised; border: 1px solid $line-strong; .pose-props-title { color: $text; } }
+			&:active { transform: translateY( 1px ); }
+		}
+
+		.pose-props-picture
+		{
+			height: 96px;
+			align-items: center;
+			justify-content: center;
+			background-size: cover;
+			background-position: center;
+			background-color: $bg-sunken;
+
+			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint-2; }
+		}
+
+		.pose-props-title
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 600;
+			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.pose-props-under
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			color: $text-3;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

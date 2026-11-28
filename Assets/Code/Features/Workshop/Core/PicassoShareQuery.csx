@@ -23,6 +23,12 @@ public sealed class PicassoShareQuery
 	/// <summary>Text in the outfit's model path (<c>character:</c>, spaces as underscores).</summary>
 	public string Character { get; set; } = "";
 
+	/// <summary>"For my model": the player's character model path; only outfits made on it (or on none) show.</summary>
+	public string ForModel { get; set; } = "";
+
+	/// <summary>"For my model": the shown arms model path; only view model shares made for it (or for any arms) show.</summary>
+	public string ForArms { get; set; } = "";
+
 	/// <summary>What skins and weapon effects are for, exactly ("the weapon I hold").</summary>
 	public string Target { get; set; } = "";
 

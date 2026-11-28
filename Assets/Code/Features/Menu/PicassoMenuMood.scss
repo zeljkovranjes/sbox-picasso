@@ -1,0 +1,175 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+@import "/Code/Core/Controls/PicassoMood.scss";
+
+// The menu's glass and mood (loaded on the menu root after PicassoMenu.scss). Rules, from the Menu CLAUDE.md:
+// - panels are glass over the stage: a near-black (light theme: near-white) leaning towards the mood's hue, a little
+//   see-through, blurring and dimming the scene behind (backdrop-filter), with a faint grain so nothing bands;
+// - depth comes from lightness steps, not shadows: stage, then the panel's glass, then a lighter layer for controls;
+// - a very faint gradient inside each panel, the mood's colour at the top fading to the glass;
+// - hairline edges tinted by the mood's light, brighter on the edges facing the key light (`.key-left`/`.key-right`
+//   on the root, from PicassoMoodSystem.KeyDirection);
+// - the mood's colour is the accent: the picked section's mark, slider fills, toggles, focus and selection.
+// The menu root carries `.theme-dark`/`.theme-light`, `.mood-<name>` and `.key-left`/`.key-right`.
+
+// Every glass surface: pages, windows, Customize's part panel, Paint's dock and bar, the Dresser's shelves and bars, the
+// Server page, popups. The code editor keeps its own solid frame.
+@mixin picasso-glass-surfaces( $glass, $alpha, $accent, $tint, $edge, $lit, $lit-side )
+{
+	.picasso-page, .picasso-window, .picasso-admin, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
+	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	{
+		background-color: rgba( $glass, $alpha );
+		background-image: linear-gradient( to bottom, rgba( $accent, $tint ), rgba( $accent, 0 ) );
+		border-color: rgba( $accent, $edge );
+	}
+
+	&.key-left
+	{
+		.picasso-page, .picasso-window, .picasso-admin, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+		.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
+		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+		{
+			border-left-color: rgba( $accent, $lit );
+			border-top-color: rgba( $accent, $lit-side );
+		}
+	}
+
+	&.key-right
+	{
+		.picasso-page, .picasso-window, .picasso-admin, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+		.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
+		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+		{
+			border-right-color: rgba( $accent, $lit );
+			border-top-color: rgba( $accent, $lit-side );
+		}
+	}
+}
+
+// The mood's accent on everything that marks what you touch or have picked
+@mixin picasso-mood-accent( $a )
+{
+	.toolbar-marker { background-color: $a; }
+	.picasso-icon-button.active::after { background-color: $a; }
+	.picasso-button-text.primary .underline { background-color: $a; }
+	.picasso-search, .picasso-field { caret-color: $a; }
+	.picasso-search-field:focus-within { border-color: $a; }
+	.picasso-field:focus { border-color: $a; }
+	.picasso-row .changed-dot { background-color: $a; }
+	.picasso-slider .fill { background-color: $a; }
+	.picasso-slider .knob { background-color: $a; }
+	.picasso-slider .number-entry { border-bottom-color: $a; }
+	.picasso-toggle.on .knob { background-color: $a; border-color: $a; }
+	.picasso-segmented .underline { background-color: $a; }
+	.picasso-pager .number.current::after { background-color: $a; }
+	.picasso-dropdown.open .field { border-color: $a; }
+	.dropdown-list .option.selected { border-left-color: $a; }
+	.picasso-context .item:hover { border-left-color: $a; }
+	.picasso-context .item.open { border-left-color: $a; }
+	.picasso-toast.info { border-left-color: $a; }
+	.palette-row.picked { border-left-color: $a; }
+}
+
+@mixin picasso-mood-dark( $a, $g )
+{
+	@include picasso-glass-surfaces( $g, 0.84, $a, 0.07, 0.12, 0.34, 0.22 );
+	@include picasso-mood-accent( $a );
+}
+
+// Light glass at 0.92: at 0.82 it fell to 3.7:1 for $text-2 over your dark clothing (measured 2026-11-27)
+@mixin picasso-mood-light( $a, $g )
+{
+	@include picasso-glass-surfaces( $g, 0.92, $a, 0.06, 0.16, 0.42, 0.28 );
+	@include picasso-mood-accent( $a );
+}
+
+.theme-dark
+{
+	// Glass blurs and dims what is behind it; a faint grain keeps its gradient from banding
+	.picasso-page, .picasso-window, .picasso-admin, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
+	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	{
+		backdrop-filter: blur( 18px ) brightness( 0.5 ) saturate( 1.2 );
+
+		&::after
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			background-image: url( /ui/atmosphere/grain.png );
+			background-repeat: repeat;
+			background-size: 128px 128px;
+			opacity: 0.05;
+			pointer-events: none;
+		}
+	}
+
+	// Controls sit on a lighter layer above the glass
+	.picasso-search-field, .picasso-field, .picasso-dropdown .field, .picasso-segmented
+	{
+		background-color: rgba( #ffffff, 0.045 );
+	}
+
+	.rarity-gold { border-color: rgba( $rarity-gold, 0.55 ); box-shadow: 0 0 14px rgba( $rarity-gold, 0.22 ); }
+	.rarity-cyan { border-color: rgba( $rarity-cyan, 0.5 ); box-shadow: 0 0 14px rgba( $rarity-cyan, 0.2 ); }
+
+	&.mood-home { @include picasso-mood-dark( $mood-home, $glass-home ); }
+	&.mood-paint { @include picasso-mood-dark( $mood-paint, $glass-paint ); }
+	&.mood-dresser { @include picasso-mood-dark( $mood-dresser, $glass-dresser ); }
+	&.mood-customize { @include picasso-mood-dark( $mood-customize, $glass-customize ); }
+	&.mood-effects { @include picasso-mood-dark( $mood-effects, $glass-effects ); }
+	&.mood-weapons { @include picasso-mood-dark( $mood-weapons, $glass-weapons ); }
+	&.mood-viewmodel { @include picasso-mood-dark( $mood-viewmodel, $glass-viewmodel ); }
+	&.mood-workshop { @include picasso-mood-dark( $mood-workshop, $glass-workshop ); }
+	&.mood-server { @include picasso-mood-dark( $mood-server, $glass-server ); }
+	&.mood-models { @include picasso-mood-dark( $mood-models, $glass-models ); }
+}
+
+.theme-light
+{
+	// Frosted: blurs and brightens what is behind; the grain turns to dark specks
+	.picasso-page, .picasso-window, .picasso-admin, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
+	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	{
+		backdrop-filter: blur( 18px ) brightness( 1.35 ) saturate( 1.1 );
+
+		&::after
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			background-image: url( /ui/atmosphere/grain.png );
+			background-repeat: repeat;
+			background-size: 128px 128px;
+			background-tint: #000000;
+			opacity: 0.06;
+			pointer-events: none;
+		}
+	}
+
+	.picasso-search-field, .picasso-field, .picasso-dropdown .field, .picasso-segmented
+	{
+		background-color: rgba( #ffffff, 0.7 );
+	}
+
+	.rarity-gold { border-color: rgba( $rarity-gold-light, 0.6 ); box-shadow: 0 0 12px rgba( $rarity-gold-light, 0.18 ); }
+	.rarity-cyan { border-color: rgba( $rarity-cyan-light, 0.6 ); box-shadow: 0 0 12px rgba( $rarity-cyan-light, 0.16 ); }
+
+	&.mood-home { @include picasso-mood-light( $mood-home-light, $frost-home ); }
+	&.mood-paint { @include picasso-mood-light( $mood-paint-light, $frost-paint ); }
+	&.mood-dresser { @include picasso-mood-light( $mood-dresser-light, $frost-dresser ); }
+	&.mood-customize { @include picasso-mood-light( $mood-customize-light, $frost-customize ); }
+	&.mood-effects { @include picasso-mood-light( $mood-effects-light, $frost-effects ); }
+	&.mood-weapons { @include picasso-mood-light( $mood-weapons-light, $frost-weapons ); }
+	&.mood-viewmodel { @include picasso-mood-light( $mood-viewmodel-light, $frost-viewmodel ); }
+	&.mood-workshop { @include picasso-mood-light( $mood-workshop-light, $frost-workshop ); }
+	&.mood-server { @include picasso-mood-light( $mood-server-light, $frost-server ); }
+	&.mood-models { @include picasso-mood-light( $mood-models-light, $frost-models ); }
+}

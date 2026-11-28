@@ -1,47 +1,75 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Workshop: a 560px page on the right (two 240px cards a row), its item page beside it on the left, as tall as it.
-// Quiet surfaces, hairlines, monospace capitals for labels; gold only on what you touch or have picked, and on the
-// creator's name. Sizes in px at 1080p on the 4/8 scale; nothing read is under 16px.
+// The Workshop: a floating window (PicassoWindow, its frame in PicassoWindow.scss) holding the browse view (search,
+// order, kinds, a grid of roomy cards, a footer with Publish) or a share's page (picture and actions beside the
+// details, votes, ratings and reviews). Black glass, hairlines, monospace capitals for labels; white for what you touch
+// or have picked; admins in red, moderators in green (name and a plain mono label). Sizes in px at 1080p, 4/8 scale.
 
-$workshop-w: 560px;
-$card-w: 240px;
-$card-h: 300px;
-$thumb-h: 150px;
-$side-w: 480px;
+$card-w: 248px;
+$card-h: 292px;
+$thumb-h: 148px;
+$pad: 24px;
+$share-left: 360px;
+
+// The page covers the screen without taking the mouse; only its window does
+.picasso-workshop-host
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+}
 
 @mixin picasso-theme
 {
 	.picasso-workshop
 	{
-		position: absolute;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		width: $workshop-w;
 		flex-direction: column;
-		padding: 0 24px 0 24px;
-		background-color: $bg-panel;
-		border: 1px solid $frame;
 		color: $text;
 		font-family: $font-body;
 		font-weight: 500;
-		font-size: 17px;
-		pointer-events: all;
-		animation: picasso-page-in $t-enter $ease-out 1;
+		font-size: $fs-body;
 
 		.hidden { display: none; }
 
-		// ---- Head: badge, title and its gold hairline, tools
+		.ws-browse { flex-grow: 1; flex-direction: column; min-height: 0; }
 
-		.ws-head
+		.ws-bar
 		{
 			flex-shrink: 0;
 			flex-direction: row;
+			align-items: flex-start;
+			gap: 16px;
+			padding: 16px $pad 0 $pad;
+		}
+
+		.ws-bar .filter-bar { flex-grow: 1; flex-shrink: 1; min-width: 200px; margin-bottom: 0; }
+		.ws-order { width: 420px; flex-shrink: 0; }
+
+		.ws-controls
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			flex-wrap: wrap;
 			align-items: center;
 			gap: 16px;
-			height: $header-h;
+			padding: 12px $pad 16px $pad;
+			border-bottom: 1px solid $line;
 		}
+
+		// Every kind reads whole; the row wraps "For my model" and "Your shares" below on a narrow window
+		.ws-kinds
+		{
+			flex-shrink: 0;
+			width: auto;
+			.cells { width: auto; }
+			.cell { flex-grow: 0; flex-basis: auto; padding: 0 12px; }
+		}
+		.ws-for-mine { flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; }
+		.ws-for-mine .toggle-label { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.ws-spacer { flex-grow: 1; }
 
 		.ws-badge
 		{
@@ -51,50 +79,27 @@ $side-w: 480px;
 			background-image: url( "/ui/badges/workshop.svg" );
 			background-size: contain;
 			background-repeat: no-repeat;
+			background-tint: $icon-tint-2;
 		}
-
-		.ws-titles { flex-grow: 1; flex-direction: column; gap: 4px; }
-
-		.ws-title
-		{
-			font-family: $font-body;
-			font-size: 40px;
-			line-height: 44px;
-			font-weight: 500;
-			text-transform: uppercase;
-			color: $text;
-		}
-
-		.ws-hairline
-		{
-			width: 48px;
-			height: 1px;
-			background-color: $gold;
-			transform-origin: 0% 50%;
-			animation: picasso-line-in $t-line $ease-quint 1;
-		}
-
-		.ws-tools { flex-direction: row; flex-shrink: 0; gap: 4px; }
-
-		.ws-tabs { flex-shrink: 0; margin-bottom: 12px; }
 
 		// ---- Search: the field, the filter button, chips, suggestions, the filter sheet
 
-		.filter-bar { position: relative; flex-shrink: 0; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+		.filter-bar { position: relative; flex-shrink: 0; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 		.search-row { flex-direction: row; align-items: center; gap: 8px; }
 		.search-row .picasso-search-field { flex-grow: 1; }
+		// The filter button's icon lines up with the column's right edge (its hit area reaches into the gap beyond)
+		.search-row > .picasso-icon-button:last-child { margin-right: -8px; }
 
 		.suggestions
 		{
 			position: absolute;
-			top: 48px;
+			top: 36px;
 			left: 0;
-			right: 48px;
+			right: 36px;
 			flex-direction: column;
 			padding: 4px 0;
 			background-color: $bg-solid;
-			border: 1px solid $line-strong;
-			box-shadow: 6px 6px 0 0 $shadow;
+			border: 1px solid $line;
 			z-index: 50;
 		}
 
@@ -106,14 +111,14 @@ $side-w: 480px;
 			padding: 0 12px;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: 13px;
 			color: $text-2;
 			cursor: pointer;
-			border-left: 2px solid rgba( $gold, 0 );
+			border-left: 1px solid rgba( $accent, 0 );
 
 			&:hover { background-color: $bg-raised; color: $text; }
-			&.on { background-color: $bg-raised; color: $text; border-left-color: $gold; }
-			.match { color: $gold-text; font-weight: 700; }
+			&.on { background-color: $bg-raised; color: $text; border-left-color: $accent; }
+			.match { color: $text; font-weight: 700; text-decoration: underline; }
 		}
 
 		.chips, .quick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -123,29 +128,33 @@ $side-w: 480px;
 			flex-direction: row;
 			align-items: center;
 			gap: 4px;
-			height: $hit;
-			padding: 0 4px 0 12px;
+			height: 28px;
+			padding: 0 0 0 8px;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-label;
+			letter-spacing: 0.04em;
 			color: $text;
-			background-color: $bg-sunken;
 			border: 1px solid $line;
 			cursor: pointer;
 			transition: border-color $t-fast $ease-out;
 
-			&:hover { border-color: $gold; }
-			&.plain { padding: 0 12px; }
-			.picasso-icon-button { width: 32px; height: 32px; }
+			max-width: 240px;
+			&:hover { border-color: $line; }
+			&.plain { padding: 0 8px; }
+			.picasso-icon-button { width: 24px; height: 24px; flex-shrink: 0; }
+			// A long name or tag: cut with an ellipsis, the whole on hover
+			.label { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		}
 
 		.chip-clear
 		{
-			height: $hit;
+			height: 28px;
 			padding: 0 8px;
 			align-items: center;
-			font-size: 16px;
-			font-weight: 700;
-			letter-spacing: 0.08em;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 			cursor: pointer;
@@ -165,25 +174,21 @@ $side-w: 480px;
 		.sheet-heading
 		{
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.12em;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
-		.ws-controls { flex-shrink: 0; flex-direction: row; align-items: center; gap: 12px; margin-bottom: 12px; }
-		.ws-controls .picasso-dropdown { width: 168px; flex-shrink: 0; }
-		.ws-controls .picasso-segmented { flex-grow: 1; flex-shrink: 1; min-width: 0; }
-		.ws-controls .picasso-segmented > * { flex-grow: 1; flex-shrink: 1; min-width: 0; }
-
-		// ---- Body: scrolls with a thin bar; cards in a grid of two
+		// ---- Body: scrolls with a thin bar; roomy cards in a wrapping grid
 
 		.ws-body
 		{
 			flex-grow: 1;
+			min-height: 0;
 			flex-direction: column;
-			padding-bottom: 24px;
+			padding: 16px $pad $pad $pad;
 		}
 
 		.ws-section-title
@@ -191,53 +196,55 @@ $side-w: 480px;
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			justify-content: space-between;
 			height: $row;
-			margin-top: 8px;
+			margin: 16px 0 8px 0;
 
 			.label
 			{
 				font-family: $font-ui;
-				font-size: 16px;
-				font-weight: 500;
-				letter-spacing: 0.12em;
+				font-size: $fs-label;
+				font-weight: 400;
+				letter-spacing: $track;
 				text-transform: uppercase;
 				color: $text-2;
-			}
-
-			.see-all
-			{
-				height: $hit;
-				align-items: center;
-				font-size: 16px;
-				font-weight: 700;
-				letter-spacing: 0.08em;
-				text-transform: uppercase;
-				color: $text-2;
-				cursor: pointer;
-
-				&:hover { color: $gold-text; }
+				min-width: 0;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
 			}
 		}
 
 		.ws-grid { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; gap: 16px; }
 
-		.ws-note { flex-shrink: 0; padding: 8px 0; font-size: 17px; line-height: 24px; color: $text-2; }
+		.ws-note { flex-shrink: 0; padding: 8px 0; font-size: $fs-body; line-height: 20px; color: $text-2; }
 
 		.ws-foot
 		{
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			justify-content: flex-end;
-			gap: 12px;
-			height: $footer-h;
+			gap: 16px;
+			height: 56px;
+			padding: 0 $pad;
 			border-top: 1px solid $line;
 		}
 
-		.ws-foot .picasso-pager { flex-grow: 1; justify-content: flex-start; }
+		.ws-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
-		// ---- A card: 240×300, a 16:10 picture area, the name, the author, a badge row
+		.picasso-empty
+		{
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			padding: 64px 24px;
+
+			.empty-title { font-size: $fs-display; color: $text; }
+			.empty-text { max-width: 420px; font-size: $fs-body; line-height: 20px; color: $text-2; text-align: center; }
+			// Offline: Try again (secondary) and Your shares side by side
+			.ws-offline-actions { flex-direction: row; align-items: center; gap: 12px; }
+		}
+
+		// ---- A card in a hairline frame: picture, name, author, votes and stars; hover and the keyboard bring in corners
 
 		.ws-card
 		{
@@ -246,26 +253,24 @@ $side-w: 480px;
 			height: $card-h;
 			flex-shrink: 0;
 			flex-direction: column;
-			background-color: $bg-raised;
 			border: 1px solid $line;
 			cursor: pointer;
 			transition: border-color $t-fast $ease-out;
 
 			&:hover
 			{
-				border-color: $gold;
-				.card-art { transform: scale( 1.03 ); }
+				border-color: $line-strong;
+				.card-art { transform: scale( 1.04 ); }
 				.corner { opacity: 1; transform: scale( 1 ); }
 			}
 
-			&.picked
+			&.picked, &.cursor
 			{
-				border-color: $gold;
+				border-color: $accent;
 				.corner { opacity: 1; transform: scale( 1 ); }
-				.card-check { display: flex; }
 			}
 
-			&.unlisted { .card-thumb { opacity: 0.55; } }
+			&.unlisted .card-thumb { opacity: 0.55; }
 		}
 
 		.card-thumb
@@ -277,148 +282,171 @@ $side-w: 480px;
 			justify-content: center;
 			align-items: center;
 			overflow: hidden;
-			background-color: $bg-sunken;
 			border-bottom: 1px solid $line;
+
+			&.large { height: 270px; border: 1px solid $line; }
+			&.large .card-art { width: 72px; height: 72px; }
+			// The item itself turns here (PicassoTurntable): the kind's art and initials step aside
+			&.has-turntable .card-art, &.has-turntable .card-initials { display: none; }
+		}
+
+		// A pose's own picture over the kind's art; the games it needs as small logos in a corner
+		.card-pose
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+			background-color: $bg-sunken;
+		}
+
+		.card-mounts
+		{
+			position: absolute;
+			left: 6px;
+			bottom: 6px;
+			flex-direction: row;
+			gap: 4px;
+		}
+
+		.card-mount
+		{
+			height: 20px;
+			min-width: 48px;
+			padding: 0 4px;
+			align-items: center;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+			background-color: $bg-solid;
+			border: 1px solid $line;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			color: $text-2;
+
+			&.missing { border: 1px solid $red; opacity: 0.6; }
 		}
 
 		.card-art
 		{
-			width: 88px;
-			height: 88px;
+			width: 48px;
+			height: 48px;
 			background-size: contain;
 			background-repeat: no-repeat;
 			background-position: center;
+			background-tint: $icon-tint-2;
 			transition: transform $t-enter $ease-out;
 		}
 
 		.card-initials
 		{
 			position: absolute;
-			right: 12px;
-			bottom: 8px;
+			right: 8px;
+			bottom: 6px;
 			font-family: $font-ui;
-			font-size: 16px;
-			font-weight: 500;
-			letter-spacing: 0.06em;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
 			color: $text-2;
 		}
 
-		.card-kind
+		.card-kind, .card-state, .card-tag
 		{
 			position: absolute;
-			left: 8px;
-			top: 8px;
-			height: 28px;
-			padding: 0 8px;
+			height: 20px;
+			padding: 0 6px;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
 			text-transform: uppercase;
-			letter-spacing: 0.06em;
-			color: $text;
-			background-color: $bg-panel;
+			color: $text-2;
+			border: 1px solid $line;
 		}
 
-		.card-state
-		{
-			position: absolute;
-			left: 8px;
-			bottom: 8px;
-			height: 28px;
-			padding: 0 8px;
-			align-items: center;
-			font-family: $font-ui;
-			font-size: 16px;
-			text-transform: uppercase;
-			color: $red-text;
-			background-color: $bg-panel;
-		}
-
-		.card-check
-		{
-			display: none;
-			position: absolute;
-			right: 8px;
-			top: 8px;
-			width: 28px;
-			height: 28px;
-			justify-content: center;
-			align-items: center;
-			background-color: $gold;
-			.picasso-icon { background-tint: $on-gold; }
-		}
+		.card-kind { left: 8px; top: 8px; }
+		.card-tag { right: 8px; top: 8px; max-width: 120px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.card-state { left: 8px; bottom: 8px; color: $text; border-color: $line-strong; }
 
 		.corner
 		{
 			position: absolute;
-			width: 10px;
-			height: 10px;
+			width: 8px;
+			height: 8px;
 			opacity: 0;
-			transform: scale( 0.6 );
+			transform: scale( 0.25 );
 			transition: opacity $t-base $ease-out, transform $t-base $ease-out;
 			pointer-events: none;
 
-			&.tl { left: -1px; top: -1px; border-left: 2px solid $gold; border-top: 2px solid $gold; }
-			&.tr { right: -1px; top: -1px; border-right: 2px solid $gold; border-top: 2px solid $gold; }
-			&.bl { left: -1px; bottom: -1px; border-left: 2px solid $gold; border-bottom: 2px solid $gold; }
-			&.br { right: -1px; bottom: -1px; border-right: 2px solid $gold; border-bottom: 2px solid $gold; }
+			&.tl { left: -4px; top: -4px; border-left: 1px solid $accent; border-top: 1px solid $accent; }
+			&.tr { right: -4px; top: -4px; border-right: 1px solid $accent; border-top: 1px solid $accent; }
+			&.bl { left: -4px; bottom: -4px; border-left: 1px solid $accent; border-bottom: 1px solid $accent; }
+			&.br { right: -4px; bottom: -4px; border-right: 1px solid $accent; border-bottom: 1px solid $accent; }
 		}
 
-		.card-body { flex-grow: 1; flex-direction: column; justify-content: space-between; padding: 12px; overflow: hidden; }
+		.card-body { flex-grow: 1; flex-direction: column; justify-content: space-between; padding: 12px 12px 8px 12px; overflow: hidden; }
 
 		.card-name
 		{
-			font-family: $font-body;
-			font-size: 20px;
-			line-height: 26px;
-			font-weight: 700;
-			letter-spacing: 0.03em;
+			font-size: $fs-name;
+			line-height: 20px;
+			letter-spacing: $track-name;
 			color: $text;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 		}
 
-		.card-by, .side-author { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
+		.card-by, .share-author { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
 
 		.card-author
 		{
-			font-size: 16px;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.card-badges { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
-
-		.card-tag
-		{
 			flex-shrink: 1;
-			font-family: $font-ui;
-			font-size: 16px;
+			font-size: $fs-body;
 			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 		}
 
-		.card-score
+		.card-age { flex-shrink: 0; font-size: $fs-body; color: $text-2; }
+		.card-meta { flex-direction: row; align-items: center; margin-left: -8px; }
+		.card-spacer { flex-grow: 1; }
+
+		.card-rating
 		{
 			flex-direction: row;
 			flex-shrink: 0;
 			align-items: center;
 			gap: 4px;
 			font-family: $font-ui;
-			font-size: 17px;
-			font-weight: 500;
+			font-size: $fs-label;
 			color: $text;
-			.picasso-icon { width: 18px; height: 18px; background-tint: $text-2; }
+			.rating-count { color: $text-2; }
+			.picasso-icon { width: 14px; height: 14px; background-tint: $text-3; }
+			.picasso-icon.on { background-tint: $text; }
 		}
 
-		// A card while the listing is on its way
+		// ---- Votes: ▲ score ▼; your vote lit
+
+		.ws-votes
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+
+			.vote-score { min-width: 28px; justify-content: center; text-align: center; font-family: $font-ui; font-size: $fs-label; color: $text; }
+			.vote-score.up, .vote-score.down { font-weight: 700; }
+			&.large .vote-score { min-width: 44px; font-size: $fs-name; }
+			.picasso-icon-button.active .picasso-icon { background-tint: $text; }
+		}
+
+		.card-skeleton-gap { flex-grow: 1; }
 		.ws-card.skeleton { cursor: default; &:hover { border-color: $line; } }
-		.skeleton-line { height: 20px; background-color: $bg-sunken; animation: picasso-pulse 1.2s $ease-io infinite alternate; }
+		.skeleton-line { height: 12px; background-color: $bg-raised; animation: picasso-pulse 1.2s $ease-io infinite alternate; }
 		.skeleton-line.short { width: 60%; }
 
 		// ---- Avatars: a circle, initials under the picture
@@ -429,28 +457,27 @@ $side-w: 480px;
 			flex-shrink: 0;
 			justify-content: center;
 			align-items: center;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 			border-radius: 50%;
 			overflow: hidden;
-			background-color: $bg-sunken;
 
-			&.small { width: 32px; height: 32px; font-size: 16px; }
-			&.medium { width: 40px; height: 40px; font-size: 16px; }
-			&.large { width: 96px; height: 96px; font-size: 32px; }
+			&.small { width: 24px; height: 24px; font-size: 11px; }
+			&.medium { width: 32px; height: 32px; font-size: 11px; }
+			&.large { width: 64px; height: 64px; font-size: 15px; }
 			.initials { font-family: $font-ui; font-weight: 500; color: $text-2; }
 			.picture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 		}
 
-		.creator { color: $gold-text; font-weight: 700; }
-
-		.creator-badge
+		// Roles: the name and a plain bold mono label in the role's colour, no box
+		.admin { color: $admin-red; }
+		.role-label
 		{
-			width: 20px;
-			height: 20px;
 			flex-shrink: 0;
-			background-image: url( "/ui/badges/admin.svg" );
-			background-size: contain;
-			background-repeat: no-repeat;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 700;
+			letter-spacing: $track;
+			text-transform: uppercase;
 		}
 
 		// ---- Profiles
@@ -459,9 +486,9 @@ $side-w: 480px;
 		{
 			flex-shrink: 0;
 			flex-direction: row;
-			gap: 16px;
+			gap: 12px;
 			align-items: center;
-			padding: 8px 0 16px 0;
+			padding: 8px 0 12px 0;
 			border-bottom: 1px solid $line;
 		}
 
@@ -470,16 +497,17 @@ $side-w: 480px;
 
 		.profile-name
 		{
-			font-size: 24px;
-			line-height: 30px;
-			font-weight: 700;
+			font-size: $fs-name;
+			line-height: 20px;
+			font-weight: 500;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 		}
 
-		.profile-totals { font-family: $font-ui; font-size: 16px; color: $text-2; }
+		.profile-totals { font-family: $font-ui; font-size: $fs-label; color: $text-2; }
 		.profile-links { flex-direction: row; align-items: center; gap: 4px; margin-top: 4px; }
+		.profile-link { flex-direction: column; gap: 4px; margin-top: 4px; .profile-link-text { width: 100%; } }
 		.ws-back { flex-shrink: 0; flex-direction: row; margin-bottom: 4px; }
 
 		// ---- Mine: your things in sections, a row each
@@ -490,8 +518,8 @@ $side-w: 480px;
 			flex-direction: row;
 			align-items: center;
 			gap: 12px;
-			min-height: 56px;
-			padding: 4px 0 4px 12px;
+			min-height: 44px;
+			padding: 4px 0 4px 8px;
 			border-bottom: 1px solid $line;
 			transition: background-color $t-fast $ease-out;
 
@@ -502,109 +530,130 @@ $side-w: 480px;
 
 		.mine-name
 		{
-			font-size: 18px;
-			font-weight: 700;
+			font-size: $fs-body;
+			font-weight: 500;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 		}
 
-		.mine-note { font-size: 16px; color: $text-2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.mine-note { font-size: 13px; color: $text-2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 		.mine-actions { flex-direction: row; flex-shrink: 0; }
 		.picasso-section .section-rows { padding: 0 0 12px 0; gap: 0; }
 
-		// ---- The item page beside the workshop, as tall as it
+		.mod { color: $mod-green; }
+		.role-label.admin { color: $admin-red; }
 
-		.ws-side
-		{
-			position: absolute;
-			top: -1px;
-			bottom: -1px;
-			right: 100%;
-			width: $side-w;
-			margin-right: 16px;
-			flex-direction: column;
-			padding: 0 24px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			animation: picasso-workshop-side-in $t-enter $ease-out 1;
+		// ---- Devices
+		.ws-device { flex-shrink: 0; flex-direction: row; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid $line; }
+		.device-text { flex-direction: column; flex-grow: 1; min-width: 0; gap: 4px; }
+		.device-key { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.device-state { font-size: $fs-body; color: $text-2; }
+		.device-pin { width: 140px; height: $row; font-family: $font-ui; }
+		.ws-device-code { flex-shrink: 0; flex-direction: column; gap: 4px; padding: 16px; margin: 8px 0 16px 0; border: 1px solid $line; }
+		.device-code { font-family: $font-ui; font-size: 32px; line-height: 40px; letter-spacing: 0.2em; color: $text; }
+		.ws-back { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; margin-bottom: 8px; }
+		.ws-view-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
-			&.right { right: auto; left: 100%; margin-left: 16px; margin-right: 0; }
-		}
+		// ---- A share's page in the window
 
-		.side-head { flex-shrink: 0; flex-direction: row; align-items: center; gap: 12px; height: $header-h; }
-		.side-titles { flex-grow: 1; flex-direction: column; overflow: hidden; }
+		.ws-share { flex-grow: 1; flex-direction: column; min-height: 0; }
 
-		.side-kind
-		{
-			font-family: $font-ui;
-			font-size: 16px;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.side-name
-		{
-			font-size: 24px;
-			line-height: 30px;
-			font-weight: 700;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.side-body { flex-grow: 1; flex-direction: column; gap: 16px; padding-bottom: 16px; }
-		.side-body .card-thumb { height: 270px; border: 1px solid $line; }
-		.side-body .card-art { width: 128px; height: 128px; }
-
-		.side-author { flex-shrink: 0; cursor: pointer; padding: 4px 0; &:hover .author { color: $gold-text; } }
-		.side-author .author { font-size: 18px; font-weight: 700; }
-		.side-author .age { font-size: 16px; color: $text-2; }
-
-		.side-votes { flex-shrink: 0; flex-direction: row; align-items: center; gap: 4px; }
-		.side-score { min-width: 48px; justify-content: center; font-family: $font-ui; font-size: 20px; font-weight: 500; }
-		.side-counts { margin-left: 8px; font-size: 16px; color: $text-2; }
-
-		.side-warning
-		{
-			flex-shrink: 0;
-			padding: 8px 12px;
-			font-size: 17px;
-			color: $text;
-			border-left: 3px solid $red;
-			background-color: $bg-sunken;
-		}
-
-		.side-description { flex-shrink: 0; font-size: 18px; line-height: 26px; color: $text-2; }
-		.side-icons { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; gap: 4px; border-top: 1px solid $line; border-bottom: 1px solid $line; padding: 4px 0; }
-		.detail { font-size: 17px; line-height: 24px; color: $text-2; padding: 2px 0 2px 12px; }
-
-		.side-code
-		{
-			flex-direction: column;
-			padding: 12px;
-			background-color: $bg-sunken;
-			border: 1px solid $line;
-		}
-
-		.code-text { font-family: $font-ui; font-size: 16px; line-height: 22px; white-space: pre; color: $text; }
-
-		.side-foot
+		.share-head
 		{
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			justify-content: flex-end;
-			gap: 12px;
-			height: $footer-h;
-			border-top: 1px solid $line;
+			gap: 16px;
+			height: 64px;
+			padding: 0 $pad 0 16px;
+			border-bottom: 1px solid $line;
 		}
+
+		.share-titles { flex-grow: 1; flex-direction: column; gap: 2px; overflow: hidden; }
+		.share-kind { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.share-name { font-size: $fs-display; line-height: 24px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.share-tools { flex-direction: row; flex-shrink: 0; gap: 4px; }
+
+		.share-scroll { flex-grow: 1; min-height: 0; flex-direction: column; padding: $pad; }
+		.share-columns { flex-shrink: 0; flex-direction: row; gap: 32px; align-items: flex-start; }
+		.share-left { width: $share-left; flex-shrink: 0; flex-direction: column; gap: 16px; }
+		.share-right { flex-grow: 1; min-width: 0; flex-direction: column; gap: 24px; }
+		.share-info { flex-shrink: 0; flex-direction: column; gap: 12px; }
+		.share-actions { flex-direction: row; gap: 8px; }
+		.share-actions .picasso-button { flex-grow: 1; }
+
+		.share-author { flex-shrink: 0; cursor: pointer; padding: 4px 0; &:hover .author { text-decoration: underline; } }
+		.share-author .author { font-size: $fs-name; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.share-author .age { font-size: $fs-body; color: $text-2; }
+		.share-state { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; &.live { color: $text; } }
+		.share-description { flex-shrink: 0; font-size: $fs-name; line-height: 22px; color: $text; }
+		.share-votes { flex-direction: row; align-items: center; gap: 12px; margin-left: -8px; }
+		.share-counts { font-size: $fs-body; color: $text-2; }
+
+		.detail { font-size: $fs-body; line-height: 20px; color: $text-2; padding: 2px 0 2px 12px; }
+		.side-code { flex-direction: column; padding: 8px; border: 1px solid $line; }
+		.code-text { font-family: $font-ui; font-size: 13px; line-height: 18px; white-space: pre-wrap; color: $text; }
+
+		// ---- Ratings and reviews
+
+		.ws-reviews { flex-shrink: 0; flex-direction: column; gap: 16px; padding-top: 24px; border-top: 1px solid $line; }
+		.ws-heading { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+
+		.reviews-summary { flex-direction: row; gap: 32px; align-items: center; }
+		.summary-average { flex-direction: column; align-items: flex-start; gap: 4px; flex-shrink: 0; width: 120px; }
+		.summary-average .average { font-family: $font-ui; font-size: 40px; line-height: 44px; color: $text; }
+		.summary-average .count { font-size: $fs-body; color: $text-2; }
+		.summary-bars { flex-grow: 1; flex-direction: column; gap: 6px; max-width: 360px; }
+		.bar-row { flex-direction: row; align-items: center; gap: 8px; height: 16px; }
+		.bar-stars, .bar-count { width: 24px; flex-shrink: 0; font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
+		.bar-count { text-align: right; justify-content: flex-end; }
+		.bar-track { flex-grow: 1; height: 6px; background-color: $bg-raised; }
+		.bar-fill { height: 100%; background-color: $text; }
+
+		.ws-stars
+		{
+			flex-direction: row;
+			flex-shrink: 0;
+			gap: 2px;
+			.picasso-icon { width: 14px; height: 14px; background-tint: $text-3; }
+			.picasso-icon.on { background-tint: $text; }
+		}
+
+		.ws-review-form { flex-shrink: 0; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid $line; }
+		.form-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; }
+		.form-body { flex-direction: column; gap: 12px; }
+		.form-stars { flex-direction: row; flex-shrink: 0; height: 32px; gap: 4px; margin: 0; padding: 0; align-items: center; }
+		.form-stars .picasso-icon-button { width: 32px; height: 32px; margin: 0; padding: 0; justify-content: center; align-items: center; opacity: 0.3; transform: none; }
+		.form-stars .picasso-icon-button:active { transform: none; }
+		.form-stars .picasso-icon-button .picasso-icon { width: 20px; height: 20px; }
+		.form-stars .picasso-icon-button:hover { opacity: 0.7; }
+		.form-stars .picasso-icon-button.active { opacity: 1; }
+		.form-stars .picasso-icon-button.active::after { display: none; }
+		.review-field { flex-shrink: 0; min-height: 96px; width: 100%; padding: 8px; align-items: flex-start; font-size: $fs-body; line-height: 20px; white-space: normal; }
+		.form-foot { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; }
+		.form-counter { font-family: $font-ui; font-size: $fs-label; color: $text-2; &.over { color: $red-text; } }
+		.form-caps { font-size: $fs-body; color: $text-2; }
+
+		.reviews-list { flex-shrink: 0; flex-direction: column; }
+		.review { flex-shrink: 0; flex-direction: column; gap: 8px; padding: 16px 0; border-bottom: 1px solid $line; }
+		.review-head { flex-direction: row; align-items: center; gap: 8px; }
+		.review-name { min-width: 0; font-size: $fs-body; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.review-date, .review-state { font-size: $fs-body; color: $text-2; }
+		.review-state { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; }
+		.review-text { font-size: $fs-body; line-height: 20px; color: $text; padding-left: 32px; }
+		.review-text.rating-only { color: $text-2; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; }
+		.reviews-more { align-self: flex-start; margin-top: 8px; }
 	}
+
+	// The courtesy word check: a muted red line on the field, the reason under it (here and in the publish modals)
+	.picasso-field.flagged { border-bottom: 1px solid rgba( $red, 0.7 ); }
+	.picasso-text-check { font-size: $fs-body; line-height: 20px; color: $red-text; &.hidden { display: none; } }
 
 	// ---- The publish wizard and edit dialog (modals on the menu's root)
 
-	.ws-steps { flex-shrink: 0; flex-direction: row; gap: 24px; margin-bottom: 24px; border-bottom: 1px solid $line; }
+	// The steps share the width, as a segmented control does: each one's line runs under its share
+	.ws-steps { flex-shrink: 0; flex-direction: row; gap: 24px; margin-bottom: 16px; border-bottom: 1px solid $line; .ws-step { flex-grow: 1; flex-basis: 0; } }
 
 	.ws-step
 	{
@@ -613,53 +662,54 @@ $side-w: 480px;
 		align-items: center;
 		gap: 8px;
 		font-family: $font-ui;
-		font-size: 16px;
+		font-size: 13px;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
 		color: $text-2;
-		border-bottom: 2px solid rgba( $gold, 0 );
+		border-bottom: 1px solid rgba( $accent, 0 );
 
 		.number
 		{
-			width: 28px;
-			height: 28px;
+			width: 18px;
+			height: 18px;
 			justify-content: center;
 			align-items: center;
-			border: 1px solid $line-strong;
+			border: 1px solid $line;
 			text-align: center;
-			line-height: 26px;
+			line-height: 16px;
+			font-size: $fs-kbd;
 		}
 
-		&.on { color: $text; border-bottom-color: $gold; .number { background-color: $gold; color: $on-gold; border-color: $gold; } }
-		&.done .number { border-color: $gold; color: $gold-text; }
+		&.on { color: $text; border-bottom-color: $accent; .number { color: $text; border-color: $accent; } }
+		&.done .number { border-color: $line-strong; color: $text; }
 	}
 
-	.ws-form { flex-direction: column; gap: 16px; }
+	.ws-form { flex-direction: column; gap: 12px; }
 	.ws-form .picasso-row { min-height: $row; }
 	.ws-form .picasso-dropdown { flex-grow: 1; }
 
 	.ws-field-label
 	{
 		font-family: $font-ui;
-		font-size: 16px;
-		letter-spacing: 0.06em;
+		font-size: 13px;
+		letter-spacing: $track;
 		text-transform: uppercase;
 		color: $text;
 	}
 
-	.ws-form .picasso-field { height: $row; font-size: 17px; }
-	.ws-counter { font-family: $font-ui; font-size: 16px; color: $text-2; &.over { color: $red-text; } }
-	.ws-message { font-size: 18px; line-height: 26px; color: $text-2; }
+	.ws-form .picasso-field { height: $row; font-size: 13px; }
+	.ws-counter { font-family: $font-ui; font-size: 13px; color: $text-2; &.over { color: $red-text; } }
+	.ws-message { font-size: $fs-body; line-height: 20px; color: $text-2; }
 	.ws-message.error { color: $red-text; }
 	.ws-message.ok { color: $text; }
 	.ws-review { flex-direction: row; gap: 24px; }
 	.ws-review .detail { padding-left: 0; }
-}
-
-@keyframes picasso-workshop-side-in
-{
-	0% { opacity: 0; transform: translateX( -16px ); }
-	100% { opacity: 1; transform: translateX( 0px ); }
+	.ws-open-existing { align-self: flex-start; }
+	.ws-progress { flex-direction: column; gap: 6px; &.hidden { display: none; } }
+	.ws-progress .bar-track { height: 2px; background-color: $bg-raised; }
+	.ws-progress .bar-fill { height: 100%; background-color: $text; }
+	.ws-form .side-name { min-width: 0; font-size: $fs-display; line-height: 24px; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.ws-form .side-kind { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

@@ -1,8 +1,3 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" width="128" height="128">
-<!-- The Torso callout: a bare chest, shoulders to waist. Drawn like the menu's badges: an irregular cream shape in a 5-unit ink outline, cut into shards of the
-     logo's colours, with an ink drawing on top. -->
-<path d="M16 8 L96 14 L104 60 L88 104 L14 98 L6 44 Z" fill="#F8EBD4" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
-<path d="M17 9 L60 12 L48 50 L6 44 Z" fill="#295FC4"/><path d="M60 12 L95 15 L104 60 L48 50 Z" fill="#FAB103"/><path d="M6 44 L48 50 L44 99 L14 97 Z" fill="#E11103"/><path d="M48 50 L104 60 L88 103 L44 99 Z" fill="#EEDAB6"/>
-<path d="M16 8 L96 14 L104 60 L88 104 L14 98 L6 44 Z" fill="none" stroke="#0A0706" stroke-width="5" stroke-linejoin="round"/>
-<path d="M24 34 Q40 26 46 26 L64 26 Q70 26 86 34 L80 50 L74 46 L72 92 L38 92 L36 46 L30 50 Z" fill="#F8EBD4" stroke-width="5" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/><path d="M46 26 Q55 36 64 26" fill="none" stroke-width="4" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/><path d="M42 56 Q55 62 68 56" fill="none" stroke-width="3.5" stroke="#0A0706" stroke-linejoin="round" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="square" stroke-linejoin="miter">
+  <path d="M9 4H6.5L3 8L6 11L7.5 9.5V20H16.5V9.5L18 11L21 8L17.5 4H15C15 8 9 8 9 4Z"/>
 </svg>

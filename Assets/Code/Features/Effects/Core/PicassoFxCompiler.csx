@@ -38,6 +38,10 @@ public sealed class PicassoFxCompiler
 	bool _inFunction;
 	List<List<int>> _breaks = new List<List<int>>();
 	List<List<int>> _continues = new List<List<int>>();
+	// Event functions declared with an object argument (OnLand( Land l ), OnHurt( Hurt h ), OnFootstep( Step s )), and
+	// the types of the last parameter list read ("" for an untyped one)
+	List<string> _objectEvents = new List<string>();
+	List<string> _parameterTypes = new List<string>();
 
 	// The suffixed expression being read
 	int _target;
@@ -60,6 +64,7 @@ public sealed class PicassoFxCompiler
 		_inFunction = false;
 		_breaks = new List<List<int>>();
 		_continues = new List<List<int>>();
+		_objectEvents = new List<string>();
 
 		source = source ?? "";
 		if ( source.Length > MaxSourceLength ) return Failed( 1, 1, $"A script is at most {MaxSourceLength / 1024} KB" );
@@ -90,6 +95,7 @@ public sealed class PicassoFxCompiler
 		if ( _error is null && _code.IsFull ) Fail( Peek, $"A script is at most {PicassoFxCode.MaxInstructions} instructions" );
 
 		var program = _code.Finish();
+		program.ObjectEvents = _objectEvents;
 		if ( _error is not null ) program.Errors.Add( _error );
 		return program;
 	}
@@ -201,7 +207,7 @@ public sealed class PicassoFxCompiler
 		switch ( name )
 		{
 			case "var": case "void": case "float": case "double": case "int": case "bool": case "string": case "object":
-			case "Vector3": case "Color": case "Shape": case "Layer": case "List": case "Particle": case "Shot":
+			case "Vector3": case "Color": case "Shape": case "Layer": case "List": case "Particle": case "Shot": case "Hurt": case "Land": case "Step":
 				return true;
 		}
 
@@ -448,12 +454,16 @@ public sealed class PicassoFxCompiler
 
 		var arguments = Parameters();
 		if ( !Ok ) return;
-		if ( _library.Events.ContainsKey( name.Value ) && _library.Events[name.Value] != arguments.Count )
+		var other = _library.EventAlternatives.ContainsKey( name.Value ) ? _library.EventAlternatives[name.Value] : -1;
+		if ( _library.Events.ContainsKey( name.Value ) && _library.Events[name.Value] != arguments.Count && other != arguments.Count )
 		{
 			var wanted = _library.Events[name.Value];
 			Fail( name, $"{name.Value} takes {wanted} argument{(wanted == 1 ? "" : "s")}: {EventShape( name.Value )}" );
 			return;
 		}
+
+		// OnLand( Land l ), OnHurt( Hurt h ), OnFootstep( Step s ): the run hands these the event as an object
+		if ( _library.Events.ContainsKey( name.Value ) && _parameterTypes.Count == 1 && IsEventObject( _parameterTypes[0] ) ) _objectEvents.Add( name.Value );
 
 		// Declared before its body, so it can call itself
 		var slot = _code.DeclareGlobal( name.Value );
@@ -468,28 +478,39 @@ public sealed class PicassoFxCompiler
 		switch ( name )
 		{
 			case "OnUpdate": return "void OnUpdate( float dt ) { }";
-			case "OnLand": return "void OnLand( float fallSpeed ) { }";
+			case "OnLand": return "void OnLand( Land land ) { } or void OnLand( float fallSpeed ) { }";
 			case "OnShoot": return "void OnShoot( Shot shot ) { }";
 			case "OnWeaponChange": return "void OnWeaponChange( string weapon ) { }";
 			case "OnHit": return "void OnHit( string part ) { }";
-			case "OnHurt": return "void OnHurt( string part, float damage ) { }";
+			case "OnHurt": return "void OnHurt( Hurt hurt ) { } or void OnHurt( string part, float damage ) { }";
 			case "OnKey": return "void OnKey( string key ) { }";
+			case "OnKeyDown": return "void OnKeyDown( string key ) { }";
+			case "OnKeyUp": return "void OnKeyUp( string key ) { }";
+			case "OnFootstep": return "void OnFootstep( Step step ) { }";
+			case "OnImpact": return "void OnImpact( float speed ) { }";
+			case "OnEquip": return "void OnEquip( string weapon ) { }";
 		}
 
 		return "void " + name + "() { }";
 	}
 
-	// ( float a, b ): the names, types skipped
+	/// <summary>The argument types an event function may take as an object (<c>Land</c>, <c>Hurt</c>, <c>Step</c>).</summary>
+	public static bool IsEventObject( string type ) => type == "Land" || type == "Hurt" || type == "Step";
+
+	// ( float a, b ): the names; their types (or "") left in _parameterTypes
 	List<string> Parameters()
 	{
 		var names = new List<string>();
+		_parameterTypes = new List<string>();
 		Expect( "(", "before the arguments" );
 		while ( Ok && !IsSymbol( Peek, ")" ) )
 		{
-			if ( Peek.Kind == PicassoFxToken.Name && IsTypeName( Peek.Value ) && PeekNext.Kind == PicassoFxToken.Name ) Next();
+			var type = "";
+			if ( Peek.Kind == PicassoFxToken.Name && IsTypeName( Peek.Value ) && PeekNext.Kind == PicassoFxToken.Name ) type = Next().Value;
 			var argument = ExpectName( "an argument name" );
 			if ( !Ok ) break;
 			names.Add( argument.Value );
+			_parameterTypes.Add( type );
 			if ( !Accept( "," ) ) break;
 		}
 
@@ -1386,7 +1407,8 @@ public sealed class PicassoFxCompiler
 		if ( _library.Functions.ContainsKey( full ) )
 		{
 			var id = _library.Functions[full];
-			var stock = id >= PicassoFxLibrary.StockShape;
+			// Stock shapes (Shapes.Heart) take no ( ); ids past them (Key.Held, Face.Set, Shapes.Slash) are calls
+			var stock = id >= PicassoFxLibrary.StockShape && id < PicassoFxLibrary.StockShape + _library.StockNames.Count;
 			var count = stock ? 0 : Arguments();
 			if ( !CheckCount( member, id, count ) ) return;
 			_code.Emit( PicassoFxOps.Native, id, count, member.Line );

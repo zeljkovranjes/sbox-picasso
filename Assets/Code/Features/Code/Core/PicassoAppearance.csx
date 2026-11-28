@@ -21,6 +21,18 @@ public sealed class PicassoAppearance
 	/// <summary>The skins worn on weapons.</summary>
 	public List<PicassoAppearanceWeapon> Weapons { get; set; } = new List<PicassoAppearanceWeapon>();
 
+	/// <summary>
+	/// Your first-person view model as view model code (<see cref="PicassoViewModelCode"/>, its <c>ViewModel.…</c> and
+	/// <c>Weapon( … ).ViewModel.…</c> statements); "" for the game's own. Yours alone: outfits don't carry it.
+	/// </summary>
+	public string ViewModel { get; set; } = "";
+
+	/// <summary>The stickers worn (body, cosmetics, weapons), each by its design's name: <c>Sticker( "…" ).On( … )…</c>.</summary>
+	public List<PicassoStickerPlacement> Stickers { get; set; } = new List<PicassoStickerPlacement>();
+
+	/// <summary>Your s&box avatar's own items taken off (clothing paths): <c>Avatar.TakeOff( item );</c>. Yours alone: outfits don't carry it.</summary>
+	public List<string> AvatarRemoved { get; set; } = new List<string>();
+
 	/// <summary>Whether it carries paint.</summary>
 	public bool HasPaint() => PaintModel != "" || Pictures.Count > 0;
 }

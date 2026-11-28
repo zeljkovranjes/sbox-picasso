@@ -15,7 +15,9 @@ public sealed class PicassoFxPlayerEvents : GameObjectSystem, Global.IPlayerEven
 		var effects = Scene.GetSystem<PicassoEffectsSystem>();
 		if ( effects is null ) return;
 		var head = args.Tags is not null && args.Tags.Has( "head" );
-		effects.Damaged( player.GameObject, args.Position, args.DamageTaken, head );
+		// Where the damage came from (the attacker's shot or blast), when the game knows it
+		var from = args.Origin;
+		effects.Damaged( player.GameObject, args.Position, PicassoFxCaps.Finite( from ) ? from : Vector3.Zero, args.DamageTaken, head );
 	}
 
 	public void OnPlayerDied( Player player, PlayerDiedParams args )

@@ -1,17 +1,17 @@
 /// <summary>
-/// The section badges in a column on the left side of the screen, centred top to bottom, with the menu's own tools
-/// under them (theme, settings). Clicking a badge (or its number key) picks its section and opens its page; clicking
-/// the picked one again folds it away. Nothing is picked when the menu opens. A gold marker slides beside the picked
-/// badge from wherever it was.
+/// The sections in a column on the left side of the screen, centred top to bottom, with the menu's own tools under
+/// them (code, theme, settings). Clicking a section (or its number key) picks it and opens its page; clicking the
+/// picked one again folds it away. Nothing is picked when the menu opens. A 1px indicator slides beside the picked
+/// section from wherever it was.
 /// </summary>
 public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 {
-	// The sections, top to bottom; each badge is Assets/ui/badges/<section>.svg
-	string[] _sections = new string[] { "paint", "dresser", "customize", "effects", "weapons", "workshop", "server" };
-	string[] _titles = new string[] { "Paint", "Dresser", "Customize", "Effects", "Weapons", "Workshop", "Server" };
+	// The sections, top to bottom; each icon is Assets/ui/badges/<section>.svg
+	string[] _sections = new string[] { "paint", "dresser", "customize", "effects", "weapons", "viewmodel", "workshop", "server", "loadouts", "models", "poses" };
+	string[] _titles = new string[] { "Paint", "Dresser", "Customize", "Effects", "Weapons", "View model", "Workshop", "Server", "Loadouts", "Models", "Poses" };
 
-	// Each section's accent, the colour its tile takes while picked (classes in PicassoMenu.scss)
-	string[] _accents = new string[] { "red", "yellow", "blue", "yellow", "red", "sky", "blue" };
+	// A section row's height in px, as in PicassoMenu.scss (.picasso-button); the indicator steps by it
+	const float RowHeight = 48f;
 
 	List<PicassoMenuButton> _buttons = new List<PicassoMenuButton>();
 	Sandbox.UI.Panel _column;
@@ -19,10 +19,10 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 	System.Action<string> _picked;
 	int _pick = -1;
 
-	/// <summary>The menu's own tools under the badges (theme, settings).</summary>
+	/// <summary>The menu's own tools under the sections (code, theme, settings).</summary>
 	public Sandbox.UI.Panel Tools { get; private set; }
 
-	/// <param name="picked">Told the picked section's name (the badge's), or "" when none is.</param>
+	/// <param name="picked">Told the picked section's name , or "" when none is.</param>
 	public PicassoMenuToolbar( System.Action<string> picked )
 	{
 		_picked = picked;
@@ -33,14 +33,16 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 		for ( int i = 0; i < _sections.Length; i++ )
 		{
 			var index = i;
-			var button = _column.AddChild( new PicassoMenuButton( _sections[i], _titles[i], _accents[i], (i + 1).ToString() ) );
+			var button = _column.AddChild( new PicassoMenuButton( _sections[i], _titles[i], KeyOf( i ) ) );
 			System.Action click = () => Pick( index == _pick ? -1 : index );
 			button.AddEventListener( "onclick", click );
 			_buttons.Add( button );
 		}
-
 		Tools = AddChild<Sandbox.UI.Panel>( "toolbar-tools" );
 	}
+
+	/// <summary>The number key of the section at <paramref name="index"/>: "1" to "9", then "0" for the tenth, "" past it.</summary>
+	public static string KeyOf( int index ) => index < 9 ? (index + 1).ToString() : index == 9 ? "0" : "";
 
 	/// <summary>Whether a section is picked.</summary>
 	public bool HasPick => _pick >= 0;
@@ -78,7 +80,7 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 		_pick = index;
 		for ( int i = 0; i < _buttons.Count; i++ ) _buttons[i].SetClass( "selected", i == index );
 		_marker.SetClass( "shown", index >= 0 );
-		if ( index >= 0 ) _marker.Style.Top = Sandbox.UI.Length.Pixels( index * 80f );
+		if ( index >= 0 ) _marker.Style.Top = Sandbox.UI.Length.Pixels( index * RowHeight );
 		_picked( index < 0 ? "" : _sections[index] );
 	}
 }

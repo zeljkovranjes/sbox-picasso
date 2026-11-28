@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_soft.shader"
+	Puff "textures/fx/fx_puff.png"
+	Noise "textures/fx/fx_noise.png"
+}

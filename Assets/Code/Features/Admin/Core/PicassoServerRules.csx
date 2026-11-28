@@ -20,6 +20,9 @@ public sealed class PicassoServerRules
 	public const int MostPublishMinutes = 60;
 	public const int MostReports = 50;
 	public const int MostHeldHours = 720;
+	public const int LeastWorkshopMost = 100;
+	public const int MostWorkshopMost = 10000;
+	public const int MostCloudUrl = 200;
 
 	/// <summary>Capabilities turned off for everyone but the host.</summary>
 	public List<string> Off { get; set; } = new List<string>();
@@ -43,9 +46,21 @@ public sealed class PicassoServerRules
 	/// <summary>Hours a held share waits before it is deleted; 0 never deletes (the workshop's 24 by default).</summary>
 	public int HeldHours { get; set; } = 24;
 
+	/// <summary>
+	/// The cloud workshop this server uses (synced to everyone with the rules): Picasso's shared one by default; "" for
+	/// the workshop this host keeps itself.
+	/// </summary>
+	public string CloudUrl { get; set; } = "https://api.chomnr.com/sbox/picasso";
+
+	/// <summary>The most shares the host-kept workshop keeps (the oldest go first).</summary>
+	public int WorkshopMost { get; set; } = 2000;
+
 	public List<PicassoAdminRestriction> Restrictions { get; set; } = new List<PicassoAdminRestriction>();
 	public List<PicassoAdminBlock> Blocks { get; set; } = new List<PicassoAdminBlock>();
 	public List<PicassoAdminAuthorFilter> Authors { get; set; } = new List<PicassoAdminAuthorFilter>();
+
+	/// <summary>Which player models may be worn here (sources, animals and birds, what is turned off).</summary>
+	public PicassoAdminModelRules Models { get; set; } = new PicassoAdminModelRules();
 
 	// ---- Asking
 
@@ -363,6 +378,9 @@ public sealed class PicassoServerRules
 	/// <summary>Keeps rules read from disk or the network within bounds: anyone can send anything.</summary>
 	public void Tidy()
 	{
+		if ( Models is null ) Models = new PicassoAdminModelRules();
+		Models.Tidy();
+
 		if ( Off is null ) Off = new List<string>();
 		if ( Restrictions is null ) Restrictions = new List<PicassoAdminRestriction>();
 		if ( Blocks is null ) Blocks = new List<PicassoAdminBlock>();
@@ -408,6 +426,11 @@ public sealed class PicassoServerRules
 		PublishMinutes = Math.Clamp( PublishMinutes, 1, MostPublishMinutes );
 		ReportsToUnlist = Math.Clamp( ReportsToUnlist, 1, MostReports );
 		HeldHours = Math.Clamp( HeldHours, 0, MostHeldHours );
+		WorkshopMost = Math.Clamp( WorkshopMost, LeastWorkshopMost, MostWorkshopMost );
+		// Anyone can send anything: an address the game could ask, or none (the workshop then checks it further)
+		CloudUrl = (CloudUrl ?? "").Trim();
+		var lower = CloudUrl.ToLowerInvariant();
+		if ( CloudUrl.Length > MostCloudUrl || CloudUrl != "" && !lower.StartsWith( "https://" ) && !lower.StartsWith( "http://" ) ) CloudUrl = "";
 	}
 
 	static string Cut( string text )

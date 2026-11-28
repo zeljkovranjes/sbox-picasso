@@ -22,9 +22,9 @@ public sealed class PicassoPager : Sandbox.UI.Panel
 		AddClass( "picasso-pager" );
 		System.Action back = () => Turn( Page - 1 );
 		System.Action forward = () => Turn( Page + 1 );
-		_previous = AddChild( new PicassoIconButton( "chevron-left", "Previous page", "←", back ) );
+		_previous = AddChild( new PicassoIconButton( "chevron-left", "Previous page", "Left", back ) );
 		_numbers = AddChild<Sandbox.UI.Panel>( "numbers" );
-		_next = AddChild( new PicassoIconButton( "chevron-right", "Next page", "→", forward ) );
+		_next = AddChild( new PicassoIconButton( "chevron-right", "Next page", "Right", forward ) );
 	}
 
 	/// <summary>Shows <paramref name="count"/> pages with <paramref name="page"/> current, without telling anyone.</summary>
@@ -41,16 +41,22 @@ public sealed class PicassoPager : Sandbox.UI.Panel
 		_next.SetEnabled( Page < Count - 1, "This is the last page" );
 
 		_numbers.DeleteChildren( true );
-		// The first, the last, and the current one with its neighbours; gaps become "…"
+		// The first, the last, and the current one with its neighbours; gaps become three drawn dots
 		var last = -1;
 		for ( int i = 0; i < Count; i++ )
 		{
 			var near = i == 0 || i == Count - 1 || Math.Abs( i - Page ) <= 1;
 			if ( !near ) continue;
 
-			if ( last >= 0 && i - last > 1 ) _numbers.AddChild( new Sandbox.UI.Label( "…" ) ).AddClass( "gap" );
-			var number = _numbers.AddChild( new Sandbox.UI.Label( (i + 1).ToString() ) );
-			number.AddClass( "number" );
+			if ( last >= 0 && i - last > 1 )
+			{
+				var gap = _numbers.AddChild<Sandbox.UI.Panel>( "gap" );
+				for ( int d = 0; d < 3; d++ ) gap.AddChild<Sandbox.UI.Panel>( "dot" );
+			}
+			// A panel holding the label, not a label: a label with a child (the current page's ::after underline) is
+			// laid out as inline text again every frame, some 580 KB of garbage a frame
+			var number = _numbers.AddChild<Sandbox.UI.Panel>( "number" );
+			number.AddChild( new Sandbox.UI.Label( (i + 1).ToString() ) );
 			number.SetClass( "current", i == Page );
 			var target = i;
 			System.Action go = () => Turn( target );

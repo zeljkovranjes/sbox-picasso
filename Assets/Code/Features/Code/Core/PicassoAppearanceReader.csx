@@ -9,10 +9,18 @@
 /// var hat = Wear( "models/citizen_clothes/hat/beanie/beanie.clothing" );
 /// hat.Move( 0.5, 0, -1 );  hat.Turn( 0, 15, 0 );  hat.Size( 1.1 );
 /// hat.Colour( Finish.Clay, "#e11103", 1 );  hat.Part( "beanie_trim", Finish.Chrome, 0.1, 0.5 );
+/// hat.Paint( "Body", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  hat.Paint( "Body", Brush.Fill, Color.Parse( "#295fc4" ) );
 /// Paint.Model( "models/citizen/citizen.vmdl" );  Paint.Picture( "skin", new[] { "iVBOR…", "…" } );
 /// Effects.Wear( "Halo" );  Effects.Code( "Glow", "Effect.Name = \"Glow\";\n" + "…" );
 /// Weapon( "weapons/pistol/w_pistol.vmdl" ).Skin( "Gold rush" );  Weapon( "…" ).Code( "Skin.Finish = \"Gold\";" );
+/// Weapon( "…" ).Skin( "Painted" ).Paint( "Front", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…", "Metal", 0.8, 1 );
+/// Weapon( "…" ).Original();  Weapon( "…" ).Skin( "Gold rush" ).Original();  hat.Original();  Character.Original();
+/// Paint.Finish( "skin", new[] { … } );  Paint.Base( "skin", new[] { … } );  Paint.BaseFinish( "skin", new[] { … } );
+/// Paint.Stroke( "skin", "chest", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…", "Glow", 1, 1 );
+/// ViewModel.Fov = 68;  ViewModel.Offset = new Vector3( 1, 2, -1 );  Weapon( "…" ).ViewModel.Scale = 0.9;   // see PicassoViewModelCode
 /// </code>
+/// <c>.Original()</c> puts a thing back as made: a weapon with no skin in use (your skins kept), a named skin's code
+/// emptied, a cosmetic's colours, parts and paint cleared, your character's look and body paint cleared.
 /// A hue may be a colour (<c>"#rrggbb"</c>, <c>Color.Parse( … )</c>, <c>new Color( r, g, b )</c>): its hue is taken.
 /// Anything else (loops, functions, other names) is a mistake, as is a name the catalog doesn't know: every mistake
 /// is reported with its line and column, and reading goes on at the next statement.
@@ -25,7 +33,7 @@ public sealed class PicassoAppearanceReader
 	public const int MostErrors = 20;
 
 	// Words a cosmetic's variable can't be: the code's own names and C#'s keywords
-	const string Reserved = " Outfit Look Paint Effects Weapon Wear Finish Color var new true false null if else for foreach while do return void int float double bool string class in is as switch case break continue default this base using static public private protected internal object char long byte short decimal event fixed lock out ref params const operator sizeof typeof checked unchecked goto try catch finally throw namespace struct enum interface delegate uint ulong ushort sbyte unsafe virtual override abstract sealed readonly volatile extern implicit explicit stackalloc ";
+	const string Reserved = " Outfit Look Paint Effects Weapon ViewModel Sticker Wear Avatar Character Finish Brush Color var new true false null if else for foreach while do return void int float double bool string class in is as switch case break continue default this base using static public private protected internal object char long byte short decimal event fixed lock out ref params const operator sizeof typeof checked unchecked goto try catch finally throw namespace struct enum interface delegate uint ulong ushort sbyte unsafe virtual override abstract sealed readonly volatile extern implicit explicit stackalloc ";
 
 	PicassoFxLexer _lexer = new PicassoFxLexer();
 	List<PicassoFxToken> _tokens;
@@ -35,6 +43,12 @@ public sealed class PicassoAppearanceReader
 	Dictionary<string, PicassoCosmetic> _cosmetics;
 	// The colour the last .Colour / .Part / Look.Colour set, which a .Motion after it moves
 	PicassoPaint _lastPaint;
+	// Item brush strokes are kept as item code (the weapons' skin code), read and written by this
+	PicassoItemSkinSource _itemCode = new PicassoItemSkinSource();
+	PicassoPaintTools _brushes = new PicassoPaintTools();
+	// The view model's statements, read by its own code into one look, written back as its code
+	PicassoViewModelCode _viewModelCode = new PicassoViewModelCode();
+	PicassoViewModelLook _viewModel = new PicassoViewModelLook();
 
 	/// <summary>Reads <paramref name="code"/>, checking names against <paramref name="catalog"/> (null: a default one).</summary>
 	public PicassoAppearanceResult Read( string code, PicassoAppearanceCatalog catalog )
@@ -42,6 +56,8 @@ public sealed class PicassoAppearanceReader
 		_result = new PicassoAppearanceResult();
 		_catalog = catalog ?? new PicassoAppearanceCatalog();
 		_cosmetics = new Dictionary<string, PicassoCosmetic>();
+		_viewModel = new PicassoViewModelLook();
+		_viewModelCode.Begin();
 		code = code ?? "";
 		if ( code.Length > MostLength )
 		{
@@ -76,6 +92,7 @@ public sealed class PicassoAppearanceReader
 	PicassoAppearanceResult Done()
 	{
 		var result = _result;
+		result.Appearance.ViewModel = _viewModel.IsOriginal() ? "" : _viewModelCode.Write( _viewModel );
 		_result = null;
 		_tokens = null;
 		_cosmetics = null;
@@ -88,7 +105,7 @@ public sealed class PicassoAppearanceReader
 	{
 		_lastPaint = null;
 		var first = Next();
-		if ( first.Kind != PicassoFxToken.Name ) Fail( first, "A statement starts with Look, Wear, a cosmetic's name, Paint, Effects, Weapon or Outfit" );
+		if ( first.Kind != PicassoFxToken.Name ) Fail( first, "A statement starts with Look, Wear, a cosmetic's name, Paint, Effects, Weapon, ViewModel or Outfit" );
 
 		var name = first.Value;
 		if ( name == "var" )
@@ -105,7 +122,20 @@ public sealed class PicassoAppearanceReader
 		}
 		else if ( name == "Wear" ) CosmeticCalls( Wear( first, Arguments() ), false );
 		else if ( _cosmetics.ContainsKey( name ) ) CosmeticCalls( _cosmetics[name], true );
+		else if ( name == "Avatar" ) AvatarCall();
 		else if ( name == "Weapon" ) WeaponCalls( first, Arguments() );
+		else if ( name == "Sticker" ) StickerCalls( first, Arguments() );
+		else if ( name == "Character" )
+		{
+			Expect( "." );
+			var member = Next();
+			if ( !member.Is( "Original" ) ) Fail( member, "Character takes .Original(): the model's own look, no body paint" );
+			Count( member, Arguments(), 0, "Character.Original()" );
+			_result.Appearance.Outfit.Look = new PicassoLook();
+			_result.Appearance.PaintModel = "";
+			_result.Appearance.Pictures = new List<PicassoAppearancePicture>();
+		}
+		else if ( name == "ViewModel" ) ViewModelMember( "" );
 		else if ( name == "Outfit" || name == "Look" || name == "Paint" || name == "Effects" )
 		{
 			Expect( "." );
@@ -220,7 +250,7 @@ public sealed class PicassoAppearanceReader
 		{
 			Next();
 			var member = Next();
-			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part or Motion" );
+			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part, Paint, Motion or Avatar" );
 			var args = Arguments();
 			if ( member.Is( "Motion" ) ) Motion( member, args );
 			else
@@ -231,7 +261,7 @@ public sealed class PicassoAppearanceReader
 			calls++;
 		}
 
-		if ( needsOne && calls == 0 ) Fail( Peek(), "Say what to do with it: .Move, .Turn, .Size, .Colour or .Part" );
+		if ( needsOne && calls == 0 ) Fail( Peek(), "Say what to do with it: .Move, .Turn, .Size, .Colour, .Part or .Paint" );
 	}
 
 	void CosmeticCall( PicassoCosmetic cosmetic, PicassoFxToken member, List<PicassoAppearanceValue> args )
@@ -279,9 +309,46 @@ public sealed class PicassoAppearanceReader
 				SetPaint( part, args, 1 );
 				return;
 			}
+			case "Original":
+				Count( member, args, 0, ".Original()" );
+				cosmetic.Paint = new PicassoPaint();
+				cosmetic.Parts = new List<PicassoPaint>();
+				cosmetic.PaintCode = "";
+				return;
+			case "Avatar":
+				// One of your s&box avatar's own items (see PicassoAvatarClothes)
+				Count( member, args, 0, ".Avatar()" );
+				cosmetic.Avatar = true;
+				return;
+			case "Paint":
+			{
+				var stroke = Stroke( member, args );
+				var look = _itemCode.Read( cosmetic.PaintCode ?? "" );
+				var part = look.Part( Text( args, 0 ) );
+				if ( part is null ) Fail( args[0], $"A cosmetic's paint names at most {PicassoItemLook.MaxParts} parts" );
+				part.Strokes.Add( stroke );
+				var code = _itemCode.Write( look );
+				if ( code.Length > PicassoCosmetic.MostPaint ) Fail( member, $"A cosmetic carries at most {PicassoCosmetic.MostPaint} characters of paint" );
+				cosmetic.PaintCode = code;
+				return;
+			}
 		}
 
-		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour or Part" );
+		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour, Part, Paint, Original or Avatar" );
+	}
+
+	// Avatar.TakeOff( item ): one of your s&box avatar's own items taken off
+	void AvatarCall()
+	{
+		Expect( "." );
+		var member = Next();
+		if ( !member.Is( "TakeOff" ) ) Fail( member, "Avatar takes .TakeOff( item ): one of your avatar's own items taken off" );
+		var args = Arguments();
+		Count( member, args, 1, "Avatar.TakeOff( item )" );
+		var item = Text( args, 0 );
+		if ( item == "" ) Fail( args[0], "Name the item: its clothing path" );
+		var removed = _result.Appearance.AvatarRemoved;
+		if ( !removed.Contains( item ) ) removed.Add( item );
 	}
 
 	void Paint( PicassoFxToken member, List<PicassoAppearanceValue> args )
@@ -299,12 +366,78 @@ public sealed class PicassoAppearanceReader
 				var picture = new PicassoAppearancePicture();
 				picture.Key = Text( args, 0 );
 				picture.Png = Joined( args[1] );
-				appearance.Pictures.Add( picture );
+				var kept = PictureOf( picture.Key );
+				if ( kept is null ) appearance.Pictures.Add( picture );
+				else kept.Png = picture.Png;
+				return;
+			}
+			case "Finish":
+				Count( member, args, 2, "Paint.Finish( layer, new[] { \"base64\", … } )" );
+				LayerOf( args ).Channels = Joined( args[1] );
+				return;
+			case "Base":
+			{
+				Count( member, args, 2, "Paint.Base( layer, new[] { \"base64\", … } )" );
+				var layer = LayerOf( args );
+				layer.Base = Joined( args[1] );
+				layer.Strokes ??= new List<PicassoItemPaintStroke>();
+				return;
+			}
+			case "BaseFinish":
+			{
+				Count( member, args, 2, "Paint.BaseFinish( layer, new[] { \"base64\", … } )" );
+				var layer = LayerOf( args );
+				layer.BaseChannels = Joined( args[1] );
+				layer.Strokes ??= new List<PicassoItemPaintStroke>();
+				return;
+			}
+			case "Stroke":
+			{
+				if ( args.Count != 4 && args.Count != 6 && args.Count != 7 && args.Count != 10 )
+					Fail( member, "Takes Paint.Stroke( layer, part, Brush.…, colour[, softness, seed, \"points\"][, finish, opacity[, size]] )" );
+				var layer = LayerOf( args );
+				var part = BodyPart( Text( args, 1 ) );
+				if ( part <= 0 ) Fail( args[1], "Name the body part: face, chest, arms, hands, legs or feet" );
+				var stroke = StrokeFrom( member, args, 2 );
+				stroke.Part = part;
+				layer.Strokes ??= new List<PicassoItemPaintStroke>();
+				layer.Strokes.Add( stroke );
 				return;
 			}
 		}
 
-		Fail( member, $"Paint has no '{member.Value}': Model or Picture" );
+		Fail( member, $"Paint has no '{member.Value}': Model, Picture, Finish, Base, BaseFinish or Stroke" );
+	}
+
+	PicassoPaintParts _bodyParts = new PicassoPaintParts();
+
+	// A body part by name (any case), 0 for none
+	int BodyPart( string name )
+	{
+		var wanted = (name ?? "").Trim().ToLowerInvariant();
+		for ( int part = 1; part < PicassoPaintParts.Count; part++ )
+			if ( _bodyParts.Name( part ).ToLowerInvariant() == wanted ) return part;
+		return 0;
+	}
+
+	PicassoAppearancePicture PictureOf( string key )
+	{
+		foreach ( var picture in _result.Appearance.Pictures )
+			if ( picture.Key == key ) return picture;
+		return null;
+	}
+
+	// The layer args[0] names, made (with no picture yet) on first mention
+	PicassoAppearancePicture LayerOf( List<PicassoAppearanceValue> args )
+	{
+		var key = Text( args, 0 );
+		if ( key == "" ) Fail( args[0], "Name the layer: the skin material's name, as Paint.Picture names it" );
+		var found = PictureOf( key );
+		if ( found is not null ) return found;
+		var made = new PicassoAppearancePicture();
+		made.Key = key;
+		_result.Appearance.Pictures.Add( made );
+		return made;
 	}
 
 	void Effects( PicassoFxToken member, List<PicassoAppearanceValue> args )
@@ -321,13 +454,21 @@ public sealed class PicassoAppearanceReader
 				if ( mine is null ) Fail( args[0], $"None of your effects is called \"{name}\"" );
 				share.Name = mine.Name;
 				share.Source = mine.Source;
+				// Your library's knob overrides go with it (the code names the effect, not its knobs)
+				share.Params = mine.Params ?? "";
 				break;
 			}
 			case "Code":
-				Count( member, args, 2, "Effects.Code( name, script )" );
+				// The knobs (PicassoFxParams' text, "Size=2;Colour=#ff0000ff") are optional
+				if ( args.Count != 2 && args.Count != 3 ) Fail( member, "Takes 2 or 3 values: Effects.Code( name, script ) or Effects.Code( name, script, knobs )" );
 				share.Name = Text( args, 0 );
 				share.Source = Text( args, 1 );
 				if ( share.Source.Length > PicassoFxCompiler.MaxSourceLength ) Fail( args[1], $"An effect's script is at most {PicassoFxCompiler.MaxSourceLength} characters" );
+				if ( args.Count == 3 )
+				{
+					share.Params = Text( args, 2 );
+					if ( !PicassoEffectsNetLimits.ParamsFit( share.Params ) ) Fail( args[2], $"Knobs are written name=value;name=value (at most {PicassoFxCaps.ParamsMostText} characters, each name once)" );
+				}
 				break;
 			default:
 				Fail( member, $"Effects has no '{member.Value}': Wear or Code" );
@@ -338,6 +479,84 @@ public sealed class PicassoAppearanceReader
 		effects.Add( share );
 	}
 
+	// Sticker( "name" ).On( "Weapon", "model" ).At( x, y, z, nx, ny, nz ).Size( s )[.Turn( d )][.Wear( w )][.Mirror()][.Material( "Gold" )][.Seed( n )]
+	void StickerCalls( PicassoFxToken at, List<PicassoAppearanceValue> args )
+	{
+		Count( at, args, 1, "Sticker( name )" );
+		var p = new PicassoStickerPlacement();
+		p.Sticker = Text( args, 0 );
+		if ( p.Sticker == "" ) Fail( args[0], "Name the sticker, as the Stickers tool names it" );
+		var placed = false;
+		var on = false;
+		while ( Peek().Is( "." ) )
+		{
+			Next();
+			var member = Next();
+			var callArgs = Arguments();
+			if ( member.Is( "On" ) )
+			{
+				if ( callArgs.Count < 1 || callArgs.Count > 2 ) Fail( member, ".On( \"Body\" ) or .On( \"Weapon\", model ) or .On( \"Cosmetic\", item )" );
+				var target = Text( callArgs, 0 );
+				if ( target == "Body" ) p.Target = PicassoStickerPlacement.TargetBody;
+				else if ( target == "Cosmetic" ) p.Target = PicassoStickerPlacement.TargetCosmetic;
+				else if ( target == "Weapon" ) p.Target = PicassoStickerPlacement.TargetWeapon;
+				else Fail( callArgs[0], "A sticker is on \"Body\", \"Cosmetic\" or \"Weapon\"" );
+				if ( p.Target != PicassoStickerPlacement.TargetBody && callArgs.Count < 2 ) Fail( member, "Name the cosmetic or weapon it is on" );
+				p.Key = callArgs.Count > 1 ? Text( callArgs, 1 ) : "";
+				on = true;
+			}
+			else if ( member.Is( "At" ) )
+			{
+				Count( member, callArgs, 6, ".At( x, y, z, facingX, facingY, facingZ )" );
+				p.Px = Float( callArgs, 0 );
+				p.Py = Float( callArgs, 1 );
+				p.Pz = Float( callArgs, 2 );
+				p.Nx = Float( callArgs, 3 );
+				p.Ny = Float( callArgs, 4 );
+				p.Nz = Float( callArgs, 5 );
+				placed = true;
+			}
+			else if ( member.Is( "Size" ) )
+			{
+				Count( member, callArgs, 1, ".Size( inches )" );
+				p.Size = Float( callArgs, 0 );
+			}
+			else if ( member.Is( "Turn" ) )
+			{
+				Count( member, callArgs, 1, ".Turn( degrees )" );
+				p.Turn = Float( callArgs, 0 );
+			}
+			else if ( member.Is( "Wear" ) )
+			{
+				Count( member, callArgs, 1, ".Wear( amount )" );
+				p.Wear = Fraction( callArgs, 0, "Wear" );
+			}
+			else if ( member.Is( "Mirror" ) )
+			{
+				Count( member, callArgs, 0, ".Mirror()" );
+				p.Mirror = true;
+			}
+			else if ( member.Is( "Material" ) )
+			{
+				Count( member, callArgs, 1, ".Material( name )" );
+				p.Material = PicassoStickerMaterials.Find( Text( callArgs, 0 ) );
+				if ( p.Material < 0 ) Fail( callArgs[0], "A sticker's material is Paper, Glossy, Holo, Glitter, GlitterHolo, Foil, Gold or Lenticular" );
+			}
+			else if ( member.Is( "Seed" ) )
+			{
+				Count( member, callArgs, 1, ".Seed( number )" );
+				p.Seed = (int)Float( callArgs, 0 );
+			}
+			else Fail( member, "A sticker takes .On, .At, .Size, .Turn, .Wear, .Mirror, .Material or .Seed" );
+		}
+
+		if ( !on || !placed ) Fail( at, "Say where the sticker is: .On( … ).At( … )" );
+		var clean = p.Sanitized();
+		if ( clean is null ) Fail( at, "That sticker doesn't hold: check its size and facing" );
+		if ( _result.Appearance.Stickers.Count >= PicassoStickerSet.MostPlacements ) Fail( at, $"At most {PicassoStickerSet.MostPlacements} stickers are worn" );
+		_result.Appearance.Stickers.Add( clean );
+	}
+
 	void WeaponCalls( PicassoFxToken at, List<PicassoAppearanceValue> args )
 	{
 		Count( at, args, 1, "Weapon( weapon )" );
@@ -346,10 +565,19 @@ public sealed class PicassoAppearanceReader
 		if ( weapon.Weapon == "" || !PicassoAppearanceCatalog.Allows( _catalog.Weapons, weapon.Weapon ) ) Fail( args[0], $"No weapon \"{weapon.Weapon}\"" );
 
 		var calls = 0;
+		var painted = new PicassoItemLook();
+		var strokes = 0;
+		PicassoFxToken paintAt = null;
 		while ( Peek().Is( "." ) )
 		{
 			Next();
 			var member = Next();
+			// Weapon( … ).ViewModel.…: the weapon's own view model, a statement of its own
+			if ( member.Is( "ViewModel" ) && calls == 0 && strokes == 0 )
+			{
+				ViewModelMember( weapon.Weapon );
+				return;
+			}
 			var callArgs = Arguments();
 			if ( member.Is( "Skin" ) )
 			{
@@ -362,12 +590,117 @@ public sealed class PicassoAppearanceReader
 				Count( member, callArgs, 1, ".Code( skin )" );
 				weapon.Source = Text( callArgs, 0 );
 			}
-			else Fail( member, "A weapon takes .Skin( name ) or .Code( skin )" );
+			else if ( member.Is( "Original" ) )
+			{
+				Count( member, callArgs, 0, ".Original()" );
+				// After .Skin( name ): that skin back to the plain look; alone: no skin in use
+				if ( (weapon.Skin ?? "") != "" ) weapon.Plain = true;
+				else weapon.Original = true;
+				weapon.Source = "";
+			}
+			else if ( member.Is( "Paint" ) )
+			{
+				var stroke = Stroke( member, callArgs );
+				var part = painted.Part( Text( callArgs, 0 ) );
+				if ( part is null ) Fail( callArgs[0], $"A skin's paint names at most {PicassoItemLook.MaxParts} parts" );
+				part.Strokes.Add( stroke );
+				paintAt = member;
+				strokes++;
+				continue;
+			}
+			else Fail( member, "A weapon takes .Skin( name ), .Code( skin ), .Original() or .Paint( part, brush, colour, … )" );
 			calls++;
 		}
 
-		if ( calls == 0 ) Fail( Peek(), "Give the weapon a skin: .Skin( name ) or .Code( skin )" );
+		if ( calls == 0 ) Fail( Peek(), "Give the weapon a skin: .Skin( name ), .Code( skin ) or .Original(), then any .Paint( … )" );
+		if ( (weapon.Original || weapon.Plain) && strokes > 0 ) Fail( paintAt, "An original weapon has no paint: drop the .Paint( … ) lines or the .Original()" );
+		if ( strokes > 0 ) PaintSkin( weapon, painted, paintAt );
 		_result.Appearance.Weapons.Add( weapon );
+	}
+
+	// The rest of a ViewModel.… statement (up to its ;), for every weapon ("") or one weapon's own
+	void ViewModelMember( string weapon )
+	{
+		var next = _viewModelCode.Member( _tokens, _at, _viewModel, weapon );
+		if ( next < 0 ) Fail( _viewModelCode.ErrorAt, _viewModelCode.ErrorMessage );
+		_at = next;
+	}
+
+	// The weapon's skin with the .Paint( … ) strokes on it: the code given, or the named skin's (its own strokes replaced
+	// by those written, which the writer takes out of it); the named skin as it is when that changes nothing
+	void PaintSkin( PicassoAppearanceWeapon weapon, PicassoItemLook painted, PicassoFxToken at )
+	{
+		var named = (weapon.Source ?? "") == "";
+		var basis = named ? _catalog.WeaponSkinSource( weapon.Weapon, weapon.Skin ?? "" ) : weapon.Source;
+		var look = _itemCode.Read( basis );
+		if ( named )
+			foreach ( var part in look.Parts ) part.Strokes.Clear();
+		foreach ( var part in painted.Parts )
+		{
+			var into = look.Part( part.Name );
+			if ( into is null ) Fail( at, $"A skin's paint names at most {PicassoItemLook.MaxParts} parts" );
+			into.Strokes.AddRange( part.Strokes );
+		}
+		if ( look.PaintLength() > PicassoItemLook.MostPaint ) Fail( at, $"A skin holds at most {PicassoItemLook.MostPaint} characters of paint" );
+		var made = _itemCode.Write( look );
+		if ( named && made == basis ) return;
+		weapon.Source = made;
+	}
+
+	// One brush stroke from .Paint( part, brush, colour[, softness, seed, points][, finish, opacity[, size]] ): a fill takes
+	// the brush and colour, then maybe its finish and opacity
+	PicassoItemPaintStroke Stroke( PicassoFxToken member, List<PicassoAppearanceValue> args )
+	{
+		if ( args.Count != 3 && args.Count != 5 && args.Count != 6 && args.Count != 9 ) Fail( member, "Takes .Paint( part, Brush.…, colour[, finish, opacity] ) for a fill, or .Paint( part, Brush.…, colour, softness, seed, \"points\"[, finish, opacity, size] )" );
+		if ( Text( args, 0 ) == "" ) Fail( args[0], "Name the part painted, as the Weapons page names it" );
+		return StrokeFrom( member, args, 1 );
+	}
+
+	// A stroke from args[first] on: brush, colour[, softness, seed, points][, finish, opacity[, size]]
+	PicassoItemPaintStroke StrokeFrom( PicassoFxToken member, List<PicassoAppearanceValue> args, int first )
+	{
+		var count = args.Count - first;
+		if ( args[first].Kind != PicassoAppearanceValue.KindBrush ) Fail( args[first], $"Expected a brush: {BrushList()}" );
+		if ( args[first + 1].Kind != PicassoAppearanceValue.KindColour ) Fail( args[first + 1], "Expected a colour: Color.Parse( \"#rrggbb\" )" );
+
+		var stroke = new PicassoItemPaintStroke();
+		stroke.Tool = args[first].Text;
+		stroke.Colour = _itemCode.Code.HexOf( (float)args[first + 1].Red, (float)args[first + 1].Green, (float)args[first + 1].Blue );
+		if ( stroke.Fills )
+		{
+			if ( count != 2 && count != 4 ) Fail( member, "A fill takes Brush.Fill and a colour, then maybe its finish and opacity" );
+			if ( count == 4 ) StrokeEdits( stroke, args, first + 2, false );
+			return stroke;
+		}
+		if ( count != 5 && count != 8 ) Fail( member, "A stroke takes brush, colour, softness, seed, \"points\", then maybe finish, opacity and size" );
+		stroke.Softness = Fraction( args, first + 2, "A stroke's softness" );
+		stroke.Seed = Whole( args, first + 3 );
+		stroke.Points = Text( args, first + 4 );
+		if ( stroke.Points == "" || !PicassoItemPaintPoints.Valid( stroke.Points ) ) Fail( args[first + 4], $"A stroke's points are a text of letters, digits, - and _, {PicassoItemPaintPoints.Width} a point" );
+		if ( count == 8 ) StrokeEdits( stroke, args, first + 5, true );
+		return stroke;
+	}
+
+	// A stroke's finish and opacity (and size) from args[first] on
+	void StrokeEdits( PicassoItemPaintStroke stroke, List<PicassoAppearanceValue> args, int first, bool sized )
+	{
+		var finish = Text( args, first );
+		if ( !PicassoPaintFinishes.Known( finish ) ) Fail( args[first], "A stroke's finish is one of \"" + PicassoPaintFinishes.TitleList + "\"" );
+		stroke.Finish = PicassoPaintFinishes.Canonical( finish );
+		var opacity = Float( args, first + 1 );
+		if ( opacity < 0.05f || opacity > 1f ) Fail( args[first + 1], "A stroke's opacity is from 0.05 to 1" );
+		stroke.Opacity = opacity;
+		if ( !sized ) return;
+		var size = Float( args, first + 2 );
+		if ( size < 0.25f || size > 4f ) Fail( args[first + 2], "A stroke's size is from 0.25 to 4 (1 as painted)" );
+		stroke.Scale = size;
+	}
+
+	string BrushList()
+	{
+		var names = new List<string>();
+		foreach ( var tool in _brushes.All ) names.Add( PicassoItemSkinSource.ToolCode( tool.Name ) );
+		return string.Join( ", ", names );
 	}
 
 	// finish, hue, tint from args[first]
@@ -484,6 +817,21 @@ public sealed class PicassoAppearanceReader
 			if ( name.Kind != PicassoFxToken.Name ) Fail( name, "Expected a finish's name after Finish." );
 			value.Kind = PicassoAppearanceValue.KindFinish;
 			value.Text = FinishNamed( name );
+			return value;
+		}
+
+		if ( token.Is( "Brush" ) )
+		{
+			Expect( "." );
+			var name = Next();
+			if ( name.Kind != PicassoFxToken.Name ) Fail( name, "Expected a brush's name after Brush." );
+			var tool = name.Value.ToLowerInvariant();
+			var known = false;
+			foreach ( var each in _brushes.All )
+				if ( each.Name == tool ) known = true;
+			if ( !known ) Fail( name, $"No brush Brush.{name.Value}: {BrushList()}" );
+			value.Kind = PicassoAppearanceValue.KindBrush;
+			value.Text = tool;
 			return value;
 		}
 

@@ -19,6 +19,8 @@ public sealed class PicassoWorkshopContents
 	/// </summary>
 	public string Printable( PicassoShare share )
 	{
+		// A view model share is its code as text
+		if ( _rules.IsViewModel( share.Kind ) || share.Kind == PicassoShareRules.StickerKind ) return string.IsNullOrWhiteSpace( share.Item ) ? null : share.Item;
 		if ( share.Kind == PicassoShareRules.OutfitKind )
 		{
 			var outfit = ReadOutfit( share.Item );
@@ -71,6 +73,42 @@ public sealed class PicassoWorkshopContents
 					}
 			}
 		}
+		else if ( share.Kind == PicassoShareRules.PoseKind )
+		{
+			// A pose: the games it needs go in Items (the card's logos), its model's and props' names in the words
+			var pose = ReadPose( share.Item );
+			if ( pose is not null )
+			{
+				share.Items = string.Join( "|", pose.Mounts );
+				words = _words.AddWords( words, "pose", most );
+				words = _words.AddWords( words, _rules.NameOfPath( pose.Model ), most );
+				foreach ( var prop in pose.Props ) words = _words.AddWords( words, _rules.NameOfPath( prop.Model ), most );
+			}
+		}
+		else if ( share.Kind == PicassoShareRules.StickerKind )
+		{
+			// A sticker's code: its name and material as words; the server does the same (rules.ts describe)
+			share.HasCode = true;
+			words = _words.AddWords( words, "sticker", most );
+			var design = PicassoWorkshopStickers.Read( share.Item );
+			if ( design is not null )
+			{
+				var material = PicassoStickerMaterials.NameOf( design.Material );
+				words = _words.AddWords( words, design.Name, most );
+				words = _words.AddWords( words, material, most );
+				if ( material == "GlitterHolo" ) words = _words.AddWords( words, "glitter holo", most );
+			}
+		}
+		else if ( _rules.IsViewModel( share.Kind ) )
+		{
+			// Appearance code as text, read like a script; the server does the same (rules.ts describe)
+			share.HasCode = true;
+			if ( share.Kind == PicassoShareRules.ViewModelEffectKind ) share.Effects = Join( "", share.Name );
+			words = _words.AddWords( words, "viewmodel", most );
+			words = _words.AddWords( words, _rules.NameOfPath( share.Target ), most );
+			var code = share.Item ?? "";
+			words = _words.AddWords( words, code.Length > ScannedForWords ? code.Substring( 0, ScannedForWords ) : code, most );
+		}
 		else
 		{
 			var payload = ReadPayload( share.Item );
@@ -98,6 +136,13 @@ public sealed class PicassoWorkshopContents
 			return lines;
 		}
 
+		if ( share.Kind == PicassoShareRules.PoseKind )
+		{
+			PoseDetails( ReadPose( item ), lines );
+			return lines;
+		}
+		if ( share.Kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.Details( item );
+
 		var payload = ReadPayload( item );
 		if ( payload is null )
 		{
@@ -116,6 +161,57 @@ public sealed class PicassoWorkshopContents
 		}
 		lines.Add( "Code: " + Lines( payload.Source ) + " lines" );
 		return lines;
+	}
+
+	/// <summary>
+	/// The text of an item the link check reads: a pose's (it is one, by its limits) without its picture's base64 and
+	/// with its props' "mount://&lt;game&gt;/" taken off (strictly checked paths, not addresses); any other item as it is.
+	/// </summary>
+	public static string LinkText( string item )
+	{
+		var pose = item is not null && item.Contains( "\"Bones\"" ) ? ReadPose( item ) : null;
+		if ( pose is null ) return item ?? "";
+		pose.Picture = null;
+		return Json.Serialize( pose ).Replace( "mount://", "" );
+	}
+
+	/// <summary>A pose item read, or null when it isn't one (or breaks the pose limits).</summary>
+	public static PicassoPoseFile ReadPose( string item )
+	{
+		if ( string.IsNullOrEmpty( item ) ) return null;
+		try
+		{
+			var pose = Json.Deserialize<PicassoPoseFile>( item );
+			return pose is not null && PicassoPoseLimits.Refusal( pose, false ) == "" ? pose : null;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	void PoseDetails( PicassoPoseFile pose, List<string> lines )
+	{
+		if ( pose is null )
+		{
+			lines.Add( "Its contents couldn't be read." );
+			return;
+		}
+		lines.Add( "Made on: " + (pose.Model == "" ? "any character" : _rules.NameOfPath( pose.Model )) );
+		lines.Add( "Joints set: " + pose.Bones.Count );
+		if ( pose.Face.Count > 0 ) lines.Add( "Face: " + pose.Face.Count + " expressions" );
+		if ( pose.Props.Count > 0 )
+		{
+			var names = new List<string>();
+			foreach ( var prop in pose.Props ) names.Add( PicassoPoseScene.PropName( prop ) );
+			lines.Add( "Props: " + string.Join( ", ", names ) );
+		}
+		if ( pose.Mounts.Count > 0 )
+		{
+			var games = new List<string>();
+			foreach ( var mount in pose.Mounts ) games.Add( PicassoPoseMounts.Title( mount ) );
+			lines.Add( "Needs: " + string.Join( ", ", games ) );
+		}
 	}
 
 	void OutfitDetails( PicassoOutfit outfit, List<string> lines )
@@ -155,6 +251,7 @@ public sealed class PicassoWorkshopContents
 	/// <summary><paramref name="share"/>'s code, to read: an effect's or skin's script; an outfit's effects', one after another.</summary>
 	public string Code( PicassoShare share, string item )
 	{
+		if ( share.Kind == PicassoShareRules.StickerKind ) return item ?? "";
 		if ( share.Kind != PicassoShareRules.OutfitKind )
 		{
 			var payload = ReadPayload( item );
@@ -187,6 +284,13 @@ public sealed class PicassoWorkshopContents
 	{
 		var payload = ReadPayload( item );
 		return payload is null ? "" : payload.Source ?? "";
+	}
+
+	/// <summary>The wearer's knobs an effect's item was published with (<see cref="PicassoFxParams"/>' text); "" if none.</summary>
+	public string Params( string item )
+	{
+		var payload = ReadPayload( item );
+		return payload is null ? "" : payload.Params ?? "";
 	}
 
 	string Layers( string source )

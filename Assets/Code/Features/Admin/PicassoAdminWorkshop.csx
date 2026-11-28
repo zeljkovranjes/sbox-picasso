@@ -1,7 +1,8 @@
 /// <summary>
-/// The admin feature's line to the workshop, on the host: it makes the workshop ask the server rules
-/// (<see cref="PicassoAdminWorkshopPolicy"/>) who may publish, vote, report and fetch, and serves the moderation
-/// screens: the shares players reported, restoring or deleting one, blocking one with every copy, hiding an author's
+/// The admin feature's line to the workshop, on every machine: it makes the workshop ask the server rules
+/// (<see cref="PicassoAdminWorkshopPolicy"/>) who may publish, vote, report and fetch, and which cloud workshop to use
+/// (the host's synced rules); on the host it serves the host-kept workshop's moderation screens: the shares players
+/// reported, restoring or deleting one, blocking one with every copy, hiding an author's
 /// work by their shares' fingerprints. Kept apart from <see cref="PicassoServerRulesSystem"/> so the rules every other
 /// feature asks keep working while the workshop's scripts are being changed.
 /// </summary>
@@ -28,7 +29,8 @@ public sealed class PicassoAdminWorkshop : GameObjectSystem
 		_checkedAt = RealTime.Now;
 		var workshop = Workshop;
 		var rules = Rules;
-		if ( workshop is null || rules is null || !rules.IsHost || workshop.Policy is PicassoAdminWorkshopPolicy ) return;
+		// On every machine: the host's workshop asks it; in the cloud every player's game asks it (the synced rules)
+		if ( workshop is null || rules is null || workshop.Policy is PicassoAdminWorkshopPolicy ) return;
 		workshop.Policy = new PicassoAdminWorkshopPolicy( rules );
 	}
 

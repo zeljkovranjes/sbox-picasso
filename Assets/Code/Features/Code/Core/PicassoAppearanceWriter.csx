@@ -15,6 +15,10 @@ public sealed class PicassoAppearanceWriter
 	PicassoAppearanceCatalog _catalog;
 	// A paint as made: a cosmetic's whole colour left so isn't written
 	PicassoPaint _plain = new PicassoPaint();
+	// Item brush strokes are kept as item code (the weapons' skin code)
+	PicassoItemSkinSource _itemCode = new PicassoItemSkinSource();
+	// The view model's own code
+	PicassoViewModelCode _viewModelCode = new PicassoViewModelCode();
 
 	/// <summary><paramref name="appearance"/> as code; names from <paramref name="catalog"/> (may be null) are written by name.</summary>
 	public string Write( PicassoAppearance appearance, PicassoAppearanceCatalog catalog )
@@ -25,10 +29,12 @@ public sealed class PicassoAppearanceWriter
 
 		WriteOutfit( outfit );
 		WriteLook( outfit.Look ?? new PicassoLook() );
-		WriteCosmetics( outfit.Cosmetics ?? new List<PicassoCosmetic>() );
+		WriteCosmetics( outfit.Cosmetics ?? new List<PicassoCosmetic>(), appearance.AvatarRemoved ?? new List<string>() );
 		WritePaint( appearance );
 		WriteEffects( appearance.Effects ?? new List<PicassoEffectShare>() );
 		WriteWeapons( appearance.Weapons ?? new List<PicassoAppearanceWeapon>() );
+		WriteViewModel( appearance.ViewModel ?? "" );
+		WriteStickers( appearance.Stickers ?? new List<PicassoStickerPlacement>() );
 
 		var text = _out.ToString();
 		_out = null;
@@ -61,17 +67,19 @@ public sealed class PicassoAppearanceWriter
 		foreach ( var paint in paints ) Line( "Look.Colour( " + Text( paint.Part ) + ", " + Colour( paint ) + " )" + Motion( paint ) + ";" );
 	}
 
-	void WriteCosmetics( List<PicassoCosmetic> cosmetics )
+	// Your s&box avatar's own items are worn with .Avatar(), and those taken off are written Avatar.TakeOff( item )
+	void WriteCosmetics( List<PicassoCosmetic> cosmetics, List<string> removed )
 	{
-		if ( cosmetics.Count == 0 ) return;
+		if ( cosmetics.Count == 0 && removed.Count == 0 ) return;
 
-		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured" );
+		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured, painted (part, brush, colour, softness, seed, points); .Avatar() marks your avatar's own" );
 		var names = new List<string>();
+		foreach ( var path in removed ) Line( "Avatar.TakeOff( " + Text( path ?? "" ) + " );" );
 		foreach ( var cosmetic in cosmetics )
 		{
 			var name = VariableFor( cosmetic.Item ?? "", names );
 			names.Add( name );
-			Line( "var " + name + " = Wear( " + Text( cosmetic.Item ?? "" ) + " );" );
+			Line( "var " + name + " = Wear( " + Text( cosmetic.Item ?? "" ) + " )" + (cosmetic.Avatar ? ".Avatar()" : "") + ";" );
 			if ( cosmetic.Forward != 0f || cosmetic.Left != 0f || cosmetic.Up != 0f )
 				Line( name + ".Move( " + Number( cosmetic.Forward ) + ", " + Number( cosmetic.Left ) + ", " + Number( cosmetic.Up ) + " );" );
 			if ( cosmetic.Pitch != 0f || cosmetic.Yaw != 0f || cosmetic.Roll != 0f )
@@ -81,31 +89,73 @@ public sealed class PicassoAppearanceWriter
 			var paint = cosmetic.Paint ?? _plain;
 			if ( paint.Finish != _plain.Finish || paint.Tint != _plain.Tint || paint.Hue != _plain.Hue || Motion( paint ) != "" )
 				Line( name + ".Colour( " + Colour( paint ) + " )" + Motion( paint ) + ";" );
-			if ( cosmetic.Parts is null ) continue;
-			foreach ( var part in cosmetic.Parts ) Line( name + ".Part( " + Text( part.Part ) + ", " + Colour( part ) + " )" + Motion( part ) + ";" );
+			if ( cosmetic.Parts is not null )
+				foreach ( var part in cosmetic.Parts ) Line( name + ".Part( " + Text( part.Part ) + ", " + Colour( part ) + " )" + Motion( part ) + ";" );
+			WriteStrokes( name, cosmetic.PaintCode ?? "" );
 		}
+	}
+
+	// Each brush stroke of item code <paramref name="code"/> as a .Paint( … ) on <paramref name="target"/>, a line each
+	void WriteStrokes( string target, string code )
+	{
+		if ( code == "" ) return;
+		var look = _itemCode.Read( code );
+		foreach ( var part in look.Parts )
+			foreach ( var stroke in part.Strokes ) Line( target + Stroke( part.Name, stroke ) + ";" );
+	}
+
+	// .Paint( part, Brush.…, colour[, softness, seed, points] )
+	string Stroke( string part, PicassoItemPaintStroke stroke )
+	{
+		var head = ".Paint( " + Text( part ) + ", " + PicassoItemSkinSource.ToolCode( stroke.Tool ) + ", Color.Parse( " + Quote( stroke.Colour ) + " )";
+		return head + StrokeTail( stroke ) + " )";
+	}
+
+	// After the colour: softness, seed and points (not for a fill), then the finish, opacity and size when edited
+	string StrokeTail( PicassoItemPaintStroke stroke )
+	{
+		var edits = stroke.Edited ? ", " + Text( PicassoPaintFinishes.Title( stroke.Finish ) ) + ", " + Number( stroke.Opacity ) : "";
+		if ( stroke.Fills ) return edits;
+		if ( stroke.Edited ) edits += ", " + Number( stroke.Scale );
+		return ", " + Number( stroke.Softness ) + ", " + stroke.Seed + ", " + Text( stroke.Points ?? "" ) + edits;
 	}
 
 	void WritePaint( PicassoAppearance appearance )
 	{
 		if ( !appearance.HasPaint() ) return;
 
-		Section( "Paint: the body model painted on, and each painted layer's picture (PNG, base64)" );
+		Section( "Paint: the body model painted on; each painted layer's picture and finish (PNG, base64), and, kept to edit, its base and strokes" );
 		Line( "Paint.Model( " + Text( appearance.PaintModel ?? "" ) + " );" );
 		foreach ( var picture in appearance.Pictures )
 		{
-			var png = picture.Png ?? "";
-			if ( png.Length <= MostPiece )
+			var key = picture.Key ?? "";
+			Chunks( "Picture", key, picture.Png ?? "" );
+			if ( picture.Channels is not null && picture.Channels != "" ) Chunks( "Finish", key, picture.Channels );
+			if ( picture.Strokes is null ) continue;
+			if ( picture.Base is not null && picture.Base != "" ) Chunks( "Base", key, picture.Base );
+			if ( picture.BaseChannels is not null && picture.BaseChannels != "" ) Chunks( "BaseFinish", key, picture.BaseChannels );
+			foreach ( var stroke in picture.Strokes )
 			{
-				Line( "Paint.Picture( " + Text( picture.Key ?? "" ) + ", new[] { " + Text( png ) + " } );" );
-				continue;
+				var head = "Paint.Stroke( " + Text( key ) + ", " + Text( _bodyParts.Name( stroke.Part ) ) + ", " + PicassoItemSkinSource.ToolCode( stroke.Tool ) + ", Color.Parse( " + Quote( stroke.Colour ) + " )";
+				Line( head + StrokeTail( stroke ) + " );" );
 			}
-
-			Line( "Paint.Picture( " + Text( picture.Key ?? "" ) + ", new[] {" );
-			for ( int at = 0; at < png.Length; at += MostPiece )
-				Line( "\t" + Text( png.Substring( at, Math.Min( MostPiece, png.Length - at ) ) ) + "," );
-			Line( "} );" );
 		}
+	}
+
+	PicassoPaintParts _bodyParts = new PicassoPaintParts();
+
+	// Paint.<call>( key, new[] { … } ) with the base64 text in pieces of a line each
+	void Chunks( string call, string key, string data )
+	{
+		if ( data.Length <= MostPiece )
+		{
+			Line( "Paint." + call + "( " + Text( key ) + ", new[] { " + Text( data ) + " } );" );
+			return;
+		}
+		Line( "Paint." + call + "( " + Text( key ) + ", new[] {" );
+		for ( int at = 0; at < data.Length; at += MostPiece )
+			Line( "\t" + Text( data.Substring( at, Math.Min( MostPiece, data.Length - at ) ) ) + "," );
+		Line( "} );" );
 	}
 
 	void WriteEffects( List<PicassoEffectShare> effects )
@@ -117,14 +167,48 @@ public sealed class PicassoAppearanceWriter
 		{
 			var name = effect.Name ?? "";
 			var source = effect.Source ?? "";
+			var knobs = effect.Params ?? "";
 			var mine = _catalog.Effect( name );
-			if ( mine is not null && mine.Source == source )
+			// Wear takes your library's knobs, so only the same script with the same knobs is written by name
+			if ( mine is not null && mine.Source == source && (mine.Params ?? "") == knobs )
 			{
 				Line( "Effects.Wear( " + Text( name ) + " );" );
 				continue;
 			}
 
-			Line( "Effects.Code( " + Text( name ) + "," + Long( source ) + " );" );
+			Line( "Effects.Code( " + Text( name ) + "," + Long( source ) + (knobs == "" ? "" : ", " + Text( knobs )) + " );" );
+		}
+	}
+
+	// Your first-person view model, as its own code writes it (read and written again: always the same text)
+	void WriteViewModel( string code )
+	{
+		if ( code.Trim() == "" ) return;
+		var read = _viewModelCode.Read( code );
+		var text = read.IsGood ? _viewModelCode.Write( read.Look ) : code;
+		if ( text == "" ) return;
+		Section( "View model: your first-person arms and weapon (yours alone). Fov in degrees (0 the weapon's own), Offset in inches (forward, left, up), Tilt in degrees, Scale, Bob and Sway (1 the game's own), Lag (0 to 1)" );
+		_out.Append( text );
+		if ( !text.EndsWith( "\n" ) ) _out.Append( '\n' );
+	}
+
+	void WriteStickers( List<PicassoStickerPlacement> stickers )
+	{
+		if ( stickers.Count == 0 ) return;
+		Section( "Stickers, bottom first: the design by name, what it is on (Body, Cosmetic or Weapon and its model), where in the model's own space (.At: point then facing), Size in inches, Turn in degrees, Wear 0 to 1, Mirror, and a Material other than the design's" );
+		foreach ( var p in stickers )
+		{
+			if ( p is null ) continue;
+			var target = p.Target == PicassoStickerPlacement.TargetWeapon ? "Weapon" : p.Target == PicassoStickerPlacement.TargetCosmetic ? "Cosmetic" : "Body";
+			var line = "Sticker( " + Text( p.Sticker ?? "" ) + " ).On( " + Text( target ) + ( p.Target == PicassoStickerPlacement.TargetBody ? "" : ", " + Text( p.Key ?? "" ) ) + " )";
+			line += ".At( " + Number( p.Px ) + ", " + Number( p.Py ) + ", " + Number( p.Pz ) + ", " + Number( p.Nx ) + ", " + Number( p.Ny ) + ", " + Number( p.Nz ) + " )";
+			line += ".Size( " + Number( p.Size ) + " )";
+			if ( p.Turn != 0f ) line += ".Turn( " + Number( p.Turn ) + " )";
+			if ( p.Wear > 0f ) line += ".Wear( " + Number( p.Wear ) + " )";
+			if ( p.Mirror ) line += ".Mirror()";
+			if ( p.Material >= 0 ) line += ".Material( " + Text( PicassoStickerMaterials.NameOf( p.Material ) ) + " )";
+			if ( p.Seed != 0 ) line += ".Seed( " + p.Seed + " )";
+			Line( line + ";" );
 		}
 	}
 
@@ -132,13 +216,54 @@ public sealed class PicassoAppearanceWriter
 	{
 		if ( weapons.Count == 0 ) return;
 
-		Section( "Weapons: the skin each wears, by its name or its code" );
+		Section( "Weapons: the skin each wears, by its name or its code, and the brush strokes on its parts (.Paint)" );
 		foreach ( var weapon in weapons )
 		{
+			var source = weapon.Source ?? "";
+			var named = (weapon.Skin ?? "") != "";
+			// The strokes come out of the skin's code onto lines of their own; a named skin's from its saved code
+			var painted = source != "" ? source : named ? _catalog.WeaponSkinSource( weapon.Weapon ?? "", weapon.Skin ) : "";
+			var look = painted == "" ? null : _itemCode.Read( painted );
+			var strokes = look is not null && look.HasPaint;
+			if ( strokes && source != "" )
+			{
+				var bare = _itemCode.Read( painted );
+				foreach ( var part in bare.Parts ) part.Strokes.Clear();
+				bare.Tidy();
+				source = _itemCode.Write( bare );
+			}
+
 			var line = "Weapon( " + Text( weapon.Weapon ?? "" ) + " )";
-			if ( (weapon.Skin ?? "") != "" ) line += ".Skin( " + Text( weapon.Skin ) + " )";
-			if ( (weapon.Source ?? "") != "" || (weapon.Skin ?? "") == "" ) line += ".Code(" + Long( weapon.Source ?? "" ) + " )";
-			Line( line + ";" );
+			if ( weapon.Original || weapon.Plain )
+			{
+				Line( line + (weapon.Plain && named ? ".Skin( " + Text( weapon.Skin ) + " )" : "") + ".Original();" );
+				continue;
+			}
+			if ( named ) line += ".Skin( " + Text( weapon.Skin ) + " )";
+			if ( (weapon.Source ?? "") != "" || !named ) line += ".Code(" + Long( source ) + " )";
+			if ( !strokes )
+			{
+				Line( line + ";" );
+				continue;
+			}
+			Line( line );
+			// Parts with a look of their own first (as the code above lists them), then the rest: read back, the strokes
+			// go onto the same parts in the same order
+			var total = 0;
+			foreach ( var part in look.Parts ) total += part.Strokes.Count;
+			var count = 0;
+			for ( int pass = 0; pass < 2; pass++ )
+			{
+				foreach ( var part in look.Parts )
+				{
+					if ( part.HasLook != (pass == 0) ) continue;
+					foreach ( var stroke in part.Strokes )
+					{
+						count++;
+						Line( "\t" + Stroke( part.Name, stroke ) + (count == total ? ";" : "") );
+					}
+				}
+			}
 		}
 	}
 

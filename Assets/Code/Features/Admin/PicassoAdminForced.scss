@@ -1,0 +1,144 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// A player whose character the host set: the menu's sections dim and take no clicks (`forced-off`), and a large
+// DISABLED stands in the middle with the host's words. And the host's "Set a character" dialog (a modal at the
+// menu's root). Loaded on the menu's root; Go back stays usable.
+
+@mixin picasso-theme
+{
+.forced-off
+{
+	opacity: 0.25;
+	pointer-events: none;
+	transition: opacity $t-base $ease-out;
+}
+
+.picasso-modal.admin-force
+{
+	.modal-body { gap: $s-2; }
+
+	.picasso-row.stacked
+	{
+		flex-direction: column;
+		align-items: stretch;
+		height: auto;
+		gap: $s-2;
+		padding: $s-2 0;
+	}
+
+	.picasso-user-picker { width: 100%; }
+
+	.force-who, .force-error
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		color: $text-2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		flex-shrink: 0;
+	}
+
+	.force-error { color: $red-text; }
+	.hidden { display: none; }
+
+	.force-model
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $s-2;
+
+		.picasso-field { flex-grow: 1; height: $row; }
+	}
+
+	.force-model-name
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-body;
+		font-size: $fs-name;
+		color: $text;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
+.picasso-forced-notice
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	justify-content: center;
+	align-items: center;
+	pointer-events: none;
+
+	&.hidden { display: none; }
+
+	.forced-card
+	{
+		flex-direction: column;
+		align-items: center;
+		max-width: 720px;
+		padding: $s-6 $s-7;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		animation: picasso-forced-in $t-enter $ease-out 1;
+	}
+
+	.forced-title
+	{
+		font-family: $font-body;
+		font-weight: 700;
+		font-size: 96px;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+		color: $text;
+		white-space: nowrap;
+	}
+
+	.forced-line
+	{
+		width: 64px;
+		height: 1px;
+		margin: $s-4 0 $s-5 0;
+		background-color: $line-strong;
+	}
+
+	.forced-words
+	{
+		font-family: $font-body;
+		font-weight: 500;
+		font-size: $fs-display;
+		color: $text;
+		text-align: center;
+		max-width: 620px;
+	}
+
+	.forced-what, .forced-who
+	{
+		margin-top: $s-3;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		color: $text-2;
+		text-align: center;
+		max-width: 620px;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+}
+
+@keyframes picasso-forced-in
+{
+	0% { opacity: 0; transform: translateY( 8px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

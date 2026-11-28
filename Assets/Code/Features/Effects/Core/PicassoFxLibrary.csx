@@ -49,6 +49,22 @@ public sealed class PicassoFxLibrary
 	public const int SkinPart = 44;
 	public const int SkinRevert = 45;
 	public const int JointOf = 46;
+	// Stickers.Flash, Glow, Run, Material, Colour, Border (ids in the gaps below the stock shapes)
+	public const int StickersFlash = 33;
+	public const int StickersGlow = 34;
+	public const int StickersRun = 39;
+	public const int StickersMaterial = 47;
+	public const int StickersColour = 48;
+	public const int StickersBorder = 49;
+	// Beam(), Ghost() / Afterimage(), Shapes.Slash( arc, width ): past the stock shapes' ids (StockShape + their count)
+	public const int BeamLayer = 110;
+	public const int GhostLayer = 111;
+	public const int ShapesSlash = 112;
+	public const int KeyHeld = 113;
+	public const int KeyHeldFor = 114;
+	public const int FaceSet = 115;
+	public const int FaceGet = 116;
+	public const int FaceReset = 117;
 	// Stock shapes: StockShape + their place in StockNames
 	public const int StockShape = 50;
 
@@ -132,6 +148,39 @@ public sealed class PicassoFxLibrary
 	public const int HideMethod = 104;
 	public const int PlayOnce = 105;
 	public const int Toggle = 106;
+	public const int ShaderField = 107;
+	public const int ShaderAmount = 108;
+	public const int Bolted = 109;
+	public const int Rhythm = 110;
+	public const int RhythmSpeed = 111;
+	public const int RhythmAmount = 112;
+	public const int ColorMode = 113;
+	public const int Palette = 114;
+	public const int Align = 115;
+	public const int When = 116;
+	public const int Burst = 117;
+	public const int ShowFor = 118;
+	public const int FadeWithSpeed = 119;
+	public const int Sweep = 120;
+	public const int ToJoint = 121;
+	public const int Angle = 122;
+	public const int Every = 123;
+	public const int OnlyWhenMoving = 124;
+	public const int Copies = 125;
+	public const int WithWeapon = 126;
+	public const int SlashArc = 127;
+	public const int SlashWidth = 128;
+	// Members of the events' objects: Step (Foot, Speed, Surface, Place, InWater), Land (Force, Surface, Place, InWater), Hurt (Amount, Direction, Part)
+	public const int Foot = 132;
+	public const int Surface = 133;
+	public const int Place = 134;
+	public const int Force = 135;
+	public const int InWater = 136;
+	// Body.Overlay, OverlayColor, OverlayAmount, OverlayCosmetics
+	public const int Overlay = 137;
+	public const int OverlayColor = 138;
+	public const int OverlayAmount = 139;
+	public const int OverlayCosmetics = 140;
 
 	// Inputs
 	public const int InputT = 1;
@@ -147,17 +196,29 @@ public sealed class PicassoFxLibrary
 	public const int InputAlive = 11;
 	public const int InputSprinting = 12;
 	public const int InputWeapon = 13;
+	/// <summary><c>Body</c>: the wearer's own body (its overlay).</summary>
+	public const int InputBody = 20;
 
 	// Named choices
 	public const int ChoiceJoint = 1;
 	public const int ChoiceComesFrom = 2;
 	public const int ChoiceFacing = 3;
 	public const int ChoicePicture = 4;
+	public const int ChoiceShader = 5;
+	public const int ChoiceRhythm = 6;
+	public const int ChoiceColorMode = 7;
+	public const int ChoiceAlign = 8;
+	public const int ChoiceWhen = 9;
 
 	public const int ComesFromPoint = 0;
 	public const int ComesFromSphere = 1;
 	public const int ComesFromRing = 2;
 	public const int ComesFromShape = 3;
+	public const int ComesFromAroundBody = 4;
+	public const int ComesFromBox = 5;
+	public const int ComesFromCone = 6;
+	public const int ComesFromLine = 7;
+	public const int ComesFromShot = 8;
 
 	public const int FacingForward = 0;
 	public const int FacingBack = 1;
@@ -165,6 +226,37 @@ public sealed class PicassoFxLibrary
 	public const int FacingRight = 3;
 	public const int FacingFlat = 4;
 	public const int FacingCamera = 5;
+	public const int FacingUp = 6;
+	public const int FacingDown = 7;
+
+	public const int PictureGlow = 0;
+	public const int PictureEmber = 1;
+	public const int PictureSoft = 2;
+	public const int PictureHeart = 3;
+	public const int PictureSnowflake = 4;
+	public const int PictureDroplet = 5;
+	public const int PictureSlash = 6;
+	/// <summary>A sprite layer whose picture is a shape (<c>layer.Picture = Shapes.Star5;</c>, see <see cref="PicassoFxLayer.PictureShape"/>).</summary>
+	public const int PictureOfShape = 7;
+
+	public const int RhythmSteady = 0;
+	public const int RhythmPulse = 1;
+	public const int RhythmFlicker = 2;
+	public const int RhythmRainbow = 3;
+	public const int RhythmSpin = 4;
+	public const int RhythmJiggle = 5;
+
+	public const int ColorModeFixed = 0;
+	public const int ColorModeRain = 1;
+	public const int ColorModeCycle = 2;
+	public const int ColorModeScan = 3;
+	public const int ColorModeMix = 4;
+
+	public const int AlignCamera = 0;
+	public const int AlignSwing = 1;
+	public const int AlignGround = 2;
+	public const int AlignFacing = 3;
+	public const int AlignOutward = 4;
 
 	/// <summary>Library functions by full name (<c>Math.Sin</c>, <c>Sprite</c>): id, and the fewest and most arguments.</summary>
 	public Dictionary<string, int> Functions { get; set; } = new Dictionary<string, int>();
@@ -198,6 +290,8 @@ public sealed class PicassoFxLibrary
 
 	/// <summary>The functions a script can define that run while it is worn, with how many arguments each is given.</summary>
 	public Dictionary<string, int> Events { get; set; } = new Dictionary<string, int>();
+	/// <summary>Events that also take another number of arguments (<c>OnHurt( Hurt h )</c> beside <c>OnHurt( string part, float damage )</c>).</summary>
+	public Dictionary<string, int> EventAlternatives { get; set; } = new Dictionary<string, int>();
 
 	public PicassoFxLibrary()
 	{
@@ -265,19 +359,41 @@ public sealed class PicassoFxLibrary
 		Function( "Shapes.Polygon", ShapesPolygon, 1, 1 );
 		Function( "Shapes.Star", ShapesStar, 2, 2 );
 		StockNames = new List<string> { "Circle", "Square", "Triangle", "Diamond", "Hexagon", "Star5", "Heart", "Cross", "Spiral", "Moon", "Lightning", "Arrow", "Wave", "Line" };
+		StockNames.Add( "Snowflake" );
+		StockNames.Add( "Droplet" );
 		for ( int i = 0; i < StockNames.Count; i++ ) Function( "Shapes." + StockNames[i], StockShape + i, 0, 0 );
+		Function( "Shapes.Slash", ShapesSlash, 2, 2 );
+		Function( "Beam", BeamLayer, 0, 0 );
+		Function( "Ghost", GhostLayer, 0, 0 );
+		Function( "Afterimage", GhostLayer, 0, 0 );
+		Function( "Key.Held", KeyHeld, 1, 1 );
+		Function( "Key.HeldFor", KeyHeldFor, 1, 1 );
 
 		Function( "Tracer", Tracer, 2, 4 );
 		Function( "Skin.Part", SkinPart, 1, 1 );
 		Function( "Skin.Revert", SkinRevert, 0, 1 );
 		Function( "Joint.Of", JointOf, 1, 1 );
+		Function( "Stickers.Flash", StickersFlash, 1, 2 );
+		Function( "Stickers.Glow", StickersGlow, 1, 2 );
+		Function( "Stickers.Run", StickersRun, 1, 2 );
+		Function( "Stickers.Material", StickersMaterial, 2, 3 );
+		Function( "Stickers.Colour", StickersColour, 2, 3 );
+		Function( "Stickers.Border", StickersBorder, 2, 3 );
+		Function( "Face.Set", FaceSet, 2, 2 );
+		Function( "Face.Get", FaceGet, 1, 1 );
+		Function( "Face.Reset", FaceReset, 0, 0 );
 
 		var joints = new PicassoFxJoints();
 		Choices( "Joint", ChoiceJoint, joints.Names );
-		Choices( "ComesFrom", ChoiceComesFrom, new List<string> { "Point", "Sphere", "Ring", "Shape" } );
-		Choices( "Facing", ChoiceFacing, new List<string> { "Forward", "Back", "Left", "Right", "Flat", "Camera" } );
-		Choices( "Picture", ChoicePicture, new List<string> { "Glow", "Ember", "Soft" } );
-		foreach ( var space in new List<string> { "Math", "Color", "Vector3", "List", "Shapes", "Joint", "ComesFrom", "Facing", "Picture", "Skin" } ) Namespaces.Add( space );
+		Choices( "ComesFrom", ChoiceComesFrom, new List<string> { "Point", "Sphere", "Ring", "Shape", "AroundBody", "Box", "Cone", "Line", "Shot" } );
+		Choices( "Facing", ChoiceFacing, new List<string> { "Forward", "Back", "Left", "Right", "Flat", "Camera", "Up", "Down" } );
+		Choices( "Picture", ChoicePicture, new List<string> { "Glow", "Ember", "Soft", "Heart", "Snowflake", "Droplet", "Slash" } );
+		Choices( "Shader", ChoiceShader, PicassoFxShaders.Names() );
+		Choices( "Rhythm", ChoiceRhythm, new List<string> { "Steady", "Pulse", "Flicker", "Rainbow", "Spin", "Jiggle" } );
+		Choices( "ColorMode", ChoiceColorMode, new List<string> { "Fixed", "Rain", "Cycle", "Scan", "Mix" } );
+		Choices( "Align", ChoiceAlign, new List<string> { "Camera", "Swing", "Ground", "Facing", "Outward" } );
+		Choices( "When", ChoiceWhen, PicassoFxWhen.Names() );
+		foreach ( var space in new List<string> { "Math", "Color", "Vector3", "List", "Shapes", "Joint", "ComesFrom", "Facing", "Picture", "Shader", "Rhythm", "ColorMode", "Align", "When", "Key", "Face", "Skin", "Stickers" } ) Namespaces.Add( space );
 
 		Property( "X", X );
 		Property( "Y", Y );
@@ -335,6 +451,37 @@ public sealed class PicassoFxLibrary
 		Property( "Finish", Finish );
 		Property( "Weapon", WeaponField );
 		Property( "Hidden", Hidden );
+		Property( "Shader", ShaderField );
+		Property( "ShaderAmount", ShaderAmount );
+		Property( "Bolted", Bolted );
+		Property( "Rhythm", Rhythm );
+		Property( "RhythmSpeed", RhythmSpeed );
+		Property( "RhythmAmount", RhythmAmount );
+		Property( "ColorMode", ColorMode );
+		Property( "Palette", Palette );
+		Property( "Align", Align );
+		Property( "When", When );
+		Property( "Burst", Burst );
+		Property( "ShowFor", ShowFor );
+		Property( "FadeWithSpeed", FadeWithSpeed );
+		Property( "Sweep", Sweep );
+		Property( "ToJoint", ToJoint );
+		Property( "Angle", Angle );
+		Property( "Every", Every );
+		Property( "OnlyWhenMoving", OnlyWhenMoving );
+		Property( "Copies", Copies );
+		Property( "WithWeapon", WithWeapon );
+		Property( "SlashArc", SlashArc );
+		Property( "SlashWidth", SlashWidth );
+		Property( "Foot", Foot );
+		Property( "Surface", Surface );
+		Property( "Place", Place );
+		Property( "Force", Force );
+		Property( "InWater", InWater );
+		Property( "Overlay", Overlay );
+		Property( "OverlayColor", OverlayColor );
+		Property( "OverlayAmount", OverlayAmount );
+		Property( "OverlayCosmetics", OverlayCosmetics );
 
 		Method( "Emit", Emit, 1, 1 );
 		Method( "Point", Point, 2, 3 );
@@ -373,6 +520,7 @@ public sealed class PicassoFxLibrary
 		Inputs["alive"] = InputAlive;
 		Inputs["sprinting"] = InputSprinting;
 		Inputs["Weapon"] = InputWeapon;
+		Inputs["Body"] = InputBody;
 
 		Events["OnUpdate"] = 1;
 		Events["OnJump"] = 0;
@@ -392,6 +540,16 @@ public sealed class PicassoFxLibrary
 		Events["OnHurt"] = 2;
 		Events["OnKill"] = 0;
 		Events["OnKey"] = 1;
+		Events["OnKeyDown"] = 1;
+		Events["OnKeyUp"] = 1;
+		Events["OnFootstep"] = 1;
+		Events["OnImpact"] = 1;
+		Events["OnEquip"] = 1;
+		Events["OnHolster"] = 0;
+		Events["OnIdle"] = 1;
+		Events["OnWake"] = 0;
+		EventAlternatives["OnHurt"] = 1;
+		PicassoFxExtraNames.Add( this );
 	}
 
 	/// <summary>The name of <paramref name="value"/> of choice <paramref name="kind"/>, like <c>Joint.Head</c>.</summary>
@@ -415,14 +573,14 @@ public sealed class PicassoFxLibrary
 		return names;
 	}
 
-	void Function( string name, int id, int fewest, int most )
+	public void Function( string name, int id, int fewest, int most )
 	{
 		Functions[name] = id;
 		FewestArguments[id] = fewest;
 		MostArguments[id] = most;
 	}
 
-	void Choices( string space, int kind, List<string> names )
+	public void Choices( string space, int kind, List<string> names )
 	{
 		ChoiceNames[kind] = names;
 		for ( int i = 0; i < names.Count; i++ )
@@ -432,9 +590,9 @@ public sealed class PicassoFxLibrary
 		}
 	}
 
-	void Property( string name, int id ) => Properties[name] = id;
+	public void Property( string name, int id ) => Properties[name] = id;
 
-	void Method( string name, int id, int fewest, int most )
+	public void Method( string name, int id, int fewest, int most )
 	{
 		Methods[name] = id;
 		FewestArguments[1000 + id] = fewest;

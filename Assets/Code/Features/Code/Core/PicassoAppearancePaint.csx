@@ -4,6 +4,7 @@
 /// </summary>
 public sealed class PicassoAppearancePaint
 {
+	public int Version { get; set; }
 	public string Model { get; set; } = "";
 	public List<PicassoAppearancePicture> Layers { get; set; } = new List<PicassoAppearancePicture>();
 }

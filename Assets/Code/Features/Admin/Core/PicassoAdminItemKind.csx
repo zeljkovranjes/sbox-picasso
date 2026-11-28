@@ -14,21 +14,26 @@ public static class PicassoAdminItemKind
 	public const string CosmeticSkin = "cosmetic-skin";
 	public const string WeaponEffect = "weapon-effect";
 	public const string Finish = "finish";
+	public const string ViewModel = "viewmodel";
+	public const string ViewModelEffect = "viewmodel-effect";
 
 	// Things that aren't shares
 	public const string Cosmetic = "cosmetic";
 	public const string CosmeticCategory = "cosmeticcategory";
 	public const string Weapon = "weapon";
+	// Photo mode: a prop by its model path, and every prop of a mounted game by its mount ident ("hl2")
+	public const string Prop = "prop";
+	public const string Mount = "mount";
 
 	const string ClothesFolder = "citizen_clothes/";
 
 	/// <summary>The share kinds an author filter can cover, in the order the admin page lists them.</summary>
-	public static List<string> Shares() => new List<string> { Outfit, Effect, WeaponSkin, CosmeticSkin, WeaponEffect, Finish };
+	public static List<string> Shares() => new List<string> { Outfit, Effect, WeaponSkin, CosmeticSkin, WeaponEffect, Finish, ViewModel, ViewModelEffect };
 
 	/// <summary>Whether <paramref name="kind"/> is a workshop share kind (keyed by fingerprint).</summary>
 	public static bool IsShare( string kind )
 	{
-		return kind == Outfit || kind == Effect || kind == WeaponSkin || kind == CosmeticSkin || kind == WeaponEffect || kind == Finish;
+		return kind == Outfit || kind == Effect || kind == WeaponSkin || kind == CosmeticSkin || kind == WeaponEffect || kind == Finish || kind == ViewModel || kind == ViewModelEffect;
 	}
 
 	/// <summary>The kind's name on the admin page.</summary>
@@ -42,9 +47,13 @@ public static class PicassoAdminItemKind
 			case "cosmetic-skin": return "Cosmetic skin";
 			case "weapon-effect": return "Weapon effect";
 			case "finish": return "Finish";
+			case "viewmodel": return "View model skin";
+			case "viewmodel-effect": return "View model effect";
 			case "cosmetic": return "Cosmetic";
 			case "cosmeticcategory": return "Cosmetic category";
 			case "weapon": return "Weapon";
+			case "prop": return "Prop";
+			case "mount": return "Game's props";
 		}
 		return kind;
 	}

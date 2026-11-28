@@ -19,6 +19,14 @@ public sealed class PicassoEffectPresets
 		PicassoPresetsBody.AddTo( All );
 		PicassoPresetsWeapons.AddTo( All );
 		PicassoPresetsHits.AddTo( All );
+		PicassoPresetsShowpieces.AddTo( All );
+		PicassoPresetsWorld.AddTo( All );
+		PicassoPresetsLiving.AddTo( All );
+		PicassoPresetsShowtime.AddTo( All );
+		PicassoPresetsReactive.AddTo( All );
+		PicassoPresetsGear.AddTo( All );
+		PicassoPresetsSandbox.AddTo( All );
+		PicassoPresetsCrafted.AddTo( All );
 	}
 
 	/// <summary>The categories the presets are in, in the order they first come.</summary>

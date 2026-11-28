@@ -25,6 +25,9 @@ public sealed class PicassoFaceSculpt : Sandbox.UI.Panel
 	// Where each feature is on screen now, in this panel's units, and its dot
 	Vector2[] _at;
 	List<Sandbox.UI.Panel> _dots = new List<Sandbox.UI.Panel>();
+	// The plain holders code moves every frame: a dot has CSS transitions, and moving a panel with transitions starts
+	// them again (two copies of its whole style each frame)
+	List<Sandbox.UI.Panel> _dotsAt = new List<Sandbox.UI.Panel>();
 	PicassoFaceZone _zone;
 	PicassoFaceSketch _sketch;
 	int _hovered = -1;
@@ -45,7 +48,6 @@ public sealed class PicassoFaceSculpt : Sandbox.UI.Panel
 		Reach = reach;
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-face-sculpt" );
-		AddClass( part.Accent );
 
 		var count = handles.Count;
 		_x = new float[count];
@@ -59,7 +61,12 @@ public sealed class PicassoFaceSculpt : Sandbox.UI.Panel
 		}
 
 		_zone = AddChild( new PicassoFaceZone( this ) );
-		for ( int i = 0; i < count; i++ ) _dots.Add( AddChild<Sandbox.UI.Panel>( "dot" ) );
+		for ( int i = 0; i < count; i++ )
+		{
+			var holder = AddChild<Sandbox.UI.Panel>( "dot-at" );
+			_dotsAt.Add( holder );
+			_dots.Add( holder.AddChild<Sandbox.UI.Panel>( "dot" ) );
+		}
 		_sketch = AddChild( new PicassoFaceSketch( this, part ) );
 	}
 
@@ -92,8 +99,9 @@ public sealed class PicassoFaceSculpt : Sandbox.UI.Panel
 		_at[index] = at;
 		var dot = _dots[index];
 		var half = dot.Box.Rect.Width * ScaleFromScreen * 0.5f;
-		dot.Style.Left = Sandbox.UI.Length.Pixels( at.x - half );
-		dot.Style.Top = Sandbox.UI.Length.Pixels( at.y - half );
+		var holder = _dotsAt[index];
+		holder.Style.Left = Sandbox.UI.Length.Pixels( at.x - half );
+		holder.Style.Top = Sandbox.UI.Length.Pixels( at.y - half );
 	}
 
 	/// <summary>Spreads the face's zone over every feature, <paramref name="margin"/> beyond them (this panel's units).</summary>

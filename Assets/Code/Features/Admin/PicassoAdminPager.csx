@@ -1,6 +1,6 @@
 /// <summary>
-/// The pager under a long list: "‹ 1 2 … 9 ›" (see <see cref="PicassoAdminPaging.Slots"/>), the current page gold and
-/// underlined, the arrows dimmed at the ends; hidden when everything fits on one page. Picking a page (or ←/→ through
+/// The pager under a long list: chevron icons around the page numbers, a gap of three drawn dots (see <see cref="PicassoAdminPaging.Slots"/>), the current page white and
+/// underlined, the arrows dimmed at the ends; hidden when everything fits on one page. Picking a page (or the Left/Right keys through
 /// <see cref="Turn"/>) tells <see cref="Picked"/>.
 /// </summary>
 public sealed class PicassoAdminPager : Sandbox.UI.Panel
@@ -29,12 +29,13 @@ public sealed class PicassoAdminPager : Sandbox.UI.Panel
 		_shownPages = Pages;
 
 		DeleteChildren( true );
-		Arrow( "‹", Page - 1, "Previous page (←)" );
+		Arrow( "chevron-left", Page - 1, "Previous page (Left)" );
 		foreach ( var slot in PicassoAdminPaging.Slots( Page, Pages ) )
 		{
 			if ( slot == PicassoAdminPaging.Gap )
 			{
-				AddChild( new Sandbox.UI.Label( "…" ) ).AddClass( "gap" );
+				var gap = AddChild<Sandbox.UI.Panel>( "gap" );
+				for ( int i = 0; i < 3; i++ ) gap.AddChild<Sandbox.UI.Panel>( "dot" );
 				continue;
 			}
 			var number = slot;
@@ -44,7 +45,7 @@ public sealed class PicassoAdminPager : Sandbox.UI.Panel
 			System.Action pick = () => Pick( number );
 			cell.AddEventListener( "onclick", pick );
 		}
-		Arrow( "›", Page + 1, "Next page (→)" );
+		Arrow( "chevron-right", Page + 1, "Next page (Right)" );
 	}
 
 	/// <summary>Moves <paramref name="by"/> pages (←/→); false when that goes past an end.</summary>
@@ -56,10 +57,10 @@ public sealed class PicassoAdminPager : Sandbox.UI.Panel
 		return true;
 	}
 
-	void Arrow( string glyph, int page, string tooltip )
+	void Arrow( string icon, int page, string tooltip )
 	{
-		var arrow = AddChild( new Sandbox.UI.Label( glyph ) );
-		arrow.AddClass( "arrow" );
+		var arrow = AddChild<Sandbox.UI.Panel>( "arrow" );
+		PicassoIcons.Add( arrow, icon );
 		arrow.Tooltip = tooltip;
 		arrow.SetClass( "disabled", page < 0 || page >= Pages );
 		System.Action pick = () =>

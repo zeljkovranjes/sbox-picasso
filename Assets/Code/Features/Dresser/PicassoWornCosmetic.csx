@@ -47,8 +47,14 @@ public sealed class PicassoWornCosmetic
 	/// </summary>
 	public PicassoItemSkinDresser Skin { get; set; }
 
+	/// <summary>What shows its brush strokes (<see cref="PicassoCosmetic.PaintCode"/>) over its colours or skin; null until it has any.</summary>
+	public PicassoItemPaintOverlay Strokes { get; set; }
+
 	/// <summary>Whether its parts can each take a colour (a pinned item, or one with a single material).</summary>
 	public bool PartsColour => Materials.Count <= 1 || Pinned;
+
+	/// <summary>The colour it shows as made: white, or the one the avatar picked for an avatar item (the game tints some).</summary>
+	public Color BaseTint { get; set; } = Color.White;
 
 	/// <summary>The part lit up (picked or under the mouse in the colour panel); "" for none.</summary>
 	public string Lit { get; set; } = "";

@@ -14,9 +14,12 @@ public sealed class PicassoEffectsRemote
 	public SkinnedModelRenderer Body { get; set; }
 	public PicassoAppearanceSight Sight { get; set; }
 	public List<string> Sources { get; set; } = new List<string>();
+	/// <summary>Each worn script's knob overrides (<see cref="PicassoFxParams"/>' text), in the same order.</summary>
+	public List<string> Params { get; set; } = new List<string>();
 	public List<PicassoEffectRun> Runs { get; set; } = new List<PicassoEffectRun>();
 	/// <summary>Their held weapon's shown skin effects (at most <see cref="PicassoEffectsSystem.WeaponCap"/>) and their runs.</summary>
 	public List<string> WeaponSources { get; set; } = new List<string>();
+	public List<string> WeaponParams { get; set; } = new List<string>();
 	public List<PicassoEffectRun> WeaponRuns { get; set; } = new List<PicassoEffectRun>();
 	public PicassoFxBody Fx { get; set; } = new PicassoFxBody();
 	public bool Hidden { get; set; }

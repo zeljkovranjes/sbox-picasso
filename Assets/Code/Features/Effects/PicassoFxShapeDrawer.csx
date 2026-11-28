@@ -1,8 +1,10 @@
 /// <summary>
 /// Draws a <c>Draw( shape )</c> layer in 3D on the body: each stroke as a line (a loop closes on itself), each filled
-/// stroke also as hatch lines laid edge to edge across it, each tube as a round line, each box and ball as a tinted dev
-/// model. The lines and models are made when the shape changes (its <see cref="PicassoFxShape.Version"/>), and only
-/// moved each frame, in place, so a still shape allocates nothing.
+/// stroke also as hatch rows lying flat in the shape's plane, edge to edge (camera-facing rows overlapped, and an
+/// additive fill showed its overlaps as stripes), each tube as a line as thick as it, each box and ball as a tinted dev
+/// model. The lines (<see cref="PicassoFxLines"/>, built as they are placed, so they sit on the joint in the frame that
+/// renders) and models are made when the shape changes (its <see cref="PicassoFxShape.Version"/>), and only moved each
+/// frame, in place, so a still shape allocates nothing.
 /// </summary>
 public sealed class PicassoFxShapeDrawer
 {
@@ -12,11 +14,9 @@ public sealed class PicassoFxShapeDrawer
 	// The dev models' sizes, in inches
 	const float BoxSize = 50f;
 	const float BallSize = 64f;
-	// Hatch lines are this much wider than their spacing, so the fill has no gaps
-	const float HatchOverlap = 1.15f;
 
 	GameObject _root;
-	List<LineRenderer> _lines = new List<LineRenderer>();
+	PicassoFxLines _lines;
 	List<GameObject> _solids = new List<GameObject>();
 	PicassoFxShapeGeometry _geometry = new PicassoFxShapeGeometry();
 
@@ -36,7 +36,11 @@ public sealed class PicassoFxShapeDrawer
 	public PicassoFxShapeDrawer( GameObject root )
 	{
 		_root = root;
+		_lines = root.Components.Create<PicassoFxLines>();
 	}
+
+	/// <summary>Hides its lines from your own first-person camera (its models go with the layer object's tag), or shows them again.</summary>
+	public void HideFromViewer( bool hide ) => _lines.HideFromViewer( hide );
 
 	public void Draw( PicassoFxLayer layer, Vector3 place, Rotation turn, float inches, float bodyScale )
 	{
@@ -48,16 +52,19 @@ public sealed class PicassoFxShapeDrawer
 		var line = 0;
 		for ( int s = 0; s < shape.StrokeCount && line < _strokeLines; s++, line++ )
 		{
-			var points = _lines[line].VectorPoints;
+			var points = _lines.Points( line );
 			var start = shape.StrokeStarts[s];
 			var end = shape.StrokeEnd( s );
 			for ( int i = start; i < end; i++ ) points[i - start] = At( shape.Xs[i], shape.Ys[i], shape.Zs[i], place, turn, inches );
 			if ( shape.StrokeKinds[s] != PicassoFxShape.Open ) points[end - start] = points[0];
 		}
 
+		// Fill rows lie in the shape's plane, as wide as their spacing, so they tile it with no overlap
+		var up = turn * Vector3.Up;
 		for ( int h = 0; h < _hatchLines; h++, line++ )
 		{
-			var points = _lines[line].VectorPoints;
+			_lines.Flat( line, up );
+			var points = _lines.Points( line );
 			var y = _geometry.HatchY[h];
 			points[0] = At( _geometry.HatchFrom[h], y, 0f, place, turn, inches );
 			points[1] = At( _geometry.HatchTo[h], y, 0f, place, turn, inches );
@@ -71,7 +78,7 @@ public sealed class PicassoFxShapeDrawer
 			if ( shape.SolidKinds[k] == PicassoFxShape.SolidTube )
 			{
 				if ( line >= _lines.Count ) continue;
-				var points = _lines[line++].VectorPoints;
+				var points = _lines.Points( line++ );
 				points[0] = At( v[at], v[at + 1], v[at + 2], place, turn, inches );
 				points[1] = At( v[at + 3], v[at + 4], v[at + 5], place, turn, inches );
 				continue;
@@ -84,6 +91,8 @@ public sealed class PicassoFxShapeDrawer
 				? new Vector3( v[at + 5], v[at + 3], v[at + 4] ) * (inches / BoxSize)
 				: Vector3.One * (v[at + 6] * 2f * inches / BallSize);
 		}
+
+		_lines.Draw();
 	}
 
 	// The shape's frame (x right, y up, z out) into the world
@@ -107,33 +116,23 @@ public sealed class PicassoFxShapeDrawer
 		_strokeLines = Math.Min( shape.StrokeCount, MaxLines );
 		_hatchLines = _geometry.HatchY.Count;
 		_tubeLines = tubes;
-		_hatchSpacing = _hatchLines > 1 ? MathF.Abs( _geometry.HatchY[_hatchLines - 1] - _geometry.HatchY[0] ) / (PicassoFxShapeGeometry.HatchRows - 1) : 0.1f;
+		_hatchSpacing = _geometry.HatchStep;
 
 		var wanted = _strokeLines + _hatchLines + _tubeLines;
-		while ( _lines.Count < wanted )
+		_lines.Use( wanted );
+		for ( int i = 0; i < wanted; i++ )
 		{
-			var made = _root.Components.Create<LineRenderer>();
-			made.UseVectorPoints = true;
-			made.VectorPoints = new List<Vector3>();
-			made.Lighting = false;
-			made.CastShadows = false;
-			_lines.Add( made );
+			_lines.Show( i, true );
+			_lines.Flat( i, Vector3.Zero );
 		}
-
-		for ( int i = 0; i < _lines.Count; i++ ) _lines[i].Enabled = i < wanted;
 
 		for ( int s = 0; s < _strokeLines; s++ )
 		{
 			var count = shape.StrokeEnd( s ) - shape.StrokeStarts[s] + (shape.StrokeKinds[s] != PicassoFxShape.Open ? 1 : 0);
-			Size( _lines[s], count );
-			_lines[s].Face = SceneLineObject.FaceMode.Camera;
+			_lines.Size( s, count );
 		}
 
-		for ( int i = _strokeLines; i < wanted; i++ )
-		{
-			Size( _lines[i], 2 );
-			_lines[i].Face = i >= _strokeLines + _hatchLines ? SceneLineObject.FaceMode.Cylinder : SceneLineObject.FaceMode.Camera;
-		}
+		for ( int i = _strokeLines; i < wanted; i++ ) _lines.Size( i, 2 );
 
 		while ( _solids.Count > models )
 		{
@@ -163,13 +162,6 @@ public sealed class PicassoFxShapeDrawer
 		_additive = -1;
 	}
 
-	static void Size( LineRenderer line, int count )
-	{
-		var points = line.VectorPoints;
-		while ( points.Count < count ) points.Add( Vector3.Zero );
-		while ( points.Count > count ) points.RemoveAt( points.Count - 1 );
-	}
-
 	void Style( PicassoFxLayer layer, float inches, float bodyScale )
 	{
 		var width = layer.Width * bodyScale;
@@ -181,25 +173,17 @@ public sealed class PicassoFxShapeDrawer
 		_inches = inches;
 		_colour = c;
 
-		var hatchWidth = _hatchSpacing * inches * HatchOverlap;
+		var hatchWidth = _hatchSpacing * inches;
 		var lines = _strokeLines + _hatchLines + _tubeLines;
-		for ( int i = 0; i < lines; i++ )
-		{
-			var line = _lines[i];
-			line.Color = c;
-			line.Additive = additive == 1;
-			line.Opaque = additive == 0 && c.a >= 1f;
-			line.StartCap = SceneLineObject.CapStyle.Rounded;
-			line.EndCap = SceneLineObject.CapStyle.Rounded;
-			line.Width = i < _strokeLines ? width : hatchWidth;
-		}
+		_lines.Blend( additive == 1 );
+		for ( int i = 0; i < _strokeLines + _hatchLines; i++ ) _lines.Set( i, c, i < _strokeLines ? width : hatchWidth );
 
-		// A tube is as thick as its radius says
+		// A tube is a line as thick as its radius says
 		var shape = layer.Shape;
 		var tube = _strokeLines + _hatchLines;
 		for ( int k = 0; k < shape.SolidKinds.Count && tube < lines; k++ )
 		{
-			if ( shape.SolidKinds[k] == PicassoFxShape.SolidTube ) _lines[tube++].Width = shape.Solids[k * 7 + 6] * 2f * inches;
+			if ( shape.SolidKinds[k] == PicassoFxShape.SolidTube ) _lines.Set( tube++, c, shape.Solids[k * 7 + 6] * 2f * inches );
 		}
 
 		foreach ( var o in _solids ) o.Components.Get<ModelRenderer>().Tint = c;

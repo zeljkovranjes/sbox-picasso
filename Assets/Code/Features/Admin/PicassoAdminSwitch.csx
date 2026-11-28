@@ -1,5 +1,5 @@
 /// <summary>
-/// An on/off switch (40×22, an 18px knob): off, a quiet track; on, a gold track with an ink knob. A disabled one is
+/// An on/off switch: a small circle at the row's end, hollow off, filled white on. A disabled one is
 /// dimmed and says why in its tooltip. Clicking it tells <see cref="Changed"/> the new state.
 /// </summary>
 public sealed class PicassoAdminSwitch : Sandbox.UI.Panel

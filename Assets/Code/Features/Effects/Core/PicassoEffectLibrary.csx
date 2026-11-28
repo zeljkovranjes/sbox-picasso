@@ -7,13 +7,17 @@ public sealed class PicassoEffect
 	public string Source { get; set; } = "";
 	/// <summary>The body part its layers come from ("head", ..., see <see cref="PicassoFxJoints.Parts"/> lower case), "" for several or none.</summary>
 	public string Part { get; set; } = "";
+	/// <summary>The wearer's overrides of its knobs (<see cref="PicassoFxParams"/>' text), "" for none.</summary>
+	public string Params { get; set; } = "";
 }
 
-/// <summary>An effect as it travels in an outfit or a published share: just its name and script.</summary>
+/// <summary>An effect as it travels in an outfit or a published share: its name, its script and the wearer's overrides of its knobs.</summary>
 public sealed class PicassoEffectShare
 {
 	public string Name { get; set; } = "";
 	public string Source { get; set; } = "";
+	/// <summary>The wearer's overrides (<see cref="PicassoFxParams"/>' text), "" for none; cleaned when read in.</summary>
+	public string Params { get; set; } = "";
 }
 
 /// <summary>The effects an outfit carries (<see cref="PicassoEffectsSystem.Export"/>).</summary>
@@ -160,6 +164,7 @@ public sealed class PicassoEffectLibrary
 		for ( int i = Effects.Count - 1; i >= 0; i-- )
 		{
 			if ( Effects[i] is null || Effects[i].Source is null ) Effects.RemoveAt( i );
+			else Effects[i].Params = PicassoFxParams.Clean( Effects[i].Params );
 		}
 
 		for ( int i = Worn.Count - 1; i >= 0; i-- )

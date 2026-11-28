@@ -9,6 +9,7 @@ public sealed class PicassoEffectExamples
 		// A gold ring floating over the head, with sparkles kept round it
 		Effect.Name = "Halo";
 		Effect.Joint = Joint.Crown;
+		Effect.Bolted = true;
 
 		var ring = Shape();
 		ring.Circle( 1, 40 );

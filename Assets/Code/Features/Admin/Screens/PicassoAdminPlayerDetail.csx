@@ -40,7 +40,7 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 		System.Action giveBack = () => Server.Edits.LiftAll( _player, _name );
 		_head.AddAction( "undo", "Give everything back", giveBack );
 		System.Action reset = () => Server.Edits.ResetLook( _player, _name, _duration.Value );
-		_head.AddAction( "restart_alt", "Reset the look others see (they keep it)", reset );
+		_head.AddAction( "reset", "Reset the look others see (they keep it)", reset );
 
 		var forRow = AddChild<Sandbox.UI.Panel>( "admin-for" );
 		forRow.AddChild( new Sandbox.UI.Label( "For" ) ).AddClass( "for-label" );
@@ -146,15 +146,15 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 			var key = item.Key;
 			var name = item.Name;
 			var forThem = Server.Rules.BlocksItem( kind, key, _player, false, now );
-			var row = _worn.AddChild( new PicassoAdminListRow( "", kind == PicassoAdminItemKind.Effect ? "auto_awesome" : "checkroom", name, PicassoAdminItemKind.Title( kind ) + (forThem ? ", blocked" : "") ) );
+			var row = _worn.AddChild( new PicassoAdminListRow( "", kind == PicassoAdminItemKind.Effect ? "effects" : "person", name, PicassoAdminItemKind.Title( kind ) + (forThem ? ", blocked" : "") ) );
 			System.Action them = () =>
 			{
 				if ( forThem ) Server.Edits.UnblockItem( kind, key, _player, name );
 				else Server.Edits.BlockItem( kind, key, name, "", _player, _name, _duration.Value );
 			};
-			row.AddAction( "person_off", "", them ).SetActive( forThem, forThem ? "Unblock it for them" : "Block it for them" );
+			row.AddAction( "preview-off", "", them ).SetActive( forThem, forThem ? "Unblock it for them" : "Block it for them" );
 			System.Action everyone = () => Server.Edits.BlockItem( kind, key, name, "", "", "", _duration.Value );
-			row.AddAction( "block", "Block it for everyone (and every copy)", everyone );
+			row.AddAction( "ban", "Block it for everyone (and every copy)", everyone );
 		}
 	}
 
@@ -170,9 +170,9 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 			return;
 		}
 		var kinds = filter.Kinds.Count == 0 ? "Everything they make" : string.Join( ", ", filter.Kinds );
-		var row = _author.AddChild( new PicassoAdminListRow( "", "visibility_off", kinds, PicassoAdminDuration.Left( filter.Until, now ) ) );
+		var row = _author.AddChild( new PicassoAdminListRow( "", "preview-off", kinds, PicassoAdminDuration.Left( filter.Until, now ) ) );
 		System.Action lift = () => Server.Edits.Unfilter( _player, _name );
-		row.AddAction( "visibility", "Show their work again", lift );
+		row.AddAction( "preview", "Show their work again", lift );
 	}
 
 	// The author switches as one filter: every kind on hides all their work

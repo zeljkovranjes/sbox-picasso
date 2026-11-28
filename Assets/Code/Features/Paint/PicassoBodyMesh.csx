@@ -15,6 +15,10 @@ public sealed class PicassoBodyMesh
 	// big bone (the head carries the whole face) tests only the triangles near it
 	const float CellSize = 1.5f;
 	const int CellsPerAxis = 32;
+	// Room added round a bone's sphere of buckets, in inches, so rounding can't make it miss a bucket a ray meets
+	const float BoneGroupSlack = 0.1f;
+	// A bucket's order is its piece's place times this, plus its own place in the piece
+	const int OrderStride = 100000;
 	const string FaceTarget = "face";
 	const string SkinTarget = "skin";
 
@@ -35,10 +39,16 @@ public sealed class PicassoBodyMesh
 	Vector3[] _vertexLocal;
 	int[] _trianglePart;
 
-	// The pose, worked out at most once a frame for what the hits need
+	// The pose, worked out at most once a frame for what the hits need. Bones are kept as their parts, not as
+	// Transforms: a script copies a Transform it stores or returns onto the heap (128 bytes), which a hit did for every
+	// bucket and vertex it looked at
 	SkinnedModelRenderer _body;
 	int _frame = 1;
-	Transform[] _boneWorld;
+	Vector3[] _bonePosition;
+	Rotation[] _boneRotation;
+	Vector3[] _boneScale;
+	// The bone's largest scale on any axis: how much it can grow a sphere
+	float[] _boneReach;
 	int[] _boneFrame;
 	Vector3[] _posed;
 	int[] _posedFrame;
@@ -47,9 +57,11 @@ public sealed class PicassoBodyMesh
 	PicassoBodyMeshPiece _binding;
 	int _nextVertex;
 
-	// A hit's buckets on the ray and where the ray enters each one's sphere, nearest first (kept, so hits don't allocate)
+	// A hit's buckets on the ray and where the ray enters each one's sphere, nearest first, ties in bucket order (kept, so
+	// hits don't allocate)
 	List<PicassoBodyMeshBucket> _candidates = new List<PicassoBodyMeshBucket>();
 	List<float> _entries = new List<float>();
+	List<int> _orders = new List<int>();
 
 	/// <summary>The model read, by path ("" for none).</summary>
 	public string Path => _path;
@@ -173,27 +185,50 @@ public sealed class PicassoBodyMesh
 		var hitU = 0f;
 		var hitW = 0f;
 
-		// The buckets the ray passes through, nearest first: once a hit is nearer than the next bucket's sphere, stop
+		// The buckets the ray passes through, nearest first: once a hit is nearer than the next bucket's sphere, stop.
+		// Only the buckets of bones whose sphere the ray passes are looked at; ties sort in bucket order, as they did
+		// when every bucket was looked at in turn
 		_candidates.Clear();
 		_entries.Clear();
-		foreach ( var piece in _pieces )
+		_orders.Clear();
+		for ( int pi = 0; pi < _pieces.Count; pi++ )
 		{
+			var piece = _pieces[pi];
 			if ( !piece.Ready || !piece.ShownBy( mask ) ) continue;
 
-			foreach ( var bucket in piece.Buckets )
+			var bones = piece.Bones;
+			for ( int g = 0; g < bones.Count; g++ )
 			{
-				var bone = BoneWorld( bucket.Bone );
-				var centre = bone.PointToWorld( bucket.Centre );
-				var radius = bucket.Radius * bone.UniformScale;
-				var toCentre = centre - origin;
-				var along = Vector3.Dot( toCentre, direction );
-				if ( along + radius < 0f || toCentre.LengthSquared - along * along > radius * radius ) continue;
+				var boneGroup = bones[g];
+				var b = boneGroup.Bone;
+				if ( _boneFrame[b] != _frame ) FetchBone( b );
+				var position = _bonePosition[b];
+				var rotation = _boneRotation[b];
+				var scale = _boneScale[b];
+				var reach = boneGroup.Radius * _boneReach[b];
+				var toBone = position + rotation * (boneGroup.Centre * scale) - origin;
+				var boneAlong = Vector3.Dot( toBone, direction );
+				if ( boneAlong + reach < 0f || toBone.LengthSquared - boneAlong * boneAlong > reach * reach ) continue;
 
-				var entry = along - radius;
-				var at = _entries.Count;
-				while ( at > 0 && _entries[at - 1] > entry ) at--;
-				_entries.Insert( at, entry );
-				_candidates.Insert( at, bucket );
+				var buckets = boneGroup.Buckets;
+				for ( int n = 0; n < buckets.Count; n++ )
+				{
+					var bucket = buckets[n];
+					// The bone's PointToWorld and UniformScale, worked out from its parts
+					var centre = position + rotation * (bucket.Centre * scale);
+					var radius = bucket.Radius * scale.x;
+					var toCentre = centre - origin;
+					var along = Vector3.Dot( toCentre, direction );
+					if ( along + radius < 0f || toCentre.LengthSquared - along * along > radius * radius ) continue;
+
+					var entry = along - radius;
+					var order = bucket.Order;
+					var at = _entries.Count;
+					while ( at > 0 && (_entries[at - 1] > entry || (_entries[at - 1] == entry && _orders[at - 1] > order)) ) at--;
+					_entries.Insert( at, entry );
+					_orders.Insert( at, order );
+					_candidates.Insert( at, bucket );
+				}
 			}
 		}
 
@@ -202,8 +237,10 @@ public sealed class PicassoBodyMesh
 			if ( _entries[c] > nearest ) break;
 
 			var bucket = _candidates[c];
-			foreach ( var k in bucket.Triangles )
+			var triangles = bucket.Triangles;
+			for ( int n = 0; n < triangles.Count; n++ )
 			{
+				var k = triangles[n];
 				// The pose cache checked here rather than through Posed: this loop is the hit's whole cost
 				var i0 = (int)_indices[k];
 				var i1 = (int)_indices[k + 1];
@@ -277,6 +314,26 @@ public sealed class PicassoBodyMesh
 		}
 	}
 
+	/// <summary>
+	/// Draws <paramref name="shade"/> over every texel of <paramref name="layer"/> whose part isn't
+	/// <paramref name="keep"/> (the parts left out while one is isolated), clear elsewhere.
+	/// </summary>
+	public void DrawShade( string layer, int keep, Bitmap picture, Color shade )
+	{
+		var size = (float)picture.Width;
+		var points = new Vector2[3];
+		picture.SetAntialias( false );
+		picture.SetPen( Color.Transparent, 0f );
+		picture.SetFill( shade );
+		foreach ( var piece in _pieces )
+		{
+			if ( piece.Layer != layer || !piece.Ready ) continue;
+			var end = piece.IndexStart + piece.IndexCount;
+			for ( int k = piece.IndexStart; k < end; k += 3 )
+				if ( _trianglePart[k / 3] != keep ) DrawWrapped( picture, k, size, points );
+		}
+	}
+
 	void ReadPieces( Model model )
 	{
 		var indexAt = 0;
@@ -291,6 +348,7 @@ public sealed class PicassoBodyMesh
 			foreach ( var call in mesh.DrawCalls )
 			{
 				var piece = new PicassoBodyMeshPiece();
+				piece.Index = _pieces.Count;
 				piece.Name = mesh.Name;
 				piece.GroupMask = mesh.MeshGroupMask;
 				piece.GroupPart = group;
@@ -325,7 +383,10 @@ public sealed class PicassoBodyMesh
 		_bind = new Transform[count];
 		_bindPosition = new Vector3[count];
 		_bonePart = new int[count];
-		_boneWorld = new Transform[count];
+		_bonePosition = new Vector3[count];
+		_boneRotation = new Rotation[count];
+		_boneScale = new Vector3[count];
+		_boneReach = new float[count];
 		_boneFrame = new int[count];
 		_bindBones.Clear();
 
@@ -444,6 +505,33 @@ public sealed class PicassoBodyMesh
 			bucket.Centre = centre;
 			bucket.Radius = reach + BucketMargin;
 		}
+
+		// The buckets again by bone, each bone's in a sphere round all of their spheres (centred on their middle)
+		piece.Bones.Clear();
+		var byBone = new Dictionary<int, PicassoBodyMeshBoneGroup>();
+		for ( int i = 0; i < piece.Buckets.Count; i++ )
+		{
+			var bucket = piece.Buckets[i];
+			bucket.Order = piece.Index * OrderStride + i;
+			if ( !byBone.ContainsKey( bucket.Bone ) )
+			{
+				var made = new PicassoBodyMeshBoneGroup();
+				made.Bone = bucket.Bone;
+				byBone[bucket.Bone] = made;
+				piece.Bones.Add( made );
+			}
+			byBone[bucket.Bone].Buckets.Add( bucket );
+		}
+		foreach ( var boneGroup in piece.Bones )
+		{
+			var sum = Vector3.Zero;
+			foreach ( var bucket in boneGroup.Buckets ) sum += bucket.Centre;
+			var centre = sum / boneGroup.Buckets.Count;
+			var reach = 0f;
+			foreach ( var bucket in boneGroup.Buckets ) reach = MathF.Max( reach, (bucket.Centre - centre).Length + bucket.Radius );
+			boneGroup.Centre = centre;
+			boneGroup.Radius = reach + BoneGroupSlack;
+		}
 	}
 
 	// A point's cube, numbered, in a bone's space: CellsPerAxis cubes along each axis, centred on the bone
@@ -456,14 +544,16 @@ public sealed class PicassoBodyMesh
 		return x + (y + z * CellsPerAxis) * CellsPerAxis;
 	}
 
-	Transform BoneWorld( int bone )
+	// A bone as it stands this frame, kept as its parts
+	void FetchBone( int bone )
 	{
-		if ( _boneFrame[bone] != _frame )
-		{
-			_boneFrame[bone] = _frame;
-			_boneWorld[bone] = _body.SceneModel.GetBoneWorldTransform( bone );
-		}
-		return _boneWorld[bone];
+		_boneFrame[bone] = _frame;
+		var world = _body.SceneModel.GetBoneWorldTransform( bone );
+		var scale = world.Scale;
+		_bonePosition[bone] = world.Position;
+		_boneRotation[bone] = world.Rotation;
+		_boneScale[bone] = scale;
+		_boneReach[bone] = MathF.Max( MathF.Abs( scale.x ), MathF.Max( MathF.Abs( scale.y ), MathF.Abs( scale.z ) ) );
 	}
 
 	Vector3 Posed( int vertex )
@@ -472,11 +562,13 @@ public sealed class PicassoBodyMesh
 		return _posed[vertex];
 	}
 
-	// Works out where a vertex stands this frame, following its bone
+	// Works out where a vertex stands this frame, following its bone (the bone's PointToWorld, from its parts)
 	void Pose( int vertex )
 	{
 		_posedFrame[vertex] = _frame;
-		_posed[vertex] = BoneWorld( _vertexBone[vertex] - 1 ).PointToWorld( _vertexLocal[vertex] );
+		var bone = _vertexBone[vertex] - 1;
+		if ( _boneFrame[bone] != _frame ) FetchBone( bone );
+		_posed[vertex] = _bonePosition[bone] + _boneRotation[bone] * (_vertexLocal[vertex] * _boneScale[bone]);
 	}
 
 	PicassoPaintHit MakeHit( PicassoBodyMeshPiece piece, int k, float u, float w, Vector3 origin, Vector3 direction, float distance )
@@ -494,6 +586,7 @@ public sealed class PicassoBodyMesh
 		var hit = new PicassoPaintHit();
 		hit.Layer = piece.Layer;
 		hit.Part = _trianglePart[k / 3];
+		hit.Triangle = k / 3;
 		hit.Uv = uv0 * (1f - u - w) + uv1 * u + uv2 * w;
 		hit.Position = origin + direction * distance;
 		hit.Distance = distance;

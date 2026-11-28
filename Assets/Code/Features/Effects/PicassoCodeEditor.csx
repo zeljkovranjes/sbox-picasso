@@ -1,30 +1,54 @@
 /// <summary>
-/// The effects IDE: one library effect's script, opened over the left of the screen, in the C#-style effects language.
+/// The IDE, a floating window over the 3D view (your character stays in sight beside it), for a library effect's
+/// script or any other code (<see cref="OpenDocument"/>: appearance code, workshop forks), in the C#-style language.
+/// - The window: a title bar (its title: what it edits, or an effect's name; a Close button at its right end, as
+///   Escape) to drag it by (double-click: maximise or restore), edges and corners to size it (520 × 340 at least, the
+///   screen at most), always whole on screen; where it stands and its size are kept on this machine
+///   (<see cref="PicassoCodeEditorFrame"/>, <c>picasso/code-window.json</c>), shared by every place that opens code.
+///   The toolbar under it holds the tools and the green Save (only while something isn't saved). Escape (or the menu's
+///   Go back, or Close) closes it, putting back what isn't saved.
 /// - The code: line numbers, colours by kind (keywords, names, numbers, texts, comments, library names), a swatch
 ///   before every colour written (click it: a picker writes the colour back in the same form, live), the bracket
-///   matching the one at the caret marked, smart editing (indents, pairs, Tab / Shift+Tab) and the engine's undo.
+///   matching the one at the caret marked, smart editing (indents, pairs, Tab / Shift+Tab) and its own undo.
+/// - Folding (<see cref="PicassoCodeFolds"/>, shown by <see cref="PicassoCodeEntry"/>): data (long texts, new[] { … }
+///   of texts and numbers), { } blocks and // sections fold to a muted chip ("[ 74 KB data ]"); data starts folded.
+///   Chevrons in the gutter, a click on a chip, Ctrl+Shift+[ / Ctrl+Shift+], Ctrl+K Ctrl+0 / Ctrl+K Ctrl+J and the
+///   right-click menu fold and unfold; what is folded is kept per document while the game runs. Display only: the
+///   text, saving, mistakes, find, undo and the clipboard are the full text's.
 /// - Help while typing: completion (library names, members after a dot, your own names, keywords; each with its
 ///   signature and a doc line; Ctrl+Space asks), signature help inside a call, docs when the mouse rests on a word (an
 ///   error's message on an underlined one), the word at the caret's signature in the status bar, F1 / "More" for the
-///   reference panel (<see cref="PicassoCodeReference"/>) with every entry, a description and an example.
+///   reference (<see cref="PicassoCodeReference"/>), a pane inside the window beside the code.
 /// - Ctrl+F find (match case, whole word, next / previous, every match marked), Ctrl+H replace (one or all),
-///   Ctrl+G go to line, Ctrl+/ comment lines, Alt+Shift+F format, F12 or Ctrl+click go to definition, Ctrl+S save;
-///   Widen spreads the editor over the screen's left, and back.
+///   Ctrl+G go to line, Ctrl+/ comment lines, Alt+Shift+F format, F12 or Ctrl+click go to definition, Ctrl+S save.
 /// - Compiles 0.4 s after the last key: a mistake is underlined with its message in the status bar (click: go there);
 ///   a good script runs on your character at once (the live preview; the worn copy steps aside). Everything typed is
 ///   saved at the same moment. An old-syntax script (opened or pasted) is upgraded in place.
 /// </summary>
 public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 {
+	const string StyleSheetPath = "/Code/Features/Effects/PicassoCodeEditor.scss";
+	const string FramePath = "picasso/code-window.json";
 	const float CompileDelaySeconds = 0.4f;
 	const float HoverAfter = 0.45f;
 	const float HoverCloseAfter = 0.5f;
 	// A swatch's size and the gap between swatches in the gutter, in the UI's units; a completion row's height (the stylesheet's)
-	const float SwatchSize = 12f;
+	const float SwatchSize = 10f;
 	const float SwatchGap = 4f;
-	const float CompletionRowHeight = 40f;
+	const float CompletionRowHeight = 28f;
+	// A fold chevron's size in the gutter (the stylesheet's .fold-mark)
+	const float ChevronSize = 16f;
+	// Colours are painted over the shown lines in sight and this many characters each side (all of a shorter text)
+	const int PaintMargin = 600;
+	// The full read of the text (tokens, declarations, colour literals, folds) waits this long after the last key; until
+	// then colours and folds follow the edits by shifting (no read a keystroke)
+	const float RereadDelaySeconds = 0.25f;
 	// The least room an error's words get beside their line before they go under it
 	const float ErrorRoom = 200f;
+	// The code's text size (UI px): as the stylesheet has it, and how small and big Ctrl+- / Ctrl+= take it
+	const float DefaultCodeSize = 13f;
+	const float LeastCodeSize = 9f;
+	const float MostCodeSize = 28f;
 
 	PicassoEffectsSystem _effects;
 	PicassoFxLibrary _library;
@@ -35,8 +59,32 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	PicassoFxOutline _outline = new PicassoFxOutline();
 	PicassoFxLexer _lexer = new PicassoFxLexer();
 	PicassoFxFormatter _formatter = new PicassoFxFormatter();
-	int[] _classes = new int[0];
+	PicassoCodeColourRuns _runs = new PicassoCodeColourRuns();
+	// The shown places last painted, and frames left to hold the sideways scroll to the text (after edits and folds)
+	int _paintFrom;
+	int _paintTo;
+	int _clampFrames;
+	// A full read is owed (edits since the last one only shifted colours and folds)
+	bool _reread;
+	// Where the mouse was when the hover's place was last looked up
+	Vector2 _hoverMouse = new Vector2( -1f, -1f );
+	// The size the footer last showed (characters)
+	int _sizeShown = -1;
+	// A line kept where it stands on screen while folds change above or at it (the chevron clicked, the caret's line)
+	int _anchorAt = -1;
+	float _anchorTop;
+	int _anchorFrames;
 	List<PicassoFxColourLiteral> _colours = new List<PicassoFxColourLiteral>();
+	// The parts that can fold (after each read) and the gutter's chevrons beside the shown ones
+	List<PicassoCodeFold> _regions = new List<PicassoCodeFold>();
+	List<Sandbox.UI.Panel> _chevrons = new List<Sandbox.UI.Panel>();
+	List<PicassoCodeFold> _chevronFolds = new List<PicassoCodeFold>();
+	// The fold version the numbers, colours and memory last followed
+	int _foldsSeen = -1;
+	int _numbersVersion = -1;
+	// Ctrl+K was pressed: the next key finishes the chord (Ctrl+0 fold all data, Ctrl+J unfold all)
+	bool _chord;
+	// What is folded in each document (and which data was opened) lives on PicassoMenuSystem while the game runs
 
 	int _index = -1;
 	string _id = "";
@@ -44,14 +92,27 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	PicassoCodeDocument _document;
 
 	Sandbox.UI.TextEntry _name;
-	PicassoButton _goBack;
+	Sandbox.UI.Label _kind;
+	Sandbox.UI.Label _subtitle;
+	Sandbox.UI.Label _note;
+	PicassoIconButton _save;
 	PicassoIconButton _undo;
 	PicassoIconButton _redo;
-	PicassoIconButton _widen;
-	// Widened over the screen's left (kept while the page lives)
-	bool _wide;
+	PicassoIconButton _referenceButton;
+	PicassoIconButton _maximise;
+	PicassoIconButton _overlayButton;
 	bool _canUndo = true;
 	bool _canRedo = true;
+	// Where the window stands (UI units), and the screen it was last fitted to
+	PicassoCodeEditorFrame _frame;
+	float _screenWidth;
+	float _screenHeight;
+	// What the host keeps clear on the left (PicassoWindowArea), and the clear side the frame was last fitted with
+	System.Func<float> _area;
+	float _clearLeft;
+	bool _referenceShown;
+	// The reference entry it opens on the first time with no word at the caret ("" for none)
+	string _referenceHome = "";
 	Sandbox.UI.Panel _findBar;
 	Sandbox.UI.Panel _replaceRow;
 	Sandbox.UI.Label _findLabel;
@@ -75,8 +136,6 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	Sandbox.UI.Label _hoverExample;
 	List<PicassoColourSwatch> _swatches = new List<PicassoColourSwatch>();
 	Sandbox.UI.Label _inlineError;
-	Sandbox.UI.Label _chip;
-	string _chipShown = "";
 	bool _light;
 	Sandbox.UI.Label _position;
 	Sandbox.UI.Label _status;
@@ -86,6 +145,11 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	string _source = "";
 	string _nameText = "";
+	// What was last saved (opened, or kept by Save): the Save icon shows while the text or name differ
+	string _savedSource = "";
+	string _savedName = "";
+	bool _dirty;
+	bool _dirtyShown = true;
 	int _lines = -1;
 	bool _pending;
 	bool _compiles;
@@ -136,8 +200,14 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	// The colour literal being picked, by where it starts
 	int _picking = -1;
 
-	/// <summary>The reference panel; the page puts it beside the editor.</summary>
+	/// <summary>The reference, a pane inside the window beside the code (F1 / the Reference tool toggles it).</summary>
 	public PicassoCodeReference Reference { get; private set; }
+
+	/// <summary>Whether what is typed (or an effect's name) differs from what was last saved.</summary>
+	public bool HasUnsavedChanges => IsOpen && _dirty;
+
+	/// <summary>Where the window stands and how big it is, in the UI's units (probes read it).</summary>
+	public PicassoCodeEditorFrame Frame => _frame;
 
 	public PicassoCodeEditor( PicassoEffectsSystem effects )
 	{
@@ -149,33 +219,57 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_completer = new PicassoFxCompleter( _library, _docs );
 		_lexer.Tolerant = true;
 		AddClass( "code-editor" );
+		AddClass( "code-window" );
+		StyleSheet.Load( StyleSheetPath );
+		_frame = LoadFrame();
 
-		var header = AddChild<Sandbox.UI.Panel>( "editor-header" );
-		System.Action back = Close;
-		_goBack = header.AddChild( new PicassoButton( "Go back", "ghost", back ) );
-		_name = header.AddChild( new Sandbox.UI.TextEntry() );
+		// The title bar: the grip under it moves the window; what is on it stays clickable
+		var titleBar = AddChild<Sandbox.UI.Panel>( "window-title" );
+		titleBar.AddChild( new PicassoCodeEditorGrip( this, 0, 0 ) );
+		// The window's title: what a document is ("Appearance code"), or an effect's name (type to rename it)
+		_kind = titleBar.AddChild( new Sandbox.UI.Label( "Code" ) );
+		_kind.AddClass( "window-kind" );
+		_name = titleBar.AddChild( new Sandbox.UI.TextEntry() );
 		_name.AddClass( "name-entry" );
 		_name.Tooltip = "Its name: type to rename it";
 		_name.TooltipClass = "picasso-tooltip";
+		titleBar.AddChild<Sandbox.UI.Panel>( "window-spacer" );
+		// Close, the title bar's last thing: as Escape and the menu's Go back (what isn't saved is put back)
+		System.Action close = Close;
+		titleBar.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "window-close" );
+		var header = AddChild<Sandbox.UI.Panel>( "editor-header" );
 		var tools = header.AddChild<Sandbox.UI.Panel>( "tools" );
 		System.Action undo = UndoEdit;
 		_undo = tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = RedoEdit;
 		_redo = tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+		tools.AddChild<Sandbox.UI.Panel>( "tool-gap" );
 		System.Action find = OpenFindBar;
 		tools.AddChild( new PicassoIconButton( "search", "Find, replace (Ctrl+H), go to line (Ctrl+G)", "Ctrl+F", find ) );
 		System.Action comment = ToggleComment;
 		tools.AddChild( new PicassoIconButton( "code", "Comment the lines out, or back in", "Ctrl+/", comment ) );
 		System.Action format = FormatSource;
 		tools.AddChild( new PicassoIconButton( "sort", "Format: indent and space it the house way", "Alt+Shift+F", format ) );
-		System.Action widen = ToggleWide;
-		_widen = tools.AddChild( new PicassoIconButton( "frame", "Widen", "", widen ) );
-		System.Action reference = OpenReferenceAtCaret;
-		tools.AddChild( new PicassoIconButton( "help", "Reference: everything a script can use, with examples", "F1", reference ) );
+		// Save: green, the group's last tool, shown only while something isn't saved
+		System.Action save = Save;
+		_save = tools.AddChild( new PicassoIconButton( "save", "Save", "Ctrl+S", save ) );
+		_save.AddClass( "window-save" );
+		header.AddChild<Sandbox.UI.Panel>( "window-spacer" );
+		var side = header.AddChild<Sandbox.UI.Panel>( "tools" );
+		// The authoring overlay over your own effects while this window is open (effects only)
+		System.Action overlay = ToggleOverlay;
+		_overlayButton = side.AddChild( new PicassoIconButton( "overlay", "Overlay: joints, layers, emit shapes and what each effect uses, shown to you only", "", overlay ) );
+		System.Action reference = ToggleReference;
+		_referenceButton = side.AddChild( new PicassoIconButton( "help", "Reference: everything a script can use, with examples", "F1", reference ) );
+		System.Action maximise = ToggleMaximised;
+		_maximise = side.AddChild( new PicassoIconButton( "frame", "Maximise (double-click the title bar)", "", maximise ) );
 
+		_subtitle = AddChild( new Sandbox.UI.Label( "" ) );
+		_subtitle.AddClass( "window-subtitle" );
 		BuildFindBar();
 
-		_body = AddChild<Sandbox.UI.Panel>( "code-body" );
+		var main = AddChild<Sandbox.UI.Panel>( "window-main" );
+		_body = main.AddChild<Sandbox.UI.Panel>( "code-body" );
 		_gutter = _body.AddChild<Sandbox.UI.Panel>( "gutter" );
 		_numbers = _gutter.AddChild( new Sandbox.UI.Label( "1" ) );
 		_numbers.AddClass( "numbers" );
@@ -186,6 +280,8 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_code.Keys = keys;
 		System.Action<int> definition = GoToDefinition;
 		_code.CtrlClicked = definition;
+		System.Action foldMenu = FoldMenu;
+		_code.RightClicked = foldMenu;
 
 		_completion = _body.AddChild<Sandbox.UI.Panel>( "popup" );
 		_completion.AddClass( "completion" );
@@ -218,28 +314,41 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		System.Action toMistake = JumpToError;
 		_inlineError.AddEventListener( "onclick", toMistake );
 
+		Reference = main.AddChild( new PicassoCodeReference( _library, _docs ) );
+		System.Action<string> insert = InsertText;
+		Reference.InsertExample = insert;
+		System.Action<string> tryExample = TryExample;
+		Reference.TryExample = tryExample;
+
 		var footer = AddChild<Sandbox.UI.Panel>( "editor-footer" );
 		var bar = footer.AddChild<Sandbox.UI.Panel>( "status-bar" );
-		_chip = bar.AddChild( new Sandbox.UI.Label( "OK" ) );
-		_chip.AddClass( "status-chip" );
 		_position = bar.AddChild( new Sandbox.UI.Label( "Ln 1, Col 1" ) );
 		_position.AddClass( "status-item" );
 		_status = bar.AddChild( new Sandbox.UI.Label( "" ) );
 		_status.AddClass( "status" );
 		System.Action toError = JumpToError;
 		_status.AddEventListener( "onclick", toError );
+		// What the last action said (Formatted, Saved, a Print, …), beside the size
+		_printed = bar.AddChild( new Sandbox.UI.Label( "" ) );
+		_printed.AddClass( "printed" );
 		_size = bar.AddChild( new Sandbox.UI.Label( "" ) );
 		_size.AddClass( "status-item" );
+		// The word at the caret's signature and doc: a line of its own, only when there is one
 		_caretDoc = footer.AddChild( new Sandbox.UI.Label( "" ) );
 		_caretDoc.AddClass( "caret-doc" );
-		_printed = footer.AddChild( new Sandbox.UI.Label( "" ) );
-		_printed.AddClass( "printed" );
+		_caretDoc.SetClass( "hidden", true );
+		_note = footer.AddChild( new Sandbox.UI.Label( "" ) );
+		_note.AddClass( "window-note" );
 
-		Reference = new PicassoCodeReference( _library, _docs );
-		System.Action<string> insert = InsertText;
-		Reference.InsertExample = insert;
-		System.Action<string> tryExample = TryExample;
-		Reference.TryExample = tryExample;
+		// The edges and corners size it (hidden while maximised)
+		AddChild( new PicassoCodeEditorGrip( this, -1, 0 ) );
+		AddChild( new PicassoCodeEditorGrip( this, 1, 0 ) );
+		AddChild( new PicassoCodeEditorGrip( this, 0, -1 ) );
+		AddChild( new PicassoCodeEditorGrip( this, 0, 1 ) );
+		AddChild( new PicassoCodeEditorGrip( this, -1, -1 ) );
+		AddChild( new PicassoCodeEditorGrip( this, 1, -1 ) );
+		AddChild( new PicassoCodeEditorGrip( this, -1, 1 ) );
+		AddChild( new PicassoCodeEditorGrip( this, 1, 1 ) );
 
 		HidePopups();
 		SetClass( "hidden", true );
@@ -308,17 +417,19 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		}
 
 		_code.LoadText( source );
+		_code.ScrollOffset = Vector2.Zero;
 		_source = _code.Source;
 		_nameText = _effects.EffectName( index );
 		_name.Text = _nameText;
+		MarkSaved();
 		_lines = -1;
 		_lastCaret = -1;
 		_errorOffset = -1;
 		Analyse();
+		RestoreFolds();
 		Numbers();
 		_effects.Editing = _id;
-		_goBack.SetClass( "hidden", false );
-		_widen.SetClass( "hidden", false );
+		ShowAs( "Effect code", false );
 		HidePopups();
 		CloseFind();
 		Compile();
@@ -339,17 +450,18 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_document = document;
 		_docs.SetExtra( document.Docs );
 		_code.LoadText( document.Source ?? "" );
+		_code.ScrollOffset = Vector2.Zero;
 		_source = _code.Source;
 		_nameText = document.Title ?? "";
 		_name.Text = _nameText;
+		MarkSaved();
 		_lines = -1;
 		_lastCaret = -1;
 		_errorOffset = -1;
 		Analyse();
+		RestoreFolds();
 		Numbers();
-		// A document's owner has its own Go back
-		_goBack.SetClass( "hidden", true );
-		_widen.SetClass( "hidden", true );
+		ShowAs( "Code", true );
 		HidePopups();
 		CloseFind();
 		Compile();
@@ -358,38 +470,361 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_placeFrames = 5;
 	}
 
-	/// <summary>Saves anything typed (an effect), stops the preview and hides (the reference too); a document hears Closed.</summary>
+	/// <summary>
+	/// Closes, putting back what isn't saved (Go back, Escape): an effect's preview stops and what you wear shows again
+	/// (its library script as last saved); a document hears Closed (its owner puts back what isn't saved). The reference
+	/// hides with it.
+	/// </summary>
 	public void Close()
 	{
 		if ( !IsOpen ) return;
+		var hadFocus = HasFocus;
 		var document = _document;
 		if ( document is not null )
 		{
-			if ( _pending ) SaveNow();
 			_document = null;
 			_docs.SetExtra( null );
 		}
 		else
 		{
-			SaveNow();
 			_effects.StopPreview();
 			_effects.Editing = null;
 		}
 
+		_pending = false;
 		_index = -1;
 		HidePopups();
 		Reference.Hide();
+		SetClass( "reference-only", false );
 		SetClass( "hidden", true );
 		if ( document is not null && document.Closed is not null ) document.Closed.Invoke();
+		// The keyboard goes to the nearest panel above that takes it (the menu's view), as a blurred entry's does
+		if ( !hadFocus ) return;
+		for ( var above = Parent; above is not null; above = above.Parent )
+		{
+			if ( !above.AcceptsFocus ) continue;
+			above.Focus();
+			return;
+		}
 	}
 
-	/// <summary>Whether the mouse is over the editor or its reference.</summary>
-	public bool Hovered => IsOpen && (HasHovered || (Reference.IsOpen && Reference.HasHovered));
+	/// <summary>Whether the window shows (code open, or the reference alone).</summary>
+	public bool IsShown => !HasClass( "hidden" );
+
+	/// <summary>Whether the mouse is over the window (its reference pane included).</summary>
+	public bool Hovered => IsShown && HasHovered;
+
+	// ---- The window
+
+	// Opened as an effect or a document: the title bar's parts, no note or subtitle until the owner gives one, and
+	// the window where it was left (another editor may have moved it since), fitted to the screen
+	void ShowAs( string kind, bool document )
+	{
+		_kind.Text = kind;
+		SetClass( "reference-only", false );
+		_kind.SetClass( "hidden", !document );
+		_overlayButton.SetClass( "hidden", document );
+		_name.SetClass( "hidden", document );
+		_subtitle.Text = "";
+		_subtitle.SetClass( "hidden", true );
+		_note.Text = "";
+		_note.SetClass( "hidden", true );
+		_save.SetEnabled( true, "" );
+		_dirtyShown = !_dirty;
+		_referenceHome = "";
+		_frame = LoadFrame();
+		_screenWidth = -1f;
+		FitToScreen();
+		UseTextSize();
+		// The reference pane as it was left (kept with the window's place)
+		if ( _frame.ReferenceOpen && !Reference.IsOpen ) Reference.Open( null );
+		else if ( !_frame.ReferenceOpen && Reference.IsOpen ) Reference.Hide();
+	}
+
+	// ---- Text size (Ctrl+= / Ctrl+- / Ctrl+0), kept with the window's place
+
+	void Zoom( int step )
+	{
+		var size = step == 0 ? DefaultCodeSize : Math.Clamp( CodeSize() + step, LeastCodeSize, MostCodeSize );
+		_frame.CodeSize = size;
+		UseTextSize();
+		SaveFrame();
+		_printed.Text = $"Text {size} px";
+	}
+
+	float CodeSize() => _frame.CodeSize > 0f ? _frame.CodeSize : DefaultCodeSize;
+
+	// The code and its line numbers share size and line height (20 px lines for 13 px text)
+	void UseTextSize()
+	{
+		var size = CodeSize();
+		var line = MathF.Round( size * 20f / 13f );
+		_code.SetTextSize( size, line );
+		_numbers.Style.FontSize = Sandbox.UI.Length.Pixels( size );
+		_numbers.Style.LineHeight = Sandbox.UI.Length.Pixels( line );
+		_placeFrames = Math.Max( _placeFrames, 3 );
+	}
+
+	/// <summary>
+	/// What the window edits (its title bar's first words, e.g. "Appearance code"), a line under the toolbar ("" for
+	/// none), and the reference entry it opens on the first time (null or "" for the caret's word).
+	/// </summary>
+	public void Describe( string kind, string subtitle, string referenceHome )
+	{
+		_kind.Text = kind ?? "";
+		_subtitle.Text = subtitle ?? "";
+		_subtitle.SetClass( "hidden", string.IsNullOrEmpty( subtitle ) );
+		_referenceHome = referenceHome ?? "";
+	}
+
+	/// <summary>A line in the footer from the owner (its mistakes in plain words, how it works); "" hides it.</summary>
+	public void ShowNote( string text, bool error )
+	{
+		_note.Text = text ?? "";
+		_note.SetClass( "hidden", string.IsNullOrEmpty( text ) );
+		_note.SetClass( "error", error );
+	}
+
+	/// <summary>Enables the title bar's Save, or disables it with the reason as its tooltip.</summary>
+	public void SetSaveEnabled( bool enabled, string reason ) => _save.SetEnabled( enabled, reason );
+
+	/// <summary>Whether it covers the whole screen.</summary>
+	public bool IsMaximised => _frame.Maximised;
+
+	/// <summary>Maximised, or back to where it was (as a double-click on the title bar does); kept.</summary>
+	public void ToggleMaximised()
+	{
+		_frame.ToggleMaximised();
+		UseFrame();
+		SaveFrame();
+		if ( IsOpen ) _code.Focus();
+	}
+
+	/// <summary>Moves the window's top-left corner to (<paramref name="left"/>, <paramref name="top"/>) in the UI's units, held whole on screen; kept.</summary>
+	public void MoveTo( float left, float top )
+	{
+		_frame.Grab();
+		_frame.MoveBy( left - _frame.Left, top - _frame.Top, _screenWidth, _screenHeight );
+		UseFrame();
+		SaveFrame();
+	}
+
+	/// <summary>Sizes the window from its bottom-right corner to <paramref name="width"/> × <paramref name="height"/> UI units (held to the least size and the screen); kept.</summary>
+	public void SizeTo( float width, float height )
+	{
+		_frame.Grab();
+		_frame.SizeBy( width - _frame.Width, height - _frame.Height, 1, 1, _screenWidth, _screenHeight );
+		UseFrame();
+		SaveFrame();
+	}
+
+	/// <summary>
+	/// Where your character should stand (screen pixels, as the menu's boxes): the middle of the wider free side beside
+	/// the window, from <paramref name="from"/> (the right of the menu's buttons) to the screen's right edge.
+	/// </summary>
+	public float FreeMiddle( float from )
+	{
+		var scale = MathF.Max( ScaleToScreen, 0.01f );
+		var origin = Parent is not null ? Parent.Box.Rect.Left : 0f;
+		return origin + _frame.FreeMiddle( (from - origin) / scale, _screenWidth ) * scale;
+	}
+
+	/// <summary>A grip's drag starts (<see cref="PicassoCodeEditorGrip"/>).</summary>
+	public void GripStarted()
+	{
+		_frame.Grab();
+		AddClass( "dragging" );
+	}
+
+	/// <summary>A grip was dragged (<paramref name="dx"/>, <paramref name="dy"/>) UI units since it started: the title bar moves the window, an edge or corner sizes it.</summary>
+	public void GripMoved( PicassoCodeEditorGrip grip, float dx, float dy )
+	{
+		if ( grip.Sideways == 0 && grip.Upwards == 0 ) _frame.MoveBy( dx, dy, _screenWidth, _screenHeight );
+		else _frame.SizeBy( dx, dy, grip.Sideways, grip.Upwards, _screenWidth, _screenHeight );
+		UseFrame();
+	}
+
+	/// <summary>A grip's drag ended: the place is kept, the keyboard goes back to the code.</summary>
+	public void GripEnded()
+	{
+		RemoveClass( "dragging" );
+		SaveFrame();
+		if ( IsOpen ) _code.Focus();
+	}
+
+	// The screen in the UI's units (the window's parent covers it) and the side its host keeps clear (the menu's
+	// wordmark, "Go back" and section rail, as PicassoWindow does); a change (another resolution, the rail growing)
+	// fits the window again
+	void FitToScreen()
+	{
+		var scale = MathF.Max( ScaleToScreen, 0.01f );
+		var size = Parent is not null ? Parent.Box.Rect.Size : Vector2.Zero;
+		if ( size.x <= 0f || size.y <= 0f ) size = Screen.Size;
+		var width = size.x / scale;
+		var height = size.y / scale;
+		var clear = ClearLeft( scale );
+		if ( width == _screenWidth && height == _screenHeight && clear == _clearLeft ) return;
+		_screenWidth = width;
+		_screenHeight = height;
+		_clearLeft = clear;
+		_frame.KeepClearLeft( clear );
+		_frame.Fit( width, height );
+		UseFrame();
+	}
+
+	// The host's clear side in UI units from the parent's left (0 with none), rounded so layout jitter refits nothing
+	float ClearLeft( float scale )
+	{
+		if ( _area is null ) _area = PicassoWindowArea.For( this );
+		if ( _area is null ) return 0f;
+		var origin = Parent is not null ? Parent.Box.Rect.Left : 0f;
+		return MathF.Max( MathF.Round( (_area() - origin) / scale ), 0f );
+	}
+
+	// The frame on screen: its place and size, or the whole screen when maximised
+	void UseFrame()
+	{
+		var maximised = _frame.Maximised;
+		SetClass( "maximised", maximised );
+		var area = _frame.AreaLeft( _screenWidth );
+		Style.Left = Sandbox.UI.Length.Pixels( maximised ? area : _frame.Left );
+		Style.Top = Sandbox.UI.Length.Pixels( maximised ? 0f : _frame.Top );
+		Style.Width = Sandbox.UI.Length.Pixels( maximised ? _screenWidth - area : _frame.Width );
+		Style.Height = Sandbox.UI.Length.Pixels( maximised ? _screenHeight : _frame.Height );
+		if ( _maximise.Active != maximised )
+		{
+			_maximise.Active = maximised;
+			_maximise.Rename( maximised ? "Restore (double-click the title bar)" : "Maximise (double-click the title bar)" );
+		}
+		// The swatches and popups follow the text's new place
+		_placeFrames = Math.Max( _placeFrames, 3 );
+	}
+
+	static PicassoCodeEditorFrame LoadFrame()
+	{
+		try
+		{
+			if ( FileSystem.Data.FileExists( FramePath ) )
+			{
+				var loaded = Json.Deserialize<PicassoCodeEditorFrame>( FileSystem.Data.ReadAllText( FramePath ) );
+				if ( loaded is not null ) return loaded;
+			}
+		}
+		catch ( System.Exception e )
+		{
+			Log.Warning( "Picasso: couldn't read " + FramePath + ": " + e.Message );
+		}
+		return new PicassoCodeEditorFrame();
+	}
+
+	void SaveFrame()
+	{
+		FileSystem.Data.CreateDirectory( "picasso" );
+		FileSystem.Data.WriteAllText( FramePath, Json.Serialize( _frame ) );
+	}
+
+	// The reference pane: the tool marked while it shows, the code's overlays placed again for the narrower code
+	void ShowReferenceState()
+	{
+		var open = Reference.IsOpen;
+		if ( open == _referenceShown ) return;
+		_referenceShown = open;
+		_referenceButton.Active = open;
+		SetClass( "with-reference", open );
+		_placeFrames = Math.Max( _placeFrames, 3 );
+		// Kept for the next opening, while code is open (closing the window hides it without forgetting)
+		if ( IsOpen && _frame.ReferenceOpen != open )
+		{
+			_frame.ReferenceOpen = open;
+			SaveFrame();
+		}
+	}
+
+	/// <summary>Turns the authoring overlay over your own effects on or off (drawn only while this window is open; never for others).</summary>
+	public void ToggleOverlay()
+	{
+		var world = _effects.Scene.GetSystem<PicassoFxWorldSystem>();
+		if ( world is null ) return;
+		world.OverlayOn = !world.OverlayOn;
+		_overlayButton.Active = world.OverlayOn;
+	}
+
+	/// <summary>
+	/// Opens the reference pane (at the caret's word, else where it was), or closes it. With no code open the window
+	/// shows the reference alone, and goes when the reference is closed.
+	/// </summary>
+	public void ToggleReference()
+	{
+		if ( Reference.IsOpen )
+		{
+			Reference.Hide();
+			return;
+		}
+
+		if ( !IsOpen )
+		{
+			_kind.Text = "Reference";
+			_kind.SetClass( "hidden", false );
+			SetClass( "reference-only", true );
+			_frame = LoadFrame();
+			_screenWidth = -1f;
+			FitToScreen();
+			SetClass( "hidden", false );
+			Reference.Open( null );
+			return;
+		}
+
+		OpenReferenceAtCaret();
+	}
+
+	/// <summary>
+	/// Keeps what is typed (the green Save, Ctrl+S): an effect's script and name go into the library; a document's owner
+	/// is told (<see cref="PicassoCodeDocument.Save"/>) and calls <see cref="MarkSaved"/> once it kept it.
+	/// </summary>
+	public void Save()
+	{
+		if ( !IsOpen ) return;
+		var text = _code.Source;
+		if ( text != _source ) TextChanged( text );
+		_pending = true;
+		Settle();
+		Compile();
+		if ( _document is not null )
+		{
+			if ( _document.Save is not null ) _document.Save.Invoke( _source );
+			return;
+		}
+
+		_effects.SetSource( _index, _source );
+		if ( PicassoEffectLibrary.CleanName( _nameText ) != _effects.EffectName( _index ) ) _effects.Rename( _index, _nameText );
+		MarkSaved();
+		_printed.Text = "Saved";
+	}
+
+	/// <summary>What is typed now counts as saved: the Save icon goes (a document's owner calls it when its Save kept the text).</summary>
+	public void MarkSaved()
+	{
+		_savedSource = _code.Source;
+		_savedName = _nameText;
+		_dirty = false;
+	}
 
 	public override void Tick()
 	{
 		base.Tick();
-		if ( !IsOpen ) return;
+		if ( !IsOpen )
+		{
+			// The reference alone: the window follows the screen, and goes with the reference
+			if ( !HasClass( "reference-only" ) ) return;
+			FitToScreen();
+			ShowReferenceState();
+			if ( Reference.IsOpen ) return;
+			SetClass( "reference-only", false );
+			SetClass( "hidden", true );
+			return;
+		}
+
+		FitToScreen();
 
 		// The library may have changed under it (a delete): find the effect again by id
 		if ( _document is null )
@@ -408,19 +843,26 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 		var text = _code.Source;
 		if ( text != _source ) TextChanged( text );
+		if ( _reread && RealTime.Now - _changedAt > RereadDelaySeconds ) Analyse();
+		if ( _code.Folds.FoldVersion != _foldsSeen ) FoldsChanged();
 
 		var name = _name.Text ?? "";
 		if ( name != _nameText )
 		{
 			_nameText = name;
-			_pending = true;
-			_changedAt = RealTime.Now;
+			_dirty = _source != _savedSource || _nameText != _savedName;
 		}
 
 		if ( _pending && RealTime.Now - _changedAt > CompileDelaySeconds )
 		{
-			SaveNow();
+			Settle();
 			Compile();
+		}
+
+		if ( _dirty != _dirtyShown )
+		{
+			_dirtyShown = _dirty;
+			_save.SetClass( "hidden", !_dirty );
 		}
 
 		TickCaret();
@@ -433,17 +875,16 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		if ( (_findMode == "find" || _findMode == "replace") && _findEntry.Source != _query ) Search();
 		TickHover();
 		ShowRun();
-		if ( _code.CanUndo != _canUndo )
+		if ( _code.HasUndo != _canUndo )
 		{
-			_canUndo = _code.CanUndo;
+			_canUndo = _code.HasUndo;
 			_undo.SetEnabled( _canUndo, "Nothing to undo" );
 		}
-		if ( _code.CanRedo != _canRedo )
+		if ( _code.HasRedo != _canRedo )
 		{
-			_canRedo = _code.CanRedo;
+			_canRedo = _code.HasRedo;
 			_redo.SetEnabled( _canRedo, "Nothing to redo" );
 		}
-		ShowChip();
 		var light = InLightTheme();
 		if ( light != _light )
 		{
@@ -452,21 +893,8 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 			_restyle = true;
 		}
 		if ( _restyle ) Restyle();
-		// Widened, it stops short of the reference sheet while that is open
-		SetClass( "beside-reference", _wide && Reference.IsOpen );
+		ShowReferenceState();
 		TickOverlays();
-	}
-
-	// The status chip: Compiling… while a change waits, Error while there is a mistake, else OK
-	void ShowChip()
-	{
-		var chip = _pending ? "Compiling…" : _errorOffset >= 0 || !_compiles ? "Error" : "OK";
-		if ( chip == _chipShown ) return;
-		_chipShown = chip;
-		_chip.Text = chip;
-		_chip.SetClass( "compiling", _pending );
-		_chip.SetClass( "error", chip == "Error" );
-		_chip.SetClass( "ok", chip == "OK" );
 	}
 
 	// Whether the menu around it shows the light theme
@@ -496,44 +924,68 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 		// Completion follows typing (one character more), not undo, replace or a picked colour
 		var typed = text.Length == _source.Length + 1;
+		var was = _source;
 		_source = text;
 		_pending = true;
 		_changedAt = RealTime.Now;
+		_dirty = _source != _savedSource || _nameText != _savedName;
 		_errorOffset = -1;
-		Analyse();
+		Follow( was, text );
+		_hoverMouse = new Vector2( -1f, -1f );
 		Numbers();
 		if ( _findMode == "find" || _findMode == "replace" ) Search();
 		_assist = typed;
 		if ( !typed ) CloseCompletion();
 		HideHover();
 		_placeFrames = 3;
+		_clampFrames = 3;
 	}
 
-	// The tolerant read of the text: tokens, declarations, colours by kind, colour literals
-	void Analyse()
+	// An edit, followed without reading the text: colours, folds and colour literals after it move, the ones it falls in
+	// stretch; the full read comes RereadDelaySeconds after the last key
+	void Follow( string was, string now )
 	{
-		_lexer.Read( _source );
-		_outline.Read( _source, _lexer.Tokens );
-		_classes = _highlighter.Classify( _source, _lexer );
-		_colours = _colourFinder.Find( _lexer.Tokens );
+		var most = Math.Min( was.Length, now.Length );
+		var suffix = PicassoCodeFoldView.CommonSuffix( was, now, most );
+		var start = PicassoCodeFoldView.CommonPrefix( was, now, most - suffix );
+		var oldEnd = was.Length - suffix;
+		var newEnd = now.Length - suffix;
+		var delta = newEnd - oldEnd;
+		_runs.Shift( start, oldEnd, newEnd );
+		foreach ( var region in _regions )
+		{
+			if ( oldEnd <= region.Start )
+			{
+				region.Start += delta;
+				region.End += delta;
+			}
+			else if ( start < region.End ) region.End = Math.Max( region.Start, region.End + delta );
+		}
+		foreach ( var literal in _colours ) if ( literal.Start >= oldEnd ) literal.Start += delta;
+		_reread = true;
 		_restyle = true;
 	}
 
-	void SaveNow()
+	// The tolerant read of the text: tokens, declarations, colours by kind, colour literals, the parts that fold
+	void Analyse()
 	{
-		if ( _document is not null )
-		{
-			// A document is told its text (its live preview); saving is its own Save
-			if ( !_pending ) return;
-			_pending = false;
-			if ( _document.Changed is not null ) _document.Changed.Invoke( _source );
-			return;
-		}
+		_reread = false;
+		_lexer.Read( _source );
+		_outline.Read( _source, _lexer.Tokens );
+		_runs = _highlighter.Runs( _source, _lexer );
+		_colours = _colourFinder.Find( _lexer.Tokens );
+		_regions = PicassoCodeFolds.Find( _source, _lexer.Tokens, _lexer.CommentStarts, _lexer.CommentLengths );
+		_code.Regions = _regions;
+		_restyle = true;
+		_placeFrames = Math.Max( _placeFrames, 2 );
+	}
 
-		if ( !_pending || _index < 0 ) return;
+	// Told the text 0.4 s after the last change: a document's live preview (an effect's is its compile); nothing is saved
+	void Settle()
+	{
+		if ( !_pending ) return;
 		_pending = false;
-		_effects.SetSource( _index, _source );
-		if ( PicassoEffectLibrary.CleanName( _nameText ) != _effects.EffectName( _index ) ) _effects.Rename( _index, _nameText );
+		if ( _document is not null && _document.Changed is not null ) _document.Changed.Invoke( _source );
 	}
 
 	// Compiles what is typed; a good script replaces the preview on the character. A document is checked by its owner
@@ -544,7 +996,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 			var check = _document.Check;
 			var mistake = check is null ? null : check.Invoke( _source );
 			_compiles = mistake is null;
-			if ( mistake is null ) ClearError( "No mistakes" );
+			if ( mistake is null ) ClearError();
 			else MarkError( mistake.Line, mistake.Column, mistake.Message, $"Line {mistake.Line}:{mistake.Column}  {mistake.Message}" );
 			return;
 		}
@@ -584,13 +1036,14 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_restyle = true;
 	}
 
-	void ClearError( string status )
+	// No mistake: the underline goes and the footer says nothing
+	void ClearError()
 	{
 		if ( _errorOffset >= 0 ) _restyle = true;
 		_errorOffset = -1;
 		_errorLine = 0;
 		_errorText = "";
-		Say( status, false );
+		Say( "", false );
 	}
 
 	void JumpToError()
@@ -603,7 +1056,11 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	void ShowRun()
 	{
 		var most = _document is not null && _document.MostLength > 0 ? _document.MostLength : PicassoFxCompiler.MaxSourceLength;
-		_size.Text = $"{Kilobytes( _source.Length )} of {most / 1024} KB";
+		if ( _source.Length != _sizeShown )
+		{
+			_sizeShown = _source.Length;
+			_size.Text = $"{Kilobytes( _source.Length )} of {most / 1024} KB";
+		}
 		_size.SetClass( "over", _source.Length > most );
 		if ( _document is not null ) return;
 		var run = _effects.Preview;
@@ -613,12 +1070,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		{
 			if ( _errorLine != run.ErrorLine || _errorText != run.Error ) MarkError( run.ErrorLine, 0, run.Error, $"Line {run.ErrorLine}  {run.Error}" );
 		}
-		else
-		{
-			var layers = run.Effect.Layers.Count;
-			var shapes = run.Effect.Shapes.Count;
-			ClearError( $"Runs: {layers} layer{(layers == 1 ? "" : "s")}" + (shapes > 0 ? $", {shapes} shape{(shapes == 1 ? "" : "s")}" : "") );
-		}
+		else ClearError();
 
 		var printed = run.Printed;
 		if ( printed.Count > 0 ) _printed.Text = "Print: " + printed[printed.Count - 1];
@@ -638,20 +1090,15 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_status.SetClass( "error", isError );
 	}
 
-	// One number per line in the gutter, rebuilt only when the count changes
+	// One true number per shown line in the gutter (folded lines skipped), rebuilt only when the shown lines or the folds change
 	void Numbers()
 	{
-		var count = PicassoFxCodeText.LineCount( _source );
-		if ( count == _lines ) return;
+		var view = _code.Folds;
+		var count = view.ShownLines();
+		if ( count == _lines && view.FoldVersion == _numbersVersion ) return;
 		_lines = count;
-		var text = new System.Text.StringBuilder();
-		for ( int i = 1; i <= count; i++ )
-		{
-			if ( i > 1 ) text.Append( '\n' );
-			text.Append( i );
-		}
-
-		_numbers.Text = text.ToString();
+		_numbersVersion = view.FoldVersion;
+		_numbers.Text = view.LineNumbers();
 	}
 
 	// ---- The caret: its place, the bracket it is at, the signature of its word
@@ -661,7 +1108,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		var caret = _code.CaretAt;
 		if ( caret == _lastCaret ) return;
 		_lastCaret = caret;
-		_position.Text = $"Ln {PicassoFxCodeText.LineOf( _source, caret )}, Col {PicassoFxCodeText.ColumnOf( _source, caret )}";
+		_position.Text = $"Ln {PicassoCodeFolds.Breaks( _source, 0, Math.Clamp( caret, 0, _source.Length ) ) + 1}, Col {PicassoFxCodeText.ColumnOf( _source, caret )}";
 
 		var bracket = PicassoFxCodeText.MatchingBracket( _source, caret );
 		var at = bracket < 0 ? -1 : caret < _source.Length && "(){}[]".IndexOf( _source[caret] ) >= 0 ? caret : caret - 1;
@@ -675,11 +1122,12 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		if ( _items.Count > 0 && (caret < _wordStart || caret > PicassoFxCodeText.WordEnd( _source, _wordStart )) ) CloseCompletion();
 
 		var entry = _completer.DocAt( _source, caret > 0 && !PicassoFxCodeText.IsWordCharacter( caret < _source.Length ? _source[caret] : ' ' ) ? caret - 1 : caret );
-		var doc = entry is null ? "" : entry.Signature + "  —  " + entry.Summary;
+		var doc = entry is null ? "" : entry.Signature + ": " + entry.Summary;
 		if ( doc != _shownCaretDoc )
 		{
 			_shownCaretDoc = doc;
 			_caretDoc.Text = doc;
+			_caretDoc.SetClass( "hidden", doc == "" );
 		}
 
 		ShowSignature();
@@ -687,38 +1135,140 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	// ---- Colours
 
+	// Colours only the shown text in sight and PaintMargin characters each side (nothing folded away is touched), the
+	// mistake, find matches and the matching brackets over them; a chip shows what is inside its fold
 	void Restyle()
 	{
 		_restyle = false;
-		var length = Math.Min( _classes.Length, _source.Length );
-		var keys = new int[length];
-		for ( int i = 0; i < length; i++ ) keys[i] = _classes[i];
-
-		if ( _errorOffset >= 0 )
+		var view = _code.Folds;
+		var shownLength = view.Display.Length;
+		var from = 0;
+		var to = shownLength;
+		if ( shownLength > PaintMargin * 2 )
 		{
-			var end = Math.Min( length, _errorOffset + _errorLength );
-			for ( int i = _errorOffset; i < end; i++ ) keys[i] |= PicassoCodeEntry.ErrorBit;
+			var top = VisibleShown( true );
+			var bottom = VisibleShown( false );
+			if ( top < 0 || bottom < 0 )
+			{
+				top = view.ToDisplay( Math.Clamp( _code.CaretAt, 0, _source.Length ) );
+				bottom = top;
+			}
+			from = Math.Max( 0, top - PaintMargin );
+			to = Math.Min( shownLength, bottom + PaintMargin );
 		}
 
+		_paintFrom = from;
+		_paintTo = to;
+		var marks = new List<int>();
+		if ( _errorOffset >= 0 )
+		{
+			marks.Add( _errorOffset );
+			marks.Add( PicassoCodeEntry.ErrorBit );
+		}
 		if ( _query.Length > 0 )
 		{
 			for ( int m = 0; m < _matches.Count; m++ )
 			{
-				var bit = m == _match ? PicassoCodeEntry.CurrentBit : PicassoCodeEntry.MatchBit;
-				var end = Math.Min( length, _matches[m] + _query.Length );
-				for ( int i = _matches[m]; i < end; i++ ) keys[i] |= bit;
+				marks.Add( _matches[m] );
+				marks.Add( m == _match ? PicassoCodeEntry.CurrentBit : PicassoCodeEntry.MatchBit );
 			}
 		}
 
-		if ( _bracketA >= 0 && _bracketA < length ) keys[_bracketA] |= PicassoCodeEntry.CurrentBit;
-		if ( _bracketB >= 0 && _bracketB < length ) keys[_bracketB] |= PicassoCodeEntry.CurrentBit;
-		_code.Paint( keys );
+		var keys = view.WindowKeys( _runs, from, to, PicassoCodeEntry.ChipKind, marks );
+		if ( _errorOffset >= 0 ) Mark( keys, from, _errorOffset, _errorOffset + _errorLength, PicassoCodeEntry.ErrorBit );
+		if ( _query.Length > 0 )
+			for ( int m = 0; m < _matches.Count; m++ )
+				Mark( keys, from, _matches[m], _matches[m] + _query.Length, m == _match ? PicassoCodeEntry.CurrentBit : PicassoCodeEntry.MatchBit );
+		if ( _bracketA >= 0 ) Mark( keys, from, _bracketA, _bracketA + 1, PicassoCodeEntry.CurrentBit );
+		if ( _bracketB >= 0 ) Mark( keys, from, _bracketB, _bracketB + 1, PicassoCodeEntry.CurrentBit );
+		_code.Paint( keys, from );
+	}
+
+	// Full places <paramref name="start"/> to <paramref name="end"/> take <paramref name="bit"/> where they show inside the painted keys (a folded one marks its chip instead)
+	void Mark( int[] keys, int from, int start, int end, int bit )
+	{
+		var view = _code.Folds;
+		if ( view.IsHidden( start ) ) return;
+		var a = Math.Max( view.ToDisplay( start ), from );
+		var b = Math.Min( view.ToDisplay( Math.Min( end, _source.Length ) ), from + keys.Length );
+		for ( int i = a; i < b; i++ ) keys[i - from] |= bit;
+	}
+
+	// The shown place at the top (or bottom) of the code in sight; -1 before it is laid out
+	int VisibleShown( bool top )
+	{
+		var box = _code.Box.Rect;
+		if ( box.Height <= 0f ) return -1;
+		return _code.ShownOffsetAt( new Vector2( box.Left + 24f, top ? box.Top + 2f : box.Bottom - 2f ) );
+	}
+
+	// After edits and folds: the sideways scroll held to the widest shown line, with the caret's column in sight
+	void ClampScroll( float scale )
+	{
+		var box = _code.Box.Rect;
+		if ( box.Width <= 0f ) return;
+		var most = MathF.Max( 0f, _code.TextWidth + 28f * scale - box.Width );
+		var x = Math.Clamp( _code.ScrollOffset.x, 0f, most );
+		var caret = _code.RectAt( _code.CaretAt );
+		if ( caret.Height > 0f )
+		{
+			var left = box.Left + 10f * scale;
+			var right = box.Right - 18f * scale;
+			if ( caret.Left < left ) x -= left - caret.Left;
+			else if ( caret.Right > right ) x += caret.Right - right;
+			x = Math.Clamp( x, 0f, most );
+		}
+		if ( x != _code.ScrollOffset.x ) _code.ScrollOffset = new Vector2( x, _code.ScrollOffset.y );
+	}
+
+	// What is folded, in words: "4 data parts, 1 block folded" ("Nothing is folded")
+	string FoldedSummary()
+	{
+		var data = 0;
+		var blocks = 0;
+		var sections = 0;
+		foreach ( var fold in _code.Folds.Folded )
+		{
+			if ( fold.Kind == PicassoCodeFold.KindData ) data++;
+			else if ( fold.Kind == PicassoCodeFold.KindBlock ) blocks++;
+			else sections++;
+		}
+		var parts = new List<string>();
+		if ( data > 0 ) parts.Add( data == 1 ? "1 data part" : data + " data parts" );
+		if ( blocks > 0 ) parts.Add( blocks == 1 ? "1 block" : blocks + " blocks" );
+		if ( sections > 0 ) parts.Add( sections == 1 ? "1 section" : sections + " sections" );
+		return parts.Count == 0 ? "Nothing is folded" : string.Join( ", ", parts ) + " folded";
 	}
 
 	// ---- Keys
 
 	bool CodeKey( string key )
 	{
+		// Ctrl+K started a chord: Ctrl+0 folds all data, Ctrl+J unfolds all (anything else ends it)
+		if ( _chord )
+		{
+			_chord = false;
+			switch ( key )
+			{
+				case "ctrl+0":
+				case "ctrl+pad_0":
+				case "ctrl+kp_0":
+				case "0":
+					FoldAllData();
+					return true;
+				case "ctrl+j":
+				case "j":
+					UnfoldAll();
+					return true;
+			}
+		}
+
+		if ( key == "ctrl+k" )
+		{
+			_chord = true;
+			return true;
+		}
+
 		if ( _items.Count > 0 )
 		{
 			switch ( key )
@@ -742,6 +1292,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 					Accept( _picked );
 					return true;
 				case "escape":
+				case "onescape":
 					CloseCompletion();
 					return true;
 			}
@@ -767,22 +1318,49 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 				FormatSource();
 				return true;
 			case "ctrl+s":
-				_pending = true;
-				SaveNow();
-				Compile();
-				if ( _document is not null && _document.Save is not null ) _document.Save.Invoke( _source );
+				Save();
+				return true;
+			case "ctrl+=":
+			case "ctrl+equal":
+			case "ctrl+equals":
+			case "ctrl+shift+=":
+			case "ctrl+shift+equal":
+			case "ctrl+shift+equals":
+			case "ctrl+plus":
+			case "ctrl+pad_plus":
+			case "ctrl+kp_plus":
+				Zoom( 1 );
+				return true;
+			case "ctrl+-":
+			case "ctrl+minus":
+			case "ctrl+pad_minus":
+			case "ctrl+kp_minus":
+				Zoom( -1 );
+				return true;
+			case "ctrl+0":
+			case "ctrl+pad_0":
+			case "ctrl+kp_0":
+				Zoom( 0 );
+				return true;
+			case "ctrl+shift+lbracket":
+			case "ctrl+shift+[":
+			case "ctrl+shift+{":
+				FoldHere();
+				return true;
+			case "ctrl+shift+rbracket":
+			case "ctrl+shift+]":
+			case "ctrl+shift+}":
+				UnfoldHere();
 				return true;
 			case "escape":
-				if ( _hoverShown || _picking >= 0 || _signature.HasClass( "shown" ) || _findMode != "" )
-				{
-					HideHover();
-					ClosePicker();
-					_signature.SetClass( "shown", false );
-					if ( _findMode != "" ) CloseFind();
-					return true;
-				}
-
-				return false;
+			case "onescape":
+				// The editor's own things first; with none open the menu's Go back gets the Escape (the reference first)
+				if ( !_hoverShown && _picking < 0 && !_signature.HasClass( "shown" ) && _findMode == "" ) return false;
+				HideHover();
+				ClosePicker();
+				_signature.SetClass( "shown", false );
+				if ( _findMode != "" ) CloseFind();
+				return true;
 		}
 
 		return false;
@@ -790,13 +1368,13 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void UndoEdit()
 	{
-		_code.Undo();
+		_code.UndoStep();
 		_code.Focus();
 	}
 
 	void RedoEdit()
 	{
-		_code.Redo();
+		_code.RedoStep();
 		_code.Focus();
 	}
 
@@ -833,16 +1411,6 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_code.Focus();
 	}
 
-	// Widened over the screen's left, or back beside the page
-	void ToggleWide()
-	{
-		_wide = !_wide;
-		SetClass( "wide", _wide );
-		_widen.Active = _wide;
-		_widen.Rename( _wide ? "Narrow" : "Widen" );
-		_placeFrames = Math.Max( _placeFrames, 3 );
-	}
-
 	// ---- Completion and signature help
 
 	// After an edit: completion follows the word being typed (not in comments or texts)
@@ -850,7 +1418,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	{
 		var caret = _code.CaretAt;
 		var before = caret > 0 && caret <= _source.Length ? _source[caret - 1] : ' ';
-		var inside = caret > 0 && caret - 1 < _classes.Length ? _classes[caret - 1] : PicassoFxHighlighter.Plain;
+		var inside = caret > 0 ? _runs.ClassAt( caret - 1 ) : PicassoFxHighlighter.Plain;
 		if ( inside == PicassoFxHighlighter.Comment || inside == PicassoFxHighlighter.Text ) CloseCompletion();
 		else if ( PicassoFxCodeText.IsWordCharacter( before ) || before == '.' ) ShowCompletions( false );
 		else CloseCompletion();
@@ -967,7 +1535,18 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void TickHover()
 	{
-		var at = _code.HasHovered ? _code.OffsetAt( Mouse.Position ) : -1;
+		// Looked up only when the mouse moved (or the text changed under it): an idle tick asks the text nothing
+		var at = -1;
+		if ( _code.HasHovered )
+		{
+			var mouse = Mouse.Position;
+			if ( mouse != _hoverMouse )
+			{
+				_hoverMouse = mouse;
+				at = _code.OffsetAt( mouse );
+			}
+			else at = _hoverAt;
+		}
 		if ( at != _hoverAt )
 		{
 			_hoverAt = at;
@@ -991,6 +1570,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void ShowHover( int at )
 	{
+		if ( _reread ) Analyse();
 		var start = PicassoFxCodeText.WordStart( _source, at );
 		var end = PicassoFxCodeText.WordEnd( _source, at );
 		var title = "";
@@ -1007,7 +1587,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		}
 		else
 		{
-			var kind = at < _classes.Length ? _classes[at] : PicassoFxHighlighter.Plain;
+			var kind = _runs.ClassAt( at );
 			if ( end <= start || kind == PicassoFxHighlighter.Comment || kind == PicassoFxHighlighter.Text || kind == PicassoFxHighlighter.Number ) return;
 			var word = _source.Substring( start, end - start );
 			var afterDot = start > 0 && _source[start - 1] == '.';
@@ -1062,6 +1642,8 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void OpenReference( string key )
 	{
+		if ( key == "" && _referenceHome != "" ) key = _referenceHome;
+		_referenceHome = "";
 		Reference.Open( key == "" ? null : key );
 	}
 
@@ -1069,6 +1651,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void GoToDefinition( int at )
 	{
+		if ( _reread ) Analyse();
 		var start = PicassoFxCodeText.WordStart( _source, at );
 		var end = PicassoFxCodeText.WordEnd( _source, at );
 		if ( end <= start ) return;
@@ -1169,6 +1752,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 				FindNext( 1 );
 				return true;
 			case "escape":
+			case "onescape":
 				CloseFind();
 				return true;
 			case "ctrl+h":
@@ -1188,6 +1772,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 				ReplaceOne();
 				return true;
 			case "escape":
+			case "onescape":
 				CloseFind();
 				return true;
 		}
@@ -1304,27 +1889,28 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_goToLine = Math.Max( 1, line );
 	}
 
-	// The caret to a line's start, that line scrolled to the top (as far as the text allows)
+	// The caret to a line's start, that line scrolled to the top (as far as the text allows; a fold it is in unfolds)
 	void ShowLine( int line )
 	{
-		line = Math.Clamp( line, 1, PicassoFxCodeText.LineCount( _source ) );
+		line = Math.Clamp( line, 1, PicassoCodeFolds.Breaks( _source, 0, _source.Length ) + 1 );
 		var at = PicassoFxCodeText.OffsetOfLine( _source, line );
 		JumpTo( at, at );
 		var height = LineHeight();
 		if ( height <= 0f ) return;
-		_code.ScrollOffset = new Vector2( _code.ScrollOffset.x, (line - 1) * height );
+		_code.ScrollOffset = new Vector2( _code.ScrollOffset.x, _code.Folds.ShownLineOf( at ) * height );
 	}
 
-	// One line's height on screen (pixels), measured over the whole text from its first character to its last (a caret
-	// at a line's start can draw at the end of the line before); 0 before the text is laid out or with one line
+	// One shown line's height on screen (pixels), measured over the shown text from its first character to its last (a
+	// caret at a line's start can draw at the end of the line before); 0 before the text is laid out or with one line
 	float LineHeight()
 	{
-		var last = _source.Length - 1;
-		while ( last > 0 && _source[last] == '\n' ) last--;
-		var lines = last > 0 ? PicassoFxCodeText.LineOf( _source, last ) : 1;
+		var shown = _code.Folds.Display;
+		var last = shown.Length - 1;
+		while ( last > 0 && shown[last] == '\n' ) last--;
+		var lines = last > 0 ? PicassoCodeFolds.Breaks( shown, 0, last ) + 1 : 1;
 		if ( lines < 2 ) return 0f;
 		var first = _code.RectAt( 0 );
-		var end = _code.RectAt( last );
+		var end = _code.RectAt( _code.Folds.ToFull( last, false ) );
 		if ( first.Height <= 0f || end.Height <= 0f ) return 0f;
 		return (end.Top - first.Top) / (lines - 1);
 	}
@@ -1388,9 +1974,23 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		{
 			_placedScroll = scroll;
 			_placeFrames = Math.Max( _placeFrames, 1 );
+			// Scrolled past what was painted: paint the lines now in sight
+			if ( _paintFrom > 0 || _paintTo < _code.Folds.Display.Length )
+			{
+				var top = VisibleShown( true );
+				var bottom = VisibleShown( false );
+				if ( (top >= 0 && top < _paintFrom) || bottom > _paintTo ) _restyle = true;
+			}
+		}
+
+		if ( _clampFrames > 0 )
+		{
+			_clampFrames--;
+			ClampScroll( scale );
 		}
 
 		_numbers.Style.Top = Sandbox.UI.Length.Pixels( -_code.ScrollOffset.y / scale );
+		KeepAnchor();
 		FitSwatches();
 		if ( _items.Count > 0 ) Place( _completion, _code.RectAt( _wordStart ), false );
 		if ( _signature.HasClass( "shown" ) ) Place( _signature, _code.RectAt( _code.CaretAt ), true );
@@ -1409,6 +2009,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		var origin = _body.Box.Rect.Position;
 		var visible = _code.Box.Rect;
 		for ( int i = 0; i < _colours.Count; i++ ) PlaceSwatch( _swatches[i], _colours[i], origin, visible, scale );
+		PlaceChevrons( origin, visible, scale );
 	}
 
 	// As many swatches as colour literals, made or let go of only when the count changes
@@ -1427,7 +2028,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 		while ( _swatches.Count > _colours.Count )
 		{
-			_swatches[_swatches.Count - 1].Delete( true );
+			_swatches[_swatches.Count - 1].Delete( false );
 			_swatches.RemoveAt( _swatches.Count - 1 );
 		}
 	}
@@ -1437,7 +2038,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	void PlaceSwatch( PicassoColourSwatch swatch, PicassoFxColourLiteral literal, Vector2 origin, Rect visible, float scale )
 	{
 		var rect = _code.RectAt( literal.Start );
-		var shows = rect.Height > 0f && rect.Top >= visible.Top && rect.Bottom <= visible.Bottom;
+		var shows = rect.Height > 0f && rect.Top >= visible.Top && rect.Bottom <= visible.Bottom && !_code.Folds.IsHidden( literal.Start );
 		swatch.SetClass( "hidden", !shows );
 		if ( !shows ) return;
 		swatch.Show( HexOf( literal ) );
@@ -1459,7 +2060,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	void PlaceError( float scale )
 	{
 		var shows = _errorOffset >= 0 && _errorText != "";
-		var rect = shows ? _code.RectAt( PicassoFxCodeText.LineEnd( _source, Math.Min( _errorOffset, _source.Length ) ) ) : new Rect( 0, 0, 0, 0 );
+		var rect = shows ? _code.RectAt( ShownLineEnd( Math.Min( _errorOffset, _source.Length ) ) ) : new Rect( 0, 0, 0, 0 );
 		var visible = _code.Box.Rect;
 		shows = shows && rect.Height > 0f && rect.Top >= visible.Top && rect.Bottom <= visible.Bottom;
 		_inlineError.SetClass( "shown", shows );
@@ -1503,5 +2104,195 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		if ( above && top < 0f ) top = (at.Bottom - origin.y) / scale + 2f;
 		popup.Style.Left = Sandbox.UI.Length.Pixels( left );
 		popup.Style.Top = Sandbox.UI.Length.Pixels( MathF.Max( 0f, top ) );
+	}
+
+	// The full place of the end of the shown line <paramref name="at"/> is on (past a chip on it)
+	int ShownLineEnd( int at )
+	{
+		var view = _code.Folds;
+		var shown = view.ToDisplay( at );
+		var end = view.Display.IndexOf( '\n', shown );
+		return view.ToFull( end < 0 ? view.Display.Length : end, true );
+	}
+
+	// ---- Folding: the gutter's chevrons, the keys, the right-click menu, and what is folded kept per document
+
+	// The document's name for its kept folds: an effect's id, a document's title
+	string FoldDocument() => _document is null ? "effect:" + _id : "document:" + (_document.Title ?? "");
+
+	// On opening: what was folded in this document last time, and its data folded unless it was opened
+	void RestoreFolds()
+	{
+		var document = FoldDocument();
+		var system = PicassoMenuSystem.Current();
+		var foldedKeys = system is null ? null : system.FoldedKeys;
+		var openedKeys = system is null ? null : system.OpenedKeys;
+		var folded = foldedKeys is not null && foldedKeys.ContainsKey( document ) ? foldedKeys[document] : null;
+		var opened = openedKeys is not null && openedKeys.ContainsKey( document ) ? openedKeys[document] : null;
+		var folds = new List<PicassoCodeFold>();
+		foreach ( var region in _regions )
+		{
+			if ( folded is not null && folded.Contains( region.Key ) ) folds.Add( region );
+			else if ( region.Kind == PicassoCodeFold.KindData && (opened is null || !opened.Contains( region.Key )) ) folds.Add( region );
+		}
+		_code.FoldOnly( folds );
+		_foldsSeen = _code.Folds.FoldVersion;
+	}
+
+	// The folds changed (a key, a chevron, a chip, an edit into one): numbers, colours and overlays follow, and they are kept
+	void FoldsChanged()
+	{
+		_foldsSeen = _code.Folds.FoldVersion;
+		Numbers();
+		_restyle = true;
+		_placeFrames = Math.Max( _placeFrames, 3 );
+		_clampFrames = 3;
+		_printed.Text = FoldedSummary();
+		var folded = new HashSet<string>();
+		foreach ( var fold in _code.Folds.Folded ) folded.Add( fold.Key );
+		var opened = new HashSet<string>();
+		foreach ( var region in _regions )
+			if ( region.Kind == PicassoCodeFold.KindData && !folded.Contains( region.Key ) ) opened.Add( region.Key );
+		var document = FoldDocument();
+		var system = PicassoMenuSystem.Current();
+		if ( system is null ) return;
+		system.FoldedKeys[document] = folded;
+		system.OpenedKeys[document] = opened;
+	}
+
+	void FoldHere()
+	{
+		Anchor( _code.CaretAt );
+		if ( !_code.FoldAtCaret() ) _printed.Text = "Nothing to fold here";
+		_code.Focus();
+	}
+
+	void UnfoldHere()
+	{
+		Anchor( _code.CaretAt );
+		if ( !_code.UnfoldAtCaret() ) _printed.Text = "Nothing folded on this line";
+		_code.Focus();
+	}
+
+	void FoldAllData()
+	{
+		Anchor( _code.CaretAt );
+		var count = _code.FoldAllData();
+		_printed.Text = count == 0 ? "No more data to fold: " + FoldedSummary() : FoldedSummary();
+		_code.Focus();
+	}
+
+	void UnfoldAll()
+	{
+		Anchor( _code.CaretAt );
+		var count = _code.UnfoldAll();
+		_printed.Text = count == 0 ? "Nothing is folded" : "Unfolded everything";
+		_code.Focus();
+	}
+
+	// Keeps full place <paramref name="at"/>'s line where it stands on screen while the folds change (a few laid-out
+	// frames), so the chevron clicked stays under the pointer and a second click toggles the same part back
+	void Anchor( int at )
+	{
+		var rect = _code.RectAt( at );
+		if ( rect.Height <= 0f ) return;
+		_anchorAt = at;
+		_anchorTop = rect.Top;
+		_anchorFrames = 4;
+	}
+
+	void KeepAnchor()
+	{
+		if ( _anchorFrames <= 0 ) return;
+		_anchorFrames--;
+		var rect = _code.RectAt( Math.Min( _anchorAt, _source.Length ) );
+		if ( rect.Height <= 0f || rect.Top == _anchorTop ) return;
+		var y = MathF.Max( 0f, _code.ScrollOffset.y + rect.Top - _anchorTop );
+		_code.ScrollOffset = new Vector2( _code.ScrollOffset.x, y );
+		_placeFrames = Math.Max( _placeFrames, 2 );
+	}
+
+	// Right-click on the code: fold and unfold here, all data, everything
+	void FoldMenu()
+	{
+		var data = false;
+		foreach ( var region in _regions )
+			if ( region.Kind == PicassoCodeFold.KindData && _code.Folds.FoldedAt( region.Start, region.End ) is null ) data = true;
+		var folded = _code.Folds.Folded.Count > 0;
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		System.Action here = FoldHere;
+		System.Action open = UnfoldHere;
+		System.Action all = FoldAllData;
+		System.Action none = UnfoldAll;
+		menu.Add( "chevron-right", "Fold here", "Ctrl+Shift+[", _regions.Count > 0, "Nothing here folds", here );
+		menu.Add( "chevron-down", "Unfold here", "Ctrl+Shift+]", folded, "Nothing is folded", open );
+		menu.AddSeparator();
+		menu.Add( "chevron-right", "Fold all data", "Ctrl+K Ctrl+0", data, "No data to fold", all );
+		menu.Add( "chevron-down", "Unfold all", "Ctrl+K Ctrl+J", folded, "Nothing is folded", none );
+	}
+
+	// A chevron in the gutter beside each shown line that starts a part that folds: down while open, right while folded
+	// (the first part on a line); only the lines in sight get one
+	void PlaceChevrons( Vector2 origin, Rect visible, float scale )
+	{
+		var view = _code.Folds;
+		var top = _code.ShownOffsetAt( new Vector2( visible.Left + 24f, visible.Top + 2f ) );
+		var bottom = _code.ShownOffsetAt( new Vector2( visible.Left + 24f, visible.Bottom - 2f ) );
+		var from = top < 0 ? 0 : PicassoFxCodeText.LineStart( _source, view.ToFull( top, false ) );
+		var to = bottom < 0 ? _source.Length : PicassoFxCodeText.LineEnd( _source, view.ToFull( bottom, true ) );
+		var used = 0;
+		var lastTop = float.NaN;
+		foreach ( var region in _regions )
+		{
+			if ( region.Start < from ) continue;
+			if ( region.Start > to ) break;
+			if ( view.IsHidden( region.Start ) ) continue;
+			var rect = _code.RectAt( region.Start );
+			if ( rect.Height <= 0f || rect.Top < visible.Top || rect.Bottom > visible.Bottom || rect.Top == lastTop ) continue;
+			lastTop = rect.Top;
+			var chevron = Chevron( used );
+			_chevronFolds[used] = region;
+			used++;
+			var folded = view.FoldedAt( region.Start, region.End ) is not null;
+			if ( chevron.HasClass( "folded" ) != folded || chevron.HasClass( "hidden" ) )
+			{
+				chevron.SetClass( "folded", folded );
+				chevron.Tooltip = folded ? "Unfold (Ctrl+Shift+])" : "Fold (Ctrl+Shift+[)";
+			}
+			chevron.SetClass( "hidden", false );
+			chevron.Style.Top = Sandbox.UI.Length.Pixels( (rect.Top - origin.y) / scale + (rect.Height / scale - ChevronSize) / 2f );
+		}
+
+		for ( int i = used; i < _chevrons.Count; i++ ) _chevrons[i].SetClass( "hidden", true );
+	}
+
+	// The gutter's chevron number <paramref name="index"/>, made when first needed
+	Sandbox.UI.Panel Chevron( int index )
+	{
+		while ( _chevrons.Count <= index )
+		{
+			var chevron = _body.AddChild<Sandbox.UI.Panel>( "fold-mark" );
+			chevron.TooltipClass = "picasso-tooltip";
+			chevron.SetClass( "hidden", true );
+			var down = PicassoIcons.Add( chevron, "chevron-down" );
+			down.AddClass( "fold-open" );
+			var right = PicassoIcons.Add( chevron, "chevron-right" );
+			right.AddClass( "fold-shut" );
+			int which = _chevrons.Count;
+			System.Action toggle = () => ToggleChevron( which );
+			chevron.AddEventListener( "onclick", toggle );
+			_chevrons.Add( chevron );
+			_chevronFolds.Add( null );
+		}
+		return _chevrons[index];
+	}
+
+	void ToggleChevron( int which )
+	{
+		if ( which < 0 || which >= _chevronFolds.Count || _chevronFolds[which] is null ) return;
+		var fold = _chevronFolds[which];
+		Anchor( fold.Start );
+		_code.ToggleFold( fold );
+		_code.Focus();
 	}
 }

@@ -5,13 +5,13 @@
 /// keys, go to the open page first (see <see cref="World"/>); a right click that doesn't drag opens the 3D context
 /// menu at the cursor (<see cref="WorldMenu"/>).
 /// It keeps the keyboard while the menu is open: the engine then sends keys to it instead of the game, so your
-/// character stands still. Keys the page doesn't use: P closes the menu, 1–9 pick sections, Ctrl+F or / searches,
+/// character stands still. Keys the page doesn't use: the menu key (P unless changed, <see cref="PicassoMenuKeyBinding"/>)
+/// closes the menu, 1–9 pick sections, Ctrl+F or / searches,
 /// C opens appearance code, Home resets the camera; Ctrl+K opens the command palette whatever the page.
 /// Escape is the menu root's (it reaches the root from popups too).
 /// </summary>
 public sealed class PicassoMenuViewport : Sandbox.UI.Panel
 {
-	const string CloseKey = "p";
 	// A right press that moves further than this (screen pixels) is a drag, not a click
 	const float ClickSlop = 6f;
 
@@ -73,7 +73,8 @@ public sealed class PicassoMenuViewport : Sandbox.UI.Panel
 		if ( Typing() ) return;
 		if ( Offer( button, e.HasShift, e.HasCtrl, e.HasAlt ) ) return;
 
-		if ( button == CloseKey && !e.HasCtrl ) Close();
+		// The menu key closes the menu, ahead of what the key does here otherwise (a key bound to C, 1–9 or Home)
+		if ( button == PicassoMenuKeyBinding.Key() && !e.HasCtrl ) Close();
 		else if ( button == "c" && !e.HasCtrl && !e.HasAlt )
 		{
 			var code = Code;
@@ -85,10 +86,11 @@ public sealed class PicassoMenuViewport : Sandbox.UI.Panel
 			var search = Search;
 			if ( search is not null ) search();
 		}
-		else if ( !e.HasCtrl && !e.HasAlt && button.Length == 1 && button[0] >= '1' && button[0] <= '9' )
+		else if ( !e.HasCtrl && !e.HasAlt && button.Length == 1 && button[0] >= '0' && button[0] <= '9' )
 		{
+			// 1 to 9, and 0 for the tenth section
 			var number = Number;
-			if ( number is not null ) number( button[0] - '0' );
+			if ( number is not null ) number( button[0] == '0' ? 10 : button[0] - '0' );
 		}
 	}
 

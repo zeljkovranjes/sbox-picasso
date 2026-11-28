@@ -233,7 +233,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		PicassoColourPanel.OpenBelow( _colourField, start, preview, preview );
 	}
 
-	// Its parts as chips, made again when another cosmetic is shown; the picked one gold
+	// Its parts as chips, made again when another cosmetic is shown; the picked one underlined
 	void ShowParts( PicassoWornCosmetic on )
 	{
 		var key = _index + ":" + (on.Model is not null ? on.Model.ResourcePath : "");

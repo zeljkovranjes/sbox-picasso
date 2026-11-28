@@ -1,7 +1,8 @@
 /// <summary>
 /// Every item the Dresser offers: the stock clothing shipped with s&box (models/citizen_clothes), found on the mounted
 /// file system and loaded once, on first ask, sorted by shelf and then by name. Scripts can't use ResourceLibrary, so
-/// the .clothing files are listed and each is loaded by its path.
+/// the .clothing files are listed and each is loaded by its path. Other clothing (your avatar's workshop items, which
+/// the game has loaded to dress you or another player) joins its shelf once asked for by path (<see cref="Resolve"/>).
 /// </summary>
 public sealed class PicassoCosmeticCatalog
 {
@@ -10,6 +11,13 @@ public sealed class PicassoCosmeticCatalog
 	PicassoCosmeticRules _rules;
 	List<PicassoCosmeticItem> _items;
 	Dictionary<string, PicassoCosmeticItem> _byPath = new Dictionary<string, PicassoCosmeticItem>();
+	Dictionary<string, PicassoCosmeticItem> _byLower = new Dictionary<string, PicassoCosmeticItem>();
+	// Each item by any of its models (lowercase), made on first ask; clothing paths that didn't load, and when they may
+	// be tried again (a workshop item still downloading)
+	Dictionary<string, PicassoCosmeticItem> _byModel;
+	Dictionary<string, float> _missing = new Dictionary<string, float>();
+	const float RetrySeconds = 5f;
+	const int MostMissing = 256;
 
 	public PicassoCosmeticCatalog( PicassoCosmeticRules rules )
 	{
@@ -26,11 +34,69 @@ public sealed class PicassoCosmeticCatalog
 		}
 	}
 
-	/// <summary>The item at <paramref name="path"/>, or null for one the Dresser doesn't offer.</summary>
+	/// <summary>
+	/// The item at <paramref name="path"/> (in any case: Steam on Linux can install a folder twice, "hat/Beanie" beside
+	/// "hat/beanie", and the game names garments by the lowercase one), or null for one the Dresser doesn't offer.
+	/// </summary>
 	public PicassoCosmeticItem Find( string path )
 	{
 		if ( _items is null ) Load();
-		return _byPath.ContainsKey( path ) ? _byPath[path] : null;
+		if ( string.IsNullOrEmpty( path ) ) return null;
+		if ( _byPath.ContainsKey( path ) ) return _byPath[path];
+		var lower = path.ToLowerInvariant();
+		return _byLower.ContainsKey( lower ) ? _byLower[lower] : null;
+	}
+
+	/// <summary>
+	/// The item at <paramref name="path"/>: the catalog's, or any other clothing resource loaded by its path (an avatar's
+	/// workshop item, loaded by the game to dress someone), which then joins its shelf; null when there is none (one
+	/// that failed is tried again after a few seconds, as a workshop item may still be downloading).
+	/// </summary>
+	public PicassoCosmeticItem Resolve( string path )
+	{
+		if ( string.IsNullOrEmpty( path ) ) return null;
+		var found = Find( path );
+		if ( found is not null || !path.EndsWith( ".clothing" ) ) return found;
+		if ( _missing.ContainsKey( path ) && RealTime.Now - _missing[path] < RetrySeconds ) return null;
+
+		var clothing = GameResource.Load<Clothing>( path );
+		// The same stock item under the path it was loaded by
+		var stock = clothing is not null ? Find( clothing.ResourcePath ?? "" ) : null;
+		if ( stock is not null ) return stock;
+		var item = clothing is not null ? Make( path, path, clothing, false ) : null;
+		if ( item is null )
+		{
+			if ( _missing.Count >= MostMissing ) _missing.Clear();
+			_missing[path] = RealTime.Now;
+			return null;
+		}
+
+		_missing.Remove( path );
+		Place( item );
+		_byPath[path] = item;
+		_byLower[path.ToLowerInvariant()] = item;
+		if ( _byModel is not null ) Index( item );
+		return item;
+	}
+
+	/// <summary>The item one of whose models (its own, or one made for the human body) is <paramref name="model"/>, or null.</summary>
+	public PicassoCosmeticItem WithModel( string model )
+	{
+		if ( string.IsNullOrEmpty( model ) ) return null;
+		if ( _byModel is null )
+		{
+			_byModel = new Dictionary<string, PicassoCosmeticItem>();
+			foreach ( var item in Items ) Index( item );
+		}
+		var key = model.ToLowerInvariant();
+		return _byModel.ContainsKey( key ) ? _byModel[key] : null;
+	}
+
+	void Index( PicassoCosmeticItem item )
+	{
+		if ( item.Model != "" ) _byModel[item.Model.ToLowerInvariant()] = item;
+		if ( item.HumanModel != "" ) _byModel[item.HumanModel.ToLowerInvariant()] = item;
+		if ( item.HumanFemaleModel != "" ) _byModel[item.HumanFemaleModel.ToLowerInvariant()] = item;
 	}
 
 	/// <summary>The items on <paramref name="shelf"/>, in name order.</summary>
@@ -51,24 +117,8 @@ public sealed class PicassoCosmeticCatalog
 			var path = Root + "/" + file;
 			var clothing = GameResource.Load<Clothing>( path );
 			if ( clothing is null ) continue;
-
-			// Only items whose model is installed: a missing one draws as an error, picture and all
-			var group = _rules.GroupOf( clothing.Category.ToString() );
-			var model = Shipped( clothing.Model );
-			if ( model == "" ) model = Shipped( clothing.HumanAltModel );
-			if ( group == "" || model == "" ) continue;
-
-			var item = new PicassoCosmeticItem();
-			item.Path = path;
-			item.Title = string.IsNullOrEmpty( clothing.Title ) ? file : clothing.Title;
-			item.Shelf = _rules.ShelfOf( group );
-			// Stock items' own icons mostly don't draw: the engine draws each model's thumbnail instead
-			item.Icon = "thumb:" + model;
-			item.Model = model;
-			item.HumanModel = Shipped( clothing.HumanAltModel );
-			item.HumanFemaleModel = Shipped( clothing.HumanAltFemaleModel );
-			item.Joint = _rules.JointOf( group );
-			loaded.Add( item );
+			var item = Make( path, file, clothing, true );
+			if ( item is not null ) loaded.Add( item );
 		}
 
 		// Shelf by shelf, each in name order
@@ -79,11 +129,60 @@ public sealed class PicassoCosmeticCatalog
 				if ( item.Shelf == shelf ) Insert( on, item );
 			_items.AddRange( on );
 		}
-		foreach ( var item in _items ) _byPath[item.Path] = item;
+		foreach ( var item in _items )
+		{
+			_byPath[item.Path] = item;
+			_byLower[item.Path.ToLowerInvariant()] = item;
+		}
 	}
+
+	// One item from its clothing resource, or null for a body's skin or one without a model. Stock items only when their
+	// model is installed (a missing one draws as an error, picture and all); others were loaded by the game to dress
+	// someone, so their models are taken as given
+	PicassoCosmeticItem Make( string path, string file, Clothing clothing, bool stock )
+	{
+		var group = _rules.GroupOf( clothing.Category.ToString() );
+		var model = ModelOf( clothing.Model, stock );
+		if ( model == "" ) model = ModelOf( clothing.HumanAltModel, stock );
+		if ( group == "" || model == "" ) return null;
+
+		var item = new PicassoCosmeticItem();
+		item.Path = path;
+		item.Title = string.IsNullOrEmpty( clothing.Title ) ? file : clothing.Title;
+		item.Shelf = _rules.ShelfOf( group );
+		// Stock items' own icons mostly don't draw: the engine draws each model's thumbnail instead
+		item.Icon = "thumb:" + model;
+		item.Model = model;
+		item.HumanModel = ModelOf( clothing.HumanAltModel, stock );
+		item.HumanFemaleModel = ModelOf( clothing.HumanAltFemaleModel, stock );
+		item.Joint = _rules.JointOf( group );
+		item.MaterialGroup = clothing.MaterialGroup ?? "";
+		return item;
+	}
+
+	static string ModelOf( string path, bool stock ) => stock ? Shipped( path ) : path ?? "";
 
 	// The model at <paramref name="path"/> if it ships (compiled and mounted), else ""
 	static string Shipped( string path ) => !string.IsNullOrEmpty( path ) && FileSystem.Mounted.FileExists( path + "_c" ) ? path : "";
+
+	// Into its shelf (in the Dresser's order), in name order there
+	void Place( PicassoCosmeticItem item )
+	{
+		var items = Items;
+		var rank = Rank( item.Shelf );
+		var at = 0;
+		while ( at < items.Count && Rank( items[at].Shelf ) < rank ) at++;
+		while ( at < items.Count && items[at].Shelf == item.Shelf && string.Compare( items[at].Title, item.Title, System.StringComparison.OrdinalIgnoreCase ) <= 0 ) at++;
+		items.Insert( at, item );
+	}
+
+	int Rank( string shelf )
+	{
+		var shelves = _rules.Shelves;
+		for ( int i = 0; i < shelves.Length; i++ )
+			if ( shelves[i] == shelf ) return i;
+		return shelves.Length;
+	}
 
 	// Into its place by name
 	static void Insert( List<PicassoCosmeticItem> list, PicassoCosmeticItem item )

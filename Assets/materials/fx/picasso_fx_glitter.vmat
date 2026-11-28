@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_glitter.shader"
+	Glint "textures/fx/fx_glint.png"
+	Noise "textures/fx/fx_noise.png"
+}

@@ -1,8 +1,8 @@
 /// <summary>
-/// The Face's panel: a drawn head, not your character's, in the menu's hand-cut frame. Each feature the face can move
+/// The Face's panel: a head drawn in thin lines, not your character's, in a hairline frame. Each feature the face can move
 /// is a piece of the drawing (<see cref="PicassoFaceGrip"/>) where it sits on a face seen straight on, moved by the
 /// same pull as on your character, so shaping either shows on both; the eyes also open and close. Its header holds
-/// the part's badge and name, a mark that hides your clothing and accessories while you work, and a mark that puts
+/// a type line and the part's name, a mark that hides your clothing and accessories while you work, and a mark that puts
 /// the whole face back to rest.
 /// </summary>
 public sealed class PicassoFaceSketch : Sandbox.UI.Panel

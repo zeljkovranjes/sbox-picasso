@@ -8,7 +8,7 @@ public sealed class PicassoAdminListRow : Sandbox.UI.Panel
 	Sandbox.UI.Panel _text;
 
 	/// <param name="steamId">The player whose avatar leads the row; "" for a glyph instead.</param>
-	/// <param name="glyph">A Material Icons name shown when there is no avatar; "" for nothing.</param>
+	/// <param name="glyph">A line icon (<c>Assets/ui/actions</c> name) shown when there is no avatar; "" for nothing.</param>
 	public PicassoAdminListRow( string steamId, string glyph, string title, string detail )
 	{
 		AddClass( "admin-row" );
@@ -19,13 +19,13 @@ public sealed class PicassoAdminListRow : Sandbox.UI.Panel
 		}
 		else if ( !string.IsNullOrEmpty( glyph ) )
 		{
-			AddChild( new Sandbox.UI.Label( glyph ) ).AddClass( "row-glyph" );
+			PicassoIcons.Add( this, glyph ).AddClass( "row-glyph" );
 		}
 
 		_text = AddChild<Sandbox.UI.Panel>( "row-text" );
 		var name = _text.AddChild( new Sandbox.UI.Label( title ) );
+		// Cut with an ellipsis when long: PicassoTooltip shows the whole on hover
 		name.AddClass( "row-title" );
-		name.Tooltip = title;
 		DetailLabel = _text.AddChild( new Sandbox.UI.Label( detail ?? "" ) );
 		DetailLabel.AddClass( "row-detail" );
 		DetailLabel.SetClass( "hidden", string.IsNullOrEmpty( detail ) );

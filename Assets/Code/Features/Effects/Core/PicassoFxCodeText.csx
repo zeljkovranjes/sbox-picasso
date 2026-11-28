@@ -110,7 +110,7 @@ public static class PicassoFxCodeText
 		return found;
 	}
 
-	/// <summary>Where the bracket matching the one at or just before <paramref name="caret"/> is, or -1 (texts and comments not skipped).</summary>
+	/// <summary>Where the bracket matching the one at or just before <paramref name="caret"/> is, or -1 (texts and comments not skipped; a native search from bracket to bracket).</summary>
 	public static int MatchingBracket( string text, int caret )
 	{
 		var at = caret < text.Length && "(){}[]".IndexOf( text[caret] ) >= 0 ? caret : caret > 0 && caret <= text.Length && "(){}[]".IndexOf( text[caret - 1] ) >= 0 ? caret - 1 : -1;
@@ -118,19 +118,23 @@ public static class PicassoFxCodeText
 		var c = text[at];
 		var open = "({[".IndexOf( c );
 		var close = ")}]".IndexOf( c );
-		var step = open >= 0 ? 1 : -1;
+		var forward = open >= 0;
 		var mine = c;
-		var other = open >= 0 ? ")}]"[open] : "({["[close];
+		var other = forward ? ")}]"[open] : "({["[close];
+		var stops = new char[] { mine, other };
 		var depth = 0;
-		var steps = 0;
-		for ( int i = at; i >= 0 && i < text.Length && steps < 20000; i += step, steps++ )
+		var i = at;
+		while ( i >= 0 )
 		{
 			if ( text[i] == mine ) depth++;
-			else if ( text[i] == other )
+			else
 			{
 				depth--;
 				if ( depth == 0 ) return i;
 			}
+
+			if ( forward ) i = i + 1 < text.Length ? text.IndexOfAny( stops, i + 1 ) : -1;
+			else i = i > 0 ? text.LastIndexOfAny( stops, i - 1 ) : -1;
 		}
 
 		return -1;

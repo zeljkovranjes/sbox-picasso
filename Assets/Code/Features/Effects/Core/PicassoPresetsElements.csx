@@ -19,6 +19,7 @@ public static class PicassoPresetsElements
 
 			// The cloud: big solid puffs thrown out fast, slowing as they grow (made only by Emit)
 			var cloud = Sprite();
+			cloud.Shader = Shader.LitSmoke;
 			cloud.ComesFrom = ComesFrom.Sphere;
 			cloud.Picture = Picture.Soft;
 			cloud.Solid = true;
@@ -140,6 +141,7 @@ public static class PicassoPresetsElements
 
 			// Fog drifting out from a ring round the feet, solid so it hides the floor
 			var fog = Sprite();
+			fog.Shader = Shader.Soft;
 			fog.ComesFrom = ComesFrom.Ring;
 			fog.Facing = Facing.Flat;
 			fog.Picture = Picture.Soft;
@@ -195,6 +197,7 @@ public static class PicassoPresetsElements
 			void Fire( var joint, Layer light )
 			{
 				var flames = Sprite();
+				flames.Shader = Shader.Fire;
 				flames.Joint = joint;
 				flames.ComesFrom = ComesFrom.Sphere;
 				flames.Picture = Picture.Ember;
@@ -209,6 +212,7 @@ public static class PicassoPresetsElements
 				flames.Amount = 40;
 
 				var soot = Sprite();
+				soot.Shader = Shader.LitSmoke;
 				soot.Joint = joint;
 				soot.Off = !smoke;
 				soot.ComesFrom = ComesFrom.Sphere;
@@ -259,6 +263,7 @@ public static class PicassoPresetsElements
 
 			// The flames: left where they were made (Follow off), so they stream behind you when you run
 			var flames = Sprite();
+			flames.Shader = Shader.Fire;
 			flames.ComesFrom = ComesFrom.Sphere;
 			flames.Offset = new Vector3( 0, 0, -2 );
 			flames.Picture = Picture.Ember;
@@ -320,6 +325,7 @@ public static class PicassoPresetsElements
 			var reach = 70; // inches a second the fire flies forward
 
 			var fire = Sprite();
+			fire.Shader = Shader.Fire;
 			fire.Picture = Picture.Ember;
 			fire.Spread = 1;
 			fire.Color = fireColor;
@@ -338,6 +344,7 @@ public static class PicassoPresetsElements
 			};
 
 			var smoke = Sprite();
+			smoke.Shader = Shader.LitSmoke;
 			smoke.Picture = Picture.Soft;
 			smoke.Solid = true;
 			smoke.Spread = 0.5;
@@ -382,6 +389,7 @@ public static class PicassoPresetsElements
 
 			// Bright sparks shooting out all over the body, gone almost at once
 			var sparks = Sprite();
+			sparks.Shader = Shader.Sparks;
 			sparks.ComesFrom = ComesFrom.Sphere;
 			sparks.Spread = 30;
 			sparks.Color = Color.White;
@@ -550,6 +558,7 @@ public static class PicassoPresetsElements
 			bolt.Off = true;
 
 			var sparks = Sprite();
+			sparks.Shader = Shader.Sparks;
 			sparks.ComesFrom = ComesFrom.Ring;
 			sparks.Facing = Facing.Flat;
 			sparks.Spread = 4;
@@ -564,6 +573,7 @@ public static class PicassoPresetsElements
 
 			// The scorch: one dark solid sprite left on the ground
 			var scorch = Sprite();
+			scorch.Shader = Shader.Soft;
 			scorch.Facing = Facing.Flat;
 			scorch.Offset = new Vector3( 0, 0, 0.3 );
 			scorch.Picture = Picture.Soft;
@@ -604,6 +614,81 @@ public static class PicassoPresetsElements
 				sparks.Emit( 40 * strength );
 				scorch.Emit( 1 );
 			}
+			"""
+		} );
+
+		list.Add( new PicassoEffectPreset
+		{
+			Name = "Heat haze",
+			Category = "Fire",
+			Summary = "The air shimmers round you like over hot tarmac, with a few embers rising through it.",
+			Source = """
+			// Heat haze: the air shimmers round you like over hot tarmac, with a few embers rising through it
+			Effect.Name = "Heat haze";
+			Effect.Joint = Joint.Chest;
+
+			// Change these
+			var strength = 0.6; // how strongly the air bends, 0 to 1
+
+			// The haze: puffs you can't see that bend what is behind them as they rise
+			var haze = Sprite();
+			haze.Shader = Shader.Heat;
+			haze.ShaderAmount = strength;
+			haze.ComesFrom = ComesFrom.Sphere;
+			haze.Spread = 10;
+			haze.Size = 12;
+			haze.SizeEnd = 18;
+			haze.Speed = 6;
+			haze.Gravity = -20;
+			haze.Lifetime = 1.6;
+			haze.Amount = 12;
+
+			// A few embers drifting up through it, streaking as they go
+			var embers = Sprite();
+			embers.Shader = Shader.Sparks;
+			embers.Color = Color.Parse( "#ffb040" );
+			embers.ComesFrom = ComesFrom.Sphere;
+			embers.Spread = 8;
+			embers.Size = 0.5;
+			embers.Speed = 10;
+			embers.Gravity = -40;
+			embers.Lifetime = 1.2;
+			embers.Amount = 6;
+			"""
+		} );
+
+		list.Add( new PicassoEffectPreset
+		{
+			Name = "Burning ash",
+			Category = "Fire",
+			Summary = "Flakes of ash peel off you and burn away along glowing edges as they drift up.",
+			Source = """
+			// Burning ash: flakes of ash peel off you and burn away along glowing edges as they drift up
+			Effect.Name = "Burning ash";
+			Effect.Joint = Joint.Chest;
+
+			// Change these
+			var ashColor = Color.Parse( "#3a3430" );
+			var edge = 0.7; // how wide the burning edge is, 0 to 1
+
+			var ash = Sprite();
+			ash.Shader = Shader.Dissolve;
+			ash.ShaderAmount = edge;
+			ash.Solid = true;
+			ash.Color = ashColor;
+			ash.ComesFrom = ComesFrom.Sphere;
+			ash.Spread = 12;
+			ash.Size = 2;
+			ash.SizeEnd = 3;
+			ash.Speed = 8;
+			ash.Gravity = -18;
+			ash.Lifetime = 2.5;
+			ash.Amount = 14;
+			ash.Particle = p =>
+			{
+				// Each flake tumbles slowly as it rises
+				p.Rotation = p.Seed * 360 + p.Age * 40;
+			};
 			"""
 		} );
 	}

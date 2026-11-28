@@ -21,6 +21,7 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	PicassoItemPatterns _patterns = new PicassoItemPatterns();
 	PicassoItemSurfaces _surfaces = new PicassoItemSurfaces();
 	PicassoItemShapes _shapes = new PicassoItemShapes();
+	PicassoItemCanvases _canvases = new PicassoItemCanvases();
 	PicassoWeaponStore _store;
 	PicassoWeaponSkins _skins;
 	PicassoWeaponFinishes _finishes;
@@ -29,7 +30,6 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	PicassoWeaponPresetUse _presetUse;
 	PicassoWeaponSharing _sharing;
 	PicassoWeaponEffectsLink _effectsLink;
-	System.Func<string, PicassoItemLook> _lookOf;
 
 	public PicassoWeaponSystem( Scene scene ) : base( scene )
 	{
@@ -38,9 +38,8 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 		_finishes = new PicassoWeaponFinishes( _store, _presets );
 		_hands = new PicassoWeaponHands( scene, _store, _shapes, NewDresser(), NewDresser() );
 		_presetUse = new PicassoWeaponPresetUse( _presets, _skins, _finishes );
-		_sharing = new PicassoWeaponSharing( scene, _store, _skins, new PicassoWeaponRemotes( scene, _shapes, _patterns, _surfaces, _presets ) );
+		_sharing = new PicassoWeaponSharing( scene, _store, _skins, new PicassoWeaponRemotes( scene, _shapes, _patterns, _surfaces, _presets, _canvases ) );
 		_effectsLink = new PicassoWeaponEffectsLink( scene );
-		_lookOf = LookFor;
 		// Only in a game's scene: a reload in the editor can't carry a script listener across, and the editor scene's
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
@@ -61,7 +60,32 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	public string Held => _hands.Held;
 
 	/// <summary>A dresser for any item of yours (a worn cosmetic): show it each frame with <see cref="ActiveLook"/>.</summary>
-	public PicassoItemSkinDresser NewDresser() => new PicassoItemSkinDresser( _shapes, _finishes.Catalog, _patterns, _surfaces );
+	public PicassoItemSkinDresser NewDresser()
+	{
+		var dresser = new PicassoItemSkinDresser( _shapes, _finishes.Catalog, _patterns, _surfaces, _canvases );
+		dresser.Mine = true;
+		return dresser;
+	}
+
+	/// <summary>
+	/// An overlay showing brush strokes on an item of yours (<paramref name="mine"/>) or another player's: what a worn
+	/// cosmetic's own paint is shown with.
+	/// </summary>
+	public PicassoItemPaintOverlay NewPaintOverlay( bool mine )
+	{
+		var overlay = new PicassoItemPaintOverlay( _shapes, _canvases );
+		overlay.Mine = mine;
+		return overlay;
+	}
+
+	/// <summary>Every item shape worked out (shared: the Paint section picks parts on them).</summary>
+	public PicassoItemShapes Shapes => _shapes;
+
+	/// <summary>Every item paint canvas in use (shared: the Paint section paints on them).</summary>
+	public PicassoItemCanvases Canvases => _canvases;
+
+	/// <summary>The renderer of the weapon in your hands' world model, or null.</summary>
+	public SkinnedModelRenderer HeldRenderer => _hands.WorldRenderer is not null && _hands.WorldRenderer.IsValid() ? _hands.WorldRenderer : null;
 
 	/// <summary>The shared surfaces (for checks: how many are in use and animated).</summary>
 	public PicassoItemSurfaces Surfaces => _surfaces;
@@ -99,9 +123,10 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 		_hands.View.MatchShape = _hands.World.Shape;
 		_hands.View.Show( _hands.ViewRenderer, look, source, FinishesVersion );
 		_effectsLink.Show( held, source, look );
-		if ( _sharing.Remotes.Show( _lookOf ) ) _finishes.Bump();
+		if ( _sharing.Remotes.Show( _skins ) ) _finishes.Bump();
 		_surfaces.Tick( RealTime.Now );
 		_shapes.Step();
+		_canvases.Tick();
 		_patterns.Step();
 		_store.Tick();
 	}
@@ -349,6 +374,12 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 
 	/// <summary>The skin code <paramref name="player"/> has in use on item <paramref name="key"/> as it shows here; "" for none.</summary>
 	public string RemoteSource( GameObject player, string key ) => player.IsValid() ? _sharing.Remotes.SourceOf( player, key ) : "";
+
+	/// <summary>The skin code on the weapon <paramref name="player"/> holds now, as it shows here; "" for none.</summary>
+	public string RemoteHeldSource( GameObject player ) => player.IsValid() ? _sharing.Remotes.HeldSourceOf( player ) : "";
+
+	/// <summary>The finish called <paramref name="name"/> as <paramref name="player"/>'s items resolve it here (stock, preset, or theirs while finishes show), or null.</summary>
+	public PicassoItemFinish RemoteFinish( GameObject player, string name ) => player.IsValid() ? _sharing.Remotes.FinishOf( player, name ) : null;
 
 	/// <summary>A dresser for one of <paramref name="player"/>'s items (their worn cosmetic): their own finishes resolve in it.</summary>
 	public PicassoItemSkinDresser NewRemoteDresser( GameObject player ) => _sharing.Remotes.NewDresser( player );

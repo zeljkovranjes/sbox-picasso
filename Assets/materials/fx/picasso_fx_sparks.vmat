@@ -1,0 +1,6 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_sparks.shader"
+	Streak "textures/fx/fx_streak.png"
+	Ramp "textures/fx/fx_spark_ramp.png"
+}

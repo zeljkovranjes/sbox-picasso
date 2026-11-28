@@ -1,0 +1,662 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The code editor: a floating window over the 3D view on the themed tokens (dark and light share every name). Near
+// black, white text, grey secondary, hairlines, Roboto Mono labels in capitals; the accent only on what you touch or
+// have picked. Code in Roboto Mono 13px on 20px lines; line numbers in secondary text; the code's own colours are set
+// from code per theme (VS Code's Dark+ / Light+). The window's place and size are set from code (inline left, top,
+// width, height); the reference pane's rules are PicassoCodeReference.scss.
+
+$code-line: 20px;
+$code-size: 13px;
+$gutter-w: 72px;
+$label-size: 13px;
+$bar-h: 32px;
+$grip: 6px;
+
+@mixin picasso-theme
+{
+	.code-editor
+	{
+		position: absolute;
+		z-index: 50;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+		background-color: $bg-solid;
+		border: 1px solid $line;
+		color: $text;
+		pointer-events: all;
+		font-family: $font-ui;
+		font-size: $label-size;
+
+		&.hidden, .hidden { display: none; }
+		&.maximised { border-width: 0; }
+		&.maximised .window-grip.edge-left, &.maximised .window-grip.edge-right, &.maximised .window-grip.edge-top,
+		&.maximised .window-grip.edge-bottom, &.maximised .window-grip.corner-top-left, &.maximised .window-grip.corner-top-right,
+		&.maximised .window-grip.corner-bottom-left, &.maximised .window-grip.corner-bottom-right { display: none; }
+
+		// ---- The title bar: dragged to move the window (its grip lies under everything on it)
+		.window-title
+		{
+			position: relative;
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $bar-h;
+			gap: 8px;
+			padding: 0 4px 0 12px;
+			border-bottom: 1px solid $line;
+		}
+
+		.title-grip
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			cursor: move;
+		}
+
+		.window-kind
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-2;
+			pointer-events: none;
+		}
+
+		.name-entry
+		{
+			flex-shrink: 1;
+			min-width: 80px;
+			max-width: 320px;
+			height: 24px;
+			align-items: center;
+			padding: 0 6px;
+			font-family: $font-body;
+			font-size: 15px;
+			font-weight: 500;
+			color: $text;
+			border-bottom: 1px solid $line;
+
+			&:focus { border-bottom: 1px solid $line; }
+		}
+
+		.window-spacer
+		{
+			flex-grow: 1;
+			pointer-events: none;
+		}
+
+		// Close: the title bar's last thing, a toolbar-sized icon button that never shrinks (the name entry gives way
+		// first, down to its least, so the least window, 520 wide, still holds it whole)
+		.window-close
+		{
+			flex-shrink: 0;
+			width: $bar-h;
+			height: $bar-h;
+
+			.picasso-icon { width: 16px; height: 16px; }
+		}
+
+		// ---- The toolbar
+		.editor-header
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $bar-h;
+			padding: 0 4px;
+			border-bottom: 1px solid $line;
+		}
+
+		.tools
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 0;
+		}
+
+		.tools .picasso-icon-button { width: $bar-h; height: $bar-h; }
+		.tools .picasso-icon { width: 16px; height: 16px; }
+		.tools .picasso-icon-button.active::after { left: 8px; right: 8px; bottom: 2px; height: 1px; }
+
+		.tool-gap
+		{
+			width: 1px;
+			height: 16px;
+			margin: 0 6px;
+			background-color: $line;
+		}
+
+		.window-subtitle
+		{
+			flex-shrink: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			padding: 6px 12px;
+			font-family: $font-body;
+			font-size: $label-size;
+			color: $text-2;
+			border-bottom: 1px solid $line;
+		}
+
+		// A word you click (find's toggles, Replace / All)
+		.tool
+		{
+			flex-shrink: 0;
+			min-width: 28px;
+			height: 28px;
+			padding: 0 8px;
+			justify-content: center;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $label-size;
+			text-transform: uppercase;
+			letter-spacing: 0.04em;
+			color: $text-2;
+			cursor: pointer;
+			border-bottom: 1px solid transparent;
+			transition: color $t-fast $ease-out, background-color $t-fast $ease-out;
+
+			&:hover { color: $text; background-color: $bg-raised; }
+			&.on { color: $text; border-bottom: 1px solid $text; }
+			&.disabled { opacity: 0.4; pointer-events: none; }
+		}
+
+		// ---- Find, replace, go to line
+		.find-bar
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 4px;
+			padding: 6px 12px;
+			border-bottom: 1px solid $line;
+			background-color: $bg-raised;
+		}
+
+		.find-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 6px;
+		}
+
+		.find-row .picasso-icon-button { width: 28px; height: 28px; }
+		.find-row .picasso-icon { width: 16px; height: 16px; }
+
+		.find-label
+		{
+			width: 48px;
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.find-entry
+		{
+			flex-grow: 1;
+			min-width: 0;
+			height: 28px;
+			padding: 0 8px;
+			align-items: center;
+			background-color: $bg-sunken;
+			border: 1px solid $line;
+			border-radius: 4px;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+
+			&:focus { border: 1px solid $line; }
+
+			.content-label { font-family: $font-ui; font-size: $code-size; }
+		}
+
+		.find-count
+		{
+			flex-shrink: 0;
+			min-width: 72px;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-2;
+		}
+
+		// ---- The code beside the reference pane
+		.window-main
+		{
+			flex-direction: row;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow: hidden;
+		}
+
+		// The code: line numbers and the text, scrolling inside the text entry
+		.code-body
+		{
+			position: relative;
+			flex-direction: row;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			min-height: 0;
+			overflow: hidden;
+			background-color: $bg-sunken;
+		}
+
+		.gutter
+		{
+			position: relative;
+			flex-shrink: 0;
+			width: $gutter-w;
+			overflow: hidden;
+			border-right: 1px solid $line;
+		}
+
+		.numbers
+		{
+			position: absolute;
+			right: 24px;
+			top: 0;
+			margin-top: 8px;
+			font-family: $font-ui;
+			font-size: $code-size;
+			line-height: $code-line;
+			color: $text-3;
+			white-space: pre;
+			text-align: right;
+		}
+
+		.code
+		{
+			flex-grow: 1;
+			min-width: 0;
+			min-height: 0;
+			padding: 8px 12px 64px 10px;
+			align-items: flex-start;
+			justify-content: flex-start;
+			overflow: scroll;
+			cursor: text;
+			background-color: transparent;
+			border: 0;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+			scrollbar-width: 6px;
+			scrollbar-thumb-color: $line-strong;
+			scrollbar-track-color: transparent;
+
+			.content-label
+			{
+				flex-shrink: 0;
+				min-width: 0;
+				white-space: pre;
+				font-family: $font-ui;
+				font-size: $code-size;
+				line-height: $code-line;
+			}
+		}
+
+		// A colour written in the code: its swatch in the gutter beside its line; click it for the colour panel
+		.code-swatch
+		{
+			position: absolute;
+			width: 10px;
+			height: 10px;
+			z-index: 2;
+
+			.swatch-fill { top: 1px; left: 1px; right: 1px; bottom: 1px; }
+			.swatch-strike { top: 4px; width: 14px; }
+
+			&:hover { border: 1px solid $line; }
+		}
+
+		// Folding: a chevron in the gutter's right edge beside each line that starts a part that folds (down while
+		// open, faint until hovered; right while folded, stronger). Folded parts show as muted chips in the code itself
+		// (coloured from code: PicassoCodeEntry.ChipKind)
+		.fold-mark
+		{
+			position: absolute;
+			left: 50px;
+			width: 20px;
+			height: 16px;
+			z-index: 2;
+			justify-content: center;
+			align-items: center;
+			cursor: pointer;
+			pointer-events: all;
+			opacity: 0.35;
+
+			.picasso-icon { width: 14px; height: 14px; background-tint: $text-2; }
+			.fold-shut { display: none; }
+
+			&.folded
+			{
+				opacity: 0.9;
+				.fold-open { display: none; }
+				.fold-shut { display: flex; }
+			}
+
+			&:hover
+			{
+				opacity: 1;
+				.picasso-icon { background-tint: $text; }
+			}
+		}
+
+		// The first mistake, in words, at the end of its line (or under it)
+		.inline-error
+		{
+			position: absolute;
+			display: none;
+			z-index: 3;
+			height: $code-line;
+			align-items: center;
+			padding: 0 8px;
+			border-left: 1px solid $red;
+			background-color: $bg-raised;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $red-text;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			cursor: pointer;
+			pointer-events: all;
+
+			&.shown { display: flex; }
+		}
+
+		// ---- Popups over the code: completion, signature, hover help
+		.popup
+		{
+			position: absolute;
+			z-index: 10;
+			flex-direction: column;
+			background-color: $bg-solid;
+			border: 1px solid $line;
+			// Even on every side (8 top and bottom, 12 at the sides); every line's height fits inside
+			padding: 8px 12px;
+			max-width: 480px;
+			display: none;
+			pointer-events: all;
+
+			&.shown { display: flex; }
+		}
+
+		.completion { width: 440px; }
+
+		.completion-list
+		{
+			flex-direction: column;
+			max-height: 280px;
+			overflow-y: scroll;
+			scrollbar-width: 6px;
+			scrollbar-thumb-color: $line-strong;
+			scrollbar-track-color: transparent;
+		}
+
+		.completion-row
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: 28px;
+			gap: 8px;
+			padding: 0 8px;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+
+			&:hover { background-color: $bg-raised; }
+
+			&.picked
+			{
+				background-color: $bg-raised;
+				border-left: 1px solid $text;
+
+				.completion-label { color: $text; }
+			}
+		}
+
+		.completion-kind
+		{
+			width: 16px;
+			flex-shrink: 0;
+			justify-content: center;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-3;
+
+			&.kind-f, &.kind-m, &.kind-e { color: $text; }
+			&.kind-p, &.kind-v, &.kind-c, &.kind-i, &.kind-t, &.kind-k { color: $text-2; }
+		}
+
+		.completion-swatch
+		{
+			width: 12px;
+			height: 12px;
+			flex-shrink: 0;
+			border: 1px solid $line;
+		}
+
+		.completion-label
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+		}
+
+		.completion-detail
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.completion-doc
+		{
+			margin-top: 6px;
+			padding: 6px 0 0 0;
+			border-top: 1px solid $line;
+			font-family: $font-body;
+			font-size: $label-size;
+			color: $text-2;
+			line-height: 20px;
+			white-space: normal;
+		}
+
+		.signature-text
+		{
+			padding: 0;
+			line-height: 20px;
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+		}
+
+		.hover
+		{
+			gap: 6px;
+			padding: 8px 12px;
+			max-width: 480px;
+		}
+
+		.hover-title
+		{
+			font-family: $font-ui;
+			font-size: $code-size;
+			color: $text;
+			line-height: 20px;
+			white-space: normal;
+		}
+
+		.hover-doc
+		{
+			font-family: $font-body;
+			font-size: $label-size;
+			color: $text-2;
+			line-height: 20px;
+			white-space: normal;
+		}
+
+		.hover-example
+		{
+			padding: 6px;
+			background-color: $bg-sunken;
+			font-family: $font-ui;
+			font-size: $code-size;
+			line-height: $code-line;
+			color: $text;
+			white-space: pre;
+		}
+
+		.hover-more
+		{
+			display: none;
+			align-self: flex-start;
+			height: 24px;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $label-size;
+			letter-spacing: 0.08em;
+			text-transform: uppercase;
+			color: $text;
+			border-bottom: 1px solid $text;
+			cursor: pointer;
+		}
+
+		.hover.has-more .hover-more { display: flex; }
+
+		// ---- The status bar
+		.editor-footer
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 2px;
+			padding: 4px 12px;
+			border-top: 1px solid $line;
+		}
+
+		.status-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			min-height: 24px;
+			gap: 16px;
+		}
+
+		.status-item
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-2;
+
+			&.over { color: $red-text; }
+		}
+
+		.status
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+
+			// A mistake in muted red (the theme's error text, a little quieter); nothing shows when it's fine
+			&.error { color: rgba( $red-text, 0.8 ); cursor: pointer; }
+		}
+
+		.caret-doc, .printed, .window-note
+		{
+			font-family: $font-ui;
+			font-size: $label-size;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+		}
+
+		.printed
+		{
+			flex-shrink: 1;
+			min-width: 0;
+			max-width: 40%;
+		}
+
+		.window-note
+		{
+			font-family: $font-body;
+			white-space: normal;
+			max-height: 40px;
+
+			&.error { color: $red-text; }
+		}
+
+		// ---- The edges and corners that size it (inside its border, so the mouse over them is the window's)
+		.window-grip { position: absolute; z-index: 40; }
+		.edge-left { left: 0; top: 8px; bottom: 8px; width: $grip; cursor: ew-resize; }
+		.edge-right { right: 0; top: 8px; bottom: 8px; width: $grip; cursor: ew-resize; }
+		.edge-top { top: 0; left: 8px; right: 8px; height: 4px; cursor: ns-resize; }
+		.edge-bottom { bottom: 0; left: 8px; right: 8px; height: $grip; cursor: ns-resize; }
+		.corner-top-left { left: 0; top: 0; width: 8px; height: 8px; z-index: 41; cursor: nwse-resize; }
+		.corner-top-right { right: 0; top: 0; width: 8px; height: 8px; z-index: 41; cursor: nesw-resize; }
+		.corner-bottom-left { left: 0; bottom: 0; width: 12px; height: 12px; z-index: 41; cursor: nesw-resize; }
+		.corner-bottom-right { right: 0; bottom: 0; width: 16px; height: 16px; z-index: 41; cursor: nwse-resize; }
+		.title-grip { z-index: 0; }
+
+		// The reference alone (opened with no code): the window holds only its title bar and the reference
+		&.reference-only
+		{
+			.editor-header, .window-subtitle, .find-bar, .code-body, .editor-footer, .name-entry { display: none; }
+
+			.code-reference
+			{
+				flex-grow: 1;
+				width: auto;
+				min-width: 0;
+				max-width: none;
+				border-left-width: 0;
+			}
+		}
+
+		// While dragged the text doesn't pick up the mouse
+		&.dragging .window-main { pointer-events: none; }
+	}
+}
+
+// The owner's one colour exception: Save is green, in each theme's shade (the icon tinted, its hover a faint wash)
+.theme-dark .code-editor .window-save
+{
+	.picasso-icon { background-tint: #3ddc84; }
+	&:hover { background-color: rgba( #3ddc84, 0.14 ); }
+	&:hover .picasso-icon { background-tint: #3ddc84; }
+}
+
+.theme-light .code-editor .window-save
+{
+	.picasso-icon { background-tint: #1a9e55; }
+	&:hover { background-color: rgba( #1a9e55, 0.12 ); }
+	&:hover .picasso-icon { background-tint: #1a9e55; }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

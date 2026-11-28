@@ -23,18 +23,32 @@ public sealed class PicassoFxTracers
 	public float[] Age { get; set; } = new float[Most];
 	public float[] Flight { get; set; } = new float[Most];
 
-	/// <summary>Starts a streak from <paramref name="from"/> to <paramref name="to"/>.</summary>
+	/// <summary>Where the wearer's body is this frame (set by whoever runs the effect): streaks start near it and end within reach of it.</summary>
+	public Vector3 Anchor { get; set; }
+
+	/// <summary>The held weapon's muzzle this frame: a streak may start near it too.</summary>
+	public Vector3 Muzzle { get; set; }
+
+	/// <summary>
+	/// Starts a streak from <paramref name="from"/> to <paramref name="to"/>. Refused when either isn't a finite point,
+	/// the start is further than <see cref="PicassoFxCaps.MostFromBody"/> from the body (<see cref="Anchor"/>) and the
+	/// muzzle, or the end further than <see cref="PicassoFxCaps.MostReach"/> beyond that (a shot's whole reach from a
+	/// muzzle by the body): no streaks across the map.
+	/// </summary>
 	public void Add( Vector3 from, Vector3 to, Color colour, float width )
 	{
+		if ( !PicassoFxCaps.Finite( from ) || !PicassoFxCaps.Finite( to ) || !float.IsFinite( width ) ) return;
+		if ( !PicassoFxCaps.Within( from, Anchor, PicassoFxCaps.MostFromBody ) && !PicassoFxCaps.Within( from, Muzzle, PicassoFxCaps.MostFromBody ) ) return;
+		if ( !PicassoFxCaps.Within( to, Anchor, PicassoFxCaps.MostReach + PicassoFxCaps.MostFromBody ) ) return;
 		var length = (to - from).Length;
-		if ( length != length || length < 0.5f ) return;
+		if ( length < 0.5f ) return;
 		if ( length > MaxLength ) to = from + (to - from) * (MaxLength / length);
 
 		if ( Count == Most ) Drop( 0 );
 		var i = Count++;
 		From[i] = from;
 		To[i] = to;
-		Colour[i] = colour;
+		Colour[i] = new Color( PicassoFxCaps.Clean( colour.r ), PicassoFxCaps.Clean( colour.g ), PicassoFxCaps.Clean( colour.b ), PicassoFxCaps.Clean( colour.a ) );
 		Width[i] = Math.Clamp( width, 0.1f, MaxWidth );
 		Age[i] = 0f;
 		Flight[i] = MathF.Min( length, MaxLength ) / Speed;

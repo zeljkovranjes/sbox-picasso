@@ -31,9 +31,6 @@ public sealed class PicassoCalloutPart
 	/// </summary>
 	public bool FrontOnly { get; set; }
 
-	/// <summary>The logo colour its label and anchor carry: "yellow", "red" or "blue".</summary>
-	public string Accent { get; set; } = "";
-
 	/// <summary>
 	/// Body groups the part edits, by name (any case): a model's group of that name with two or more real choices
 	/// gets a dropdown in the part's panel, e.g. the citizen's Head, another model's gloves or shoes.

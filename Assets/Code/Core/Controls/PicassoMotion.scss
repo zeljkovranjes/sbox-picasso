@@ -1,0 +1,430 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+@import "/Code/Core/Controls/PicassoMood.scss";
+
+// Picasso's motion (PicassoMotion, PicassoLiveNumber, PicassoTurntable), imported at the end of PicassoControls.scss.
+// Restraint: one moving thing at a time, every animation at most 300ms easing out, compact sizes kept, nothing driven
+// per frame from code (classes start these; the engine animates them). Light comes in the mood's colour
+// ($motion-light: the menu root's `.mood-<name>` class, PicassoMood.scss; white with no mood). The menu root's
+// `reduce-motion` turns it into short fades or nothing; `motion-slow` (frame captures only) plays it ten times slower.
+
+// The rules every theme shares; colours from the theme ($text …) and $motion-light
+@mixin picasso-motion
+{
+	// ---------------------------------------------------------------- a section opening: "switching on"
+	// The frame's top hairline draws in left to right and its left one top to bottom (200ms), then they fade into the
+	// frame; the rows fade up after them (PicassoMotion.AddFrameEdges, PicassoMotion.Stagger)
+	.picasso-frame-edge
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		background-color: $motion-light;
+		opacity: 0;
+		pointer-events: none;
+
+		&.across
+		{
+			right: 0px;
+			height: 1px;
+			transform-origin: 0% 50%;
+			animation: picasso-edge-across 300ms $ease-out 1;
+		}
+
+		&.down
+		{
+			bottom: 0px;
+			width: 1px;
+			transform-origin: 50% 0%;
+			animation: picasso-edge-down 300ms $ease-out 1;
+		}
+	}
+
+	.stagger-in
+	{
+		animation-name: picasso-row-in;
+		animation-duration: 250ms;
+		animation-timing-function: $ease-out;
+		animation-iteration-count: 1;
+		animation-fill-mode: both;
+	}
+
+	.flicker-a { animation: picasso-flicker-a 300ms $ease-out 1; }
+	.flicker-b { animation: picasso-flicker-b 300ms $ease-out 1; }
+
+	// ---------------------------------------------------------------- hover: a line of light runs along the row
+	.picasso-row
+	{
+		&::before
+		{
+			content: "";
+			position: absolute;
+			left: 0px;
+			right: 0px;
+			bottom: 0px;
+			height: 1px;
+			background-color: $motion-light;
+			transform-origin: 0% 50%;
+			transform: scaleX( 0 );
+			opacity: 0.8;
+			pointer-events: none;
+			transition: transform 250ms $ease-out;
+		}
+
+		&:hover::before { transform: scaleX( 1 ); }
+
+		.row-label { transition: transform $t-base $ease-out; }
+		&:hover .row-label { transform: translateX( 2px ); }
+	}
+
+	// ---------------------------------------------------------------- picking: a soft pulse, corners settle
+	.picasso-pick-glow
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		right: 0px;
+		bottom: 0px;
+		background-color: $motion-light;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.pick-a > .picasso-pick-glow { animation: picasso-pick-a 300ms $ease-out 1; }
+	.pick-b > .picasso-pick-glow { animation: picasso-pick-b 300ms $ease-out 1; }
+	.pick-a > .corner.tl { animation: picasso-settle-tl-a 300ms $ease-out 1; }
+	.pick-b > .corner.tl { animation: picasso-settle-tl-b 300ms $ease-out 1; }
+	.pick-a > .corner.tr { animation: picasso-settle-tr-a 300ms $ease-out 1; }
+	.pick-b > .corner.tr { animation: picasso-settle-tr-b 300ms $ease-out 1; }
+	.pick-a > .corner.bl { animation: picasso-settle-bl-a 300ms $ease-out 1; }
+	.pick-b > .corner.bl { animation: picasso-settle-bl-b 300ms $ease-out 1; }
+	.pick-a > .corner.br { animation: picasso-settle-br-a 300ms $ease-out 1; }
+	.pick-b > .corner.br { animation: picasso-settle-br-b 300ms $ease-out 1; }
+
+	// ---------------------------------------------------------------- events: one sweep of light across
+	.picasso-sweep
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		right: 0px;
+		bottom: 0px;
+		overflow: hidden;
+		pointer-events: none;
+
+		.sweep-band
+		{
+			position: absolute;
+			top: 0px;
+			bottom: 0px;
+			left: -40%;
+			width: 40%;
+			opacity: 0;
+			background-image: linear-gradient( to right, rgba( $motion-light, 0 ), rgba( $motion-light, 0.16 ), rgba( $motion-light, 0 ) );
+		}
+
+		&.sweep-a .sweep-band { animation: picasso-sweep-a 300ms $ease-out 1; }
+		&.sweep-b .sweep-band { animation: picasso-sweep-b 300ms $ease-out 1; }
+	}
+
+	// ---------------------------------------------------------------- big section titles
+	// Huge thin capitals behind a header, low contrast, clipped to it; the mouse goes through
+	.with-display
+	{
+		position: relative;
+		overflow: hidden;
+	}
+
+	.picasso-display
+	{
+		position: absolute;
+		right: 4px;
+		top: -12px;
+		font-family: $font-body;
+		font-weight: 100;
+		font-size: 76px;
+		line-height: 76px;
+		letter-spacing: 0.02em;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: $text;
+		opacity: 0.07;
+		pointer-events: none;
+	}
+
+	// In a 32px title bar the capitals stand whole inside it (nothing cut at the top or the bottom)
+	.window-title .picasso-display
+	{
+		top: 0px;
+		height: 32px;
+		font-size: 34px;
+		line-height: 32px;
+	}
+
+	// ---------------------------------------------------------------- previews
+	.picasso-breathe { animation: picasso-breathe 2400ms $ease-io infinite alternate; }
+
+	.picasso-turntable
+	{
+		position: absolute;
+		left: 0px;
+		top: 0px;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+
+	// ---------------------------------------------------------------- reduce motion: short fades or nothing
+	&.reduce-motion
+	{
+		.stagger-in, .flicker-a, .flicker-b { animation: picasso-fade-in 100ms linear 1; }
+		.picasso-frame-edge { display: none; }
+		.picasso-row::before { transition: none; }
+		.picasso-row .row-label { transition: none; transform: none; }
+		.picasso-pick-glow, .picasso-sweep { display: none; }
+		.pick-a > .corner, .pick-b > .corner { animation: picasso-fade-in 1ms linear 1; }
+		.picasso-breathe { animation: picasso-fade-in 1ms linear 1; }
+	}
+
+	// ---------------------------------------------------------------- frame captures: ten times slower
+	&.motion-slow
+	{
+		.stagger-in { animation-duration: 2500ms; }
+		.picasso-page, .picasso-window, .picasso-frame-edge { animation-duration: 3000ms; }
+		.picasso-row::before { transition: transform 2500ms $ease-out; }
+		.picasso-row .row-label { transition: transform 2000ms $ease-out; }
+		.pick-a > .picasso-pick-glow, .pick-b > .picasso-pick-glow, .pick-a > .corner, .pick-b > .corner { animation-duration: 3000ms; }
+		.picasso-sweep .sweep-band { animation-duration: 3000ms; }
+	}
+}
+
+// The light's colour per mood: a block per theme and mood, each including the rules again with that colour (the
+// variables are read when a mixin is included)
+@mixin picasso-motion-light
+{
+	.picasso-frame-edge { background-color: $motion-light; }
+	.picasso-row::before { background-color: $motion-light; }
+	.picasso-pick-glow { background-color: $motion-light; }
+	.picasso-sweep .sweep-band { background-image: linear-gradient( to right, rgba( $motion-light, 0 ), rgba( $motion-light, 0.16 ), rgba( $motion-light, 0 ) ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeLight.scss";
+$motion-light: $accent;
+.theme-light
+{
+	@include picasso-motion;
+}
+
+$motion-light: $mood-home-light;
+.theme-light.mood-home
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-paint-light;
+.theme-light.mood-paint
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-dresser-light;
+.theme-light.mood-dresser
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-customize-light;
+.theme-light.mood-customize
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-effects-light;
+.theme-light.mood-effects
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-weapons-light;
+.theme-light.mood-weapons
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-viewmodel-light;
+.theme-light.mood-viewmodel
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-workshop-light;
+.theme-light.mood-workshop
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-server-light;
+.theme-light.mood-server
+{
+	@include picasso-motion-light;
+}
+
+@import "/Code/Core/Controls/PicassoThemeDark.scss";
+$motion-light: $accent;
+.theme-dark
+{
+	@include picasso-motion;
+}
+
+$motion-light: $mood-home;
+.theme-dark.mood-home
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-paint;
+.theme-dark.mood-paint
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-dresser;
+.theme-dark.mood-dresser
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-customize;
+.theme-dark.mood-customize
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-effects;
+.theme-dark.mood-effects
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-weapons;
+.theme-dark.mood-weapons
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-viewmodel;
+.theme-dark.mood-viewmodel
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-workshop;
+.theme-dark.mood-workshop
+{
+	@include picasso-motion-light;
+}
+
+$motion-light: $mood-server;
+.theme-dark.mood-server
+{
+	@include picasso-motion-light;
+}
+
+@keyframes picasso-edge-across
+{
+	0% { opacity: 1; transform: scaleX( 0 ); }
+	66% { opacity: 1; transform: scaleX( 1 ); }
+	100% { opacity: 0; transform: scaleX( 1 ); }
+}
+
+@keyframes picasso-edge-down
+{
+	0% { opacity: 1; transform: scaleY( 0 ); }
+	66% { opacity: 1; transform: scaleY( 1 ); }
+	100% { opacity: 0; transform: scaleY( 1 ); }
+}
+
+@keyframes picasso-row-in
+{
+	0% { opacity: 0; transform: translateY( 6px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@keyframes picasso-breathe
+{
+	0% { opacity: 0.8; transform: scale( 0.96 ); }
+	100% { opacity: 1; transform: scale( 1 ); }
+}
+
+@keyframes picasso-pick-a
+{
+	0% { opacity: 0; }
+	25% { opacity: 0.22; }
+	100% { opacity: 0; }
+}
+
+@keyframes picasso-sweep-a
+{
+	0% { opacity: 1; left: -40%; }
+	100% { opacity: 1; left: 100%; }
+}
+
+@keyframes picasso-settle-tl-a
+{
+	0% { transform: translate( -3px, -3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-tr-a
+{
+	0% { transform: translate( 3px, -3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-bl-a
+{
+	0% { transform: translate( -3px, 3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-br-a
+{
+	0% { transform: translate( 3px, 3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-pick-b
+{
+	0% { opacity: 0; }
+	25% { opacity: 0.22; }
+	100% { opacity: 0; }
+}
+
+@keyframes picasso-sweep-b
+{
+	0% { opacity: 1; left: -40%; }
+	100% { opacity: 1; left: 100%; }
+}
+
+@keyframes picasso-settle-tl-b
+{
+	0% { transform: translate( -3px, -3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-tr-b
+{
+	0% { transform: translate( 3px, -3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-bl-b
+{
+	0% { transform: translate( -3px, 3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}
+
+@keyframes picasso-settle-br-b
+{
+	0% { transform: translate( 3px, 3px ); }
+	100% { transform: translate( 0px, 0px ); }
+}

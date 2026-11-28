@@ -1,28 +1,27 @@
-// The dark theme: a quiet near-black stage, cream text, the logo's gold for what you touch or have picked.
-// Same names as PicassoThemeLight.scss. Text reaches 4.5:1 on $bg-panel, borders and icons 3:1.
-$bg-stage: #070606;
-$bg-panel: rgba( #0f0e0d, 0.94 );
-$bg-solid: #0f0e0d;       // the panel without its see-through (popovers, menus)
-$bg-raised: #1a1815;      // rows on hover, cards, toasts
-$bg-sunken: #0a0908;      // slider tracks, inputs
-$frame: #3c3e46;          // the page frame's charcoal line
-$line: rgba( #f8ebd4, 0.14 );
-$line-strong: rgba( #f8ebd4, 0.45 );
-$text: #f8ebd4;
-$text-2: #a39a8c;
-$text-3: #6e675e;
-$gold: #fab103;
-$gold-hover: #ffc233;
-$gold-text: #fab103;      // gold as text
-$gold-muted: rgba( #fab103, 0.45 );
-$red: #e11103;
+// The dark theme (the default): a black stage, white text, grey secondary text, white hairlines. White is the only
+// accent: what you touch or have picked is full white with a white line; the rest rests at half strength.
+// Same names as PicassoThemeLight.scss. Text reaches 4.5:1 on $bg-panel, lines that mark a control 3:1.
+$bg-stage: #08080a;      // a rich near-black, never #000 (see the Menu CLAUDE.md, "Rich blacks")
+$bg-panel: rgba( #0b0a0c, 0.86 );   // glass: PicassoMenuMood.scss tints it by the mood and blurs what is behind
+$bg-solid: #0b0a0c;       // the panel without its see-through (popovers, menus)
+$bg-raised: rgba( #ffffff, 0.06 );   // a row under the mouse
+$bg-sunken: rgba( #ffffff, 0.045 ); // fields: the control layer, a step lighter than the glass
+$frame: rgba( #ffffff, 0.1 );        // a page's or a popup's outline: quiet, never $line-strong
+$line: rgba( #ffffff, 0.12 );        // dividers
+$line-strong: rgba( #ffffff, 0.5 );  // leader lines, focus, a field's line
+$text: #ffffff;
+$text-2: #8e8e8e;         // 6.4:1 on the glass, ≥4.5:1 with the stage showing through it
+$text-3: rgba( #ffffff, 0.35 );      // disabled only
+$accent: #ffffff;
+$accent-hover: #ffffff;
+$accent-text: #ffffff;
+$accent-muted: rgba( #ffffff, 0.5 );
+$on-accent: #060606;      // text on a white fill
+$red: #d9493a;            // destructive and errors only
 $red-text: #ff5a47;
-$blue: #295fc4;
-$blue-text: #7fa6ee;
-$ink: #0a0706;
-$on-gold: #0a0706;
 $ok: #5ec962;
-$scrim: rgba( #070606, 0.7 );
-$shadow: rgba( #0a0706, 0.6 );
-$icon-tint: #f8ebd4;
-$icon-tint-2: #a39a8c;
+$scrim: rgba( #060606, 0.7 );
+$icon-tint: #ffffff;
+$icon-tint-2: #868686;
+$mod-green: #4fd17a;      // a Workshop moderator's name: 10.9:1 on the stage
+$admin-red: #ff5a47;      // the admin's role label and name

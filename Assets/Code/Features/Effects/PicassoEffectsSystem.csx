@@ -24,7 +24,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	const int MaxPrograms = 64;
 
 	/// <summary>How many script instructions another player's effect gets each frame.</summary>
-	public const int RemoteFrameBudget = 1000;
+	public const int RemoteFrameBudget = PicassoFxCaps.RunFrame;
 	/// <summary>The most of another player's worn effects run here.</summary>
 	public const int RemoteCap = 4;
 	/// <summary>The most of a held weapon's skin effects run (yours and each other player's).</summary>
@@ -40,10 +40,6 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// <summary>The most effect events (keys, clicks) sent a second, and heard a second from one player.</summary>
 	public const int SendsPerSecond = 6;
 	public const int HeardPerSecond = 10;
-	// The most characters of a weapon's name or a key in an event heard
-	const int MaxHeardText = 24;
-	// The furthest an event heard may be from its player's body
-	const float MaxHeardReach = 20000f;
 
 	List<PicassoEffectsRemote> _remotes = new List<PicassoEffectsRemote>();
 
@@ -73,8 +69,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	bool _ownScripts = true;
 	// The library ids of the held weapon's shown skin effects (ShowWeaponEffects): run while held, never saved or worn
 	List<string> _weaponIds = new List<string>();
-	// An outfit's effects tried on (TryOnOutfit) in place of the worn ones, and its JSON; null while not trying one on
+	// An outfit's effects tried on (TryOnOutfit) in place of the worn ones, their overrides (one each), and its JSON;
+	// null while not trying one on
 	List<string> _tryOnSources;
+	List<string> _tryOnParams;
 	string _tryOnJson;
 
 	/// <summary>Your effects and what you wear. Change it through this system's methods, which save.</summary>
@@ -86,6 +84,13 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// <summary>The preview being run while the code editor is open, or null.</summary>
 	public PicassoEffectRun Preview { get; private set; }
 
+	/// <summary>This frame's totals (<see cref="PicassoFxCaps"/>): every other player's runs share them, and everyone's heat layers.</summary>
+	public PicassoFxCaps Caps => _caps;
+	PicassoFxCaps _caps = new PicassoFxCaps();
+	// Instructions the player being stepped has left this frame, and who goes first among the others
+	int _playerLeft;
+	int _remoteStart;
+
 	/// <summary>The id of the effect open in the code editor, whose worn copy steps aside for the preview; null for none.</summary>
 	public string Editing { get; set; }
 
@@ -96,11 +101,16 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		var letters = "abcdefghijklmnopqrstuvwxyz0123456789";
 		for ( int i = 0; i < letters.Length; i++ ) _keys.Add( letters.Substring( i, 1 ) );
 		Load();
-		// After the animation has posed the body, so effects ride their joints where they are this frame
+		// Placed once the frame is final and before anything draws it, so effects sit on their joints in the frame that
+		// renders: after the animation (UpdateBones), the camera's view and the view model (PreRender, Picasso's driver
+		// included), and before the engine's sprite upload (SceneSpriteSystem, FinishUpdate 1) and particle step (0).
+		// Drawn lines are built when placed (PicassoFxLines), as LineRenderer reads its points in PreRender, before this.
+		// At order 2 every sprite and line drew where the joint was a frame before (measured 2026-11-28: 1.2 in walking,
+		// 3.5 running, 6.4 jumping at 90 fps).
 		// Only in a game's scene: a reload in the editor can't carry a script listener across, and the editor scene's
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
-		Listen( GameObjectSystem.Stage.FinishUpdate, 2, Apply, "PicassoEffects" );
+		Listen( GameObjectSystem.Stage.FinishUpdate, -1, Apply, "PicassoEffects" );
 	}
 
 	/// <summary>The local player's controller, or null while there is none.</summary>
@@ -149,7 +159,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	{
 		if ( !Valid( index ) ) return -1;
 		var effect = Library.Effects[index];
-		return Create( effect.Name + " copy", "// A copy of " + effect.Name + "\n" + effect.Source );
+		var copy = Create( effect.Name + " copy", "// A copy of " + effect.Name + "\n" + effect.Source );
+		if ( copy >= 0 && copy != index ) SetParams( copy, effect.Params );
+		return copy;
 	}
 
 	public void Remove( int index )
@@ -219,6 +231,50 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return null;
 	}
 
+	/// <summary>The wearer's overrides of effect <paramref name="index"/>'s knobs (<see cref="PicassoFxParams"/>' text), "" for none.</summary>
+	public string EffectParams( int index ) => Valid( index ) ? Library.Effects[index].Params ?? "" : "";
+
+	/// <summary>
+	/// Sets knob <paramref name="name"/> of effect <paramref name="index"/> to <paramref name="value"/>
+	/// (<see cref="PicassoFxParams"/>' value form; "" gives it back the script's default) and saves; its worn run (and
+	/// the code editor's preview of it) starts again with it.
+	/// </summary>
+	public void SetParam( int index, string name, string value )
+	{
+		if ( !Valid( index ) ) return;
+		SetParams( index, PicassoFxParams.With( Library.Effects[index].Params, name ?? "", value ?? "" ) );
+	}
+
+	/// <summary>Sets every override of effect <paramref name="index"/> at once (cleaned; "" resets every knob), as <see cref="SetParam"/> does.</summary>
+	public void SetParams( int index, string text )
+	{
+		if ( !Valid( index ) ) return;
+		var effect = Library.Effects[index];
+		text = PicassoFxParams.Clean( text );
+		if ( effect.Params == text ) return;
+		effect.Params = text;
+		// The worn run starts again in Sync (its overrides no longer match); the preview of it here
+		if ( Preview is not null && Editing is not null && effect.Id == Editing )
+		{
+			var source = _previewSource;
+			StopPreview();
+			ShowPreview( source );
+		}
+		Save();
+	}
+
+	/// <summary>
+	/// The knobs effect <paramref name="index"/> declares (<c>Param( ... )</c>), as its worn run built them (while it is
+	/// open in the code editor, as the preview did); null while none is built.
+	/// </summary>
+	public List<PicassoFxParam> DeclaredParams( int index )
+	{
+		var run = RunOf( index );
+		if ( run is null && Valid( index ) && Editing is not null && Library.Effects[index].Id == Editing ) run = Preview;
+		if ( run is null || !run.IsBuilt || run.Params is null ) return null;
+		return run.Params.Declared;
+	}
+
 	/// <summary>Compiles <paramref name="source"/> (kept, so the same script compiles once).</summary>
 	public PicassoFxProgram Compile( string source )
 	{
@@ -232,13 +288,34 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	// ---- Preview
 
-	/// <summary>Runs <paramref name="source"/> on your character as a preview (the code editor's), replacing the last preview; worn effects keep running.</summary>
+	/// <summary>
+	/// Runs <paramref name="source"/> on your character as a preview (the code editor's), replacing the last preview;
+	/// worn effects keep running. The effect open in the code editor (<see cref="Editing"/>) lends it its overrides.
+	/// </summary>
 	public void ShowPreview( string source )
 	{
-		if ( Preview is not null && _previewSource == source ) return;
+		ShowPreviewWith( source, EditingParams() );
+	}
+
+	/// <summary>
+	/// <see cref="ShowPreview"/> with <paramref name="overrides"/> (<see cref="PicassoFxParams"/>' text, cleaned; "" the
+	/// script's defaults): a workshop effect tried on shows the knobs it was published with.
+	/// </summary>
+	public void ShowPreviewWith( string source, string overrides )
+	{
+		overrides = PicassoEffectsNetLimits.ParamsFit( overrides ) ? PicassoFxParams.Clean( overrides ) : "";
+		if ( Preview is not null && _previewSource == source && Preview.ParamOverrides == overrides ) return;
 		StopPreview();
 		_previewSource = source;
 		Preview = new PicassoEffectRun( PreviewId, source, Compile( source ) );
+		Preview.ParamOverrides = overrides;
+	}
+
+	// The overrides of the effect open in the code editor, "" for none
+	string EditingParams()
+	{
+		var index = Editing is null ? -1 : Library.IndexOf( Editing );
+		return index >= 0 ? Library.Effects[index].Params : "";
 	}
 
 	public void StopPreview()
@@ -310,6 +387,108 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// Whether library effect id runs as a weapon effect: shown by the weapon and not running as worn (a worn one runs once)
 	bool WeaponRuns( string id ) => _weaponIds.Contains( id ) && (_tryOnSources is not null || !Library.Worn.Contains( id ));
 
+	// ---- Your first-person arms' effects (PicassoViewModelSystem)
+
+	/// <summary>The most effects run on your first-person arms.</summary>
+	public const int ArmsCap = 4;
+	// Why a run runs on your arms (PicassoEffectRun.Role)
+	const int ArmsRole = 3;
+	List<string> _armsIds = new List<string>();
+	List<string> _armsWanted = new List<string>();
+	List<PicassoEffectRun> _armsRuns = new List<PicassoEffectRun>();
+	PicassoFxBody _armsBody = new PicassoFxBody();
+	SkinnedModelRenderer _armsRenderer;
+	SkinnedModelRenderer _armsWeapon;
+	GameObject _armsMuzzle;
+
+	/// <summary>
+	/// Runs your effects called <paramref name="names"/> (library names; unknown ones skipped; at most
+	/// <see cref="ArmsCap"/>) on your first-person arms <paramref name="arms"/>, the view model's weapon renderer
+	/// <paramref name="weapon"/> and its muzzle <paramref name="muzzle"/> standing in for <c>Joint.Weapon</c> and
+	/// <c>Joint.Muzzle</c>. Local only: never sent, saved or listed as worn; they share your own budget. Null arms
+	/// stop them (third person, the view model hidden) until arms come back. Cheap when nothing changed: call it every
+	/// frame.
+	/// </summary>
+	public void ShowArmsEffects( List<string> names, SkinnedModelRenderer arms, SkinnedModelRenderer weapon, GameObject muzzle )
+	{
+		_armsRenderer = arms is not null && arms.IsValid() ? arms : null;
+		_armsWeapon = weapon is not null && weapon.IsValid() ? weapon : null;
+		_armsMuzzle = muzzle is not null && muzzle.IsValid() ? muzzle : null;
+
+		_armsWanted.Clear();
+		if ( names is not null )
+		{
+			foreach ( var name in names )
+			{
+				if ( _armsWanted.Count >= ArmsCap ) break;
+				var index = IndexOfName( name );
+				if ( index < 0 ) continue;
+				var id = Library.Effects[index].Id;
+				if ( !_armsWanted.Contains( id ) ) _armsWanted.Add( id );
+			}
+		}
+
+		if ( !SameIds( _armsWanted, _armsIds ) )
+		{
+			_armsIds.Clear();
+			_armsIds.AddRange( _armsWanted );
+		}
+
+		// Runs whose effect went, or whose script changed, or every run while there are no arms
+		for ( int i = _armsRuns.Count - 1; i >= 0; i-- )
+		{
+			var run = _armsRuns[i];
+			var index = Library.IndexOf( run.Id );
+			if ( _armsRenderer is not null && _armsIds.Contains( run.Id ) && index >= 0 && Library.Effects[index].Source == run.Source && Library.Effects[index].Params == run.ParamOverrides ) continue;
+			run.Stop();
+			_armsRuns.RemoveAt( i );
+		}
+	}
+
+	/// <summary>The effects running on your first-person arms now, by name (for checks).</summary>
+	public List<string> ArmsEffectNames()
+	{
+		var names = new List<string>();
+		foreach ( var run in _armsRuns )
+		{
+			var index = Library.IndexOf( run.Id );
+			if ( index >= 0 ) names.Add( Library.Effects[index].Name + (run.IsBuilt ? "" : " (building)") + (run.Error is null ? "" : " (" + run.Error + ")") );
+		}
+		return names;
+	}
+
+	// Starts the next arms effect without a run, then moves every one on, on the arms this frame
+	bool StepArms( bool heavy, CameraComponent camera, float dt )
+	{
+		if ( _armsRenderer is null || !_armsRenderer.IsValid() || _armsIds.Count == 0 ) return heavy;
+		if ( _armsRuns.Count < _armsIds.Count )
+		{
+			for ( int k = 0; k < _armsIds.Count; k++ )
+			{
+				var id = _armsIds[k];
+				var running = false;
+				for ( int r = 0; r < _armsRuns.Count; r++ ) running |= _armsRuns[r].Id == id;
+				if ( running ) continue;
+				var index = Library.IndexOf( id );
+				if ( index < 0 ) continue;
+				var source = Library.Effects[index].Source;
+				var made = new PicassoEffectRun( id, source, Compile( source ) );
+				made.Role = ArmsRole;
+				made.ParamOverrides = Library.Effects[index].Params;
+				made.ScriptsRun = OwnScripts( source );
+				_armsRuns.Add( made );
+				break;
+			}
+		}
+
+		if ( !_armsBody.Use( _armsRenderer ) ) return heavy;
+		var weapon = _armsWeapon is not null && _armsWeapon.IsValid();
+		var muzzle = _armsMuzzle is not null && _armsMuzzle.IsValid();
+		_armsBody.UseWeapon( weapon, weapon ? _armsWeapon.WorldPosition : Vector3.Zero, muzzle ? _armsMuzzle.WorldPosition : weapon ? _armsWeapon.WorldPosition : Vector3.Zero );
+		for ( int i = 0; i < _armsRuns.Count; i++ ) heavy = Step( _armsRuns[i], heavy, _armsBody, _me, camera, dt, FrameBudget, _allowance );
+		return heavy;
+	}
+
 	// ---- Trying an outfit's effects on
 
 	/// <summary>Whether an outfit's effects are being tried on (<see cref="TryOnOutfit"/>).</summary>
@@ -326,6 +505,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		json = json ?? "";
 		if ( _tryOnSources is not null && _tryOnJson == json ) return;
 		var sources = new List<string>();
+		var overrides = new List<string>();
 		var outfit = json == "" ? null : ParseOutfit( json );
 		if ( outfit is not null && outfit.Effects is not null )
 		{
@@ -333,18 +513,22 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			{
 				if ( sources.Count >= PicassoEffectLibrary.MaxWorn ) break;
 				if ( share is null || string.IsNullOrWhiteSpace( share.Source ) || share.Source.Length > PicassoFxCompiler.MaxSourceLength ) continue;
-				if ( !sources.Contains( share.Source ) ) sources.Add( share.Source );
+				if ( sources.Contains( share.Source ) ) continue;
+				sources.Add( share.Source );
+				overrides.Add( PicassoFxParams.Clean( share.Params ) );
 			}
 		}
 
 		_tryOnJson = json;
 		_tryOnSources = sources;
+		_tryOnParams = overrides;
 	}
 
 	/// <summary>Ends <see cref="TryOnOutfit"/>: the outfit's effects stop and your worn ones run again.</summary>
 	public void StopTryOnOutfit()
 	{
 		_tryOnSources = null;
+		_tryOnParams = null;
 		_tryOnJson = null;
 	}
 
@@ -357,6 +541,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		Rules();
 
 		var heavy = false;
+		_caps.Reset();
 		var dt = Time.Delta;
 		var camera = Scene.Camera;
 		var player = Player;
@@ -368,18 +553,23 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			Sync();
 			_body.UseWeapon( _me.Held is not null && _me.Held.IsValid(), _me.WeaponAt, _me.Weapon.Muzzle );
 			_me.PollClicks();
-			if ( OwnListens( PicassoFxEvent.Key ) ) _me.PollKeys( _keys );
+			if ( OwnListens( PicassoFxEvent.Key ) || OwnListens( PicassoFxEvent.KeyUp ) || _me.Keys.AnyHeld ) _me.PollKeys( _keys );
 			SendMine();
 			_allowance.Reset( _ownBudget );
-			foreach ( var run in _runs ) heavy = Step( run, heavy, _body, _me, camera, dt, FrameBudget, _allowance );
+			_allowance.Simulated = _caps.PlayerSimulatedShare;
+			_allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
+			_allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
+			for ( int i = 0; i < _runs.Count; i++ ) heavy = Step( _runs[i], heavy, _body, _me, camera, dt, FrameBudget, _allowance );
 			if ( Preview is not null )
 			{
 				Preview.ScriptsRun = OwnScripts( Preview.Source );
 				heavy = Step( Preview, heavy, _body, _me, camera, dt, FrameBudget, _allowance );
 			}
+			heavy = StepArms( heavy, camera, dt );
 		}
 
 		_skinStamp = ShowSkin( "", player is null ? null : player.GameObject, _runs, null, Preview, _skinStamp );
+		SendStickerCalls( "", _runs );
 		_me.Clear();
 		_me.ClickShot = null;
 
@@ -390,8 +580,13 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		{
 			var remote = _remotes[i];
 			if ( remote.ForgottenAt >= 0f && now - remote.ForgottenAt > KeepSeconds ) Drop( i );
-			else StepRemote( remote, heavy, network, camera, dt );
 		}
+
+		// Everyone shares the totals (PicassoFxCaps): who goes first turns each frame, so a shortfall spreads
+		var count = _remotes.Count;
+		if ( count == 0 ) return;
+		_remoteStart = (_remoteStart + 1) % count;
+		for ( int k = 0; k < count; k++ ) StepRemote( _remotes[(_remoteStart + k) % count], heavy, network, camera, dt );
 	}
 
 	// Builds a run if nothing heavy happened yet this frame, else moves it on; returns whether something heavy happened
@@ -399,12 +594,12 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	{
 		if ( run.IsBuilt )
 		{
-			run.Tick( body, actor, camera, dt, budget, allowance );
+			Guarded( run, body, actor, camera, dt, budget, allowance );
 			return heavy;
 		}
 
 		if ( heavy ) return true;
-		run.Build( _fx, Scene );
+		Build( run );
 		return true;
 	}
 
@@ -426,6 +621,8 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		_rulesVersion = rules.Version;
 		var me = Connection.Local;
 		_ownBudget = me is null ? null : rules.BudgetFor( me );
+		// The host's effects level scales every effect cap (one factor, from the synced rules)
+		_caps.Use( PicassoAdminBudget.FactorOf( rules.Rules.Budget, rules.Rules.Sprites ) );
 		foreach ( var run in _runs ) run.ScriptsRun = OwnScripts( run.Source );
 
 		foreach ( var remote in _remotes )
@@ -452,6 +649,24 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		var longest = 0;
 		foreach ( var source in sources ) longest = Math.Max( longest, source.Length );
 		return longest;
+	}
+
+	// ---- Sticker calls (Stickers.Flash …): handed to the stickers feature, player id "" for you
+
+	void SendStickerCalls( string id, List<PicassoEffectRun> runs )
+	{
+		PicassoStickerSystem stickers = null;
+		for ( int i = 0; i < runs.Count; i++ )
+		{
+			var calls = runs[i].Effect.StickerCalls;
+			if ( calls.Count == 0 ) continue;
+			if ( stickers is null ) stickers = Scene.GetSystem<PicassoStickerSystem>();
+			if ( stickers is not null )
+			{
+				for ( int k = 0; k < calls.Count; k++ ) stickers.ScriptCall( id, calls[k] );
+			}
+			calls.Clear();
+		}
 	}
 
 	// ---- Skin changes
@@ -536,7 +751,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		for ( int i = 0; i < _me.EventCount; i++ )
 		{
 			var e = _me.Events[i];
-			if ( e.Kind == PicassoFxEvent.Key ) Send( PicassoFxEvent.Key, Vector3.Zero, Vector3.Zero, false, e.Text );
+			if ( PicassoEffectsNetLimits.IsKey( e.Kind ) ) Send( e.Kind, Vector3.Zero, Vector3.Zero, false, e.Text );
 		}
 	}
 
@@ -560,20 +775,21 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	}
 
 	/// <summary>
-	/// An effect event <paramref name="owner"/> sent (see <see cref="PicassoAppearanceNet.FxEvent"/>): taken only from
-	/// that player (<paramref name="caller"/>), at most <see cref="HeardPerSecond"/> a second, short, near their body,
-	/// and only while their effects run here (on screen, near); handed to their runs next frame.
+	/// An effect event <paramref name="owner"/> sent, as the host relayed it (see <see cref="PicassoAppearanceNet.FxRelay"/>,
+	/// which the host sends only after its own checks): taken only from the host (<paramref name="caller"/>), at most
+	/// <see cref="HeardPerSecond"/> a second, short, with finite points near their body, and only while their effects run
+	/// here (on screen, near); handed to their runs next frame.
 	/// </summary>
 	public void Heard( string owner, Connection caller, int kind, Vector3 from, Vector3 to, bool hit, string text )
 	{
-		if ( caller is null || caller.Id.ToString() != owner ) return;
+		if ( caller is null || !caller.IsHost ) return;
 		if ( Connection.Local is not null && owner == Connection.Local.Id.ToString() ) return;
 		var index = RemoteIndex( owner );
 		if ( index < 0 ) return;
 		var remote = _remotes[index];
 		if ( remote.ForgottenAt >= 0f || remote.Actor is null || remote.Sight is null || !remote.Sight.RunsEffects ) return;
 		text = text ?? "";
-		if ( text.Length > MaxHeardText ) return;
+		if ( !PicassoEffectsNetLimits.TextFits( text ) ) return;
 
 		var now = RealTime.Now;
 		if ( now - remote.HeardSince >= 1f )
@@ -583,26 +799,25 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		}
 		if ( ++remote.Heard > HeardPerSecond ) return;
 
-		if ( kind == PicassoFxEvent.Key )
+		if ( PicassoEffectsNetLimits.IsKey( kind ) )
 		{
-			var e = remote.Actor.Add( PicassoFxEvent.Key );
-			if ( e is not null ) e.Text = text.ToLowerInvariant();
+			if ( PicassoEffectsNetLimits.KeyFits( text ) ) remote.Actor.HeardKey( kind, text.ToLowerInvariant() );
 			return;
 		}
 
 		if ( kind != PicassoFxEvent.Shoot || !remote.Body.IsValid() ) return;
 		var at = remote.Body.WorldPosition;
-		if ( (from - at).Length > MaxHeardReach || (to - at).Length > MaxHeardReach ) return;
+		if ( !PicassoEffectsNetLimits.ShotFits( from, to, at ) ) return;
 		remote.Actor.Shot( text.ToLowerInvariant(), from, to, hit, "" );
 	}
 
 	// ---- Hurts, hits and kills (see PicassoFxPlayerEvents: the game tells every machine)
 
-	/// <summary><paramref name="victim"/> (a player's object) was hurt at <paramref name="at"/>; their effects get OnHurt.</summary>
-	public void Damaged( GameObject victim, Vector3 at, float damage, bool head )
+	/// <summary><paramref name="victim"/> (a player's object) was hurt at <paramref name="at"/> by something at <paramref name="from"/> (zero: not known); their effects get OnHurt.</summary>
+	public void Damaged( GameObject victim, Vector3 at, Vector3 from, float damage, bool head )
 	{
 		var actor = ActorOf( victim );
-		if ( actor is not null ) actor.Hurt( at, damage, head );
+		if ( actor is not null ) actor.Hurt( at, from, damage, head );
 	}
 
 	/// <summary><paramref name="victim"/> died at the hands of <paramref name="killer"/>; the killer's effects get OnKill (not for killing yourself).</summary>
@@ -657,28 +872,37 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			// Worn effects start first, then the weapon's
 			if ( !heavy && remote.ForgottenAt < 0f )
 			{
-				if ( remote.Runs.Count < remote.Sources.Count ) StartRemote( remote, remote.Sources, remote.Runs, network );
-				else if ( remote.WeaponRuns.Count < remote.WeaponSources.Count ) StartRemote( remote, remote.WeaponSources, remote.WeaponRuns, network );
+				if ( remote.Runs.Count < remote.Sources.Count ) StartRemote( remote, remote.Sources, remote.Params, remote.Runs, network );
+				else if ( remote.WeaponRuns.Count < remote.WeaponSources.Count ) StartRemote( remote, remote.WeaponSources, remote.WeaponParams, remote.WeaponRuns, network );
 			}
 
 			remote.Fx.UseWeapon( actor.Held is not null && actor.Held.IsValid(), actor.WeaponAt, actor.Weapon.Muzzle );
 			remote.Allowance.Reset( remote.Budget );
+			remote.Allowance.Simulated = _caps.PlayerSimulatedShare;
+			remote.Allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
+			remote.Allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
+			_playerLeft = _caps.PlayerShare;
 			TickRemote( remote.Runs, remote, heavy, network, camera, dt );
 			TickRemote( remote.WeaponRuns, remote, heavy, network, camera, dt );
 
 			var player = remote.Player.IsValid() ? remote.Player.GameObject : null;
 			remote.SkinStamp = ShowSkin( remote.Id, player, remote.Runs, remote.WeaponRuns, null, remote.SkinStamp );
+			SendStickerCalls( remote.Id, remote.Runs );
+			SendStickerCalls( remote.Id, remote.WeaponRuns );
 		}
 
 		actor.Clear();
 	}
 
-	// Starts the next of a player's scripts not running yet (compiling it is the network's heavy step, unless compiled already)
-	void StartRemote( PicassoEffectsRemote remote, List<string> sources, List<PicassoEffectRun> runs, PicassoAppearanceSystem network )
+	// Starts the next of a player's scripts not running yet (compiling it is the network's heavy step, unless compiled
+	// already), with its overrides (overrides, one per script)
+	void StartRemote( PicassoEffectsRemote remote, List<string> sources, List<string> overrides, List<PicassoEffectRun> runs, PicassoAppearanceSystem network )
 	{
-		var source = sources[runs.Count];
+		var at = runs.Count;
+		var source = sources[at];
 		if ( !_programs.ContainsKey( source ) && !network.TakeHeavy() ) return;
 		var made = new PicassoEffectRun( remote.Id, source, Compile( source ) );
+		made.ParamOverrides = at < overrides.Count ? overrides[at] : "";
 		made.ScriptsRun = remote.ScriptsRun;
 		runs.Add( made );
 	}
@@ -689,8 +913,44 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		for ( int i = 0; i < runs.Count; i++ )
 		{
 			var run = runs[i];
-			if ( run.IsBuilt ) run.Tick( remote.Fx, remote.Actor, camera, dt, RemoteFrameBudget, remote.Allowance );
-			else if ( !heavy && network.TakeHeavy() ) run.Build( _fx, Scene );
+			run.Caps = _caps;
+			run.Heavy = network;
+			if ( run.IsBuilt )
+			{
+				// Each run its own share, its player's, everyone's: past them its scripts pause, its layers still follow
+				var used = Guarded( run, remote.Fx, remote.Actor, camera, dt, _caps.Give( _playerLeft ), remote.Allowance );
+				_playerLeft -= used;
+				_caps.Used( used );
+			}
+			else if ( !heavy && network.TakeHeavy() ) Build( run );
+		}
+	}
+
+	// One run's frame; a run that throws is stopped (kept in its list, so it isn't built again) and the rest go on
+	static int Guarded( PicassoEffectRun run, PicassoFxBody body, PicassoFxActor actor, CameraComponent camera, float dt, int budget, PicassoFxAllowance allowance )
+	{
+		try
+		{
+			return run.Tick( body, actor, camera, dt, budget, allowance );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Picasso effect {run.Id} stopped: {e.Message}" );
+			run.Stop();
+			return 0;
+		}
+	}
+
+	void Build( PicassoEffectRun run )
+	{
+		try
+		{
+			run.Build( _fx, Scene );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Picasso effect {run.Id} stopped while building: {e.Message}" );
+			run.Stop();
 		}
 	}
 
@@ -726,23 +986,27 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// Runs another player's worn effects (<paramref name="sources"/>, their scripts; the first <see cref="RemoteCap"/>
 	/// only) and their held weapon's shown skin effects (<paramref name="weaponSources"/>; the first
 	/// <see cref="WeaponCap"/>) on their <paramref name="body"/> from now on, in place of the last shown for
-	/// <paramref name="id"/>; both null or empty stops them. The same worn scripts on a new body (a respawn) carry on, so
-	/// their effects hear the respawn; another weapon's effects replace only the weapon's runs.
+	/// <paramref name="id"/>; both null or empty stops them. <paramref name="sourceParams"/> and
+	/// <paramref name="weaponParams"/> (null: none) hold each script's knob overrides, in the same order (cleaned here;
+	/// the script holds each value to its declared range). The same worn scripts and overrides on a new body (a respawn)
+	/// carry on, so their effects hear the respawn; another weapon's effects replace only the weapon's runs.
 	/// <paramref name="player"/> (may be null) gives the scripts their inputs and events. <paramref name="sight"/>
 	/// (theirs, kept up by the network) says when to run, hide or let them go. Under the server's rules,
 	/// <paramref name="scriptsRun"/> false shows the effects as built (no events, OnUpdate or particle functions) and
 	/// <paramref name="budget"/> (null: none) holds back their last layers and lights and thins their sprites.
 	/// </summary>
-	public void ShowRemote( string id, PlayerController player, SkinnedModelRenderer body, List<string> sources, List<string> weaponSources, PicassoAppearanceSight sight, bool scriptsRun, PicassoAdminBudget budget )
+	public void ShowRemote( string id, PlayerController player, SkinnedModelRenderer body, List<string> sources, List<string> sourceParams, List<string> weaponSources, List<string> weaponParams, PicassoAppearanceSight sight, bool scriptsRun, PicassoAdminBudget budget )
 	{
 		var worn = Capped( sources, RemoteCap );
+		var wornParams = CappedParams( sources, sourceParams, RemoteCap );
 		var weapon = Capped( weaponSources, WeaponCap );
+		var weaponOverrides = CappedParams( weaponSources, weaponParams, WeaponCap );
 		var showing = sight is not null && body.IsValid() && (worn.Count > 0 || weapon.Count > 0);
 		var index = RemoteIndex( id );
 		if ( index >= 0 )
 		{
 			var old = _remotes[index];
-			if ( showing && SameIds( old.Sources, worn ) )
+			if ( showing && SameIds( old.Sources, worn ) && SameIds( old.Params, wornParams ) )
 			{
 				old.Player = player;
 				old.Body = body;
@@ -750,10 +1014,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 				old.ForgottenAt = -1f;
 				old.Budget = budget;
 				old.ScriptsRun = scriptsRun;
-				if ( !SameIds( old.WeaponSources, weapon ) )
+				if ( !SameIds( old.WeaponSources, weapon ) || !SameIds( old.WeaponParams, weaponOverrides ) )
 				{
 					StopRuns( old.WeaponRuns );
 					old.WeaponSources = weapon;
+					old.WeaponParams = weaponOverrides;
 				}
 				foreach ( var run in old.Runs ) run.ScriptsRun = scriptsRun;
 				foreach ( var run in old.WeaponRuns ) run.ScriptsRun = scriptsRun;
@@ -773,7 +1038,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		remote.Budget = budget;
 		remote.Actor = new PicassoFxActor( id, false, _hits );
 		remote.Sources = worn;
+		remote.Params = wornParams;
 		remote.WeaponSources = weapon;
+		remote.WeaponParams = weaponOverrides;
 		_remotes.Add( remote );
 	}
 
@@ -820,8 +1087,22 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return kept;
 	}
 
+	// The overrides (overrides, one per script of sources; null: none) of the scripts Capped keeps, cleaned
+	static List<string> CappedParams( List<string> sources, List<string> overrides, int most )
+	{
+		var kept = new List<string>();
+		if ( sources is null ) return kept;
+		for ( int i = 0; i < sources.Count && kept.Count < most; i++ )
+		{
+			if ( sources[i] is null || sources[i].Length > PicassoFxCompiler.MaxSourceLength ) continue;
+			kept.Add( overrides is not null && i < overrides.Count ? PicassoFxParams.Clean( overrides[i] ) : "" );
+		}
+		return kept;
+	}
+
 	// The runs follow what is worn (or the outfit tried on in its place) and the held weapon's effects: new ones start
-	// (compiled now, one a frame), changed or gone ones stop. The effect being edited steps aside for its preview.
+	// (compiled now, one a frame), changed or gone ones (another script, other overrides) stop. The effect being edited
+	// steps aside for its preview.
 	void Sync()
 	{
 		var trying = _tryOnSources is not null;
@@ -830,13 +1111,13 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			var run = _runs[i];
 			if ( run.Role == TryOnRole )
 			{
-				if ( trying && _tryOnSources.Contains( run.Source ) ) continue;
+				if ( trying && TriedOn( run.Source, run.ParamOverrides ) ) continue;
 			}
 			else
 			{
 				var index = Library.IndexOf( run.Id );
 				var wanted = run.Role == WeaponRole ? WeaponRuns( run.Id ) : !trying && Library.IsWorn( index );
-				if ( wanted && index >= 0 && Library.Effects[index].Source == run.Source && run.Id != Editing ) continue;
+				if ( wanted && index >= 0 && Library.Effects[index].Source == run.Source && Library.Effects[index].Params == run.ParamOverrides && run.Id != Editing ) continue;
 			}
 			run.Stop();
 			_runs.RemoveAt( i );
@@ -844,10 +1125,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 		if ( trying )
 		{
-			foreach ( var source in _tryOnSources )
+			// for, not foreach: Breen boxes a list's enumerator (this runs every frame)
+			for ( int i = 0; i < _tryOnSources.Count; i++ )
 			{
-				if ( Running( TryOnRole, TryOnId, source ) ) continue;
-				Start( TryOnId, source, TryOnRole );
+				if ( Running( TryOnRole, TryOnId, _tryOnSources[i], _tryOnParams[i] ) ) continue;
+				Start( TryOnId, _tryOnSources[i], _tryOnParams[i], TryOnRole );
 				return;
 			}
 		}
@@ -855,40 +1137,53 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		StartNext( _weaponIds, WeaponRole );
 	}
 
+	// Whether the outfit tried on has source with these overrides
+	bool TriedOn( string source, string overrides )
+	{
+		for ( int i = 0; i < _tryOnSources.Count; i++ )
+			if ( _tryOnSources[i] == source && _tryOnParams[i] == overrides ) return true;
+		return false;
+	}
+
 	// Starts the first library effect of ids (worn or the weapon's) without its run; whether it started one
 	bool StartNext( List<string> ids, int role )
 	{
-		foreach ( var id in ids )
+		for ( int k = 0; k < ids.Count; k++ )
 		{
+			var id = ids[k];
 			if ( id == Editing || (role == WeaponRole && !WeaponRuns( id )) ) continue;
 			var index = Library.IndexOf( id );
 			if ( index < 0 ) continue;
-			var source = Library.Effects[index].Source;
-			if ( Running( role, id, source ) ) continue;
-			Start( id, source, role );
+			var effect = Library.Effects[index];
+			if ( Running( role, id, effect.Source, effect.Params ) ) continue;
+			Start( id, effect.Source, effect.Params, role );
 			return true;
 		}
 		return false;
 	}
 
-	bool Running( int role, string id, string source )
+	bool Running( int role, string id, string source, string overrides )
 	{
-		foreach ( var run in _runs )
-			if ( run.Role == role && run.Id == id && run.Source == source ) return true;
+		for ( int i = 0; i < _runs.Count; i++ )
+		{
+			var run = _runs[i];
+			if ( run.Role == role && run.Id == id && run.Source == source && run.ParamOverrides == overrides ) return true;
+		}
 		return false;
 	}
 
-	void Start( string id, string source, int role )
+	void Start( string id, string source, string overrides, int role )
 	{
 		var made = new PicassoEffectRun( id, source, Compile( source ) );
 		made.Role = role;
+		made.ParamOverrides = overrides;
 		made.ScriptsRun = OwnScripts( source );
 		_runs.Add( made );
 	}
 
 	// ---- Outfits and sharing
 
-	/// <summary>The effects you wear now, as JSON for an outfit: their names and scripts.</summary>
+	/// <summary>The effects you wear now, as JSON for an outfit: their names, scripts and knob overrides.</summary>
 	public string Export() => ExportFirst( int.MaxValue );
 
 	/// <summary>The first <paramref name="most"/> effects you wear, as <see cref="Export"/> writes them (the network sends <see cref="RemoteCap"/>).</summary>
@@ -908,7 +1203,8 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// <summary>
 	/// What other players get of your effects (<see cref="PicassoAppearanceEffects"/>): the first <see cref="RemoteCap"/>
 	/// you wear (never an outfit tried on) and the held weapon's shown effects not among them (<see cref="WeaponCap"/>);
-	/// "" for none.
+	/// "" for none. An effect that blends two of your saved effects (<c>Effect.Blend</c>) carries their scripts after
+	/// its own (<see cref="PicassoFxGearBlendText.Share"/>), so other players blend the same two.
 	/// </summary>
 	public string ExportShown()
 	{
@@ -919,7 +1215,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			if ( shown.Effects.Count >= RemoteCap ) break;
 			var index = Library.IndexOf( id );
 			if ( index < 0 ) continue;
-			shown.Effects.Add( Share( Library.Effects[index] ) );
+			shown.Effects.Add( Carried( Share( Library.Effects[index] ) ) );
 			sent.Add( id );
 		}
 
@@ -928,16 +1224,24 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			if ( shown.Weapon.Count >= WeaponCap ) break;
 			var index = Library.IndexOf( id );
 			if ( index < 0 || sent.Contains( id ) ) continue;
-			shown.Weapon.Add( Share( Library.Effects[index] ) );
+			shown.Weapon.Add( Carried( Share( Library.Effects[index] ) ) );
 		}
 
 		if ( shown.Effects.Count == 0 && shown.Weapon.Count == 0 ) return "";
 		return Json.Serialize( shown );
 	}
 
+	// A shared effect with the scripts of the two saved effects it blends written after its own, when it blends
+	PicassoEffectShare Carried( PicassoEffectShare share )
+	{
+		share.Source = PicassoFxGearBlendText.Share( share.Source, Library );
+		return share;
+	}
+
 	/// <summary>
 	/// Wears exactly the effects in <paramref name="json"/> (from <see cref="Export"/>): each one already in the library
-	/// (same name and script) is reused, any other is added to it. Empty or invalid JSON takes everything off.
+	/// (same script) is reused, any other is added to it; each takes the outfit's knob overrides (cleaned; none in an
+	/// outfit from before them). Empty or invalid JSON takes everything off.
 	/// </summary>
 	public void Import( string json )
 	{
@@ -956,6 +1260,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 					Library.Effects[index].Part = _parts.Of( share.Source );
 				}
 
+				Library.Effects[index].Params = PicassoFxParams.Clean( share.Params );
 				Library.Wear( index );
 			}
 		}
@@ -972,9 +1277,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	}
 
 	/// <summary>
-	/// Adds a published effect (from <see cref="ExportEffect"/>) to the library; returns its index (the existing one if
-	/// the library has it already), or -1 when the JSON is invalid, too big, its script doesn't compile, or the library
-	/// is full.
+	/// Adds a published effect (from <see cref="ExportEffect"/>) to the library, with its knob overrides (cleaned) when
+	/// it is new; returns its index (the existing one, its overrides kept, if the library has it already), or -1 when the
+	/// JSON is invalid, too big, its script doesn't compile, or the library is full.
 	/// </summary>
 	public int ImportEffect( string json )
 	{
@@ -985,7 +1290,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 		var name = PicassoEffectLibrary.CleanName( share.Name );
 		var existing = Library.IndexOfSame( name, share.Source );
-		return existing >= 0 ? existing : Create( name, share.Source );
+		if ( existing >= 0 ) return existing;
+		var index = Create( name, share.Source );
+		if ( index >= 0 ) SetParams( index, share.Params );
+		return index;
 	}
 
 	static PicassoEffectShare Share( PicassoEffect effect )
@@ -993,6 +1301,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		var share = new PicassoEffectShare();
 		share.Name = effect.Name;
 		share.Source = effect.Source;
+		share.Params = effect.Params ?? "";
 		return share;
 	}
 

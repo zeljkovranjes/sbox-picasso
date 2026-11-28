@@ -50,9 +50,11 @@ public sealed class PicassoAdminModeration : PicassoAdminScreen
 		System.Action<int> picked = page =>
 		{
 			_page = page;
+			PicassoUiMemory.SetNumber( "server/page/workshop", page );
 			Refresh();
 		};
 		_pager.Picked = picked;
+		_page = PicassoUiMemory.GetNumber( "server/page/workshop", 0 );
 	}
 
 	public override bool Polls => true;
@@ -103,13 +105,13 @@ public sealed class PicassoAdminModeration : PicassoAdminScreen
 	void Row( PicassoShare share )
 	{
 		var now = Server.Now;
-		var detail = PicassoAdminItemKind.Title( share.Kind ) + " · by " + share.AuthorName + " · " + share.Reported + (share.Reported == 1 ? " report" : " reports") + " · " + PicassoAdminDuration.Ago( share.Created, now );
+		var detail = PicassoAdminItemKind.Title( share.Kind ) + " by " + share.AuthorName + ", " + share.Reported + (share.Reported == 1 ? " report, " : " reports, ") + PicassoAdminDuration.Ago( share.Created, now );
 		var row = _list.AddChild( new PicassoAdminListRow( "", Glyph( share.Kind ), share.Name, detail ) );
 
 		System.Action restore = () => Workshop.Restore( share );
-		row.AddAction( "settings_backup_restore", "Restore: clear its reports and list it again", restore );
+		row.AddAction( "restore", "Restore: clear its reports and list it again", restore );
 		System.Action block = () => Workshop.Block( share, _duration.Value );
-		row.AddAction( "block", "Block it and every copy on this server", block );
+		row.AddAction( "ban", "Block it and every copy on this server", block );
 		var author = share.Author;
 		var authorName = share.AuthorName;
 		var barred = Server.IsMuted( author, PicassoAdminCapability.Publish );
@@ -118,7 +120,7 @@ public sealed class PicassoAdminModeration : PicassoAdminScreen
 			if ( barred ) Server.Edits.Lift( author, authorName, PicassoAdminCapability.Publish );
 			else Server.Edits.Restrict( author, authorName, PicassoAdminCapability.Publish, _duration.Value );
 		};
-		row.AddAction( "unpublished", "", bar ).SetActive( barred, barred ? "Let its author publish again" : "Block its author from publishing" );
+		row.AddAction( "hold", "", bar ).SetActive( barred, barred ? "Let its author publish again" : "Block its author from publishing" );
 		System.Action remove = () => Workshop.Remove( share );
 		row.AddAction( "delete", "Delete it from the workshop for good", remove ).AddClass( "danger" );
 
@@ -139,15 +141,17 @@ public sealed class PicassoAdminModeration : PicassoAdminScreen
 	{
 		switch ( kind )
 		{
-			case "outfit": return "checkroom";
-			case "effect": return "auto_awesome";
-			case "weapon-effect": return "flare";
-			case "finish": return "texture";
-			case "cosmetic": return "styler";
-			case "cosmeticcategory": return "category";
-			case "weapon": return "sports_martial_arts";
+			case "outfit": return "person";
+			case "effect": return "effects";
+			case "weapon-effect": return "effects";
+			case "viewmodel-effect": return "effects";
+			case "finish": return "finish";
+			case "cosmetic": return "cosmetic";
+			case "cosmeticcategory": return "cosmetic";
+			case "cosmetic-skin": return "cosmetic";
+			case "weapon": return "weapon";
 		}
-		return "palette";
+		return "skins";
 	}
 
 	static bool Has( string text, string query ) => (text ?? "").ToLowerInvariant().IndexOf( query ) >= 0;

@@ -15,6 +15,17 @@ public sealed class PicassoCosmeticRules
 	/// <summary>The most cosmetics worn at once (8, the Player Model Selector's cap).</summary>
 	public int Cap => MaxWorn;
 
+	// Your s&box avatar's own items, adopted as cosmetics (see PicassoAvatarClothes): they don't count against the cap,
+	// but no avatar has more than this many, and at most this many taken off are remembered
+	const int MaxAvatar = 24;
+	const int MaxRemoved = 64;
+
+	/// <summary>The most avatar items worn as cosmetics (24); they don't count against <see cref="Cap"/>.</summary>
+	public int AvatarCap => MaxAvatar;
+
+	/// <summary>The most taken-off avatar items remembered (64).</summary>
+	public int RemovedCap => MaxRemoved;
+
 	// Sizes: the scale on top of auto-fit's (1 fits as made) stays within this band, and the item is never longer than
 	// this many times the part it sits on; moved at most this share of the part's size along each axis
 	const float MostOfPart = 1.6f;

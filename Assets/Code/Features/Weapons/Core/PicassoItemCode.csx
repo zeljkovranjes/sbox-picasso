@@ -13,8 +13,8 @@
 /// </summary>
 public sealed class PicassoItemCode
 {
-	/// <summary>The most characters of code read.</summary>
-	public const int MaxSource = 16000;
+	/// <summary>The most characters of code read (a skin's brush strokes take up to <see cref="PicassoItemLook.MostPaint"/> of it).</summary>
+	public const int MaxSource = 20000;
 
 	/// <summary>What the last <see cref="Read"/> couldn't make sense of, one line each.</summary>
 	public List<string> Errors { get; private set; } = new List<string>();
@@ -288,6 +288,40 @@ public sealed class PicassoItemCode
 		var close = Closing( value, at );
 		if ( close != value.Length - 1 ) return null;
 		return value.Substring( at + 1, close - at - 1 );
+	}
+
+	/// <summary>
+	/// The values of a call's argument list (<paramref name="value"/>, the text between its brackets), split at the
+	/// commas outside strings and brackets, each trimmed; empty for none.
+	/// </summary>
+	public List<string> Arguments( string value )
+	{
+		var values = new List<string>();
+		var v = value ?? "";
+		if ( v.Trim() == "" ) return values;
+		var depth = 0;
+		var inString = false;
+		var start = 0;
+		for ( int i = 0; i < v.Length; i++ )
+		{
+			var c = v[i];
+			if ( inString )
+			{
+				if ( c == '\\' ) i++;
+				else if ( c == '"' ) inString = false;
+				continue;
+			}
+			if ( c == '"' ) inString = true;
+			else if ( c == '(' ) depth++;
+			else if ( c == ')' ) depth--;
+			else if ( c == ',' && depth == 0 )
+			{
+				values.Add( v.Substring( start, i - start ).Trim() );
+				start = i + 1;
+			}
+		}
+		values.Add( v.Substring( start ).Trim() );
+		return values;
 	}
 
 	// ---- Writing

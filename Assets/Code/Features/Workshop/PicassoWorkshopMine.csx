@@ -2,7 +2,8 @@
 /// The Workshop's Mine tab, owned by <see cref="PicassoWorkshopPage"/>, in folding sections: what you published here
 /// (cards, unpublished and held ones too), the outfits kept for this character (keep what you wear now, wear, publish,
 /// forget), your effects (publish as an effect or for weapons), your weapon skins, cosmetic skins and finishes
-/// (publish). Publishing opens the wizard on that thing.
+/// (publish). Publishing opens the wizard on that thing; while the workshop is offline every publish icon is off with
+/// the reason, and the rest (keep, wear, delete) works as ever.
 /// </summary>
 public sealed class PicassoWorkshopMine
 {
@@ -33,6 +34,7 @@ public sealed class PicassoWorkshopMine
 		_list = list;
 		_left = most;
 		_more = false;
+		if ( !_workshop.Online ) Note( list, _workshop.OfflineReason + ": publishing waits until it's back. Everything of yours below still works." );
 		ShowPublished();
 		ShowOutfits();
 		ShowEffects();
@@ -52,7 +54,7 @@ public sealed class PicassoWorkshopMine
 		var section = Section( "Published by you", found.Count, true );
 		if ( found.Count == 0 )
 		{
-			Note( section, "Nothing yet: publish one of your things below, or press Publish." );
+			Note( section, _workshop.Online ? "Nothing yet: publish one of your things below, or press Publish." : "Nothing heard yet: your shares show here once the workshop is back." );
 			return;
 		}
 		var grid = section.AddChild<Sandbox.UI.Panel>( "ws-grid" );
@@ -80,7 +82,7 @@ public sealed class PicassoWorkshopMine
 		System.Action keepNow = KeepNow;
 		actions.AddChild( new PicassoIconButton( "save", "Keep it as an outfit", "", keepNow ) ).SetEnabled( _outfits.CanKeep, "This character keeps 40 outfits at most" );
 		System.Action publishNow = () => _page.OpenPublish( PicassoShareRules.OutfitKind, "now" );
-		actions.AddChild( new PicassoIconButton( "upload", "Publish it", "", publishNow ) );
+		Publish( actions, "upload", "Publish it", publishNow );
 
 		for ( int i = 0; i < kept.Count; i++ )
 		{
@@ -94,7 +96,7 @@ public sealed class PicassoWorkshopMine
 			};
 			row.AddChild( new PicassoIconButton( "check", "Wear it", "", wear ) );
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.OutfitKind, "kept:" + index );
-			row.AddChild( new PicassoIconButton( "upload", "Publish it", "", publish ) );
+			Publish( row, "upload", "Publish it", publish );
 			System.Action forget = () =>
 			{
 				System.Action sure = () =>
@@ -119,9 +121,9 @@ public sealed class PicassoWorkshopMine
 			var part = _effects.EffectPart( i );
 			var row = Row( section, _effects.EffectName( i ), part == "" ? "Any part" : part );
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.EffectKind, index.ToString() );
-			row.AddChild( new PicassoIconButton( "upload", "Publish as an effect", "", publish ) );
+			Publish( row, "upload", "Publish as an effect", publish );
 			System.Action forWeapons = () => _page.OpenPublish( PicassoShareRules.WeaponEffectKind, index.ToString() );
-			row.AddChild( new PicassoIconButton( "weapon", "Publish for weapons", "", forWeapons ) );
+			Publish( row, "weapon", "Publish for weapons", forWeapons );
 		}
 	}
 
@@ -143,7 +145,7 @@ public sealed class PicassoWorkshopMine
 				var choice = key + "|" + i;
 				var row = Row( section, _apply.SkinName( key, i ), _apply.TargetName( key ) );
 				System.Action publish = () => _page.OpenPublish( kind, choice );
-				row.AddChild( new PicassoIconButton( "upload", "Publish it", "", publish ) );
+				Publish( row, "upload", "Publish it", publish );
 			}
 		}
 	}
@@ -158,7 +160,7 @@ public sealed class PicassoWorkshopMine
 			var choice = i.ToString();
 			var row = Row( section, _apply.FinishName( i ), "" );
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.FinishKind, choice );
-			row.AddChild( new PicassoIconButton( "upload", "Publish it", "", publish ) );
+			Publish( row, "upload", "Publish it", publish );
 		}
 	}
 
@@ -169,22 +171,12 @@ public sealed class PicassoWorkshopMine
 		_page.ShowAgain();
 	}
 
-	// A folding section with its count; returns where its rows go
+	// A folding section with its count (open or folded as you left it); returns where its rows go
 	Sandbox.UI.Panel Section( string title, int count, bool open )
 	{
 		var section = _list.AddChild( new PicassoPropertySection( title, open ) );
-		section.SetOpen( open || _openSections.Contains( title ) );
-		System.Action<PicassoPropertySection> toggled = s =>
-		{
-			if ( s.IsOpen && !_openSections.Contains( s.Title ) ) _openSections.Add( s.Title );
-			if ( !s.IsOpen ) _openSections.Remove( s.Title );
-		};
-		section.Toggled = toggled;
 		return section.Content;
 	}
-
-	// Sections opened this session stay open when the tab is shown again
-	List<string> _openSections = new List<string>();
 
 	// A row with a name and a note; returns where its icon buttons go
 	static Sandbox.UI.Panel Row( Sandbox.UI.Panel parent, string name, string note )
@@ -192,11 +184,18 @@ public sealed class PicassoWorkshopMine
 		var row = parent.AddChild<Sandbox.UI.Panel>( "mine-row" );
 		var text = row.AddChild<Sandbox.UI.Panel>( "mine-text" );
 		var label = text.AddChild( new Sandbox.UI.Label( name ) );
+		// Cut with an ellipsis when long: PicassoTooltip shows the whole on hover
 		label.AddClass( "mine-name" );
-		label.Tooltip = name;
 		if ( note != "" ) text.AddChild( new Sandbox.UI.Label( note ) ).AddClass( "mine-note" );
 		return row.AddChild<Sandbox.UI.Panel>( "mine-actions" );
 	}
 
 	static void Note( Sandbox.UI.Panel parent, string text ) => parent.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "ws-note" );
+
+	// A publish icon: off with the reason while the workshop is offline
+	void Publish( Sandbox.UI.Panel parent, string icon, string name, System.Action action )
+	{
+		var button = parent.AddChild( new PicassoIconButton( icon, name, "", action ) );
+		button.SetEnabled( _workshop.Online, _workshop.OfflineReason );
+	}
 }

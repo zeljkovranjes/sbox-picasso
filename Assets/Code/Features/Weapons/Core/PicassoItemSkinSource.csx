@@ -14,9 +14,14 @@
 /// Skin.Bands = 8;                                 // bands along the item, 2 to 32
 /// Skin.Palette = "#ff3333 #00ff00 #ffff00";       // up to 8 colours the motion goes through
 /// Effects.Add( "Ember hands" );                   // an effect from your effects library
+/// Part( "Front" ).Paint( Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  // a brush stroke
+/// Part( "Grip" ).Paint( Brush.Fill, Color.Parse( "#295fc4" ) );                         // the whole part filled
 /// </code>
-/// <c>Skin.Tint</c> is read as <c>Skin.Color</c>. The skin's name isn't in its code, so the same look has the same
-/// fingerprint whatever it is called.
+/// <c>Skin.Tint</c> is read as <c>Skin.Color</c>. A brush stroke (painted in the Paint section) names its tool
+/// (<c>Brush.Brush</c>, <c>Airbrush</c>, <c>Spray</c>, <c>Marker</c>, <c>Glow</c>, <c>Eraser</c>, <c>Fill</c>), its colour, its edge's
+/// softness (0 to 1), the seed of its spray dots and its points (<see cref="PicassoItemPaintPoints"/>); strokes lie
+/// in the order written, at most <see cref="PicassoItemLook.MostPaint"/> characters of them. The skin's name isn't in
+/// its code, so the same look has the same fingerprint whatever it is called.
 /// </summary>
 public sealed class PicassoItemSkinSource
 {
@@ -67,6 +72,23 @@ public sealed class PicassoItemSkinSource
 		if ( paint is null )
 		{
 			_code.Fail( line, "a skin has at most " + PicassoItemLook.MaxParts + " parts" );
+			return;
+		}
+		if ( statement.Field == "Paint" )
+		{
+			if ( statement.Target != "Part" || !statement.IsCall )
+			{
+				_code.Fail( line, "paint lands on a part: Part( \"Body\" ).Paint( Brush.Spray, Color.Parse( \"#e11103\" ), 0.5, 1, \"…\" )" );
+				return;
+			}
+			var stroke = Stroke( statement.Value, line );
+			if ( stroke is null ) return;
+			if ( look.PaintLength() + (stroke.Points ?? "").Length + 80 > PicassoItemLook.MostPaint )
+			{
+				_code.Fail( line, "a skin holds at most " + PicassoItemLook.MostPaint + " characters of brush strokes" );
+				return;
+			}
+			paint.Strokes.Add( stroke );
 			return;
 		}
 		if ( statement.IsCall )
@@ -163,6 +185,124 @@ public sealed class PicassoItemSkinSource
 		return Write( look );
 	}
 
+	PicassoPaintTools _tools = new PicassoPaintTools();
+
+	// One brush stroke from Paint( … )'s arguments; null (with the mistake noted) when they don't read
+	PicassoItemPaintStroke Stroke( string value, int line )
+	{
+		var args = _code.Arguments( value );
+		var tool = args.Count > 0 ? ToolOf( args[0] ) : "";
+		if ( tool == "" )
+		{
+			_code.Fail( line, "Paint( … ) starts with a tool: Brush.Brush, Brush.Airbrush, Brush.Spray, Brush.Marker, Brush.Glow, Brush.Eraser or Brush.Fill" );
+			return null;
+		}
+		var colour = args.Count > 1 ? _code.Colour( args[1] ) : null;
+		if ( colour is null )
+		{
+			_code.Fail( line, "Paint( … )'s second value is a colour, like Color.Parse( \"#e11103\" )" );
+			return null;
+		}
+
+		var stroke = new PicassoItemPaintStroke();
+		stroke.Tool = tool;
+		stroke.Colour = colour;
+		if ( stroke.Fills )
+		{
+			if ( args.Count != 2 && args.Count != 4 )
+			{
+				_code.Fail( line, "a fill takes the tool and the colour, then maybe its finish and opacity: Paint( Brush.Fill, Color.Parse( \"#…\" ), \"Metal\", 0.8 )" );
+				return null;
+			}
+			return args.Count == 2 || Edits( stroke, args, 2, false, line ) ? stroke : null;
+		}
+
+		if ( args.Count != 5 && args.Count != 8 )
+		{
+			_code.Fail( line, "a stroke takes 5 values, then maybe 3 more: Paint( tool, colour, softness, seed, \"points\"[, finish, opacity, size] )" );
+			return null;
+		}
+		var softness = _code.Number( args[2] );
+		var seed = _code.Number( args[3] );
+		var points = _code.Text( args[4] );
+		if ( float.IsNaN( softness ) || softness < 0f || softness > 1f )
+		{
+			_code.Fail( line, "a stroke's softness is a number from 0 to 1" );
+			return null;
+		}
+		if ( float.IsNaN( seed ) || seed < 0f || seed > 1000000000f || seed != MathF.Floor( seed ) )
+		{
+			_code.Fail( line, "a stroke's seed is a whole number, 0 or more" );
+			return null;
+		}
+		if ( points is null || points == "" || !PicassoItemPaintPoints.Valid( points ) )
+		{
+			_code.Fail( line, "a stroke's points are text in quotes, " + PicassoItemPaintPoints.Width + " letters, digits, - or _ a point" );
+			return null;
+		}
+		stroke.Softness = softness;
+		stroke.Seed = (int)seed;
+		stroke.Points = points;
+		return args.Count == 5 || Edits( stroke, args, 5, true, line ) ? stroke : null;
+	}
+
+	// A stroke's finish, opacity and (for a stroke, not a fill) size from args[first] on; false (the mistake noted) when they don't read
+	bool Edits( PicassoItemPaintStroke stroke, List<string> args, int first, bool sized, int line )
+	{
+		var finish = _code.Text( args[first] );
+		if ( finish is null || !PicassoPaintFinishes.Known( finish ) )
+		{
+			_code.Fail( line, "a stroke's finish is one of \"" + PicassoPaintFinishes.TitleList + "\"" );
+			return false;
+		}
+		var opacity = _code.Number( args[first + 1] );
+		if ( float.IsNaN( opacity ) || opacity < 0.05f || opacity > 1f )
+		{
+			_code.Fail( line, "a stroke's opacity is a number from 0.05 to 1" );
+			return false;
+		}
+		stroke.Finish = PicassoPaintFinishes.Canonical( finish );
+		stroke.Opacity = opacity;
+		if ( !sized ) return true;
+		var size = _code.Number( args[first + 2] );
+		if ( float.IsNaN( size ) || size < 0.25f || size > 4f )
+		{
+			_code.Fail( line, "a stroke's size is a number from 0.25 to 4 (1 as painted)" );
+			return false;
+		}
+		stroke.Scale = size;
+		return true;
+	}
+
+	// The tool a value names (Brush.Spray, or "spray"), lower case; "" for none
+	string ToolOf( string value )
+	{
+		var v = value.Trim();
+		var text = _code.Text( v );
+		var name = text is not null ? text : v.StartsWith( "Brush." ) ? v.Substring( 6 ).Trim() : "";
+		name = name.ToLowerInvariant();
+		foreach ( var tool in _tools.All )
+			if ( tool.Name == name ) return name;
+		return "";
+	}
+
+	/// <summary>How a tool is named in code: <c>Brush.Spray</c>.</summary>
+	public static string ToolCode( string tool )
+	{
+		var name = tool ?? "";
+		return name == "" ? "Brush.Brush" : "Brush." + char.ToUpperInvariant( name[0] ) + name.Substring( 1 );
+	}
+
+	/// <summary>One brush stroke as a statement on <paramref name="target"/> (<c>Part( "Front" )</c>), without its line end.</summary>
+	public string WriteStroke( string target, PicassoItemPaintStroke stroke )
+	{
+		var head = target + ".Paint( " + ToolCode( stroke.Tool ) + ", " + _code.WriteColour( stroke.Colour );
+		var edits = stroke.Edited ? ", " + _code.Quote( PicassoPaintFinishes.Title( stroke.Finish ) ) + ", " + _code.Write( stroke.Opacity ) : "";
+		if ( stroke.Fills ) return head + edits + " )";
+		if ( stroke.Edited ) edits += ", " + _code.Write( stroke.Scale );
+		return head + ", " + _code.Write( stroke.Softness ) + ", " + stroke.Seed + ", " + _code.Quote( stroke.Points ?? "" ) + edits + " )";
+	}
+
 	/// <summary><paramref name="look"/> as code: the whole item, then each part, then the effects; "" for a look that changes nothing.</summary>
 	public string Write( PicassoItemLook look )
 	{
@@ -192,5 +332,6 @@ public sealed class PicassoItemSkinSource
 		if ( paint.Speed != 0f ) code.Append( target + ".Speed = " + _code.Write( paint.Speed ) + ";\n" );
 		if ( paint.Bands != 0 ) code.Append( target + ".Bands = " + paint.Bands + ";\n" );
 		if ( paint.Palette != "" ) code.Append( target + ".Palette = " + _code.Quote( paint.Palette ) + ";\n" );
+		foreach ( var stroke in paint.Strokes ) code.Append( WriteStroke( target, stroke ) + ";\n" );
 	}
 }

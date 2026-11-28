@@ -23,13 +23,13 @@ public sealed class PicassoOutfitSystem : GameObjectSystem
 	PicassoEffectsSystem Effects => Scene.GetSystem<PicassoEffectsSystem>();
 	PicassoBodyPaintSystem Paint => Scene.GetSystem<PicassoBodyPaintSystem>();
 
-	/// <summary>The character you're on (its model's path); "" while there is none.</summary>
+	/// <summary>The character you're on (its model's path, see <see cref="PicassoCharacterWatch"/>); "" while there is no body.</summary>
 	public string Character
 	{
 		get
 		{
-			var body = Dresser.Body;
-			return body.IsValid() ? body.Model?.ResourcePath ?? "" : "";
+			var watch = Scene.GetSystem<PicassoCharacterWatch>();
+			return watch.Body is not null ? watch.Character : "";
 		}
 	}
 
@@ -116,7 +116,7 @@ public sealed class PicassoOutfitSystem : GameObjectSystem
 
 		Dresser.WearAll( outfit.Cosmetics );
 		Effects.Import( outfit.Effects );
-		if ( outfit.Model != Character ) return;
+		if ( !PicassoCharacterBinding.Same( outfit.Model, Character ) ) return;
 
 		Looks.Wear( Json.Deserialize<PicassoLook>( Json.Serialize( outfit.Look ) ) );
 		Paint.Import( outfit.Paint );

@@ -1,0 +1,194 @@
+/// <summary>
+/// Small pictures of emotes and poses on your character's model, made one at a time and kept for the session: a
+/// stand-in of your model (no clothes) far below the world with its own light and camera, posed with a
+/// <see cref="PicassoPosePlayer"/>, given two frames to settle, then drawn into a 96 by 120 bitmap. Also the PNG
+/// picture a saved or shared pose carries. Your model changing starts over.
+/// </summary>
+public sealed class PicassoPoseThumbs
+{
+	public const string Tag = "picasso-thumb";
+	const int Width = PicassoPoseLimits.PictureWidth;
+	const int Height = PicassoPoseLimits.PictureHeight;
+	// Frames a pose gets to settle before it is drawn
+	const int SettleFrames = 2;
+	// Far below the world, where nothing else stands
+	const float Depth = -30000f;
+
+	GameObject _holder;
+	SkinnedModelRenderer _stand;
+	CameraComponent _camera;
+	PicassoPosePlayer _player = new PicassoPosePlayer();
+	PicassoPoseProps _props = new PicassoPoseProps();
+	string _model = "";
+	Dictionary<string, Texture> _done = new Dictionary<string, Texture>();
+	List<string> _queue = new List<string>();
+	List<PicassoEmote> _emotes = new List<PicassoEmote>();
+	List<PicassoPoseFile> _poses = new List<PicassoPoseFile>();
+	string _drawing = "";
+	int _waited;
+	Bitmap _bitmap;
+
+	/// <summary>The PNG of the last pose drawn with <see cref="Picture"/>, or null.</summary>
+	public byte[] LastPicture { get; private set; }
+
+	/// <summary>The picture for <paramref name="key"/>, or null while it isn't made yet (it is queued: an emote or a pose).</summary>
+	public Texture Get( string key, PicassoEmote emote, PicassoPoseFile pose )
+	{
+		if ( _done.ContainsKey( key ) ) return _done[key];
+		if ( !_queue.Contains( key ) )
+		{
+			_queue.Add( key );
+			_emotes.Add( emote );
+			_poses.Add( pose );
+		}
+		return null;
+	}
+
+	/// <summary>Drops the queue (a page closed or turned): only what is still wanted is asked again.</summary>
+	public void Forget()
+	{
+		_queue.Clear();
+		_emotes.Clear();
+		_poses.Clear();
+	}
+
+	/// <summary>Draws one queued picture at most. Call every frame while pictures are wanted, with your body's model.</summary>
+	public void Step( PicassoPoseSystem poses, Model model )
+	{
+		if ( model is null ) return;
+		var path = model.ResourcePath ?? "";
+		if ( path != _model )
+		{
+			_model = path;
+			_done.Clear();
+			_drawing = "";
+			Make( model );
+		}
+		if ( !_holder.IsValid() ) Make( model );
+
+		if ( _drawing == "" )
+		{
+			if ( _queue.Count == 0 ) return;
+			_drawing = _queue[0];
+			var emote = _emotes[0];
+			var pose = _poses[0];
+			_queue.RemoveAt( 0 );
+			_emotes.RemoveAt( 0 );
+			_poses.RemoveAt( 0 );
+			Pose( poses, emote, pose );
+			_waited = 0;
+			return;
+		}
+		if ( ++_waited < SettleFrames ) return;
+
+		var texture = Draw();
+		if ( texture is not null ) _done[_drawing] = texture;
+		_drawing = "";
+	}
+
+	/// <summary>
+	/// The PNG picture of <paramref name="pose"/> on <paramref name="model"/>, drawn now (the pose is applied, then the
+	/// caller waits <see cref="SettleFrames"/> frames: call <see cref="PictureReady"/> each frame until it returns true).
+	/// </summary>
+	public void Picture( PicassoPoseSystem poses, Model model, PicassoPoseFile pose )
+	{
+		if ( model is null ) return;
+		if ( !_holder.IsValid() || (model.ResourcePath ?? "") != _model )
+		{
+			_model = model.ResourcePath ?? "";
+			_done.Clear();
+			Make( model );
+		}
+		_drawing = "!picture";
+		Pose( poses, null, pose );
+		_waited = 0;
+		LastPicture = null;
+	}
+
+	/// <summary>True once the picture asked for with <see cref="Picture"/> is in <see cref="LastPicture"/>.</summary>
+	public bool PictureReady()
+	{
+		if ( _drawing != "!picture" ) return LastPicture is not null;
+		if ( ++_waited < SettleFrames + 1 ) return false;
+		Draw();
+		var png = _bitmap.ToPng();
+		// Kept small enough to share
+		LastPicture = png.Length <= PicassoPoseLimits.MostPicture ? png : null;
+		_drawing = "";
+		return true;
+	}
+
+	void Pose( PicassoPoseSystem poses, PicassoEmote emote, PicassoPoseFile pose )
+	{
+		_player.Release();
+		var rig = poses.RigOf( _stand.Model );
+		if ( pose is not null )
+		{
+			_player.HoldPose( _stand, rig, pose );
+			_props.Show( _stand, rig, pose.Props, Json.Serialize( pose.Props ) );
+		}
+		else if ( emote is not null )
+		{
+			_props.Show( null, null, null, "" );
+			// A pose at its frame; an emote a little in, where its gesture shows
+			_player.PlayEmote( _stand, rig, emote, poses.TrackOf( emote.Track ), emote.IsPose ? emote.Frame : 0.45f );
+		}
+	}
+
+	Texture Draw()
+	{
+		if ( !_camera.IsValid() ) return null;
+		_props.Update();
+		if ( _bitmap is null ) _bitmap = new Bitmap( Width, Height );
+		_camera.RenderToBitmap( _bitmap, false );
+		return _bitmap.ToTexture( false );
+	}
+
+	// The stand-in, its light and camera, framed on the model's height
+	void Make( Model model )
+	{
+		if ( _holder.IsValid() ) _holder.Destroy();
+		_player.Release();
+		_holder = new GameObject( true, "Picasso pose pictures" );
+		_holder.Flags = _holder.Flags | GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		_holder.NetworkMode = NetworkMode.Never;
+		_holder.WorldPosition = new Vector3( 0f, 0f, Depth );
+
+		var stand = new GameObject( _holder, true, "Stand-in" );
+		stand.Tags.Add( Tag );
+		_stand = stand.AddComponent<SkinnedModelRenderer>();
+		_stand.Model = model;
+		_stand.UseAnimGraph = false;
+
+		var height = model.Bounds.Size.z > 1f ? model.Bounds.Size.z : 72f;
+		var light = new GameObject( _holder, true, "Light" );
+		light.LocalPosition = new Vector3( height * 1.2f, height * 0.6f, height * 1.1f );
+		var point = light.AddComponent<PointLight>();
+		point.Radius = height * 6f;
+		point.LightColor = new Color( 1.6f, 1.55f, 1.5f );
+
+		var eye = new GameObject( _holder, true, "Camera" );
+		var distance = height * 0.5f / MathF.Tan( 15f * MathF.PI / 180f ) * 1.12f;
+		eye.LocalPosition = new Vector3( distance, 0f, height * 0.52f );
+		eye.LocalRotation = Rotation.FromYaw( 180f );
+		_camera = eye.AddComponent<CameraComponent>();
+		_camera.FieldOfView = 30f;
+		_camera.FovAxis = CameraComponent.Axis.Vertical;
+		_camera.BackgroundColor = new Color( 0.043f, 0.039f, 0.047f );
+		_camera.RenderTags.Add( Tag );
+		_camera.Priority = -100;
+		_camera.IsMainCamera = false;
+		_camera.Enabled = false;
+	}
+
+	/// <summary>Takes the stand-in away (the page closed).</summary>
+	public void Destroy()
+	{
+		_player.Release();
+		_props.Clear();
+		if ( _holder.IsValid() ) _holder.Destroy();
+		_holder = null;
+		_model = "";
+		_drawing = "";
+	}
+}

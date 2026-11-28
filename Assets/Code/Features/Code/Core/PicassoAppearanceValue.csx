@@ -1,8 +1,8 @@
 /// <summary>
 /// One argument in appearance code, as <see cref="PicassoAppearanceReader"/> read it: a text (pieces joined with
 /// <c>+</c>), a number, a finish (<c>Finish.Gold</c>), a colour (<c>"#e11103"</c> is a text;
-/// <c>Color.Parse( "#e11103" )</c>, <c>new Color( r, g, b )</c> are colours) or a list (<c>new[] { … }</c>), with
-/// where it starts.
+/// <c>Color.Parse( "#e11103" )</c>, <c>new Color( r, g, b )</c> are colours), a list (<c>new[] { … }</c>) or a brush
+/// (<c>Brush.Spray</c>: its tool's name, lower case, in <see cref="Text"/>), with where it starts.
 /// </summary>
 public sealed class PicassoAppearanceValue
 {
@@ -11,6 +11,7 @@ public sealed class PicassoAppearanceValue
 	public const int KindFinish = 2;
 	public const int KindColour = 3;
 	public const int KindList = 4;
+	public const int KindBrush = 5;
 
 	public int Kind { get; set; }
 	public string Text { get; set; } = "";

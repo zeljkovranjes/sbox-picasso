@@ -1,0 +1,54 @@
+// The sections' moods for stylesheets (the menu root carries `.mood-<name>`, see PicassoMoodSystem): each mood's UI
+// accent in the dark theme ($mood-<name>, at least 4.5:1 on the dark glass) and the light theme ($mood-<name>-light,
+// at least 4.5:1 on the light glass), and its near-black glass (a rich black leaning a little towards the mood's
+// hue). Keep the accents in step with PicassoMenuMoodSettings.
+$mood-home: #ffffff;
+$mood-home-light: #000000;
+$mood-paint: #ffa45c;
+$mood-paint-light: #a64b00;
+$mood-dresser: #ff9a8b;
+$mood-dresser-light: #a63d55;
+$mood-customize: #c8b4ff;
+$mood-customize-light: #6b4fc4;
+$mood-effects: #33e6ff;
+$mood-effects-light: #00788a;
+$mood-weapons: #a9c3da;
+$mood-weapons-light: #3d5a73;
+$mood-viewmodel: #9fb2ff;
+$mood-viewmodel-light: #3f55b5;
+$mood-workshop: #ededed;
+$mood-workshop-light: #1a1a1a;
+$mood-server: #6fe3a1;
+$mood-server-light: #1e7a4a;
+$mood-models: #f3e6cf;
+$mood-models-light: #7a5a2e;
+
+// The dark glass of each mood: lightness about 4%, a whisper of the mood's hue
+$glass-home: #0b0a0c;
+$glass-paint: #100c09;
+$glass-dresser: #100a0b;
+$glass-customize: #0c0a10;
+$glass-effects: #070d10;
+$glass-weapons: #090c0f;
+$glass-viewmodel: #090a10;
+$glass-workshop: #0b0b0b;
+$glass-server: #080e0b;
+$glass-models: #0d0b09;
+
+// The light theme's frosted glass of each mood: near white, the same whisper of hue
+$frost-home: #f7f6f5;
+$frost-paint: #f9f5f1;
+$frost-dresser: #f9f4f4;
+$frost-customize: #f6f4fa;
+$frost-effects: #f2f7f9;
+$frost-weapons: #f4f6f8;
+$frost-viewmodel: #f4f5fa;
+$frost-workshop: #f6f6f6;
+$frost-server: #f2f8f4;
+$frost-models: #f9f6f1;
+
+// Rarity: a faint edge glow for high-scored Workshop cards (`.rarity-gold`, `.rarity-cyan`)
+$rarity-gold: #e9b949;
+$rarity-gold-light: #9a6c00;
+$rarity-cyan: #3fe3f5;
+$rarity-cyan-light: #00778a;

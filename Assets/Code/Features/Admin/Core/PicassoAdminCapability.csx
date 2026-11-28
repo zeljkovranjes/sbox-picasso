@@ -16,6 +16,8 @@ public static class PicassoAdminCapability
 	public const string WeaponSkins = "weaponskins";
 	public const string Finishes = "finishes";
 	public const string WeaponEffects = "weaponeffects";
+	public const string Emotes = "emotes";
+	public const string PoseProps = "poseprops";
 
 	// What a player may do in the workshop
 	public const string Publish = "publish";
@@ -35,7 +37,7 @@ public static class PicassoAdminCapability
 	}
 
 	/// <summary>How many appearance capabilities there are (<see cref="AppearanceAt"/>).</summary>
-	public const int AppearanceCount = 10;
+	public const int AppearanceCount = 12;
 
 	/// <summary>The capabilities that change what others see of a player, in bit order of a shown mask.</summary>
 	public static List<string> Appearance()
@@ -59,8 +61,10 @@ public static class PicassoAdminCapability
 			case 6: return WorkshopEffects;
 			case 7: return WeaponSkins;
 			case 8: return Finishes;
+			case 9: return WeaponEffects;
+			case 10: return Emotes;
 		}
-		return WeaponEffects;
+		return PoseProps;
 	}
 
 	/// <summary>Whether <paramref name="what"/> is one of the known capabilities.</summary>
@@ -71,7 +75,8 @@ public static class PicassoAdminCapability
 
 	/// <summary>
 	/// The capability <paramref name="what"/> needs on as well: scripts and workshop effects need effects, weapon
-	/// effects need effects and weapon skins, cosmetic colours need cosmetics, finishes need weapon skins. "" for none.
+	/// effects need effects and weapon skins, cosmetic colours need cosmetics, finishes need weapon skins, posing props
+	/// need emotes. "" for none.
 	/// </summary>
 	public static string Needs( string what )
 	{
@@ -82,6 +87,7 @@ public static class PicassoAdminCapability
 			case "weaponeffects": return Effects;
 			case "cosmeticskins": return Cosmetics;
 			case "finishes": return WeaponSkins;
+			case "poseprops": return Emotes;
 		}
 		return "";
 	}
@@ -104,6 +110,8 @@ public static class PicassoAdminCapability
 			case "weaponskins": return "Custom weapon skins";
 			case "finishes": return "Custom finishes";
 			case "weaponeffects": return "Weapon effects";
+			case "emotes": return "Emotes and poses";
+			case "poseprops": return "Props while posing";
 			case "publish": return "Publish to the workshop";
 			case "vote": return "Vote";
 			case "report": return "Report";
@@ -127,6 +135,8 @@ public static class PicassoAdminCapability
 			case "weaponskins": return "Off: weapons show as they come.";
 			case "finishes": return "Off: weapon skins show without custom finishes (stock gold, chrome … stay).";
 			case "weaponeffects": return "Off: weapons show without their effects.";
+			case "emotes": return "Off: others see no emotes or poses from them.";
+			case "poseprops": return "Off: others see no props with their poses.";
 			case "publish": return "Off: publishing is refused.";
 			case "vote": return "Off: votes are refused.";
 			case "report": return "Off: reports are refused.";
@@ -150,6 +160,8 @@ public static class PicassoAdminCapability
 			case "weaponskins": return "weapon skins";
 			case "finishes": return "custom finishes";
 			case "weaponeffects": return "weapon effects";
+			case "emotes": return "emotes";
+			case "poseprops": return "posing props";
 			case "publish": return "publishing";
 			case "vote": return "voting";
 			case "report": return "reporting";

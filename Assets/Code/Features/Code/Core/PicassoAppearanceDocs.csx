@@ -13,6 +13,8 @@ public sealed class PicassoAppearanceDocs
 	const string Painting = "Paint";
 	const string Effects = "Effects worn";
 	const string Weapons = "Weapon skins";
+	const string Stickers = "Stickers";
+	const string ViewModel = "View model";
 	const string Finishes = "Finishes";
 	const string Motions = "Motions";
 
@@ -69,6 +71,12 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindMethod, Cosmetics, ".Motion", "Motion", ".Motion( motion, speed, palette )",
 			$"Moves the colour set just before it (Look.Colour, .Colour or .Part): a motion ({string.Join( ", ", catalog.Motions )}; \"\" for still), its speed (1 its own pace, up to {PicassoSkinAnimator.MaxSpeed}) and the colours it goes through (\"#rrggbb\" each, spaces between; \"\" for the motion's own).",
 			"Look.Colour( \"chest\", Finish.Gold, 0.12, 0.8 ).Motion( \"Rainbow\", 2, \"#ff3333 #00ff00\" );\nvar hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" );\nhat.Colour( Finish.Gloss, 0.6, 1 ).Motion( \"Pulse\" );" );
+		Add( PicassoFxDoc.KindMethod, Cosmetics, ".Avatar", "Avatar", "shirt.Avatar()",
+			"Marks a cosmetic as one of your s&box avatar's own items, which the game puts on you: edited like any other, and taken off with Avatar.TakeOff. Avatar items don't count against the cap.",
+			"var shirt = Wear( \"models/citizen_clothes/shirt/chef_shirt/chef_shirt.clothing\" ).Avatar();\nshirt.Colour( Finish.Clay, \"#295fc4\", 1 );" );
+		Add( PicassoFxDoc.KindFunction, Cosmetics, "Avatar.TakeOff", "TakeOff", "Avatar.TakeOff( item );",
+			"Takes off one of your s&box avatar's own items (its clothing path): it stays off every time the game dresses you, until you wear it again.",
+			"Avatar.TakeOff( \"models/citizen_clothes/shoes/trainers/trainers.clothing\" );" );
 
 		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Model", "Model", "Paint.Model( model )",
 			"The body model the paint below was painted on; paint goes on that model only.",
@@ -80,9 +88,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Effects, "Effects.Wear", "Wear", "Effects.Wear( name )",
 			"Wears one of your effects, by its name in your effects library. Effects are put on in the order written.",
 			"Effects.Wear( \"Halo\" );" );
-		Add( PicassoFxDoc.KindFunction, Effects, "Effects.Code", "Code", "Effects.Code( name, script )",
-			"Wears an effect from its whole script (one that isn't in your library, or a changed copy); long scripts are written as texts joined with +.",
-			"Effects.Code( \"Glow\",\n\t\"var glow = Sprite();\\n\" +\n\t\"glow.Size = 3;\\n\" );" );
+		Add( PicassoFxDoc.KindFunction, Effects, "Effects.Code", "Code", "Effects.Code( name, script, knobs )",
+			"Wears an effect from its whole script (one that isn't in your library, a changed copy, or one with other knobs); long scripts are written as texts joined with +. knobs is optional: the wearer's picks for the script's Param( ... ) knobs, written name=value;name=value (a number, a colour #rrggbb, 1 or 0, or a word).",
+			"Effects.Code( \"Glow\",\n\t\"var size = Param( \\\"Size\\\", 2, 0.5, 4 );\\n\" +\n\t\"var glow = Sprite();\\n\" +\n\t\"glow.Size = size;\\n\",\n\t\"Size=3\" );" );
 
 		Add( PicassoFxDoc.KindFunction, Weapons, "Weapon.Skin", "Skin", "Weapon( weapon ).Skin( name )",
 			"Puts one of your saved skins on a weapon (the weapon's world model path), by the skin's name.",
@@ -90,6 +98,53 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Weapons, "Weapon.Code", "Code", "Weapon( weapon ).Code( skin )",
 			"Puts a skin on a weapon from the skin's own code (Skin.Color, Skin.Finish, Part( … ), …): one that isn't saved, or a changed copy.",
 			"Weapon( \"weapons/pistol/w_pistol.vmdl\" ).Code( \"Skin.Finish = \\\"Gold\\\";\" );" );
+		Add( PicassoFxDoc.KindFunction, Weapons, "Weapon.Paint", "Paint", "Weapon( weapon ).Skin( name ).Paint( part, brush, colour, softness, seed, points )",
+			"A brush stroke painted on one part of the weapon (named as the Weapons page names it), kept in its skin: the brush (Brush.Spray, …), its colour, how soft its edge is (0 to 1), the seed its spray dots come from and its points, packed as text (written for you by the Paint section). Brush.Fill takes the part and colour only and covers the whole part.",
+			"Weapon( \"weapons/physgun/w_physgun.vmdl\" ).Skin( \"Painted\" )\n\t.Paint( \"Front\", Brush.Fill, Color.Parse( \"#295fc4\" ) );" );
+		Add( PicassoFxDoc.KindFunction, Stickers, "Sticker", "Sticker", "Sticker( name ).On( target, model ).At( x, y, z, nx, ny, nz ).Size( inches )",
+			"A sticker you wear, by its design's name (stock or yours): what it is on (\"Body\", or \"Cosmetic\" or \"Weapon\" with its model), where in that model's own space and which way it faces (.At), its size in inches, and optionally .Turn( degrees ), .Wear( 0 to 1 ), .Mirror(), .Material( \"Gold\" ) and .Seed( n ). The Stickers tool writes these for you; bottom sticker first.",
+			"Sticker( \"Picasso holo\" ).On( \"Weapon\", \"weapons/physgun/w_physgun.vmdl\" )\n\t.At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 );" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Fov", "Fov", "ViewModel.Fov = degrees;",
+			$"Your first-person weapon's own field of view, from {PicassoViewModelSettings.MinFov} to {PicassoViewModelSettings.MaxFov} degrees (apart from your view's); 0 keeps each weapon's own. Higher looks smaller and further away. Only you see your view model.",
+			"ViewModel.Fov = 68;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Offset", "Offset", "ViewModel.Offset = new Vector3( forward, left, up );",
+			$"Moves your first-person weapon and arms, in inches from where the game puts them (each from -{PicassoViewModelSettings.MostOffset} to {PicassoViewModelSettings.MostOffset}).",
+			"ViewModel.Offset = new Vector3( 0, 2, -1 );" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Tilt", "Tilt", "ViewModel.Tilt = new Angles( pitch, yaw, roll );",
+			$"Turns your first-person weapon, in degrees (each from -{PicassoViewModelSettings.MostTilt} to {PicassoViewModelSettings.MostTilt}).",
+			"ViewModel.Tilt = new Angles( 0, 0, 5 );" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Scale", "Scale", "ViewModel.Scale = size;",
+			$"Its size, from {PicassoViewModelSettings.MinScale} to {PicassoViewModelSettings.MaxScale}; 1 is as made.",
+			"ViewModel.Scale = 0.9;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Bob", "Bob", "ViewModel.Bob = amount;  ViewModel.Sway = amount;  ViewModel.Lag = amount;",
+			$"How much it bobs with your stride and sways as you turn (1 the game's own, 0 none, up to {PicassoViewModelSettings.MostMotion}), and how far it lags behind a turn (0 none, 1 most).",
+			"ViewModel.Bob = 0;\nViewModel.Sway = 0.5;\nViewModel.Lag = 0.3;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.HideArms", "HideArms", "ViewModel.HideArms = true;  ViewModel.Hide = true;",
+			"Hides your first-person arms (the weapon stays), or the whole view model (the crosshair stays).",
+			"ViewModel.HideArms = true;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.GameArms", "GameArms", "ViewModel.GameArms = true;",
+			"The game's own arms in first person, even when your picked model has arms of its own (false, the default, shows your model's arms where it can).",
+			"ViewModel.GameArms = true;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.ArmsColor", "ArmsColor", "ViewModel.Arms = model;  ViewModel.ArmsColor = colour;  ViewModel.ArmsFinish = finish;",
+			"Your first-person arms' colour (over their own) and finish, for the arms model named by ViewModel.Arms: on other arms they do nothing, and the rest of the view model still applies.",
+			"ViewModel.Arms = \"weapons/shared/first_person/v_first_person_arms_human.vmdl\";\nViewModel.ArmsColor = Color.Parse( \"#c08060\" );\nViewModel.ArmsFinish = \"Gold\";" );
+		Add( PicassoFxDoc.KindFunction, ViewModel, "ViewModel.Effects.Add", "Add", "ViewModel.Effects.Add( name );  ViewModel.Effect( name, script );",
+			$"Runs one of your hand effects on your first-person arms (at most {PicassoViewModelLook.MostEffects}); ViewModel.Effect brings an effect along with its script.",
+			"ViewModel.Effects.Add( \"Ember hands\" );" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "Weapon.ViewModel", "ViewModel", "Weapon( weapon ).ViewModel.Fov = degrees;",
+			"One weapon's own view model settings (Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms, Hide) in place of the ones every weapon takes: \"Only for this weapon\" on the View model page.",
+			"Weapon( \"weapons/m4a1/w_m4a1.vmdl\" ).ViewModel.Offset = new Vector3( 0, 1, 0 );" );
+		Add( PicassoFxDoc.KindFunction, Cosmetics, "Wear.Paint", "Paint", "hat.Paint( part, brush, colour, softness, seed, points )",
+			"A brush stroke painted on one part of a cosmetic you wear (its parts as the Paint section names them; one-piece items have \"Body\"), kept with the cosmetic: the brush, its colour, softness (0 to 1), seed and points as for a weapon. Brush.Fill takes the part and colour only.",
+			"var hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" );\nhat.Paint( \"Body\", Brush.Fill, Color.Parse( \"#e11103\" ) );" );
+		foreach ( var tool in new PicassoPaintTools().All )
+		{
+			var code = PicassoItemSkinSource.ToolCode( tool.Name );
+			var rest = tool.Fills ? "" : ", 0.5, 1907, \"AAAAAg\"";
+			Add( PicassoFxDoc.KindConstant, Painting, code, code.Substring( 6 ), code,
+				$"The {tool.Title.ToLowerInvariant()} brush, as the Paint section's dock has it, for .Paint( … ) on a cosmetic or a weapon.",
+				$"var hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" );\nhat.Paint( \"Body\", {code}, Color.Parse( \"#e11103\" ){rest} );" );
+		}
 
 		Add( PicassoFxDoc.KindConstant, Finishes, "Finish.None", "None", "Finish.None",
 			"No finish: the skin or the item as made, tinted by the hue.",

@@ -74,6 +74,15 @@ public sealed class PicassoAppearanceCatalog
 		return false;
 	}
 
+	/// <summary>The code of your skin called <paramref name="skin"/> for <paramref name="weapon"/>, "" when unknown (or skins aren't listed).</summary>
+	public string WeaponSkinSource( string weapon, string skin )
+	{
+		if ( WeaponSkins is null ) return "";
+		foreach ( var share in WeaponSkins )
+			if ( share.Weapon == weapon && share.Name == skin ) return share.Source ?? "";
+		return "";
+	}
+
 	/// <summary>How many choices body group <paramref name="group"/> has; -1 when unknown or unchecked.</summary>
 	public int ChoicesOf( string group )
 	{

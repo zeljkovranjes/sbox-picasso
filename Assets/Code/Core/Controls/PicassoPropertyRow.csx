@@ -31,6 +31,13 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 	/// <summary>Called when it is right-clicked.</summary>
 	public System.Action<PicassoPropertyRow> MenuRequested { get; set; }
 
+	/// <summary>
+	/// For a control put on with <see cref="AddControl"/> (a colour swatch): whether it is off its default (the gold
+	/// dot, the section's reset) and how it goes back (double-click, the section's reset). Null: neither.
+	/// </summary>
+	public System.Func<bool> ChangedWhen { get; set; }
+	public System.Action ResetWith { get; set; }
+
 	public PicassoPropertyRow( string title, string kind )
 	{
 		Title = title;
@@ -104,7 +111,9 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 		{
 			if ( Slider is not null ) return MathF.Abs( Slider.Value - Slider.Default ) > (Slider.Max - Slider.Min) * 0.0005f;
 			if ( Toggle is not null ) return Toggle.Value != Toggle.Default;
-			return Dropdown is not null && Dropdown.Value != Dropdown.Default;
+			if ( Dropdown is not null ) return Dropdown.Value != Dropdown.Default;
+			var changed = ChangedWhen;
+			return changed is not null && changed();
 		}
 	}
 
@@ -125,6 +134,8 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 		if ( Slider is not null ) Slider.Set( Slider.Default, true );
 		if ( Toggle is not null ) Toggle.Set( Toggle.Default, true );
 		if ( Dropdown is not null ) Dropdown.Set( Dropdown.Default, true );
+		var reset = ResetWith;
+		if ( reset is not null ) reset();
 	}
 
 	/// <summary>Is <paramref name="query"/> (lower case) in its name or hint?</summary>

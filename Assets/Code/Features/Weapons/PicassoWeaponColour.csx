@@ -32,7 +32,7 @@ public sealed class PicassoWeaponColour : Sandbox.UI.Panel
 		_text.AddClass( "picasso-field" );
 		_text.AddClass( "colour-text" );
 		_text.Placeholder = allowNone ? "As made" : "#ffffff";
-		_text.Tooltip = "Type a colour: #FAB103, gold or rgb( 250, 177, 3 )";
+		_text.Tooltip = "Type a colour: #FF5A47, red or rgb( 255, 90, 71 )";
 		_text.TooltipClass = "picasso-tooltip";
 
 		if ( allowNone )

@@ -22,6 +22,7 @@ public sealed class PicassoWorkshopHost
 
 	PicassoShareRules _rules = new PicassoShareRules();
 	PicassoShareProfanity _profanity = new PicassoShareProfanity();
+	PicassoLinks _links = new PicassoLinks( new PicassoLinkWords() );
 	PicassoWorkshopContents _contents = new PicassoWorkshopContents();
 	PicassoShareLimiter _votes;
 	PicassoShareLimiter _asks;
@@ -92,12 +93,16 @@ public sealed class PicassoWorkshopHost
 		// Kept to the rules here: anyone can send anything
 		share.Name = _rules.Name( share.Name );
 		share.Description = _rules.Description( share.Description );
-		share.Model = share.Kind == PicassoShareRules.OutfitKind ? _rules.Tidy( share.Model, 256 ) : "";
+		share.Model = share.Kind == PicassoShareRules.OutfitKind || share.Kind == PicassoShareRules.PoseKind ? _rules.Tidy( share.Model, 256 ) : "";
 		share.Target = _rules.HasTarget( share.Kind ) ? _rules.Tidy( share.Target, 256 ) : "";
 		share.Part = _rules.IsEffect( share.Kind ) ? _rules.Tidy( share.Part, 16 ) : "";
 		share.Item = share.Item ?? "";
 		refusal = Clean( share.Name, share.Description );
+		// No address in anything it holds or names, so a share never points another player's game at the web
+		if ( refusal == "" && (_links.FlagsItem( share.Kind == PicassoShareRules.PoseKind ? PicassoWorkshopContents.LinkText( share.Item ) : share.Item ) || _links.FlagsCode( share.Model.Replace( "mount://", "" ) ) || _links.FlagsCode( share.Target ) || _links.FlagsCode( share.Part )) ) refusal = PicassoLinks.Message;
 		if ( refusal == "" ) refusal = _rules.Refusal( share );
+		if ( refusal == "" && share.Kind == PicassoShareRules.PoseKind && PicassoWorkshopContents.ReadPose( share.Item ) is null ) refusal = "That pose can't be read, or it breaks the pose limits.";
+		if ( refusal == "" && share.Kind == PicassoShareRules.StickerKind && PicassoWorkshopStickers.Read( share.Item ) is null ) refusal = "That sticker's code can't be read.";
 		if ( refusal == "" && !Library.Ready ) refusal = "The workshop is still getting ready: try again in a few seconds.";
 		if ( refusal != "" )
 		{
@@ -119,29 +124,24 @@ public sealed class PicassoWorkshopHost
 			return;
 		}
 
-		var count = 0;
+		// No duplicates whoever made them, listed or not; no two near-identical names of one author on one target.
+		// There is no cap per player: only the publishing rate (Policy.PublishRefusal) and the server's most.
 		foreach ( var kept in Library.Shares )
 		{
-			if ( _rules.IsDuplicate( kept, share ) && kept.IsListed() )
+			if ( _rules.IsDuplicate( kept, share ) )
 			{
-				net.Answered( author, Duplicate( kept ) );
+				net.Answered( author, kept.Author == author ? "You have it already as “" + kept.Name + "”: find it in Mine." : Duplicate( kept ) );
 				return;
 			}
-			if ( _rules.IsDuplicate( kept, share ) && kept.Author == author )
+			if ( _rules.IsSameName( kept, share, author ) )
 			{
-				net.Answered( author, "You have it already as “" + kept.Name + "”: find it in Mine." );
+				net.Answered( author, "You have one called “" + kept.Name + "” for this already: pick another name." );
 				return;
 			}
-			if ( _rules.Counts( kept, share ) ) count++;
-		}
-		if ( count >= _rules.MostOf( share.Kind ) )
-		{
-			net.Answered( author, _rules.CapReached( share.Kind, count ) );
-			return;
 		}
 
 		share.Id = System.Guid.NewGuid().ToString( "N" );
-		share.AuthorName = _rules.Tidy( caller.DisplayName, 32 );
+		share.AuthorName = Shown( caller.DisplayName );
 		share.Created = System.DateTime.UtcNow.Ticks;
 		share.Hidden = false;
 		share.Held = false;
@@ -165,7 +165,7 @@ public sealed class PicassoWorkshopHost
 			return;
 		}
 
-		Library.Add( share );
+		Library.Add( share, Policy.MostShares() );
 		Rename( net, author, share.AuthorName );
 		Announce( net, share );
 		net.Answered( author, "Published “" + share.Name + "”." );
@@ -235,6 +235,13 @@ public sealed class PicassoWorkshopHost
 		if ( refusal != "" )
 		{
 			net.Answered( share.Author, refusal );
+			return;
+		}
+		foreach ( var kept in Library.Shares )
+		{
+			if ( kept.Id == share.Id || kept.Author != share.Author || kept.Kind != share.Kind || kept.Model != share.Model || kept.Target != share.Target ) continue;
+			if ( _rules.NameKey( kept.Name ) != _rules.NameKey( cleanName ) ) continue;
+			net.Answered( share.Author, "You have one called “" + kept.Name + "” for this already: pick another name." );
 			return;
 		}
 
@@ -354,7 +361,15 @@ public sealed class PicassoWorkshopHost
 	string Clean( string name, string description )
 	{
 		if ( _profanity.Finds( name ) || _profanity.Finds( description ) ) return "That name or description isn't allowed here: keep it clean.";
+		if ( _links.Flags( name ) || _links.Flags( description ) ) return PicassoLinks.Message;
 		return "";
+	}
+
+	// A Steam name as others see it here: tidy, and "Player" when it holds an address (as the cloud workshop shows it)
+	string Shown( string displayName )
+	{
+		var name = _rules.Tidy( displayName, 32 );
+		return _links.Flags( name ) ? "Player" : name;
 	}
 
 	// Share id when the caller is its author and isn't changing too fast; else null, and the caller is told why
@@ -381,7 +396,7 @@ public sealed class PicassoWorkshopHost
 		foreach ( var connection in Connection.All )
 		{
 			var id = connection.SteamId.ToString();
-			var name = _rules.Tidy( connection.DisplayName, 32 );
+			var name = Shown( connection.DisplayName );
 			if ( _names.ContainsKey( id ) && _names[id] == name ) continue;
 			_names[id] = name;
 			Rename( net, id, name );

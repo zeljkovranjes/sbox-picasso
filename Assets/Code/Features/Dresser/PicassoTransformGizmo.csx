@@ -36,11 +36,11 @@ public sealed class PicassoTransformGizmo
 	const float SnapScale = 0.1f;
 	const float Precise = 0.1f;
 
-	// Picasso's axis colours (design: red, gold, blue; lightened enough to read over a dark or a paper backdrop), the
-	// free rings cream, and a hovered handle white
+	// The usual axis colours (X red, Y green, Z blue, as Blender draws them), the free rings white at 70%, and a hovered
+	// handle full white
 	Color _hover = new Color( 1f, 1f, 1f );
-	Color _free = new Color( 0.97f, 0.92f, 0.83f, 0.7f );
-	Color[] _axisColours = new Color[] { new Color( 1f, 0.27f, 0.2f ), new Color( 0.98f, 0.69f, 0.01f ), new Color( 0.32f, 0.55f, 1f ) };
+	Color _free = new Color( 1f, 1f, 1f, 0.7f );
+	Color[] _axisColours = new Color[] { new Color( 1f, 0.2f, 0.32f ), new Color( 0.55f, 0.86f, 0f ), new Color( 0.16f, 0.56f, 1f ) };
 	string[] _axisNames = new string[] { "X", "Y", "Z" };
 
 	/// <summary>Which axis direction <paramref name="axis"/> (0 to 2) is in the world, for <paramref name="frame"/>.</summary>

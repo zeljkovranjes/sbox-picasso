@@ -79,6 +79,7 @@ public static class PicassoPresetsAuras
 
 			// Solid smoke (Solid draws it opaque, so it reads in daylight), drifting up slowly
 			var smoke = Sprite();
+			smoke.Shader = Shader.LitSmoke;
 			smoke.ComesFrom = ComesFrom.Sphere;
 			smoke.Offset = new Vector3( 0, 0, 10 );
 			smoke.Spread = 32;
@@ -144,6 +145,8 @@ public static class PicassoPresetsAuras
 			ring.Size = 3.5;
 			ring.Lifetime = 2;
 			ring.Spin = spinSpeed;
+			// Locked to the hips, so the ring leans and sways with them
+			ring.Bolted = true;
 
 			// Each glow takes its hue from its place round the ring, and the hues run on with time
 			ring.Particle = p =>
@@ -232,6 +235,78 @@ public static class PicassoPresetsAuras
 			void OnJump()
 			{
 				flare.Emit( 20 + power * 30 );
+			}
+			"""
+		} );
+
+		list.Add( new PicassoEffectPreset
+		{
+			Name = "Banners",
+			Category = "Orbits",
+			Summary = "Small cloth banners circle you, each waving in a wind of its own.",
+			Source = """
+			// Banners: small cloth banners circle you, each waving in a wind of its own
+			Effect.Name = "Banners";
+			Effect.Joint = Joint.Chest;
+
+			// Change these
+			var colors = new[] { Color.Parse( "#d03030" ), Color.Parse( "#f0c040" ), Color.Parse( "#3070d0" ) };
+			var wind = 0.6; // how fast they wave, 0 to 1
+
+			var banners = Sprite();
+			banners.Shader = Shader.Flag;
+			banners.ShaderAmount = wind;
+			banners.ComesFrom = ComesFrom.Ring;
+			banners.Facing = Facing.Flat;
+			banners.Spread = 22;
+			banners.Keep = 6;
+			banners.Size = 4;
+			banners.Particle = p =>
+			{
+				p.Color = colors[p.Index % colors.Count];
+				// Each bobs up and down on its own beat
+				p.Offset = new Vector3( 0, 0, Math.Sin( t * 1.5 + p.Index ) * 2 );
+			};
+
+			void OnUpdate( float dt )
+			{
+				banners.Spin = 30;
+			}
+			"""
+		} );
+
+		list.Add( new PicassoEffectPreset
+		{
+			Name = "Spirit orbs",
+			Category = "Orbits",
+			Summary = "Glowing bubbles circle you slowly, bright at their rims and bobbing as they go.",
+			Source = """
+			// Spirit orbs: glowing bubbles circle you slowly, bright at their rims and bobbing as they go
+			Effect.Name = "Spirit orbs";
+			Effect.Joint = Joint.Chest;
+
+			// Change these
+			var orbColor = Color.Parse( "#80d8ff" );
+			var count = 5;
+
+			var orbs = Sprite();
+			orbs.Shader = Shader.Rim;
+			orbs.ShaderAmount = 0.6;
+			orbs.Color = orbColor;
+			orbs.ComesFrom = ComesFrom.Ring;
+			orbs.Facing = Facing.Flat;
+			orbs.Spread = 20;
+			orbs.Keep = count;
+			orbs.Size = 3;
+			orbs.Particle = p =>
+			{
+				p.Offset = new Vector3( 0, 0, Math.Sin( t * 2 + p.Index * 1.3 ) * 4 );
+				p.Size = 3 + Math.Sin( t * 3 + p.Index ) * 0.5;
+			};
+
+			void OnUpdate( float dt )
+			{
+				orbs.Spin = 25;
 			}
 			"""
 		} );

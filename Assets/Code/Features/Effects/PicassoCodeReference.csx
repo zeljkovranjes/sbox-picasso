@@ -1,12 +1,13 @@
 /// <summary>
-/// The effects language's reference, in game, as a sheet down the right of the screen: a search box and every entry of
-/// <see cref="PicassoFxDocs"/> grouped by category on the left (guides first); the picked one on the right with its
-/// signature, what it does and its example in colour. "Try on me" runs the example on your character (the live
-/// preview), "Insert" puts it into your script at the caret. Both columns scroll (wheel or bar). Go back (or Escape)
-/// hides it.
+/// The language's reference, a pane inside the code editor's window beside the code (F1 or the Reference tool): a
+/// search box and every entry of <see cref="PicassoFxDocs"/> grouped by category in a list (guides first); the picked
+/// one beside it with its signature, what it does and its example in colour. "Try on me" runs the example on your
+/// character (the live preview), "Insert" puts it into your script at the caret. Both columns scroll (wheel or bar).
+/// Escape (or F1, or the Reference tool) hides it.
 /// </summary>
 public sealed class PicassoCodeReference : Sandbox.UI.Panel
 {
+	const string StyleSheetPath = "/Code/Features/Effects/PicassoCodeReference.scss";
 	PicassoFxDocs _docs;
 	PicassoFxLibrary _library;
 	PicassoFxHighlighter _highlighter;
@@ -38,11 +39,10 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 		_library = library;
 		_docs = docs;
 		_highlighter = new PicassoFxHighlighter( library );
+		StyleSheet.Load( StyleSheetPath );
 		AddClass( "code-reference" );
 
 		var header = AddChild<Sandbox.UI.Panel>( "reference-header" );
-		System.Action hide = Hide;
-		header.AddChild( new PicassoButton( "Go back", "ghost", hide ) );
 		var heading = header.AddChild( new Sandbox.UI.Label( "Reference" ) );
 		heading.AddClass( "reference-title" );
 		var field = AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
@@ -51,6 +51,9 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 		_search = field.AddChild( new Sandbox.UI.TextEntry() );
 		_search.AddClass( "picasso-search" );
 		_search.Placeholder = "Search names, words, examples";
+		// Escape in the search (the engine's entry blurs and keeps it from the menu) closes the reference
+		System.Action hide = Hide;
+		_search.AddEventListener( "oncancel", hide );
 
 		var columns = AddChild<Sandbox.UI.Panel>( "reference-columns" );
 		_list = columns.AddChild<Sandbox.UI.Panel>( "reference-list picasso-scroll" );
@@ -116,7 +119,7 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 			var lexer = new PicassoFxLexer();
 			lexer.Tolerant = true;
 			lexer.Read( _example.Source );
-			_example.Paint( _highlighter.Classify( _example.Source, lexer ) );
+			_example.Paint( _highlighter.Classify( _example.Source, lexer ), 0 );
 		}
 
 		if ( _reveal > 0 ) Reveal();

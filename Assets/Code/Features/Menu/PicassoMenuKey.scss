@@ -1,0 +1,50 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Menu settings' "Menu key" row (PicassoMenuKeyControls): the key over a line, Change, Unbind; the hint under the
+// name. Waiting for a key, the line goes white and the key reads "Press a key…".
+
+@mixin picasso-theme
+{
+	.picasso-menu-key
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-grow: 1;
+		justify-content: flex-end;
+		gap: $s-1;
+
+		.picasso-key-field
+		{
+			width: 112px;
+			height: $row;
+			flex-shrink: 0;
+			padding: 0;
+			align-items: center;
+			background-color: transparent;
+			border: 0;
+			border-bottom: 1px solid $line;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: 0.04em;
+			color: $text;
+			caret-color: transparent;
+			cursor: pointer;
+			white-space: nowrap;
+			transition: border-color $t-fast $ease-out;
+
+			&:hover { border-color: $line-strong; }
+
+			&.waiting
+			{
+				border-color: $accent;
+				color: $text-2;
+			}
+		}
+	}
+
+	// A warning (the key does something else too) reads at full strength, not in red: nothing is wrong
+	.menu-key-row.warned .row-hint { color: $text; }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

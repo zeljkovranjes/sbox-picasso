@@ -20,6 +20,12 @@ public sealed class PicassoFxActor
 	const float SprintShare = 0.5f;
 	// How often the held weapon is looked for anew (it is followed by its events in between)
 	const float WeaponSeconds = 1f;
+	// Idle: moving faster than this (inches a second) or turning the view more than this (degrees) wakes the player
+	const float IdleSpeed = 5f;
+	const float IdleTurn = 1f;
+	// How often the water under the body is looked for (seconds), and how far above the feet it is looked for (inches)
+	const float WaterSeconds = 0.25f;
+	const float WaterReach = 80f;
 
 	List<PicassoFxEvent> _pool = new List<PicassoFxEvent>();
 	PicassoFxWeaponListener _listener;
@@ -30,6 +36,12 @@ public sealed class PicassoFxActor
 	float _attackAt = -100f;
 	// Weapons seen posting attacks: a click on any other (physgun, toolgun) counts as a shot
 	HashSet<string> _attacking = new HashSet<string>();
+	float _lastYaw;
+	float _lastPitch;
+	float _waterLookedAt = -100f;
+	// The water trace, built once a scene (a builder read from Scene.Trace is copied onto the heap each time)
+	SceneTrace _water;
+	Scene _waterScene;
 
 	/// <summary>Whose: their connection id, "" for you.</summary>
 	public string Id { get; private set; } = "";
@@ -51,8 +63,23 @@ public sealed class PicassoFxActor
 	public List<PicassoFxEvent> Events => _pool;
 	public int EventCount { get; private set; }
 
+	/// <summary>The keys they hold down (<c>Key.Held</c>), shared by their effects: yours from the keyboard, another player's from the keys they send (pressed and let go).</summary>
+	public PicassoFxKeys Keys { get; private set; } = new PicassoFxKeys();
+
+	/// <summary>Seconds without moving or turning (held to <see cref="PicassoFxCaps.MostIdleSeconds"/>); whether their body is in water and how deep, inches.</summary>
+	public float IdleTime { get; private set; }
+	public bool InWater { get; private set; }
+	public float WaterDepth { get; private set; }
+
+	/// <summary>The run whose face (<c>Face.Set</c>) and body overlay (<c>Body.Overlay</c>) the wearer shows: one of each a player, the first to ask keeps it until it lets go.</summary>
+	public PicassoEffectRun FaceOwner { get; set; }
+	public PicassoEffectRun OverlayOwner { get; set; }
+
 	/// <summary>The last shot made up here from a click (a weapon that posts no attacks), for sending to other players; null after it is taken.</summary>
 	public PicassoFxEvent ClickShot { get; set; }
+
+	/// <summary>The signals the wearer's worn effects send each other (<c>Signal</c>, <c>OnSignal</c>): on this machine only.</summary>
+	public PicassoFxSignals Signals { get; private set; } = new PicassoFxSignals();
 
 	public PicassoFxActor( string id, bool local, PicassoFxHitParts parts )
 	{
@@ -100,6 +127,7 @@ public sealed class PicassoFxActor
 		_listener = null;
 		Controller = null;
 		Held = null;
+		Keys.Release();
 	}
 
 	/// <summary>Reads the player for this frame: health, alive (a death or respawn is an event), running, the weapon. A stand-in body (no controller) is alive while it is there.</summary>
@@ -124,6 +152,56 @@ public sealed class PicassoFxActor
 		}
 
 		ReadWeapon( controlled );
+		ReadIdle( controlled );
+		ReadWater( controlled );
+		Keys.Expire( Time.Now );
+	}
+
+	// Idle: time since they last moved or turned their view (a stand-in is never idle)
+	void ReadIdle( bool controlled )
+	{
+		if ( !controlled )
+		{
+			IdleTime = 0f;
+			return;
+		}
+
+		var eyes = Controller.EyeAngles;
+		var turned = MathF.Abs( eyes.yaw - _lastYaw ) > IdleTurn || MathF.Abs( eyes.pitch - _lastPitch ) > IdleTurn;
+		if ( turned || Controller.Velocity.Length > IdleSpeed )
+		{
+			_lastYaw = eyes.yaw;
+			_lastPitch = eyes.pitch;
+			IdleTime = 0f;
+			return;
+		}
+
+		IdleTime = MathF.Min( IdleTime + Time.Delta, PicassoFxCaps.MostIdleSeconds );
+	}
+
+	// Water: a trigger tagged "water" between the feet and above the head, looked for a few times a second
+	void ReadWater( bool controlled )
+	{
+		if ( !controlled || !Body.IsValid() )
+		{
+			InWater = false;
+			WaterDepth = 0f;
+			return;
+		}
+
+		var now = Time.Now;
+		if ( now - _waterLookedAt < WaterSeconds ) return;
+		_waterLookedAt = now;
+		var feet = Body.WorldPosition;
+		var scene = Body.Scene;
+		if ( _waterScene != scene )
+		{
+			_waterScene = scene;
+			_water = scene.Trace.HitTriggers().WithAnyTags( "water" );
+		}
+		var trace = _water.Ray( feet + Vector3.Up * WaterReach, feet ).Run();
+		InWater = trace.Hit;
+		WaterDepth = InWater ? MathF.Max( 0f, trace.HitPosition.z - feet.z ) : 0f;
 	}
 
 	void ReadWeapon( bool alive )
@@ -167,16 +245,44 @@ public sealed class PicassoFxActor
 		ClickShot = Shoot( Held, ShotReach );
 	}
 
-	/// <summary>Your key presses (no menu open): <paramref name="keys"/> each pressed this frame is an event.</summary>
+	/// <summary>
+	/// Your keys (no menu open): of <paramref name="keys"/>, each pressed this frame is a Key event and held from now,
+	/// each let go a KeyUp event; held ones are kept fresh. Opening a menu lets go of every held key.
+	/// </summary>
 	public void PollKeys( List<string> keys )
 	{
-		if ( !IsLocal || Mouse.Visible ) return;
+		if ( !IsLocal ) return;
+		var now = Time.Now;
+		var menu = Mouse.Visible;
 		for ( int i = 0; i < keys.Count; i++ )
 		{
-			if ( !Input.Keyboard.Pressed( keys[i] ) ) continue;
+			var key = keys[i];
+			if ( Keys.Held( key ) )
+			{
+				if ( menu || !Input.Keyboard.Down( key ) )
+				{
+					Keys.Up( key );
+					var up = Add( PicassoFxEvent.KeyUp );
+					if ( up is not null ) up.Text = key;
+				}
+				else Keys.Still( key, now );
+				continue;
+			}
+
+			if ( menu || !Input.Keyboard.Pressed( key ) ) continue;
+			Keys.Down( key, now );
 			var e = Add( PicassoFxEvent.Key );
-			if ( e is not null ) e.Text = keys[i];
+			if ( e is not null ) e.Text = key;
 		}
+	}
+
+	/// <summary>Another player's key, as heard: pressed (held from now) or let go; an event for their effects either way.</summary>
+	public void HeardKey( int kind, string key )
+	{
+		if ( kind == PicassoFxEvent.KeyUp ) Keys.Up( key );
+		else Keys.Down( key, Time.Now );
+		var e = Add( kind );
+		if ( e is not null ) e.Text = key;
 	}
 
 	/// <summary>A weapon event (see <see cref="PicassoFxWeaponListener"/>): deploy is another weapon, attack a shot, reload a reload.</summary>
@@ -206,7 +312,8 @@ public sealed class PicassoFxActor
 		Shoot( weapon, weapon.UsesAmmo ? ShotReach : SwingReach );
 	}
 
-	// A shot along the weapon's aim: where it ends, what it hits (and the body part of a player hit). Shoot, then Hit
+	// A shot along the weapon's aim: where it ends, what it hits (and the body part of a player hit, the surface's way
+	// out there, whether the world, a prop or a player). Shoot, then Hit
 	PicassoFxEvent Shoot( BaseCombatWeapon weapon, float reach )
 	{
 		var ray = weapon.AimRay;
@@ -214,13 +321,25 @@ public sealed class PicassoFxActor
 		var trace = weapon.Scene.Trace.Ray( ray, reach ).IgnoreGameObjectHierarchy( root ).WithoutTags( "playercontroller" ).UseHitboxes().Run();
 		var to = trace.Hit ? trace.HitPosition : ray.Position + ray.Forward * reach;
 		var part = "";
+		var kind = trace.Hit ? PicassoFxShot.HitWorld : PicassoFxShot.HitNone;
 		if ( trace.Hit && trace.GameObject.IsValid() )
 		{
 			var victim = trace.GameObject.Components.GetInAncestorsOrSelf<PlayerController>();
-			if ( victim.IsValid() ) part = _parts.At( victim.Renderer, trace.HitPosition );
+			if ( victim.IsValid() )
+			{
+				part = _parts.At( victim.Renderer, trace.HitPosition );
+				kind = PicassoFxShot.HitPlayer;
+			}
+			else if ( trace.GameObject.Components.GetInAncestorsOrSelf<Rigidbody>().IsValid() ) kind = PicassoFxShot.HitProp;
 		}
 
-		return Shot( NameOf( weapon ), weapon.GetMuzzleTransform().Position, to, trace.Hit, part );
+		var e = Shot( NameOf( weapon ), weapon.GetMuzzleTransform().Position, to, trace.Hit, part );
+		if ( e is not null )
+		{
+			e.Normal = trace.Hit ? trace.Normal : Vector3.Zero;
+			e.HitKind = kind;
+		}
+		return e;
 	}
 
 	/// <summary>A shot (traced here, or heard from its player): Shoot, then Hit when it hit something. Returns the shot's event.</summary>
@@ -242,13 +361,15 @@ public sealed class PicassoFxActor
 		return e;
 	}
 
-	/// <summary>The player was hurt at <paramref name="at"/> (the head when <paramref name="head"/>).</summary>
-	public void Hurt( Vector3 at, float damage, bool head )
+	/// <summary>The player was hurt at <paramref name="at"/> (the head when <paramref name="head"/>) by something at <paramref name="from"/> (zero: not known).</summary>
+	public void Hurt( Vector3 at, Vector3 from, float damage, bool head )
 	{
 		var e = Add( PicassoFxEvent.Hurt );
 		if ( e is null ) return;
 		e.Text = head ? "head" : _parts.At( Body, at );
 		e.Number = damage;
+		e.From = from;
+		e.To = at;
 	}
 
 	/// <summary>Adds an event of <paramref name="kind"/> for this frame (its text "" and number 0); null when the frame has <see cref="MostEvents"/> already.</summary>
@@ -261,6 +382,8 @@ public sealed class PicassoFxActor
 		e.Number = 0f;
 		e.Struck = false;
 		e.Part = "";
+		e.Normal = Vector3.Zero;
+		e.HitKind = PicassoFxShot.HitNone;
 		return e;
 	}
 

@@ -18,6 +18,17 @@ public sealed class PicassoAppearancePeer
 	/// <summary>The body's model when the sections were handed on: another character hands them on again.</summary>
 	public string Character { get; set; } = "";
 
+	/// <summary>The body's model as last seen: compared every frame, so a model switch is handed on that frame.</summary>
+	public Model BodyModel { get; set; }
+
+	/// <summary>
+	/// The game's Dresser on their body (found once per body; null for none), and whether it was dressing last frame:
+	/// a dressing that ends has cleared material overrides, so their look's paints go on again.
+	/// </summary>
+	public Dresser BodyDresser { get; set; }
+	public bool DresserFound { get; set; }
+	public bool Dressing { get; set; }
+
 	/// <summary>The appearance object's revision last read, and when its sections were last read anyway.</summary>
 	public int Revision { get; set; } = -1;
 	public float ReadAt { get; set; }
@@ -30,6 +41,9 @@ public sealed class PicassoAppearancePeer
 
 	/// <summary>The server rules' mask for this player when their sections were last handed on (-1: not yet): a change in what the rules let them show hands everything on again.</summary>
 	public int RulesMask { get; set; } = -1;
+
+	/// <summary>The models feature's fallback version for this player last seen (a change hands the look and cosmetics on again).</summary>
+	public int ModelsVersion { get; set; }
 
 	/// <summary>Hands every section on again next frame (a new body, another character, other server rules).</summary>
 	public void Reshow()

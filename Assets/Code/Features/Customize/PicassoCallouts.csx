@@ -1,6 +1,6 @@
 /// <summary>
 /// Customize's callouts over your character: each body part labelled with an anchor, a leader line and a tag in the
-/// logo's style. Built to fit any player model:
+/// hairline style. Built to fit any player model:
 /// - anchors sit on the model's own attachments or bones, found by name once per model (see
 ///   <see cref="PicassoCalloutParts"/>); a part the model lacks shows no callout;
 /// - a callout whose anchor is round the far side of the body from the camera (further away than the spine at its
@@ -22,7 +22,6 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	Scene _scene;
 	PicassoCalloutSettings _settings;
 	PicassoCalloutStack _stack = new PicassoCalloutStack();
-	PlayerController _player;
 	List<PicassoCalloutPart> _parts;
 	List<PicassoCallout> _callouts = new List<PicassoCallout>();
 	// "rotate( Ndeg )" for every whole degree, made once: whole numbers read the same in every culture
@@ -118,6 +117,13 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			_callouts.Add( callout );
 		}
 
+		// Customize (not the Dresser's shelves): your character back as its model was made, body paint off, with Undo
+		if ( _picked is null )
+		{
+			System.Action reset = () => PicassoOriginals.ResetCharacter( _scene, this );
+			AddChild( new PicassoButton( "Reset to original", "ghost", reset ) ).AddClass( "reset-original" );
+		}
+
 		var count = _parts.Count;
 		_points = new string[count * 2];
 		_onAttachment = new bool[count * 2];
@@ -149,7 +155,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	{
 		var none = new Rect( 0f, 0f, 0f, 0f );
 		var camera = _scene.Camera;
-		var body = _player.IsValid() ? _player.Renderer : null;
+		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
 		if ( _focused < 0 || !camera.IsValid() || !body.IsValid() || body.SceneModel is null ) return none;
 
 		var part = _parts[_focused];
@@ -225,7 +231,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	// overloading the engine's Panel.Focus breaks the reload.
 	void OpenPart( int index )
 	{
-		var body = _player.IsValid() ? _player.Renderer : null;
+		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
 		if ( !body.IsValid() || HasOpenPart ) return;
 
 		var part = _parts[index];
@@ -323,8 +329,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		SetClass( "dimmed", PicassoLayer.AnyOpen( PicassoLayer.Host( this ) ) );
 
 		var camera = _scene.Camera;
-		if ( !_player.IsValid() ) _player = _scene.GetAllComponents<PlayerController>().FirstOrDefault( x => !x.IsProxy );
-		var body = _player.IsValid() ? _player.Renderer : null;
+		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
 
 		var ready = camera.IsValid() && body.IsValid() && body.Model is not null && body.SceneModel is not null;
 		SetClass( "hidden", !ready );

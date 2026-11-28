@@ -26,6 +26,9 @@ public sealed class PicassoFxShapeGeometry
 	public List<float> HatchFrom { get; set; } = new List<float>();
 	public List<float> HatchTo { get; set; } = new List<float>();
 
+	/// <summary>The distance between hatch rows, in shape units (0 without a fill): a row as wide as this tiles the fill.</summary>
+	public float HatchStep { get; private set; }
+
 	/// <summary>The point last asked for, by <see cref="Along"/> or <see cref="Inside"/>.</summary>
 	public float X { get; private set; }
 	public float Y { get; private set; }
@@ -122,6 +125,7 @@ public sealed class PicassoFxShapeGeometry
 	void BuildHatch()
 	{
 		HatchY.Clear();
+		HatchStep = 0f;
 		HatchFrom.Clear();
 		HatchTo.Clear();
 
@@ -140,6 +144,7 @@ public sealed class PicassoFxShapeGeometry
 		if ( high <= low ) return;
 
 		var step = (high - low) / HatchRows;
+		HatchStep = step;
 		for ( int row = 0; row < HatchRows; row++ )
 		{
 			var y = low + step * (row + 0.5f);

@@ -41,11 +41,12 @@ public sealed class PicassoCosmeticRack
 	// Each direction's size carried from the citizen onto you stays within this band
 	const float LeastCarry = 0.45f;
 	const float MostCarry = 1.6f;
-	const float OutlineWidth = 0.25f;
+	// About 2 px at 1080p (HighlightOutline's Width is ~15 px per unit there)
+	const float OutlineWidth = 0.14f;
 	const string TintAttribute = "g_vColorTint";
 	// How fast a lit part pulses, and the colour it pulses towards
 	const float LitSpeed = 5f;
-	Color _litColour = new Color( 1f, 0.85f, 0.2f );
+	Color _litColour = new Color( 0.55f, 0.55f, 0.55f );
 	PicassoFinishes _finishes = new PicassoFinishes();
 	PicassoFaceColours _colours = new PicassoFaceColours();
 	// Each item model's triangles by part, for picking a part on the item
@@ -58,6 +59,8 @@ public sealed class PicassoCosmeticRack
 	PicassoBodyShape _citizenShape;
 	Model _citizen;
 	SkinnedModelRenderer _body;
+	// The body's model the items were built and fitted for: another model on the same body builds them afresh
+	Model _bodyModel;
 	// The body groups shown when the worn items were fitted: another head (Customize) fits them again
 	ulong _groups;
 	// Every body group of the citizen (it has one head); a field: host constants can't start a script constant
@@ -99,10 +102,11 @@ public sealed class PicassoCosmeticRack
 	/// </summary>
 	public bool Apply( SkinnedModelRenderer body, List<PicassoCosmetic> worn, bool busy )
 	{
-		if ( _body != body )
+		if ( _body != body || _bodyModel != body.Model )
 		{
 			Clear();
 			_body = body;
+			_bodyModel = body.Model;
 		}
 
 		if ( !Matches( worn ) ) Rebuild( worn );
@@ -122,6 +126,9 @@ public sealed class PicassoCosmeticRack
 			// body (once the avatar has loaded, which after a restart comes well after the first frame). Built again,
 			// fitted afresh
 			if ( on.Model is not null && (on.Object is null || !on.Object.IsValid()) ) on = BuildAgain( i, worn[i] );
+			// An avatar item the game hadn't finished loading (another player's workshop item still downloading here):
+			// built once its clothing loads (Resolve tries again every few seconds)
+			else if ( on.Item is null && worn[i].Avatar && _catalog.Resolve( worn[i].Item ) is not null ) on = BuildAgain( i, worn[i] );
 			if ( on.Object is null || !on.Object.IsValid() ) continue;
 
 			if ( on.Pinned && !on.Fitted )
@@ -133,6 +140,7 @@ public sealed class PicassoCosmeticRack
 			}
 
 			if ( !Skin( on ) ) Colour( on );
+			Strokes( on );
 			if ( !on.Pinned ) continue;
 
 			if ( !on.FitIsCurrent() )
@@ -149,6 +157,9 @@ public sealed class PicassoCosmeticRack
 
 	/// <summary>Whose cosmetics this rack wears: another player's object (their skins come with their appearance), null for yours.</summary>
 	public GameObject Player { get; set; }
+
+	/// <summary>The avatar clothing on the body it dresses: an avatar item is built in the avatar's colour.</summary>
+	public PicassoAvatarWardrobe Wardrobe { get; set; }
 
 	// Dresses the item in the cosmetic skin shown on it (yours, or the other player's as heard), in place of its own
 	// colours; false when none shows, its own colours back
@@ -177,6 +188,21 @@ public sealed class PicassoCosmeticRack
 		}
 		on.Skin.Show( on.Renderer, weapons.LookFor( source ), source, weapons.FinishesVersion );
 		return true;
+	}
+
+	// The brush strokes painted on the item (its PaintCode), over its colours or skin; nothing allocated while unchanged
+	void Strokes( PicassoWornCosmetic on )
+	{
+		var code = on.Cosmetic.PaintCode ?? "";
+		if ( code == "" )
+		{
+			if ( on.Strokes is not null ) on.Strokes.Clear();
+			return;
+		}
+		var weapons = _body.Scene.GetSystem<PicassoWeaponSystem>();
+		if ( weapons is null ) return;
+		if ( on.Strokes is null ) on.Strokes = weapons.NewPaintOverlay( Player is null );
+		on.Strokes.Show( on.Renderer, on.Model, weapons.LookFor( code ), code, on.Pinned, null );
 	}
 
 	// Each part in its colour (its own, else the whole item's), the lit one pulsing; a part with no colour shows as made.
@@ -224,9 +250,11 @@ public sealed class PicassoCosmeticRack
 	}
 
 	// The item as its parts show now: one material through the renderer's override; several (a pinned item) as a copy of
-	// its model made with each part's material, or the model itself while every part shows as made
+	// its model made with each part's material, or the model itself while every part shows as made. The avatar's colour
+	// (an avatar item's) only tints it as made: a colour you gave it shows as given
 	void Show( PicassoWornCosmetic on, bool asMade )
 	{
+		on.Renderer.Tint = asMade ? on.BaseTint : Color.White;
 		if ( on.Materials.Count == 1 )
 		{
 			on.Renderer.MaterialOverride = asMade ? null : on.Shown[0];
@@ -281,7 +309,7 @@ public sealed class PicassoCosmeticRack
 	// Clothes with several materials bend with the body and can't be put together again: one tint over all of them
 	void Tint( PicassoWornCosmetic on, PicassoPaint paint )
 	{
-		var tint = paint.IsSet() ? _colours.Of( null, paint.Hue, paint.Tint ) : Color.White;
+		var tint = paint.IsSet() ? _colours.Of( null, paint.Hue, paint.Tint ) : on.BaseTint;
 		var showing = paint.IsSet() ? paint.Hue + "/" + paint.Tint : "";
 		if ( showing == on.Showing || on.Renderer.SceneObject is null ) return;
 
@@ -391,6 +419,7 @@ public sealed class PicassoCosmeticRack
 		{
 			// Lets its shared skin materials go before the item does
 			if ( on.Skin is not null ) on.Skin.Clear();
+			if ( on.Strokes is not null ) on.Strokes.Clear();
 			if ( on.Object is not null && on.Object.IsValid() ) on.Object.Destroy();
 		}
 		_worn.Clear();
@@ -427,6 +456,7 @@ public sealed class PicassoCosmeticRack
 		var old = _worn[index];
 		// Lets its shared skin materials go first
 		if ( old.Skin is not null ) old.Skin.Clear();
+		if ( old.Strokes is not null ) old.Strokes.Clear();
 		var on = Build( cosmetic );
 		_worn[index] = on;
 		return on;
@@ -437,7 +467,7 @@ public sealed class PicassoCosmeticRack
 		var on = new PicassoWornCosmetic();
 		on.Cosmetic = cosmetic;
 		on.Built = cosmetic.Item ?? "";
-		on.Item = _catalog.Find( cosmetic.Item );
+		on.Item = _catalog.Resolve( cosmetic.Item );
 		if ( on.Item is null ) return on;
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
@@ -449,10 +479,15 @@ public sealed class PicassoCosmeticRack
 		on.Object = new GameObject( _body.GameObject, true, "Picasso cosmetic: " + on.Item.Title );
 		on.Object.NetworkMode = NetworkMode.Never;
 		on.Object.Tags.Add( ClothingTag );
-		if ( on.Item.Joint == "head" ) on.Object.Tags.Add( FirstPersonHiddenTag );
+		// As the game's Dresser does: head and neck pieces are hidden in first person
+		if ( on.Item.Joint == "head" || on.Item.Joint == "neck" ) on.Object.Tags.Add( FirstPersonHiddenTag );
 
 		on.Renderer = on.Object.Components.Create<SkinnedModelRenderer>();
 		on.Renderer.Model = model;
+		// A colour variant (a material group of a shared model), and the colour the avatar picked for an avatar item
+		if ( on.Item.MaterialGroup != "" ) on.Renderer.MaterialGroup = on.Item.MaterialGroup;
+		if ( cosmetic.Avatar && Wardrobe is not null ) on.BaseTint = Wardrobe.TintOf( cosmetic.Item );
+		on.Renderer.Tint = on.BaseTint;
 		// Its parts, in the renderer's material order (the model's)
 		foreach ( var material in model.Materials )
 		{
@@ -465,6 +500,9 @@ public sealed class PicassoCosmeticRack
 		if ( !on.Item.Pinned )
 		{
 			on.Renderer.BoneMergeTarget = _body;
+			// Skin it brings (underwear's legs) in the body's own skin, as the game dresses it; only on items of several
+			// materials (one material is coloured through MaterialOverride, which a target override would undo)
+			if ( Wardrobe is not null && on.Materials.Count > 1 ) Wardrobe.DressSkin( on.Renderer );
 			return on;
 		}
 

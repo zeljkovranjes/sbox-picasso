@@ -11,6 +11,8 @@ public sealed class PicassoFxEffect
 	public string Name { get; set; } = "";
 	public int JointId { get; set; } = PicassoFxJoints.Chest;
 	public Vector3 Offset { get; set; }
+	/// <summary>Every layer locked to its joint (<c>Effect.Bolted</c>; see <see cref="BoltedOf"/>).</summary>
+	public bool Bolted { get; set; }
 	public List<PicassoFxLayer> Layers { get; set; } = new List<PicassoFxLayer>();
 	/// <summary>Shapes the script made, so the editor can show them.</summary>
 	public List<PicassoFxShape> Shapes { get; set; } = new List<PicassoFxShape>();
@@ -32,6 +34,9 @@ public sealed class PicassoFxEffect
 	/// <summary>What the effect changes on its wearer's skin (<c>Skin.Part</c>).</summary>
 	public PicassoFxSkin Skin { get; set; } = new PicassoFxSkin();
 
+	/// <summary>What it asked of its wearer's stickers since the stickers feature last took them (<c>Stickers.Flash</c> …).</summary>
+	public List<PicassoFxStickerCall> StickerCalls { get; set; } = new List<PicassoFxStickerCall>();
+
 	/// <summary>Its tracers in flight (<c>Tracer( from, to )</c>).</summary>
 	public PicassoFxTracers Tracers { get; set; } = new PicassoFxTracers();
 
@@ -44,20 +49,71 @@ public sealed class PicassoFxEffect
 	/// <summary>When (<see cref="T"/>) a shown effect hides again (<c>Effect.Show( seconds )</c>); -1 for not.</summary>
 	public float HideAt { get; set; } = -1f;
 
+	/// <summary>This frame's moments (<see cref="PicassoFxWhen.Bit"/> of each that happened) and which feet stepped, for layers' <c>When</c>; cleared after the layers see them.</summary>
+	public int Moments { get; set; }
+	public int Feet { get; set; }
+
+	/// <summary>The last shot (<c>ComesFrom.Shot</c>): from the muzzle to where it ended; <see cref="HasShot"/> once there was one.</summary>
+	public Vector3 ShotFrom { get; set; }
+	public Vector3 ShotTo { get; set; }
+	public bool HasShot { get; set; }
+
+	/// <summary>The keys its wearer holds down (<c>Key.Held</c>, <c>Key.HeldFor</c>; the wearer's, shared by their effects) and the wearer's clock they are timed by (seconds).</summary>
+	public PicassoFxKeys Keys { get; set; } = new PicassoFxKeys();
+	public float Clock { get; set; }
+
+	/// <summary>The face morphs it asks of its wearer (<c>Face.Set</c>) and the overlay over their body (<c>Body.Overlay</c>).</summary>
+	public PicassoFxFace Face { get; set; } = new PicassoFxFace();
+	public PicassoFxOverlay Overlay { get; set; } = new PicassoFxOverlay();
+
+	/// <summary>Seconds without input or movement (another player: without moving or turning), held to 0..3600; and whether in water, how deep (inches).</summary>
+	public float IdleTime { get; set; }
+	public bool InWater { get; set; }
+	public float WaterDepth { get; set; }
+
+	/// <summary>Marks moment <paramref name="when"/> (<see cref="PicassoFxWhen"/>) as happened this frame.</summary>
+	public void Happened( int when ) => Moments = Moments | PicassoFxWhen.Bit( when );
+
+	/// <summary>Where the wearer's body is this frame (set by whoever runs it): bursts at places (<c>EmitAt</c>) stay within reach of it.</summary>
+	public Vector3 Anchor { get; set; }
+
+	// When (T) its last visibility changes were, oldest at _nextChange: held to PicassoFxCaps.VisibilityChangesPerSecond
+	float[] _changes = new float[] { -10f, -10f, -10f };
+	int _nextChange;
+
 	/// <summary>The joint <paramref name="layer"/> comes from: its own, else the effect's.</summary>
 	public int JointOf( PicassoFxLayer layer ) => layer.JointId >= 0 ? layer.JointId : JointId;
+
+	/// <summary>
+	/// Whether <paramref name="layer"/> is locked to its joint: the effect's <c>Effect.Bolted</c> or its own
+	/// <c>layer.Bolted</c>. A locked layer sits and turns with the joint itself (not only the body's facing) and keeps
+	/// its sprites in the joint's space, as <c>Follow</c> does.
+	/// </summary>
+	public bool BoltedOf( PicassoFxLayer layer ) => Bolted || layer.Bolted;
 
 	/// <summary>Shows the effect for <paramref name="seconds"/> (0 or less: until hidden).</summary>
 	public void Show( float seconds )
 	{
+		if ( Hidden && !MayChange() ) return;
 		Hidden = false;
 		HideAt = seconds > 0f ? T + seconds : -1f;
 	}
 
 	public void Hide()
 	{
+		if ( !Hidden && !MayChange() ) return;
 		Hidden = true;
 		HideAt = -1f;
+	}
+
+	// A show or hide may happen: no more than VisibilityChangesPerSecond in any second (no strobing). A refused change
+	// leaves it as it is; one at a set time (HideAt) is tried again next frame
+	bool MayChange()
+	{
+		if ( T - _changes[_nextChange] < 1f ) return false;
+		_changes[_nextChange] = T;
+		_nextChange = (_nextChange + 1) % _changes.Length;
+		return true;
 	}
 
 	/// <summary>Shown: hides it; hidden: shows it until hidden again (a trigger's "until the next time").</summary>
