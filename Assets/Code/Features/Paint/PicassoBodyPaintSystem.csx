@@ -709,7 +709,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			_bodyStroke.Points = _bodyPoints.ToString();
 			if ( _bodyStroke.Points != "" ) layer.Strokes.Add( _bodyStroke );
 			else _bodyStep = null;
-			layer.Recount();
+			// Only the eraser can take the last paint away; a look over every texel costs a large share of the frame
+			if ( Brush.Tool.Erases ) layer.Recount();
 		}
 		_bodyStroke = null;
 		if ( _bodyStep is not null ) Push( _bodyStep );

@@ -210,12 +210,19 @@ public sealed class PicassoItemPainter
 		var name = shape.Parts[hit.Part].Name;
 		var before = StrokesOf( target, -1 );
 
-		// The live canvas starts as what shows now: a copy of the part's canvas, or nothing
+		// The live canvas starts as what shows now: a copy of the part's canvas, or nothing. Clothes in one piece show
+		// their paint through one canvas for every part, so the part's own is laid here when there is none yet (a few
+		// frames; the drag starts the stroke once it is ready)
 		PicassoItemCanvas shown = null;
 		if ( before.Count > 0 )
 		{
-			shown = canvases.Find( PicassoItemCanvases.KeyOf( shape, name, before ) );
-			if ( shown is null || !shown.Ready )
+			shown = canvases.Acquire( PicassoItemCanvases.KeyOf( shape, name, before ), shape );
+			if ( !shown.Laid )
+			{
+				shown.Lay( hit.Part, before );
+				shown.Laid = true;
+			}
+			if ( !shown.Ready )
 			{
 				canvases.Release( shown );
 				return false;

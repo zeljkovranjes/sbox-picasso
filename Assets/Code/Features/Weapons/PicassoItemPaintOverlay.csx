@@ -58,10 +58,21 @@ public sealed class PicassoItemPaintOverlay
 	/// </summary>
 	public void Show( SkinnedModelRenderer renderer, Model model, PicassoItemLook paint, string code, bool rigid, PicassoItemShape paintShape )
 	{
-		if ( renderer is null || !renderer.IsValid() || model is null || paint is null || !paint.HasPaint )
+		if ( renderer is null || !renderer.IsValid() || model is null )
 		{
 			Clear();
 			return;
+		}
+		if ( paint is null || !paint.HasPaint )
+		{
+			// Nothing kept yet, but your first stroke on it is being painted: shown live like any other
+			var live = Mine && _canvases.Painting && (_canvases.HasLive( paintShape ) || _canvases.HasLive( _shapes.Of( model ) ));
+			if ( !live )
+			{
+				Clear();
+				return;
+			}
+			paint ??= new PicassoItemLook();
 		}
 
 		var path = model.ResourcePath ?? "";
@@ -200,12 +211,22 @@ public sealed class PicassoItemPaintOverlay
 		}
 	}
 
-	// Any other animated item: one copy of the whole model, its canvas holding every painted part
+	// Any other animated item: one copy of the whole model, its canvas holding every painted part; a part painted live
+	// now (your own items) shows its live canvas on a copy of its own instead, over the rest
 	void ShowWhole( SkinnedModelRenderer renderer, Model model, PicassoItemLook paint, PicassoItemShape shape )
 	{
+		ulong every = ulong.MaxValue;
 		var content = new System.Text.StringBuilder();
 		for ( int i = 0; i < shape.Parts.Count; i++ )
 		{
+			var live = Mine ? _canvases.LiveOf( shape, shape.Parts[i].Name ) : null;
+			if ( live is not null )
+			{
+				live.Users++;
+				_used.Add( live );
+				Copy( renderer, model, live.Look, every );
+				continue;
+			}
 			var painted = paint.Find( shape.Parts[i].Name );
 			if ( painted is null || !painted.HasStrokes ) continue;
 			content.Append( i ).Append( ':' ).Append( PicassoItemCanvases.Content( painted.Strokes ) );
@@ -218,13 +239,13 @@ public sealed class PicassoItemPaintOverlay
 		{
 			for ( int i = 0; i < shape.Parts.Count; i++ )
 			{
+				if ( Mine && _canvases.LiveOf( shape, shape.Parts[i].Name ) is not null ) continue;
 				var painted = paint.Find( shape.Parts[i].Name );
 				if ( painted is not null && painted.HasStrokes ) canvas.Lay( i, painted.Strokes );
 			}
 			canvas.Laid = true;
 		}
 		_used.Add( canvas );
-		ulong every = ulong.MaxValue;
 		Copy( renderer, model, canvas.Look, every );
 	}
 

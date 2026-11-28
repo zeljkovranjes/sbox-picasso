@@ -194,15 +194,16 @@ public sealed class PicassoCosmeticRack
 	void Strokes( PicassoWornCosmetic on )
 	{
 		var code = on.Cosmetic.PaintCode ?? "";
-		if ( code == "" )
+		var weapons = _body.Scene.GetSystem<PicassoWeaponSystem>();
+		// No paint kept: nothing to show, unless your first stroke on it is being painted now
+		if ( code == "" && (Player is not null || weapons is null || !weapons.Canvases.Painting) )
 		{
 			if ( on.Strokes is not null ) on.Strokes.Clear();
 			return;
 		}
-		var weapons = _body.Scene.GetSystem<PicassoWeaponSystem>();
 		if ( weapons is null ) return;
 		if ( on.Strokes is null ) on.Strokes = weapons.NewPaintOverlay( Player is null );
-		on.Strokes.Show( on.Renderer, on.Model, weapons.LookFor( code ), code, on.Pinned, null );
+		on.Strokes.Show( on.Renderer, on.Model, code == "" ? null : weapons.LookFor( code ), code, on.Pinned, null );
 	}
 
 	// Each part in its colour (its own, else the whole item's), the lit one pulsing; a part with no colour shows as made.

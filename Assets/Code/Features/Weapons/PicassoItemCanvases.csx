@@ -34,6 +34,19 @@ public sealed class PicassoItemCanvases
 		return _live.ContainsKey( key ) ? _live[key] : null;
 	}
 
+	/// <summary>Whether anything is being painted live now.</summary>
+	public bool Painting => _live.Count > 0;
+
+	/// <summary>Whether any part of <paramref name="shape"/> is being painted live now.</summary>
+	public bool HasLive( PicassoItemShape shape )
+	{
+		if ( shape is null || _live.Count == 0 ) return false;
+		var start = shape.Path + "#";
+		foreach ( var key in _live.Keys )
+			if ( key.StartsWith( start ) ) return true;
+		return false;
+	}
+
 	/// <summary>Shows <paramref name="canvas"/> on part <paramref name="part"/> of <paramref name="shape"/> while it is painted (null: no longer).</summary>
 	public void SetLive( PicassoItemShape shape, string part, PicassoItemCanvas canvas )
 	{
