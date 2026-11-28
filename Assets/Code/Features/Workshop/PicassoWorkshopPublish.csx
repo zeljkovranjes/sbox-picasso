@@ -46,6 +46,7 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 	// Why the names, text, code and paths inside the choice can't be published ("" when they can; read once per choice)
 	string _itemRead = "";
 	string _itemWhy = "";
+	PicassoShareWritten _written = new PicassoShareWritten();
 
 	/// <summary>Opens the wizard on <paramref name="kind"/> ("" for the first) and <paramref name="choice"/> ("" for the first of it).</summary>
 	public static void Open( PicassoWorkshopPage page, string kind, string choice )
@@ -468,10 +469,18 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		// A pose's props name their game as "mount://hl2/models/…" (paths checked by the pose limits): not a link
 		// and its picture's base64 is no text to read
 		if ( _kindValue == PicassoShareRules.PoseKind ) item = PicassoWorkshopContents.LinkText( item );
-		_itemWhy = _page.Profanity.Flags( item ) ? "Change this before publishing: a name or text inside it contains a word that isn't allowed."
+		_itemWhy = Profane( item ) ? "Change this before publishing: a name or text inside it contains a word that isn't allowed."
 			: _page.Links.FlagsItem( item ) ? PicassoLinks.Message
 			: "";
 		return _itemWhy;
+	}
+
+	// Only what a player wrote inside the item, as the server reads it: paint and pictures' base64 are no words
+	bool Profane( string item )
+	{
+		foreach ( var text in _written.Read( item ) )
+			if ( _page.Profanity.Flags( text ) ) return true;
+		return false;
 	}
 
 	void ShowButtons( string why )
