@@ -267,7 +267,7 @@ public sealed class PicassoEffectRun
 			body.Locate( joint );
 			var frame = bolted ? body.Turn : body.Facing;
 			if ( layer.LookTurn != 0f ) frame = frame * Rotation.FromYaw( layer.LookTurn );
-			var place = (bolted ? body.BoltedAt : body.At) + frame * ((Effect.Offset + layer.Offset + layer.LookShift) * scale);
+			var place = (bolted ? body.BoltedAt : body.At) + frame * body.Fit( joint, Effect.Offset + layer.Offset + layer.LookShift );
 			var facing = Facing( layer.Facing, frame, place, camera );
 			PicassoFxLook.Show( layer, Effect, joint, place, dt );
 			layer.Extras.DrawnAt = place;

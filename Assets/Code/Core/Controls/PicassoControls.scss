@@ -324,8 +324,8 @@
 
 		.section-chevron
 		{
-			width: 12px;
-			height: 12px;
+			width: 16px;
+			height: 16px;
 			background-tint: $text-2;
 			transition: transform $t-base $ease-out;
 		}
@@ -806,8 +806,8 @@
 
 		.chevron
 		{
-			width: 12px;
-			height: 12px;
+			width: 16px;
+			height: 16px;
 			background-tint: $text-2;
 			transition: transform $t-base $ease-out;
 		}
@@ -1120,7 +1120,7 @@
 			transition: color $t-fast $ease-out;
 		}
 
-		.submenu-mark { width: 12px; height: 12px; }
+		.submenu-mark { width: 16px; height: 16px; }
 
 		.context-heading
 		{

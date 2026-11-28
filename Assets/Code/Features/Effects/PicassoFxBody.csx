@@ -22,6 +22,14 @@ public sealed class PicassoFxBody
 	List<bool> _onAttachment = new List<bool>();
 	// Each joint's turn in the model's rest pose (its attachment's or bone's), so a bolted frame at rest is the body's own
 	List<Rotation> _rest = new List<Rotation>();
+	// The model's bones as Resolve last read them (see BoneOf)
+	HashSet<string> _bones = new HashSet<string>();
+	Dictionary<string, string> _plain = new Dictionary<string, string>();
+	List<string> _boneNames = new List<string>();
+	List<float> _boneHeights = new List<float>();
+	PicassoFxBoneRoles _roles = new PicassoFxBoneRoles();
+	// Whether the role reader has read this model's names (only once a joint's names find nothing)
+	bool _rolesRead;
 
 	// Each joint where it was last asked for (unbolted and bolted) and its turn, to hold after the body goes
 	Vector3[] _last = new Vector3[MostJoints];
@@ -35,10 +43,47 @@ public sealed class PicassoFxBody
 	Vector3 _weaponAt;
 	Vector3 _muzzleAt;
 
+	// How deep the body is in front of and behind each joint against the citizen's (an offset forward or back is
+	// stretched by these, so it stays as far off the skin on a stockier body); the body's Scale where not measured
+	float[] _front = new float[MostJoints];
+	float[] _back = new float[MostJoints];
+	// The citizen's depth at the head, neck, chest and hips, in front of and behind each joint's bone (inches, from
+	// models/citizen_human/human.vmdl's mesh in its bind pose, measured the way Measure does)
+	const float HeadFront = 5.2f;
+	const float HeadBack = 4.5f;
+	const float NeckFront = 5.6f;
+	const float NeckBack = 4.5f;
+	const float ChestFront = 4.8f;
+	const float ChestBack = 5.4f;
+	const float HipsFront = 5.0f;
+	const float HipsBack = 5.6f;
+	// The slice of the mesh a joint's depth is read from (inches, times the body's Scale): this far above and below
+	// the bone and this far to either side of it; at most this many vertices looked at, evenly spread (a dense mesh
+	// would run past the script's budget), and fewer than this found says nothing
+	const float SliceHeight = 3f;
+	const float SliceWidth = 4f;
+	const int MostVertices = 6000;
+	const int LeastVertices = 6;
+	// How far one depth may stray from the body's Scale: a coat or a tail swept into the slice mustn't throw an effect off
+	const float LeastDepth = 0.6f;
+	const float MostDepth = 2.2f;
+
 	public SkinnedModelRenderer Renderer { get; private set; }
 
 	/// <summary>The body's size against the citizen's.</summary>
 	public float Scale { get; private set; } = 1f;
+
+	/// <summary>
+	/// <paramref name="offset"/> (forward, left, up citizen inches from <paramref name="joint"/>) on this body: up and
+	/// sideways by its <see cref="Scale"/>, forward and back by how deep the body is there against the citizen, so an
+	/// effect set just off the citizen's back stays just off a stockier back instead of inside it.
+	/// </summary>
+	public Vector3 Fit( int joint, Vector3 offset )
+	{
+		var known = !_pinned && joint >= 0 && joint < MostJoints;
+		var depth = !known ? Scale : offset.x < 0f ? _back[joint] : _front[joint];
+		return new Vector3( offset.x * depth, offset.y * Scale, offset.z * Scale );
+	}
 
 	/// <summary>The way the body faces (its yaw only).</summary>
 	public Rotation Facing { get; private set; } = Rotation.Identity;
@@ -129,15 +174,31 @@ public sealed class PicassoFxBody
 		_rest.Clear();
 
 		var model = renderer.Model;
-		var bones = new HashSet<string>();
-		for ( int i = 0; i < model.BoneCount; i++ ) bones.Add( model.GetBoneName( i ) );
+		// The model's bones: by name, by plain name (see PicassoFxJoints.Plain; the first of a name kept), and in order
+		// with their rest heights for the role reader, so a rig that spells its bones its own way ("bip_spine_2",
+		// "J_Bip_C_Chest") still gives each joint its bone
+		_bones.Clear();
+		_plain.Clear();
+		_boneNames.Clear();
+		_boneHeights.Clear();
+		for ( int i = 0; i < model.BoneCount; i++ )
+		{
+			var bone = model.GetBoneName( i );
+			_bones.Add( bone );
+			_boneNames.Add( bone );
+			_boneHeights.Add( model.GetBoneTransform( i ).Position.z );
+			var key = PicassoFxJoints.Plain( bone );
+			if ( !_plain.ContainsKey( key ) ) _plain[key] = bone;
+		}
+		_rolesRead = false;
 
 		var height = model.Bounds.Size.z;
 		// Held to 0.25-2.5: a giant model mustn't make every size, light and offset giant with it
 		Scale = PicassoFxCaps.CleanScale( height > 1f ? height / CitizenHeight : 1f );
 
-		foreach ( var candidates in _joints.Points )
+		for ( int joint = 0; joint < _joints.Points.Count; joint++ )
 		{
+			var candidates = _joints.Points[joint];
 			var found = "";
 			var attachment = false;
 			var rest = Rotation.Identity;
@@ -152,19 +213,97 @@ public sealed class PicassoFxBody
 					break;
 				}
 
-				if ( bones.Contains( name ) )
+				if ( _bones.Contains( name ) )
 				{
 					found = name;
 					rest = model.GetBoneTransform( name ).Rotation;
 					break;
 				}
 			}
+			if ( found == "" )
+			{
+				found = BoneOf( joint );
+				if ( found != "" ) rest = model.GetBoneTransform( found ).Rotation;
+			}
 
 			_names.Add( found );
 			_onAttachment.Add( attachment );
 			_rest.Add( rest );
 		}
+		Measure( model );
 	}
+
+	// The bone joint's names find: one named exactly, else one of the same plain name, else the one the role reader
+	// finds by the words in its name; "" for none
+	string BoneOf( int joint )
+	{
+		var candidates = _joints.Points[joint];
+		if ( candidates.Count == 0 ) return "";
+		foreach ( var name in candidates )
+			if ( _bones.Contains( name ) ) return name;
+		foreach ( var name in candidates )
+		{
+			var key = PicassoFxJoints.Plain( name );
+			if ( _plain.ContainsKey( key ) ) return _plain[key];
+		}
+		if ( !_rolesRead )
+		{
+			_roles.Read( _boneNames );
+			_rolesRead = true;
+		}
+		var found = _roles.Find( _boneHeights, joint );
+		return found < 0 ? "" : _boneNames[found];
+	}
+
+	// Each torso joint's depth against the citizen's, from the model's own mesh in its bind pose (forward is +x): the
+	// farthest vertex in front of and behind the joint's bone within a slice round it. Joints not measured (limbs, the
+	// ground, a model whose mesh says nothing there) keep the body's Scale
+	void Measure( Model model )
+	{
+		for ( int j = 0; j < MostJoints; j++ )
+		{
+			_front[j] = Scale;
+			_back[j] = Scale;
+		}
+		var vertices = model.GetVertices();
+		if ( vertices is null || vertices.Length == 0 ) return;
+		var step = Math.Max( 1, vertices.Length / MostVertices );
+		Depth( model, vertices, step, PicassoFxJoints.Head, HeadFront, HeadBack );
+		Depth( model, vertices, step, PicassoFxJoints.Neck, NeckFront, NeckBack );
+		Depth( model, vertices, step, PicassoFxJoints.Chest, ChestFront, ChestBack );
+		Depth( model, vertices, step, PicassoFxJoints.Hips, HipsFront, HipsBack );
+		// The eyes and the crown sit on the head
+		_front[PicassoFxJoints.Eyes] = _front[PicassoFxJoints.Head];
+		_back[PicassoFxJoints.Eyes] = _back[PicassoFxJoints.Head];
+		_front[PicassoFxJoints.Crown] = _front[PicassoFxJoints.Head];
+		_back[PicassoFxJoints.Crown] = _back[PicassoFxJoints.Head];
+	}
+
+	void Depth( Model model, Vertex[] vertices, int step, int joint, float citizenFront, float citizenBack )
+	{
+		var bone = BoneOf( joint );
+		if ( bone == "" ) return;
+
+		var at = model.GetBoneTransform( bone ).Position;
+		var height = SliceHeight * Scale;
+		var width = SliceWidth * Scale;
+		var front = 0f;
+		var back = 0f;
+		var found = 0;
+		for ( int i = 0; i < vertices.Length; i += step )
+		{
+			var d = vertices[i].Position - at;
+			if ( MathF.Abs( d.z ) > height || MathF.Abs( d.y ) > width ) continue;
+			found++;
+			if ( d.x > front ) front = d.x;
+			if ( -d.x > back ) back = -d.x;
+		}
+		if ( found < LeastVertices ) return;
+		if ( front > 0f ) _front[joint] = Held( front / citizenFront );
+		if ( back > 0f ) _back[joint] = Held( back / citizenBack );
+	}
+
+	float Held( float depth ) => PicassoFxCaps.CleanScale( Math.Clamp( depth, Scale * LeastDepth, Scale * MostDepth ) );
 
 	// An attachment's turn in the model at rest. Model.GetAttachment gives it in its bone's space (the eyes 4 in in
 	// front of the head bone, turned with it): taken as the rest, a bolted layer on the eyes turned with the head bone

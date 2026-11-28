@@ -223,7 +223,7 @@ $pad: 24px;
 			cursor: pointer;
 			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
 
-			.mc-ban-icon { width: 16px; height: 16px; background-size: contain; background-repeat: no-repeat; background-tint: $text; }
+			.mc-ban-icon { width: 20px; height: 20px; background-size: contain; background-repeat: no-repeat; background-tint: $text; }
 
 			&:hover { opacity: 1; .mc-ban-icon { background-tint: $red-text; } }
 			&.on { opacity: 1; border-bottom-color: $accent; }

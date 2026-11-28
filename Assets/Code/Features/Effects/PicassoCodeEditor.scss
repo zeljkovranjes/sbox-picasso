@@ -100,7 +100,7 @@ $grip: 6px;
 			width: $bar-h;
 			height: $bar-h;
 
-			.picasso-icon { width: 16px; height: 16px; }
+			.picasso-icon { width: 20px; height: 20px; }
 		}
 
 		// ---- The toolbar
@@ -123,7 +123,7 @@ $grip: 6px;
 		}
 
 		.tools .picasso-icon-button { width: $bar-h; height: $bar-h; }
-		.tools .picasso-icon { width: 16px; height: 16px; }
+		.tools .picasso-icon { width: 20px; height: 20px; }
 		.tools .picasso-icon-button.active::after { left: 8px; right: 8px; bottom: 2px; height: 1px; }
 
 		.tool-gap
@@ -188,8 +188,8 @@ $grip: 6px;
 			gap: 6px;
 		}
 
-		.find-row .picasso-icon-button { width: 28px; height: 28px; }
-		.find-row .picasso-icon { width: 16px; height: 16px; }
+		.find-row .picasso-icon-button { width: 32px; height: 32px; }
+		.find-row .picasso-icon { width: 20px; height: 20px; }
 
 		.find-label
 		{
@@ -336,7 +336,7 @@ $grip: 6px;
 			pointer-events: all;
 			opacity: 0.35;
 
-			.picasso-icon { width: 14px; height: 14px; background-tint: $text-2; }
+			.picasso-icon { width: 16px; height: 16px; background-tint: $text-2; }
 			.fold-shut { display: none; }
 
 			&.folded

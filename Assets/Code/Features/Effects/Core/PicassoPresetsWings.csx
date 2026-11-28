@@ -12,7 +12,7 @@ public static class PicassoPresetsWings
 			// Angel wings: two rows of white feathers on each side that beat slowly, faster as you run and wide in the air
 			Effect.Name = "Angel wings";
 			Effect.Joint = Joint.Chest;
-			Effect.Offset = new Vector3( -6, 0, 2 );
+			Effect.Offset = new Vector3( -8, 0, 0 );
 
 			// Change these
 			var featherColor = new Color( 1, 1, 1, 0.85 );
@@ -94,7 +94,7 @@ public static class PicassoPresetsWings
 			// Butterfly wings: two-lobed wings with eye spots that flutter fast, glide now and then, and shed a little dust
 			Effect.Name = "Butterfly wings";
 			Effect.Joint = Joint.Chest;
-			Effect.Offset = new Vector3( -5, 0, 0 );
+			Effect.Offset = new Vector3( -8, 0, 0 );
 
 			// Change these
 			var wingColor = Color.Parse( "#ff8a1f" );
@@ -173,7 +173,7 @@ public static class PicassoPresetsWings
 			// Bat wings: leathery wings on finger bones with scalloped edges, a heavy downstroke, wrapping round you when you crouch
 			Effect.Name = "Bat wings";
 			Effect.Joint = Joint.Chest;
-			Effect.Offset = new Vector3( -5, 0, 3 );
+			Effect.Offset = new Vector3( -8, 0, 1 );
 
 			// Change these
 			var skinColor = new Color( 0.16, 0.03, 0.07, 0.9 );
@@ -257,7 +257,7 @@ public static class PicassoPresetsWings
 			// Energy wings: angular wings of streaming light, sprites pouring out of the wing shapes inside a flickering outline
 			Effect.Name = "Energy wings";
 			Effect.Joint = Joint.Chest;
-			Effect.Offset = new Vector3( -6, 0, 3 );
+			Effect.Offset = new Vector3( -8, 0, 1 );
 
 			// Change these
 			var coreColor = Color.Parse( "#6af2ff" );

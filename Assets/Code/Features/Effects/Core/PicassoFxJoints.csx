@@ -51,12 +51,12 @@ public sealed class PicassoFxJoints
 		new List<string> { "neck_0", "neck", "Neck", "bip01_neck", "mixamorig:Neck" },
 		new List<string> { "spine_2", "chest", "spine2", "Spine2", "bip01_spine2", "mixamorig:Spine2", "spine_1" },
 		new List<string> { "pelvis", "Pelvis", "hips", "Hips", "bip01_pelvis", "mixamorig:Hips" },
-		new List<string> { "arm_lower_L", "forearm_L", "LeftForeArm", "bip01_l_forearm", "mixamorig:LeftForeArm" },
-		new List<string> { "arm_lower_R", "forearm_R", "RightForeArm", "bip01_r_forearm", "mixamorig:RightForeArm" },
+		new List<string> { "arm_lower_L", "forearm_L", "LeftForeArm", "bip01_l_forearm", "mixamorig:LeftForeArm", "lowerarm_l" },
+		new List<string> { "arm_lower_R", "forearm_R", "RightForeArm", "bip01_r_forearm", "mixamorig:RightForeArm", "lowerarm_r" },
 		new List<string> { "hand_L", "hand_l", "LeftHand", "bip01_l_hand", "mixamorig:LeftHand" },
 		new List<string> { "hand_R", "hand_r", "RightHand", "bip01_r_hand", "mixamorig:RightHand" },
-		new List<string> { "leg_lower_L", "calf_L", "LeftLeg", "bip01_l_calf", "mixamorig:LeftLeg" },
-		new List<string> { "leg_lower_R", "calf_R", "RightLeg", "bip01_r_calf", "mixamorig:RightLeg" },
+		new List<string> { "leg_lower_L", "calf_L", "LeftLeg", "bip01_l_calf", "mixamorig:LeftLeg", "knee_l" },
+		new List<string> { "leg_lower_R", "calf_R", "RightLeg", "bip01_r_calf", "mixamorig:RightLeg", "knee_r" },
 		new List<string> { "foot_L", "foot_l", "ankle_L", "LeftFoot", "bip01_l_foot", "mixamorig:LeftFoot" },
 		new List<string> { "foot_R", "foot_r", "ankle_R", "RightFoot", "bip01_r_foot", "mixamorig:RightFoot" },
 		new List<string>(),
@@ -64,6 +64,18 @@ public sealed class PicassoFxJoints
 		new List<string> { "hold_R", "hand_R", "hand_r", "RightHand", "bip01_r_hand", "mixamorig:RightHand" },
 		new List<string> { "hold_R", "hand_R", "hand_r", "RightHand", "bip01_r_hand", "mixamorig:RightHand" },
 	};
+
+	/// <summary>
+	/// A bone name with its rig's prefix, case and separators taken off ("bip_spine_2", "ValveBiped.Bip01_Spine2" and
+	/// "mixamorig:Spine2" are all "spine2"), so a joint's names find the same bone on rigs that spell it their own way.
+	/// </summary>
+	public static string Plain( string name )
+	{
+		var plain = (name ?? "").ToLowerInvariant();
+		foreach ( var prefix in new string[] { "valvebiped.", "mixamorig:", "bip01_", "bip01 ", "bip_" } )
+			if ( plain.StartsWith( prefix ) ) plain = plain.Substring( prefix.Length );
+		return plain.Replace( "_", "" ).Replace( " ", "" ).Replace( ".", "" );
+	}
 
 	/// <summary>How far above the head the crown is, in citizen units (scaled with the body).</summary>
 	public const float CrownRise = 9f;

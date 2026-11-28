@@ -603,7 +603,7 @@ public sealed class PicassoFxRunExtras
 				if ( gate.Ask( _owner, text, now ) != PicassoFxTextGate.Shown ) continue;
 				if ( shares.Take( _owner, PicassoFxShares.Texts, 1 ) == 0 ) return;
 				body.Locate( joint );
-				var place = body.At + body.Facing * ((effect.Offset + layer.Offset) * body.Scale);
+				var place = body.At + body.Facing * body.Fit( joint, effect.Offset + layer.Offset );
 				var c = layer.Colour;
 				_texts.Show( text, place, new Color( c.r, c.g, c.b, c.a * layer.Shown ), layer.Size * body.Scale );
 			}

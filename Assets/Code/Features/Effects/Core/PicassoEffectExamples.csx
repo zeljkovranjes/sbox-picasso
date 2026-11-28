@@ -72,7 +72,7 @@ public sealed class PicassoEffectExamples
 		// Wings on the back: one side drawn and filled, mirrored for the other
 		Effect.Name = "Wings";
 		Effect.Joint = Joint.Chest;
-		Effect.Offset = new Vector3( -6, 0, 2 );
+		Effect.Offset = new Vector3( -8, 0, 0 );
 
 		var wing = Shape();
 		var feathers = 6;

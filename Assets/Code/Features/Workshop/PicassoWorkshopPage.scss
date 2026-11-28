@@ -141,7 +141,7 @@ $share-left: 360px;
 			max-width: 240px;
 			&:hover { border-color: $line; }
 			&.plain { padding: 0 8px; }
-			.picasso-icon-button { width: 24px; height: 24px; flex-shrink: 0; }
+			.picasso-icon-button { width: 28px; height: 28px; flex-shrink: 0; }
 			// A long name or tag: cut with an ellipsis, the whole on hover
 			.label { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		}
@@ -426,7 +426,7 @@ $share-left: 360px;
 			font-size: $fs-label;
 			color: $text;
 			.rating-count { color: $text-2; }
-			.picasso-icon { width: 14px; height: 14px; background-tint: $text-3; }
+			.picasso-icon { width: 16px; height: 16px; background-tint: $text-3; }
 			.picasso-icon.on { background-tint: $text; }
 		}
 
@@ -617,7 +617,7 @@ $share-left: 360px;
 			flex-direction: row;
 			flex-shrink: 0;
 			gap: 2px;
-			.picasso-icon { width: 14px; height: 14px; background-tint: $text-3; }
+			.picasso-icon { width: 16px; height: 16px; background-tint: $text-3; }
 			.picasso-icon.on { background-tint: $text; }
 		}
 
