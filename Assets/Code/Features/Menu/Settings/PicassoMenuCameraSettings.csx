@@ -37,4 +37,13 @@ public sealed class PicassoMenuCameraSettings
 	/// whole time.
 	/// </summary>
 	[Property, Range( 0.1f, 3f )] public float FlightSeconds { get; set; } = 0.8f;
+
+	/// <summary>
+	/// Beside a floating window (Models): how much room is left round your character, as a share of its height and its
+	/// width (0.3 is 15% each side), so it stands whole in the free side, head to feet.
+	/// </summary>
+	[Property, Range( 0f, 1f )] public float WindowMargin { get; set; } = 0.3f;
+
+	/// <summary>Beside a floating window: how much further than the start the camera stands at least (1.15 is 15%).</summary>
+	[Property, Range( 1f, 2f )] public float WindowZoomOut { get; set; } = 1.15f;
 }

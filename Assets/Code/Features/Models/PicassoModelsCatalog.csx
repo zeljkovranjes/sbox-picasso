@@ -245,7 +245,9 @@ public sealed class PicassoModelsCatalog
 			entry.Source = GameCard;
 			entry.Game = game.Game;
 			entry.Title = game.Title;
-			entry.Thumb = game.Picture;
+			// The store's header art, whole (the card fits it): the transparent logo was cropped, or black on black
+			var header = PicassoModelsMounts.HeaderOf( game.Game );
+			entry.Thumb = header != "" ? header : game.Picture;
 			var count = Math.Max( game.Paths.Count, kept.BodiesOf( game.Game ) );
 			entry.Author = !game.Mounted ? NotMounted : count > 0 ? count + (count == 1 ? " model" : " models") : "Mounted";
 			if ( entry.Matches( source.Search ) ) source.Entries.Add( entry );

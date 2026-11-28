@@ -35,6 +35,8 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		var thumb = entry.Thumb ?? "";
 		if ( thumb != "" ) _picture.Style.SetBackgroundImage( thumb );
 		else _picture.AddClass( "no-thumb" );
+		// A game's card: its whole picture fitted in, never cropped
+		_picture.SetClass( "game", thumb != "" && entry.Source == PicassoModelsCatalog.GameCard );
 		_kind = _picture.AddChild<Sandbox.UI.Panel>( "mc-kind" );
 		_star = _picture.AddChild<Sandbox.UI.Panel>( "mc-star" );
 		_star.Style.SetBackgroundImage( PicassoIcons.Path( "star-filled" ) );

@@ -42,6 +42,16 @@ public sealed class PicassoModelsMounts
 		return app == 0 ? "" : "https://cdn.cloudflare.steamstatic.com/steam/apps/" + app + "/logo.png";
 	}
 
+	/// <summary>
+	/// The Steam store header art of a mounted game (460×215, opaque, its logo on its own picture) for its card; "" when
+	/// its app isn't known. The library logo is transparent and some are black (Half-Life 2's), unseen on a dark card.
+	/// </summary>
+	public static string HeaderOf( string ident )
+	{
+		var app = AppOf( ident );
+		return app == 0 ? "" : "https://cdn.cloudflare.steamstatic.com/steam/apps/" + app + "/header.jpg";
+	}
+
 	/// <summary>The Steam app id of a mount ident (0: none known).</summary>
 	public static int AppOf( string ident )
 	{

@@ -83,6 +83,25 @@ public sealed class PicassoWindowFrame
 		Fit( screenWidth, screenHeight );
 	}
 
+	/// <summary>
+	/// Where it opens on a screen this big: the remembered place when it is whole on the free area (a place you dragged
+	/// it to stays), else the first placement, centred up and down. A maximised window stays maximised.
+	/// </summary>
+	public void Restore( float screenWidth, float screenHeight )
+	{
+		if ( screenWidth <= 0f || screenHeight <= 0f ) return;
+		if ( Placed && !Maximised && !Whole( screenWidth, screenHeight ) ) Placed = false;
+		Fit( screenWidth, screenHeight );
+	}
+
+	// Whole on the free area at no less than its least size (a unit of slack for rounding)
+	bool Whole( float screenWidth, float screenHeight )
+	{
+		if ( !IsNumber( Left ) || !IsNumber( Top ) || !IsNumber( Width ) || !IsNumber( Height ) ) return false;
+		if ( Width < MathF.Min( _leastWidth, screenWidth ) - 1f || Height < MathF.Min( _leastHeight, screenHeight ) - 1f ) return false;
+		return Left >= AreaLeft( screenWidth ) - 1f && Top >= -1f && Left + Width <= screenWidth + 1f && Top + Height <= screenHeight + 1f;
+	}
+
 	/// <summary>Held to the screen: no smaller than the least (or the screen), no bigger than the free area, whole in it.</summary>
 	public void Fit( float screenWidth, float screenHeight )
 	{
@@ -169,6 +188,19 @@ public sealed class PicassoWindowFrame
 		var rightRoom = screenWidth - (Left + Width);
 		if ( leftRoom <= 0f && rightRoom <= 0f ) return screenWidth * 0.5f;
 		return leftRoom >= rightRoom ? from + leftRoom * 0.5f : Left + Width + rightRoom * 0.5f;
+	}
+
+	/// <summary>
+	/// How wide the side <see cref="FreeMiddle"/> picks is (same units): what your character has to stand in; the free
+	/// area when it is maximised, the whole screen when it leaves no room.
+	/// </summary>
+	public float FreeRoom( float from, float screenWidth )
+	{
+		if ( Maximised ) return screenWidth - AreaLeft( screenWidth );
+		var leftRoom = Left - from;
+		var rightRoom = screenWidth - (Left + Width);
+		if ( leftRoom <= 0f && rightRoom <= 0f ) return screenWidth;
+		return MathF.Max( leftRoom, rightRoom );
 	}
 
 	static bool IsNumber( float value ) => !float.IsNaN( value ) && !float.IsInfinity( value );

@@ -24,7 +24,7 @@ public static class PicassoViewModelTests
 		full.Arms.Model = "weapons/shared/first_person/v_first_person_arms_human.vmdl";
 		full.Arms.Colour = "#c08060";
 		full.Arms.Finish = "Gold";
-		full.GameArms = true;
+		full.ModelArms = true;
 		full.Effects.Add( "Ember hands" );
 		var carried = new PicassoEffectShare();
 		carried.Name = "Glow \"quoted\"";
@@ -51,7 +51,7 @@ public static class PicassoViewModelTests
 				if ( !back.Look.For( "weapons/physgun/w_physgun.vmdl" ).IsOriginal() ) failures.Add( "Code: an original weapon override changed" );
 			}
 			if ( !back.Look.Arms.Same( full.Arms ) ) failures.Add( "Code: arms changed" );
-			if ( !back.Look.GameArms ) failures.Add( "Code: GameArms lost" );
+			if ( !back.Look.ModelArms ) failures.Add( "Code: ModelArms lost" );
 			if ( back.Look.Carried.Count != 1 || back.Look.Carried[0].Source != carried.Source || back.Look.Carried[0].Name != carried.Name ) failures.Add( "Code: carried effect changed" );
 			if ( back.Look.Effects.Count != 1 || back.Look.Effects[0] != "Ember hands" ) failures.Add( "Code: effect names changed" );
 			if ( back.Look.For( "weapons/crowbar/w_crowbar.vmdl" ).Fov != 68f ) failures.Add( "Code: a weapon without its own doesn't take the look's" );

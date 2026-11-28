@@ -233,6 +233,39 @@ public sealed class PicassoMenuCamera
 		_orbit.Zoom( notches, settings.ZoomStep, settings.MinDistance, settings.MaxDistance );
 	}
 
+	/// <summary>
+	/// Flies to frame the body you show (the worn model, or your citizen; <see cref="PicassoCharacterWatch.ShownBodyOf"/>)
+	/// whole, head to feet and side to side, in a free strip <paramref name="roomPixels"/> wide and the screen's height
+	/// with <see cref="PicassoMenuCameraSettings.WindowMargin"/> round it: looking at its middle, at least
+	/// <see cref="PicassoMenuCameraSettings.WindowZoomOut"/> times the start away, from the side the camera is on. A
+	/// focus: <see cref="ClearFocus"/> flies back.
+	/// </summary>
+	public void FrameBody( float roomPixels, PicassoMenuCameraSettings settings, float seconds )
+	{
+		if ( !IsHeld || !_camera.IsValid() || !_player.IsValid() || Screen.Height <= 0f ) return;
+		var target = _orbit.Target;
+		var height = CharacterHeight();
+		var width = 32f;
+		// The worn model's own size and middle (a tall model stands well above the citizen's middle)
+		var body = PicassoCharacterWatch.ShownBodyOf( _player.Renderer );
+		if ( body is not null && body.Model is not null )
+		{
+			var box = body.Bounds;
+			if ( box.Size.z > 1f )
+			{
+				height = box.Size.z;
+				width = MathF.Max( MathF.Max( box.Size.x, box.Size.y ), 1f );
+				target = box.Center;
+			}
+		}
+		var tan = MathF.Tan( HalfVerticalFov() );
+		var margin = 1f + Math.Clamp( settings.WindowMargin, 0f, 1f );
+		var distance = MathF.Min( HomeDistance( settings ) * MathF.Max( settings.WindowZoomOut, 1f ), settings.MaxDistance );
+		distance = MathF.Max( distance, height * margin / (2f * tan) );
+		if ( roomPixels > 1f ) distance = MathF.Max( distance, width * margin * Screen.Height / (2f * tan * roomPixels) );
+		FocusOn( target, distance, float.NaN, float.NaN, seconds );
+	}
+
 	// A flight: the camera gliding from where it is to a part and back, over a set time on an ease-in-out curve so it
 	// sets off and arrives gently. Home is where it was before the first focus.
 	bool _flying;

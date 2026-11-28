@@ -53,6 +53,7 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoModerationMenu _staff;
 	PicassoWeaponsPage _weapons;
 	PicassoViewModelPage _viewModel;
+	PicassoViewModelArmsChoice _viewModelArms;
 	PicassoLoadoutsPage _loadouts;
 	PicassoPosesPage _posesPage;
 	PicassoModelsPage _models;
@@ -76,6 +77,12 @@ public sealed class PicassoMenu : PanelComponent
 	// Whether the code was open last frame: when it closes, the keyboard comes back to the menu (otherwise nothing
 	// has it and Escape, P and the number keys do nothing until something is clicked)
 	bool _codeWasOpen;
+	// The free side's width (pixels) your character was last framed for beside the Models window (0: not framed)
+	float _modelsRoom;
+	// How much the free side has to change before the camera frames your character again (pixels)
+	const float ModelsRoomStep = 24f;
+	// The body changes (_bodyChanges) your character was last framed for beside the Models window
+	int _modelsBody;
 	PicassoTooltip _tip;
 	// The notice along the bottom while a service the cloud workshop depends on is in trouble
 	PicassoServiceNotice _notice;
@@ -205,6 +212,7 @@ public sealed class PicassoMenu : PanelComponent
 		if ( CodeOpen ) _code.GoBack();
 		_codeWanted = false;
 		_toolbar?.Unpick();
+		_modelsRoom = 0f;
 		CloseLayers();
 		_staff?.MenuChanged( false );
 		_notice?.MenuClosed();
@@ -249,6 +257,7 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_viewModel = null;
+		_viewModelArms = null;
 		_loadouts = null;
 		_posesPage = null;
 		_models = null;
@@ -320,6 +329,7 @@ public sealed class PicassoMenu : PanelComponent
 		// Appearance code: your character in the middle of the wider free side beside its floating window
 		if ( CodeOpen ) shift = _code.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
 		_camera.ShiftPixels = shift;
+		FrameBesideModels();
 		// The View model page (or a view model try-on): your view model stands on the stage in your place, the camera
 		// round it, or in your eyes there (first person in the studio; the page docks left, clear of the weapon)
 		var viewModels = Scene.GetSystem<PicassoViewModelSystem>();
@@ -498,6 +508,28 @@ public sealed class PicassoMenu : PanelComponent
 		_codeTarget = target;
 		_codeWanted = true;
 		if ( _viewport is not null ) ShowCode();
+	}
+
+	// Models: the body you show (the worn model, or your citizen) whole, head to feet, in the free side beside its
+	// window and a little further off than the start; framed again once the window stops moving or sizing and when
+	// you change body, and flown back when Models closes. The wheel and a middle drag still move the camera as
+	// anywhere else.
+	void FrameBesideModels()
+	{
+		if ( !ModelsOpen )
+		{
+			if ( _modelsRoom <= 0f ) return;
+			_modelsRoom = 0f;
+			_camera.ClearFocus( Camera.FlightSeconds );
+			return;
+		}
+		if ( _models.WindowMoving ) return;
+		var room = _models.CharacterRoom( _toolbar.Box.Rect.Right );
+		if ( room <= 0f ) return;
+		if ( MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody ) return;
+		_modelsRoom = room;
+		_modelsBody = _bodyChanges;
+		_camera.FrameBody( room, Camera, Camera.FlightSeconds );
 	}
 
 	// Whether the host set your character (the menu is disabled while it is)
@@ -704,6 +736,8 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_viewModel = null;
+		if ( _viewModelArms is not null && _viewModelArms.IsValid() ) _viewModelArms.Delete( true );
+		_viewModelArms = null;
 		_loadouts = null;
 		_posesPage = null;
 		_models = null;
@@ -765,6 +799,8 @@ public sealed class PicassoMenu : PanelComponent
 		{
 			_viewModel = _pageHost.AddChild( new PicassoViewModelPage( Scene ) );
 			_page = _viewModel;
+			// The arms choice beside the wordmark, centred over the rail
+			_viewModelArms = _viewport.AddChild( new PicassoViewModelArmsChoice( Scene, _toolbar.Children.First() ) );
 		}
 		else if ( section == "models" )
 		{

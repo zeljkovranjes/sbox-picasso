@@ -28,6 +28,8 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	// What its host keeps clear (PicassoWindowArea), found once
 	System.Func<float> _area;
 	bool _areaLooked;
+	// Whether it was placed once on this screen (its remembered place restored, or centred)
+	bool _restored;
 
 	/// <summary>The title bar's right side, for a few tools.</summary>
 	public Sandbox.UI.Panel Tools { get; private set; }
@@ -55,6 +57,8 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		_resizable = resizable;
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-window" );
+		// Unseen and out of the mouse's way until it has a place (the frame after its parent is laid out)
+		AddClass( "placing" );
 		SetClass( "resizable", resizable );
 		_frame = Load();
 
@@ -123,6 +127,15 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	/// <summary>How far (pixels) the camera moves your character from the middle of a <paramref name="width"/> screen to stand beside the window.</summary>
 	public float CharacterShift( float from, float width ) => FreeMiddle( from ) - width * 0.5f;
 
+	/// <summary>How wide (screen pixels) the side <see cref="FreeMiddle"/> picks is; 0 until it has a place.</summary>
+	public float FreeRoom( float from )
+	{
+		if ( _screenWidth <= 0f ) return 0f;
+		var scale = MathF.Max( ScaleToScreen, 0.01f );
+		var origin = Parent is not null ? Parent.Box.Rect.Left : 0f;
+		return _frame.FreeRoom( (from - origin) / scale, _screenWidth ) * scale;
+	}
+
 	/// <summary>Whether it is maximised.</summary>
 	public bool IsMaximised => _frame.Maximised;
 
@@ -177,12 +190,17 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	}
 
 	// The screen in the UI's units (the parent covers it) and the side its host keeps clear; a change (another
-	// resolution, the rail growing) fits the window again
+	// resolution, the rail growing) fits the window again. Nothing until the parent is laid out: a window is built
+	// before its page joins the screen, so its own scale is still 1 and the screen's pixels would be taken for UI
+	// units (at 1305×717 that placed the 800-tall Models window on a 717-tall "screen": stuck to the top for good,
+	// 2026-11-28). The parent's scale is the one its Style pixels are read in.
 	void FitToScreen()
 	{
-		var scale = MathF.Max( ScaleToScreen, 0.01f );
-		var size = Parent is not null ? Parent.Box.Rect.Size : Vector2.Zero;
-		if ( size.x <= 0f || size.y <= 0f ) size = Screen.Size;
+		var parent = Parent;
+		if ( parent is null ) return;
+		var size = parent.Box.Rect.Size;
+		if ( size.x <= 0f || size.y <= 0f ) return;
+		var scale = MathF.Max( parent.ScaleToScreen, 0.01f );
 		var width = size.x / scale;
 		var height = size.y / scale;
 		var clear = ClearLeft( scale );
@@ -191,7 +209,10 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		_screenHeight = height;
 		_clearLeft = clear;
 		_frame.KeepClearLeft( clear );
-		_frame.Fit( width, height );
+		// The first fit opens it where it was left if that is whole on this screen, else centred; later ones hold it
+		if ( _restored ) _frame.Fit( width, height );
+		else _frame.Restore( width, height );
+		_restored = true;
 		UseFrame();
 	}
 
@@ -213,6 +234,7 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	{
 		var maximised = _frame.Maximised;
 		SetClass( "maximised", maximised );
+		RemoveClass( "placing" );
 		var area = _frame.AreaLeft( _screenWidth );
 		Style.Left = Sandbox.UI.Length.Pixels( maximised ? area : _frame.Left );
 		Style.Top = Sandbox.UI.Length.Pixels( maximised ? 0f : _frame.Top );

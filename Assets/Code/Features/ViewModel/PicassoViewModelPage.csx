@@ -175,9 +175,9 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		var show = Section( "Show", true );
 		var ownArmsRow = show.Add( new PicassoPropertyRow( "Model's own arms", Kind ) );
 		var ownArms = ownArmsRow.AddToggle();
-		ownArms.Set( !look.GameArms, false );
-		ownArmsRow.SetHint( "Your picked model's arms where it has them; off: the game's arms" );
-		System.Action<bool> setOwnArms = on => { look.GameArms = !on; Edited(); };
+		ownArms.Set( look.ModelArms, false );
+		ownArmsRow.SetHint( "Your picked model's arms where it has them; off: the stock hands" );
+		System.Action<bool> setOwnArms = on => { look.ModelArms = on; Edited(); };
 		ownArms.Changed = setOwnArms;
 		var armsRow = show.Add( new PicassoPropertyRow( "Hide arms", Kind ) );
 		var hideArms = armsRow.AddToggle();

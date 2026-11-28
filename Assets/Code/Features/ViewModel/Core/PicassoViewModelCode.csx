@@ -6,7 +6,7 @@
 /// ViewModel.Offset = new Vector3( 2, -1, -0.5 );        // inches: forward, left, up
 /// ViewModel.Tilt = new Angles( 0, 0, 5 );               // degrees: pitch, yaw, roll
 /// ViewModel.Scale = 0.9;  ViewModel.Bob = 0;  ViewModel.Sway = 0.5;  ViewModel.Lag = 0.3;
-/// ViewModel.HideArms = true;  ViewModel.Hide = false;  ViewModel.GameArms = true;   // the game's arms, not your model's
+/// ViewModel.HideArms = true;  ViewModel.Hide = false;  ViewModel.ModelArms = true;   // your model's arms, not the stock hands
 /// ViewModel.Arms = "weapons/shared/first_person/v_first_person_arms_human.vmdl";   // the arms model the arms look is for
 /// ViewModel.ArmsColor = Color.Parse( "#c08060" );  ViewModel.ArmsFinish = "Gold";
 /// ViewModel.Effects.Add( "Ember hands" );               // one of your effects, on the arms
@@ -161,9 +161,9 @@ public sealed class PicassoViewModelCode
 			look.Arms.Model = Text();
 			return;
 		}
-		if ( weapon == "" && name == "GameArms" )
+		if ( weapon == "" && name == "ModelArms" )
 		{
-			look.GameArms = Bool();
+			look.ModelArms = Bool();
 			return;
 		}
 		if ( weapon == "" && (name == "ArmsColor" || name == "ArmsColour") )
@@ -248,7 +248,7 @@ public sealed class PicassoViewModelCode
 		}
 
 		Fail( member, weapon == ""
-			? $"ViewModel has no '{name}': Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms, Hide, GameArms, Arms, ArmsColor, ArmsFinish, Effects.Add, Effect"
+			? $"ViewModel has no '{name}': Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms, Hide, ModelArms, Arms, ArmsColor, ArmsFinish, Effects.Add, Effect"
 			: $"A weapon's ViewModel has no '{name}': Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms or Hide" );
 	}
 
@@ -412,7 +412,7 @@ public sealed class PicassoViewModelCode
 		WriteSettings( "ViewModel", look.Settings, false );
 		var arms = look.Arms;
 		if ( arms.Changes() && arms.Model != "" ) Line( "ViewModel.Arms = " + Quoted( arms.Model ) + ";" );
-		if ( look.GameArms ) Line( "ViewModel.GameArms = true;" );
+		if ( look.ModelArms ) Line( "ViewModel.ModelArms = true;" );
 		if ( arms.Colour != "" ) Line( "ViewModel.ArmsColor = Color.Parse( " + Quoted( arms.Colour ) + " );" );
 		if ( arms.Finish != "" ) Line( "ViewModel.ArmsFinish = " + Quoted( arms.Finish ) + ";" );
 		foreach ( var effect in look.Effects ) Line( "ViewModel.Effects.Add( " + Quoted( effect ) + " );" );

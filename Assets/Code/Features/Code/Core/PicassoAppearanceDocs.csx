@@ -122,9 +122,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.HideArms", "HideArms", "ViewModel.HideArms = true;  ViewModel.Hide = true;",
 			"Hides your first-person arms (the weapon stays), or the whole view model (the crosshair stays).",
 			"ViewModel.HideArms = true;" );
-		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.GameArms", "GameArms", "ViewModel.GameArms = true;",
-			"The game's own arms in first person, even when your picked model has arms of its own (false, the default, shows your model's arms where it can).",
-			"ViewModel.GameArms = true;" );
+		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.ModelArms", "ModelArms", "ViewModel.ModelArms = true;",
+			"Your picked model's own arms in first person in place of the stock hands (off by default).",
+			"ViewModel.ModelArms = true;" );
 		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.ArmsColor", "ArmsColor", "ViewModel.Arms = model;  ViewModel.ArmsColor = colour;  ViewModel.ArmsFinish = finish;",
 			"Your first-person arms' colour (over their own) and finish, for the arms model named by ViewModel.Arms: on other arms they do nothing, and the rest of the view model still applies.",
 			"ViewModel.Arms = \"weapons/shared/first_person/v_first_person_arms_human.vmdl\";\nViewModel.ArmsColor = Color.Parse( \"#c08060\" );\nViewModel.ArmsFinish = \"Gold\";" );

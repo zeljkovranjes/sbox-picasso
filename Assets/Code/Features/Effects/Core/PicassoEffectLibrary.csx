@@ -27,19 +27,79 @@ public sealed class PicassoEffectsOutfit
 }
 
 /// <summary>
-/// Your effect library and what you wear from it, shared by every character: what <c>picasso/effects.json</c> holds.
-/// Wearing is held to <see cref="MaxWorn"/> effects and <see cref="MaxWornSource"/> characters of script, so an outfit
-/// carrying them stays under its 64 KB.
+/// Your effect library, shared by every character, and what you wear from it, which belongs to the character it was
+/// put on: what <c>picasso/effects.json</c> holds. <see cref="Worn"/> is the list of the character you are on
+/// (<see cref="Character"/>); every other character keeps its own in <see cref="WornOn"/>, and <see cref="SwitchTo"/>
+/// swaps them. Wearing is held to <see cref="MaxWorn"/> effects and <see cref="MaxWornSource"/> characters of script,
+/// so an outfit carrying them stays under its 64 KB.
 /// </summary>
 public sealed class PicassoEffectLibrary
 {
 	public const int MaxWorn = 8;
 	public const int MaxEffects = 200;
 	public const int MaxWornSource = 48000;
+	/// <summary>The most other characters that keep a worn list; the one left longest ago goes first.</summary>
+	public const int MaxCharacters = 100;
+	/// <summary>What <see cref="KeyOf"/> calls every citizen (and no model).</summary>
+	public const string CitizenKey = "citizen";
 
 	public List<PicassoEffect> Effects { get; set; } = new List<PicassoEffect>();
-	/// <summary>The ids of the effects worn, in the order put on.</summary>
+	/// <summary>The ids of the effects worn on <see cref="Character"/>, in the order put on.</summary>
 	public List<string> Worn { get; set; } = new List<string>();
+	/// <summary>
+	/// The character <see cref="Worn"/> belongs to (<see cref="KeyOf"/>); "" in a file from before worn effects were
+	/// per character, whose list is the citizen's.
+	/// </summary>
+	public string Character { get; set; } = "";
+	/// <summary>Every other character's worn effects (none kept for a character that wears none), the latest left last.</summary>
+	public List<PicassoEffectsWornOn> WornOn { get; set; } = new List<PicassoEffectsWornOn>();
+
+	/// <summary>The character key of model path <paramref name="model"/>: <see cref="CitizenKey"/> for any citizen or none, else <see cref="PicassoCharacterBinding.Key"/>.</summary>
+	public static string KeyOf( string model )
+	{
+		var key = PicassoCharacterBinding.Key( model );
+		return key == "" || key == CitizenKey || key.StartsWith( "models/citizen" ) ? CitizenKey : key;
+	}
+
+	/// <summary>
+	/// Moves to the character of model path <paramref name="model"/>: what is worn now stays with the character it was
+	/// put on, and that character's own list (none if it never wore any) is worn instead. Whether it changed anything.
+	/// </summary>
+	public bool SwitchTo( string model )
+	{
+		var key = KeyOf( model );
+		var current = KeyOf( Character );
+		if ( key == current )
+		{
+			if ( Character == key ) return false;
+			Character = key;
+			return true;
+		}
+
+		var at = IndexOfCharacter( current );
+		if ( at >= 0 ) WornOn.RemoveAt( at );
+		if ( Worn.Count > 0 )
+		{
+			var kept = new PicassoEffectsWornOn();
+			kept.Character = current;
+			kept.Worn = Worn;
+			WornOn.Add( kept );
+			while ( WornOn.Count > MaxCharacters ) WornOn.RemoveAt( 0 );
+		}
+
+		at = IndexOfCharacter( key );
+		Worn = at >= 0 ? WornOn[at].Worn : new List<string>();
+		if ( at >= 0 ) WornOn.RemoveAt( at );
+		Character = key;
+		return true;
+	}
+
+	int IndexOfCharacter( string key )
+	{
+		for ( int i = 0; i < WornOn.Count; i++ )
+			if ( WornOn[i].Character == key ) return i;
+		return -1;
+	}
 
 	public int IndexOf( string id )
 	{
@@ -119,7 +179,9 @@ public sealed class PicassoEffectLibrary
 	public void Remove( int index )
 	{
 		if ( index < 0 || index >= Effects.Count ) return;
-		Worn.Remove( Effects[index].Id );
+		var id = Effects[index].Id;
+		Worn.Remove( id );
+		foreach ( var other in WornOn ) other.Worn.Remove( id );
 		Effects.RemoveAt( index );
 	}
 
@@ -149,7 +211,10 @@ public sealed class PicassoEffectLibrary
 	// loading runs in one entry (10M); the rest are upgraded on later loads (they compile as their upgrade meanwhile)
 	const int MostUpgradedPerLoad = 32000;
 
-	/// <summary>Upgrades old-syntax scripts (see <see cref="MostUpgradedPerLoad"/>), drops worn ids that no longer name an effect, and anything past the caps.</summary>
+	/// <summary>
+	/// Upgrades old-syntax scripts (see <see cref="MostUpgradedPerLoad"/>), drops worn ids that no longer name an effect,
+	/// and anything past the caps. A list from before worn effects were per character becomes the citizen's.
+	/// </summary>
 	public void Tidy()
 	{
 		var upgraded = 0;
@@ -167,13 +232,37 @@ public sealed class PicassoEffectLibrary
 			else Effects[i].Params = PicassoFxParams.Clean( Effects[i].Params );
 		}
 
-		for ( int i = Worn.Count - 1; i >= 0; i-- )
+		if ( Worn is null ) Worn = new List<string>();
+		TidyWorn( Worn );
+		Character = KeyOf( Character );
+
+		if ( WornOn is null ) WornOn = new List<PicassoEffectsWornOn>();
+		for ( int i = WornOn.Count - 1; i >= 0; i-- )
 		{
-			if ( IndexOf( Worn[i] ) < 0 || Worn.IndexOf( Worn[i] ) != i ) Worn.RemoveAt( i );
+			var other = WornOn[i];
+			if ( other is not null && other.Worn is not null ) TidyWorn( other.Worn );
+			if ( other is null || other.Worn is null || other.Worn.Count == 0 ) WornOn.RemoveAt( i );
+			else other.Character = KeyOf( other.Character );
+		}
+		for ( int i = WornOn.Count - 1; i >= 0; i-- )
+		{
+			var key = WornOn[i].Character;
+			if ( key == Character || IndexOfCharacter( key ) != i ) WornOn.RemoveAt( i );
+		}
+		while ( WornOn.Count > MaxCharacters ) WornOn.RemoveAt( 0 );
+
+		while ( Effects.Count > MaxEffects ) Effects.RemoveAt( Effects.Count - 1 );
+	}
+
+	// Drops ids that name no effect or come twice, and anything past MaxWorn
+	void TidyWorn( List<string> worn )
+	{
+		for ( int i = worn.Count - 1; i >= 0; i-- )
+		{
+			if ( IndexOf( worn[i] ) < 0 || worn.IndexOf( worn[i] ) != i ) worn.RemoveAt( i );
 		}
 
-		while ( Worn.Count > MaxWorn ) Worn.RemoveAt( Worn.Count - 1 );
-		while ( Effects.Count > MaxEffects ) Effects.RemoveAt( Effects.Count - 1 );
+		while ( worn.Count > MaxWorn ) worn.RemoveAt( worn.Count - 1 );
 	}
 
 	int WornSource()

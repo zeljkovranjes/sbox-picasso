@@ -1,6 +1,7 @@
 /// <summary>
-/// Your effects: the library (shared by every character, saved to <c>picasso/effects.json</c>), what you wear from it,
-/// and the effects running on your character while worn (and the one being edited, as a preview). Other players' worn
+/// Your effects: the library (shared by every character, saved to <c>picasso/effects.json</c>), what you wear from it
+/// (each character its own: switching character switches it, see <see cref="PicassoEffectLibrary.SwitchTo"/>), and the
+/// effects running on your character while worn (and the one being edited, as a preview). Other players' worn
 /// effects, heard over the network (see <see cref="PicassoAppearanceSystem"/>), run on their bodies too
 /// (<see cref="ShowRemote"/>): at most <see cref="RemoteCap"/> each, on a smaller budget, ticked only on screen within
 /// <see cref="PicassoAppearanceSight.EffectsRange"/>, hidden beyond it, let go beyond
@@ -74,8 +75,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	List<string> _tryOnSources;
 	List<string> _tryOnParams;
 	string _tryOnJson;
+	// The character model the worn list was last moved to (PicassoCharacterWatch.Character); null before any body
+	string _followed;
 
-	/// <summary>Your effects and what you wear. Change it through this system's methods, which save.</summary>
+	/// <summary>Your effects and what you wear on the character you are on. Change it through this system's methods, which save.</summary>
 	public PicassoEffectLibrary Library { get; private set; } = new PicassoEffectLibrary();
 
 	/// <summary>The library of names scripts can use (for the editor).</summary>
@@ -181,6 +184,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		var existing = Library.IndexOfSource( effect.Source );
 		if ( existing >= 0 ) return existing;
 		if ( Library.Effects.Count >= PicassoEffectLibrary.MaxEffects || Library.IndexOf( effect.Id ) >= 0 ) return -1;
+		FollowCharacter();
 		index = Math.Clamp( index, 0, Library.Effects.Count );
 		Library.Effects.Insert( index, effect );
 		if ( worn ) Library.Wear( index );
@@ -206,9 +210,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		Save();
 	}
 
-	/// <summary>Puts effect <paramref name="index"/> on; returns why not, or null when it is on.</summary>
+	/// <summary>Puts effect <paramref name="index"/> on the character you are on; returns why not, or null when it is on.</summary>
 	public string Wear( int index )
 	{
+		FollowCharacter();
 		var why = Library.CantWear( index );
 		if ( why is not null ) return why;
 		Library.Wear( index );
@@ -218,6 +223,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	public void TakeOff( int index )
 	{
+		FollowCharacter();
 		Library.TakeOff( index );
 		Save();
 	}
@@ -539,6 +545,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 		Rules();
+		FollowCharacter();
 
 		var heavy = false;
 		_caps.Reset();
@@ -1245,6 +1252,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// </summary>
 	public void Import( string json )
 	{
+		FollowCharacter();
 		Library.Worn.Clear();
 		var outfit = ParseOutfit( json );
 		if ( outfit is not null && outfit.Effects is not null )
@@ -1347,6 +1355,18 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		Changes++;
 		FileSystem.Data.CreateDirectory( SaveFolder );
 		FileSystem.Data.WriteAllText( SavePath, Json.Serialize( Library ) );
+	}
+
+	// Worn effects belong to the character they were put on: when your body is another model, the last one's list is
+	// kept for it and the new one's is worn (and sent, as Changes moves on). Only while a body is seen; cheap otherwise.
+	void FollowCharacter()
+	{
+		var watch = Scene.GetSystem<PicassoCharacterWatch>();
+		if ( watch is null || !watch.Body.IsValid() ) return;
+		var character = watch.Character;
+		if ( character == _followed ) return;
+		_followed = character;
+		if ( Library.SwitchTo( character ) ) Save();
 	}
 
 	void Load()

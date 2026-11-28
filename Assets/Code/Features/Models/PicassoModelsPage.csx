@@ -124,6 +124,12 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	/// <summary>How far (pixels) the camera moves your character to stand beside the window (see <see cref="PicassoWindow.CharacterShift"/>).</summary>
 	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
 
+	/// <summary>How wide (pixels) the free side your character stands in is (see <see cref="PicassoWindow.FreeRoom"/>); 0 until the window has a place.</summary>
+	public float CharacterRoom( float from ) => _window.FreeRoom( from );
+
+	/// <summary>Whether the window is being moved or sized right now.</summary>
+	public bool WindowMoving => _window.Dragging;
+
 	public PicassoModelsPage( Scene scene )
 	{
 		_system = scene.GetSystem<PicassoModelsSystem>();

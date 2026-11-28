@@ -1,0 +1,32 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The arms choice in the menu's left column, between the wordmark and the section rail: a mono caption over the
+// segmented pick, centred both ways in the gap (its height is set in code).
+
+@mixin picasso-theme
+{
+	.picasso-viewmodel-arms
+	{
+		position: absolute;
+		top: 56px;
+		// Centred on the rail's column (24 to 176), wide enough for both labels whole
+		left: -24px;
+		width: 248px;
+		flex-direction: column;
+		justify-content: center;
+		align-items: center;
+		gap: $s-2;
+
+		.arms-caption
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text-2;
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

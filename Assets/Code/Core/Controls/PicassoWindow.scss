@@ -25,6 +25,7 @@ $window-grip: 6px;
 
 		&.maximised { border-width: 0; }
 		&.maximised .window-grip.title-grip { cursor: default; }
+		&.placing { opacity: 0; pointer-events: none; }
 
 		.window-title
 		{

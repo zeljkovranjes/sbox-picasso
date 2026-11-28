@@ -137,6 +137,8 @@
 		transform: scaleX( 0 );
 		transform-origin: 100% 50%;
 		transition: transform 500ms $ease-quint;
+		// Scaled to 0 it would take every press on the screen (no inverse matrix: see PicassoControls' .underline)
+		pointer-events: none;
 	}
 
 	.go-back:hover .go-back-line
@@ -178,6 +180,7 @@
 		opacity: 0;
 		transform: scaleY( 0 );
 		transition: top 500ms $ease-quint, opacity $t-base $ease-out, transform 500ms $ease-quint;
+		pointer-events: none;
 
 		&.shown
 		{

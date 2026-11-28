@@ -12,8 +12,8 @@ public sealed class PicassoViewModelLook
 	public PicassoViewModelSettings Settings { get; set; } = new PicassoViewModelSettings();
 	public List<PicassoViewModelWeapon> Weapons { get; set; } = new List<PicassoViewModelWeapon>();
 	public PicassoViewModelArms Arms { get; set; } = new PicassoViewModelArms();
-	/// <summary>The game's own arms in first person even when your picked model has arms of its own to show.</summary>
-	public bool GameArms { get; set; }
+	/// <summary>Your picked model's own arms in first person in place of the stock hands (off by default).</summary>
+	public bool ModelArms { get; set; }
 	/// <summary>Your effects on the arms, by library name.</summary>
 	public List<string> Effects { get; set; } = new List<string>();
 	/// <summary>Effects carried with their scripts (a share); added to your library when used.</summary>
@@ -53,7 +53,7 @@ public sealed class PicassoViewModelLook
 	}
 
 	/// <summary>Whether it is the game's own view model: nothing changed anywhere.</summary>
-	public bool IsOriginal() => Settings.IsOriginal() && Weapons.Count == 0 && !Arms.Changes() && Effects.Count == 0 && Carried.Count == 0 && !GameArms;
+	public bool IsOriginal() => Settings.IsOriginal() && Weapons.Count == 0 && !Arms.Changes() && Effects.Count == 0 && Carried.Count == 0 && !ModelArms;
 
 	public PicassoViewModelLook Copy()
 	{
@@ -67,7 +67,7 @@ public sealed class PicassoViewModelLook
 			copy.Weapons.Add( own );
 		}
 		copy.Arms = Arms.Copy();
-		copy.GameArms = GameArms;
+		copy.ModelArms = ModelArms;
 		copy.Effects.AddRange( Effects );
 		foreach ( var carried in Carried )
 		{

@@ -420,7 +420,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 		// Your picked model's own arms in place of the game's hands, when it has arms the weapon can move
 		var models = Scene.GetSystem<PicassoModelsSystem>();
 		var body = models is null ? null : models.Body;
-		if ( body is not null && (watch is null || watch.Body != body.Renderer || Shown.GameArms) ) body = null;
+		if ( body is not null && (watch is null || watch.Body != body.Renderer || !Shown.ModelArms) ) body = null;
 		var arms = _modelArms.Show( body, watch is null ? null : watch.Arms );
 		_arms = arms;
 		_hands.Bind( view, arms );

@@ -186,6 +186,10 @@
 			transform: scaleX( 0 );
 			transform-origin: 100% 50%;
 			transition: transform 500ms $ease-quint;
+			// Never under the mouse: scaled to 0 its matrix has no inverse, the engine's hit test reads every point as
+			// inside it, and it took every press on the screen (a ghost button's line ate the section rail's clicks while
+			// the Models window was open, 2026-11-28). Anything drawn at scale 0 needs this.
+			pointer-events: none;
 		}
 
 		&:hover .underline
@@ -1536,6 +1540,7 @@
 			background-color: $line-strong;
 			transform-origin: 0% 50%;
 			animation: picasso-line-in 800ms $ease-quint 1;
+			pointer-events: none;
 		}
 
 		.page-tools

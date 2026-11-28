@@ -54,6 +54,36 @@ public static class PicassoWindowFrameTests
 		if ( frame.Left < 0f || frame.Top < 0f || frame.Left + frame.Width > 1280f || frame.Top + frame.Height > 720f )
 			failures.Add( "WindowFrame: not whole on a 1280×720 screen" );
 
+		// Opening: a dragged place that is whole on the screen stays; one that isn't opens centred up and down
+		var kept = new PicassoWindowFrame();
+		kept.Setup( 760f, 520f, 1120f, 800f, true );
+		kept.KeepClearLeft( 200f );
+		kept.Placed = true;
+		kept.Left = 400f;
+		kept.Top = 30f;
+		kept.Width = 900f;
+		kept.Height = 600f;
+		kept.Restore( w, h );
+		Near( failures, "kept place left", kept.Left, 400f );
+		Near( failures, "kept place top", kept.Top, 30f );
+		kept.Left = 1500f;
+		kept.Top = 700f;
+		kept.Restore( w, h );
+		Near( failures, "off screen recentred top", kept.Top, (h - 800f) * 0.5f );
+		Near( failures, "off screen recentred height", kept.Height, 800f );
+		// A whole place at the top stays (one you dragged there); a window never placed opens centred, clear of the left
+		kept.Placed = true;
+		kept.Left = 233f;
+		kept.Top = 0f;
+		kept.Width = 1120f;
+		kept.Height = 717f;
+		kept.Restore( 1966f, 1080f );
+		Near( failures, "top place kept when whole", kept.Top, 0f );
+		kept.Placed = false;
+		kept.Restore( 1966f, 1080f );
+		Near( failures, "first open centred", kept.Top, (1080f - 800f) * 0.5f );
+		if ( kept.Left < 200f ) failures.Add( "WindowFrame: first open over the clear left side" );
+
 		// Not resizable: keeps its size, its edges do nothing, no maximise
 		var fixedFrame = new PicassoWindowFrame();
 		fixedFrame.Setup( 480f, 360f, 480f, 360f, false );
@@ -75,6 +105,10 @@ public static class PicassoWindowFrameTests
 		beside.Grab();
 		beside.MoveBy( -9000f, 0f, w, h );
 		Near( failures, "character right of a window on the left", beside.FreeMiddle( 100f, w ), 600f + (w - 600f) * 0.5f );
+		Near( failures, "room right of a window on the left", beside.FreeRoom( 100f, w ), w - 600f );
+		beside.Grab();
+		beside.MoveBy( 9000f, 0f, w, h );
+		Near( failures, "room left of a window on the right", beside.FreeRoom( 100f, w ), w - 600f - 100f );
 
 		// The menu's left side kept clear (wordmark, Go back, section rail): first place, a remembered place, drags,
 		// sizes and maximised all stay right of it, at every screen width
