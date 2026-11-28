@@ -6,7 +6,7 @@
   "Ident": "picasso",
   "Schema": 1,
   "IncludeSourceFiles": false,
-  "Resources": "ui/branding/*.png\nui/branding/*.svg\nui/badges/*.svg\nui/actions/*.svg\nui/callouts/*.svg\nui/face/*.svg\nui/atmosphere/*.png\nfonts/gothic-a1/*.ttf\nfonts/gothic-a1/OFL.txt\nfonts/roboto-mono/*.ttf\nfonts/roboto-mono/OFL.txt",
+  "Resources": "Code/*.scss\nui/branding/*.png\nui/branding/*.svg\nui/badges/*.svg\nui/actions/*.svg\nui/callouts/*.svg\nui/face/*.svg\nui/atmosphere/*.png\nui/fx/*.png\ntextures/fx/*.png\nfonts/gothic-a1/*.ttf\nfonts/gothic-a1/OFL.txt\nfonts/roboto-mono/*.ttf\nfonts/roboto-mono/OFL.txt",
   "PublishUsedAssetsOnly": false,
   "PackageReferences": [],
   "EditorReferences": null,
@@ -17,6 +17,8 @@
   },
   "Metadata": {
     "StartupScene": "scenes/testing_scene.scene",
-    "ParentPackage": "facepunch.sandbox"
+    "ParentPackage": "facepunch.sandbox",
+    "WorkshopTags": [],
+    "WorkshopId": 3847505906
   }
 }
