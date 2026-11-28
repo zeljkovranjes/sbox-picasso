@@ -136,7 +136,7 @@ Skins - Original and your named view model skins: use, rename, save over, publis
 In code - ViewModel.Fov, .Offset, .Tilt, .Scale, .Bob, .Sway, .Lag, .HideArms, .Hide, .Arms, .ArmsColor, .ArmsFinish, .Effects.Add and Weapon( "…" ).ViewModel.… in appearance code, under its own heading
 Local only - your view model is never sent to anyone; saved in picasso/viewmodel.json
 Your model's arms - wearing a human model (workshop or a mounted game's), you can have that model's own first-person arms and hands: its sleeves, gloves and skin hold every weapon the way the game's hands do, and your arms colour, finish, hide arms, field of view, offset, tilt and size work on them, also on the studio stage; models whose arms can't follow a weapon keep the game's own arms
-Arms choice - the stock hands are the default; your picked model's own arms are opt-in, from "Model arms" beside the wordmark while View model is open or "Model's own arms" in Show; in code ViewModel.ModelArms = true;
+Arms choice - the stock hands are the default; your picked model's own arms are opt-in from "Model's own arms" in View model, Show; in code ViewModel.ModelArms = true;
 # Loadouts
 Loadouts - a new section (9) keeps everything you wear as one: look, cosmetics with their paint, body paint, worn effects, every weapon's skin (or Original), the view model, stickers and emote favourites; up to 50, each with a picture of your character, its number, its name and icons of what it holds
 Switching - click a loadout or press its number (1 to 9) on the page, or pick it from Ctrl+K; the model goes on first and the rest once it has loaded; one Undo puts back everything it changed; others see the switch like any change

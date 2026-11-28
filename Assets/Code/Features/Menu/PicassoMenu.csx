@@ -53,7 +53,6 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoModerationMenu _staff;
 	PicassoWeaponsPage _weapons;
 	PicassoViewModelPage _viewModel;
-	PicassoViewModelArmsChoice _viewModelArms;
 	PicassoLoadoutsPage _loadouts;
 	PicassoPosesPage _posesPage;
 	PicassoModelsPage _models;
@@ -257,7 +256,6 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_viewModel = null;
-		_viewModelArms = null;
 		_loadouts = null;
 		_posesPage = null;
 		_models = null;
@@ -736,8 +734,6 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_viewModel = null;
-		if ( _viewModelArms is not null && _viewModelArms.IsValid() ) _viewModelArms.Delete( true );
-		_viewModelArms = null;
 		_loadouts = null;
 		_posesPage = null;
 		_models = null;
@@ -799,8 +795,6 @@ public sealed class PicassoMenu : PanelComponent
 		{
 			_viewModel = _pageHost.AddChild( new PicassoViewModelPage( Scene ) );
 			_page = _viewModel;
-			// The arms choice beside the wordmark, centred over the rail
-			_viewModelArms = _viewport.AddChild( new PicassoViewModelArmsChoice( Scene, _toolbar.Children.First() ) );
 		}
 		else if ( section == "models" )
 		{
