@@ -13,6 +13,7 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 
 	PicassoWindowFrame _frame;
 	string _path;
+	Sandbox.UI.Panel _bar;
 	Sandbox.UI.Label _title;
 	// A chip after the title (which workshop a window shows), hidden while it has no words
 	Sandbox.UI.Label _chip;
@@ -63,7 +64,8 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		_frame = Load();
 
 		// The title bar: the grip under it moves the window; what is on it stays clickable
-		var bar = AddChild<Sandbox.UI.Panel>( "window-title" );
+		_bar = AddChild<Sandbox.UI.Panel>( "window-title" );
+		var bar = _bar;
 		bar.AddChild( new PicassoWindowGrip( this, 0, 0 ) );
 		_title = bar.AddChild( new Sandbox.UI.Label( title ) );
 		_title.AddClass( "window-name" );
@@ -86,6 +88,12 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		AddChild( new PicassoWindowGrip( this, 1, -1 ) );
 		AddChild( new PicassoWindowGrip( this, -1, 1 ) );
 		AddChild( new PicassoWindowGrip( this, 1, 1 ) );
+	}
+
+	/// <summary>Puts the close icon at the title bar's right end, after its tools (its owner's Escape does the same).</summary>
+	public void AddClose( System.Action close )
+	{
+		_bar.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "window-close" );
 	}
 
 	/// <summary>Its title.</summary>

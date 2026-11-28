@@ -209,6 +209,9 @@ public sealed class PicassoPhotoMode : PanelComponent
 		_count.AddClass( "photo-count" );
 		_sheet = _root.AddChild<Sandbox.UI.Panel>( "photo-sheet" );
 		_bar = _root.AddChild<Sandbox.UI.Panel>( "photo-bar" );
+		// Leaving photo mode: the screen's top right corner, as any window's close (Escape does the same)
+		System.Action leave = () => GameObject.Enabled = false;
+		_root.AddChild( new PicassoIconButton( "close", "Close photo mode", "Esc", leave ) ).AddClass( "photo-close" );
 		Bar();
 	}
 
@@ -233,8 +236,6 @@ public sealed class PicassoPhotoMode : PanelComponent
 		_bar.AddChild( new PicassoIconButton( "timer", "Take in 10 seconds", "", timer10 ) ).AddClass( "photo-timer-long" );
 		System.Action take = () => Take( 0f );
 		_bar.AddChild( new PicassoButton( "Take photo", "primary", take ) );
-		System.Action leave = () => GameObject.Enabled = false;
-		_bar.AddChild( new PicassoButton( "Go back", "ghost", leave ) );
 	}
 
 	void Tab( string sheet, string icon, string name )
@@ -752,13 +753,13 @@ public sealed class PicassoPhotoMode : PanelComponent
 			var texture = Texture.Load( FileSystem.Data, PhotoFolder + "/" + _viewing, false );
 			if ( texture is not null ) big.Style.SetBackgroundImage( texture );
 			var row = holder.AddChild<Sandbox.UI.Panel>( "photo-row" );
-			row.AddChild( new Sandbox.UI.Label( _viewing ) ).AddClass( "photo-name" );
 			System.Action back = () =>
 			{
 				_viewing = "";
 				Sheet();
 			};
-			row.AddChild( new PicassoButton( "Go back", "ghost", back ) );
+			row.AddChild( new PicassoIconButton( "arrow-left", "Back to the gallery", "", back ) );
+			row.AddChild( new Sandbox.UI.Label( _viewing ) ).AddClass( "photo-name" );
 			var name = _viewing;
 			System.Action delete = () => DeletePhoto( name );
 			row.AddChild( new PicassoButton( "Delete", "destructive", delete ) );

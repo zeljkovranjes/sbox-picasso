@@ -33,6 +33,8 @@ public sealed class PicassoLoadoutsPage : Sandbox.UI.Panel
 
 		_frame = AddChild( new PicassoPageFrame( "Loadouts", "Search loadouts" ) );
 		_body = _frame.Body;
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_frame.AddClose( fold );
 		System.Action import = OpenImport;
 		_frame.Tools.AddChild( new PicassoIconButton( "import", "Import from code", "", import ) );
 		System.Action<string> searched = query =>

@@ -10,7 +10,7 @@
 /// - "Presets": the stock effects (<see cref="PicassoEffectPresets"/>), searched by words and filtered by category;
 ///   picking one shows it on your character at once (the live preview), "Use" copies it into your library and wears
 ///   it (the copy already there when it is), "Edit code" copies it and opens it in the editor.
-/// Long lists page (30 rows a page). Go back (or Escape) closes the reference, then the code editor, then an effect's
+/// Long lists page (30 rows a page). Back (or Escape) closes the reference, then the code editor, then an effect's
 /// page, then a preset's preview.
 /// </summary>
 public sealed class PicassoEffectsPage : Sandbox.UI.Panel
@@ -109,6 +109,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 
 		_frame = AddChild( new PicassoPageFrame( "Effects", "Search effects" ) );
 		_frame.AddClass( "effects-frame" );
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_frame.AddClose( fold );
 		System.Action<string> searched = Searched;
 		_frame.SearchChanged = searched;
 		System.Action create = Create;
@@ -206,9 +208,9 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_detail = body.AddChild<Sandbox.UI.Panel>( "fx-detail" );
 		System.Action back = CloseDetail;
 		var top = _detail.AddChild<Sandbox.UI.Panel>( "detail-top" );
-		top.AddChild( new PicassoButton( "Go back", "ghost", back ) );
+		top.AddChild( new PicassoIconButton( "arrow-left", "Back to effects", "Esc", back ) ).AddClass( "detail-back" );
 
-		var field = _detail.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
+		var field = top.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
 		field.AddClass( "name-field" );
 		PicassoIcons.Add( field, "edit" );
 		_name = field.AddChild( new Sandbox.UI.TextEntry() );

@@ -1,8 +1,10 @@
 /// <summary>
-/// One player's controls (opened from Players; Escape goes back): what others see of them and what they may do, each
-/// switched off for as long as "For" says and back on at any time; what they wear now, to block one thing for them or
-/// for everyone; their work as an author; and hiding their effects or skins for you alone. Everything here is an
-/// overlay kept by this server: their own saves never change.
+/// One player's controls, beside the Players list (Escape picks nobody): their avatar and name, the model they wear
+/// (its picture, as the Models cards show it) or what you set on them, and the common actions one click away (Set
+/// character, Edit as code, Give character back, Reset look, Give everything back). Under them: what others see of
+/// them and what they may do, each switched off for as long as "For" says and back on at any time; what they wear now,
+/// to block one thing for them or for everyone; their work as an author; and hiding their effects or skins for you
+/// alone. Everything here is an overlay kept by this server: their own saves never change.
 /// </summary>
 public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 {
@@ -10,6 +12,11 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 	string _name;
 	PicassoAdminSegments _duration;
 	PicassoAdminListRow _head;
+	Sandbox.UI.Panel _model;
+	Sandbox.UI.Label _wears;
+	PicassoButton _giveCharacter;
+	PicassoButton _code;
+	string _thumbShown = "-";
 	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
 	// Parallel lists: iterating a Dictionary whose values are script objects is unavailable to scripts
 	List<string> _switchKeys = new List<string>();
@@ -37,10 +44,26 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 
 		_head = AddChild( new PicassoAdminListRow( player, "", name, "" ) );
 		_head.AddClass( "detail-head" );
-		System.Action giveBack = () => Server.Edits.LiftAll( _player, _name );
-		_head.AddAction( "undo", "Give everything back", giveBack );
+
+		// What they wear, with its picture
+		var wearing = AddChild<Sandbox.UI.Panel>( "detail-model" );
+		_model = wearing.AddChild<Sandbox.UI.Panel>( "detail-model-picture" );
+		_wears = wearing.AddChild( new Sandbox.UI.Label( "" ) );
+		_wears.AddClass( "detail-model-name" );
+		PicassoText.Clip( _wears );
+
+		// The common actions
+		var actions = AddChild<Sandbox.UI.Panel>( "detail-actions" );
+		System.Action set = () => PicassoAdminForceDialog.Open( this, Owner, _player, _name );
+		actions.AddChild( new PicassoButton( "Set character", "secondary", set ) ).Tooltip = "Pick a model and what of their look to set, until they leave or you give it back";
+		System.Action code = () => PicassoAdminForceDialog.Open( this, Owner, _player, _name ).EditAsCode();
+		_code = actions.AddChild( new PicassoButton( "Edit as code", "ghost", code ) );
+		System.Action giveCharacter = () => Server.Edits.Revert( _player, _name );
+		_giveCharacter = actions.AddChild( new PicassoButton( "Give character back", "ghost", giveCharacter ) );
 		System.Action reset = () => Server.Edits.ResetLook( _player, _name, _duration.Value );
-		_head.AddAction( "reset", "Reset the look others see (they keep it)", reset );
+		actions.AddChild( new PicassoButton( "Reset look", "ghost", reset ) ).Tooltip = "Others see their citizen look; they keep theirs and get it back when you give it back";
+		System.Action giveBack = () => Server.Edits.LiftAll( _player, _name );
+		actions.AddChild( new PicassoButton( "Give everything back", "ghost", giveBack ) ).Tooltip = "Everything you turned off for them comes back on";
 
 		var forRow = AddChild<Sandbox.UI.Panel>( "admin-for" );
 		forRow.AddChild( new Sandbox.UI.Label( "For" ) ).AddClass( "for-label" );
@@ -106,9 +129,11 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 	{
 		var rules = Server.Rules;
 		var now = Server.Now;
-		var here = Server.Find( _player ) is not null;
+		var connection = Server.Find( _player );
+		var here = connection is not null;
 		_head.DetailLabel.Text = here ? "Here now" : "Not here now: what you set stays for when they come back";
 		_head.DetailLabel.SetClass( "hidden", false );
+		ShowModel( connection );
 
 		for ( int i = 0; i < _switches.Count; i++ )
 		{
@@ -129,6 +154,51 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 		_hideSkins.Set( view.Hides( _player, PicassoAdminCapability.WeaponSkins ) );
 	}
 
+	// What they wear, or what you set on them, with its picture; the actions that need either
+	void ShowModel( Connection connection )
+	{
+		var force = Server.Forces.Exactly( _player );
+		PicassoAdminModelPick pick = null;
+		var words = "";
+		if ( force is not null )
+		{
+			words = "Set: " + force.Summary();
+			if ( force.HasModel )
+			{
+				pick = new PicassoAdminModelPick();
+				pick.Source = force.ModelSource;
+				pick.Ident = force.ModelIdent;
+				pick.Model = force.ModelPath;
+				pick.Title = force.ModelTitle;
+			}
+		}
+		else
+		{
+			pick = connection is null ? null : PicassoAdminPlayerLook.ModelOf( Server, Owner.GameScene, connection );
+			words = connection is null ? "What they wear shows while they are here" : pick is null ? "Wears their own character" : "Wears " + pick.Name;
+		}
+		_wears.Text = words;
+		var thumb = Owner.ThumbOf( pick );
+		if ( thumb != _thumbShown )
+		{
+			_thumbShown = thumb;
+			_model.SetClass( "hidden", thumb == "" );
+			if ( thumb != "" ) _model.Style.SetBackgroundImage( thumb );
+		}
+		_giveCharacter.SetEnabled( force is not null, "Nothing is set on them" );
+		_code.SetEnabled( connection is not null, "They aren't here" );
+	}
+
+	// A cosmetic's picture, from the Dresser's catalog ("" for none)
+	string CosmeticIcon( string path )
+	{
+		var dresser = Owner.GameScene.GetSystem<PicassoDresserSystem>();
+		if ( dresser is null || dresser.Catalog is null ) return "";
+		foreach ( var item in dresser.Catalog.Items )
+			if ( item is not null && item.Path == path ) return item.Icon ?? "";
+		return "";
+	}
+
 	void ShowWorn()
 	{
 		_worn.DeleteChildren( true );
@@ -147,6 +217,7 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 			var name = item.Name;
 			var forThem = Server.Rules.BlocksItem( kind, key, _player, false, now );
 			var row = _worn.AddChild( new PicassoAdminListRow( "", kind == PicassoAdminItemKind.Effect ? "effects" : "person", name, PicassoAdminItemKind.Title( kind ) + (forThem ? ", blocked" : "") ) );
+			if ( kind == PicassoAdminItemKind.Cosmetic ) row.ShowPicture( CosmeticIcon( key ) );
 			System.Action them = () =>
 			{
 				if ( forThem ) Server.Edits.UnblockItem( kind, key, _player, name );
@@ -190,9 +261,11 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 		Workshop.HideAuthor( _player, _name, kinds, _duration.Value );
 	}
 
+	// Escape: an open dropdown, else nobody picked
 	public override bool Back()
 	{
 		if ( Kit.CloseDropdowns() ) return true;
+		Owner.Pick( "", "" );
 		Owner.Open( "players" );
 		return true;
 	}

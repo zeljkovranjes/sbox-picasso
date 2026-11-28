@@ -1,8 +1,8 @@
 /// <summary>
-/// Workshop moderation: shares players reported (most reported first) and shares held back by reports, 20 a page.
-/// Each can be restored (reports cleared, listed again), deleted for good, blocked with every copy (by fingerprint),
-/// or its author blocked from publishing; right-click adds hiding everything the author makes. Asked for again every
-/// few seconds while shown.
+/// Workshop moderation: on the left which list (Reported, Held back) and how long a block lasts; on the right the
+/// shares players reported (most reported first) or held back by reports, 20 a page. Each can be restored (reports
+/// cleared, listed again), deleted for good, blocked with every copy (by fingerprint), or its author blocked from
+/// publishing; right-click adds hiding everything the author makes. Asked for again every few seconds while shown.
 /// </summary>
 public sealed class PicassoAdminModeration : PicassoAdminScreen
 {
@@ -27,26 +27,31 @@ public sealed class PicassoAdminModeration : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-moderation" );
-		_which = AddChild( new PicassoAdminSegments() );
+		AddClass( "split" );
+		var side = AddChild<Sandbox.UI.Panel>( "server-side" );
+		_which = side.AddChild( new PicassoAdminSegments() );
+		_which.AddClass( "views" );
 		_which.Add( ReportedList, "Reported", "Shares players reported that still show" );
 		_which.Add( HeldList, "Held back", "Shares hidden by reports, waiting for you" );
-		_which.Set( ReportedList );
+		_which.Set( PicassoUiMemory.Get( "server/workshop/view", ReportedList ) );
 		System.Action<string> which = value =>
 		{
 			_page = 0;
+			PicassoUiMemory.Set( "server/workshop/view", value );
 			Refresh();
 		};
 		_which.Changed = which;
 
-		var forRow = AddChild<Sandbox.UI.Panel>( "admin-for" );
-		forRow.AddChild( new Sandbox.UI.Label( "For" ) ).AddClass( "for-label" );
-		_duration = forRow.AddChild( new PicassoAdminSegments() );
+		side.AddChild( new Sandbox.UI.Label( "Blocks last" ) ).AddClass( "side-title" );
+		_duration = side.AddChild( new PicassoAdminSegments() );
 		foreach ( var choice in PicassoAdminDuration.Choices() ) _duration.Add( choice, PicassoAdminDuration.Title( choice ), "How long a block lasts" );
 		_duration.Set( PicassoAdminDuration.Forever );
+		Kit.Note( side, "Restore lists a share again and clears its reports. Block hides it and every copy here. Delete removes it from the workshop for good." );
 
-		_list = AddChild<Sandbox.UI.Panel>( "admin-list" );
-		_empty = Kit.Note( this, "" );
-		_pager = AddChild( new PicassoAdminPager() );
+		var main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
+		_list = main.AddChild<Sandbox.UI.Panel>( "admin-list" );
+		_empty = Kit.Note( main, "" );
+		_pager = main.AddChild( new PicassoAdminPager() );
 		System.Action<int> picked = page =>
 		{
 			_page = page;

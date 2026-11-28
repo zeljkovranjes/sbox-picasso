@@ -1,7 +1,8 @@
 /// <summary>
 /// The frame every page sits in: a 520px panel down the right side of the screen.
 /// - Header: the page title over a short hairline that grows in, the page's icon tools on the right
-///   (<see cref="Tools"/>: undo, redo, help …), and the section's name in huge thin capitals behind it, low contrast
+///   (<see cref="Tools"/>: undo, redo, help …), the close icon at its top right (<see cref="AddClose"/>), and the
+///   section's name in huge thin capitals behind it, low contrast
 ///   and clipped to the header (<see cref="PicassoMotion.AddDisplay"/>).
 /// - The search field under it (Ctrl+F or / focuses it; the page reads <see cref="SearchChanged"/>).
 /// - A scrolling body (<see cref="Body"/>, padding 24) with a thin visible scrollbar.
@@ -14,6 +15,7 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 {
 	const float ExitSeconds = 0.2f;
 
+	Sandbox.UI.Panel _header;
 	Sandbox.UI.Label _title;
 	Sandbox.UI.TextEntry _search;
 	string _query = "";
@@ -34,6 +36,7 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 		AddClass( "picasso-page" );
 
 		var header = AddChild<Sandbox.UI.Panel>( "page-header" );
+		_header = header;
 		var titles = header.AddChild<Sandbox.UI.Panel>( "page-titles" );
 		_title = titles.AddChild( new Sandbox.UI.Label( title ) );
 		_title.AddClass( "page-title" );
@@ -55,6 +58,12 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 		Body = AddChild<Sandbox.UI.Panel>( "page-body picasso-scroll" );
 		Footer = AddChild<Sandbox.UI.Panel>( "page-footer" );
 		PicassoMotion.AddFrameEdges( this );
+	}
+
+	/// <summary>Puts the close icon at the header's right end, after the tools (folds the section away).</summary>
+	public void AddClose( System.Action close )
+	{
+		_header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "page-close" );
 	}
 
 	public string Title

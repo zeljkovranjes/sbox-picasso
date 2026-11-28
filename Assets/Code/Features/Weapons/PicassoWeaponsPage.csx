@@ -72,6 +72,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 		_frame = AddChild( new PicassoPageFrame( "Weapons", "Search skins, parts and presets" ) );
 		_body = _frame.Body;
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_frame.AddClose( fold );
 		System.Action openCode = OpenCode;
 		_frame.Tools.AddChild( new PicassoIconButton( "code", "Edit as code", "", openCode ) );
 		System.Action<string> searched = query =>

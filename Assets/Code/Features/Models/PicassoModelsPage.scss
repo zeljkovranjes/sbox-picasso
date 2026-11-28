@@ -206,6 +206,33 @@ $pad: 24px;
 			background-repeat: no-repeat;
 			background-tint: $accent;
 		}
+		// The host's ban, top right: shown on hover (60%, red under the mouse); a banned model keeps it, full white
+		// with a line under it. The favourite star steps down under it.
+		.mc-ban
+		{
+			position: absolute;
+			right: 2px;
+			top: 2px;
+			width: 28px;
+			height: 28px;
+			justify-content: center;
+			align-items: center;
+			background-color: rgba( $bg-solid, 0.7 );
+			border-bottom: 1px solid rgba( $accent, 0 );
+			opacity: 0;
+			cursor: pointer;
+			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			.mc-ban-icon { width: 16px; height: 16px; background-size: contain; background-repeat: no-repeat; background-tint: $text; }
+
+			&:hover { opacity: 1; .mc-ban-icon { background-tint: $red-text; } }
+			&.on { opacity: 1; border-bottom-color: $accent; }
+			&.on:hover .mc-ban-icon { background-tint: $text; }
+		}
+		.models-card:hover .mc-ban { opacity: 0.6; }
+		.models-card:hover .mc-ban:hover, .models-card .mc-ban.on { opacity: 1; }
+		.models-card.can-ban .mc-star { top: 34px; }
+		.models-card.banned .mc-sub { color: $red-text; }
 
 		.mc-title, .mc-sub
 		{

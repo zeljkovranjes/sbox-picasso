@@ -1,7 +1,7 @@
 /// <summary>
 /// Picasso in Sandbox's C menu: a PICASSO heading in the bar along its top (the strip Sandbox fills from
 /// <c>IMenuBarEvent</c>, a <see cref="Sandbox.UI.MenuBar"/>), dropping down Open Picasso and Rebind key…, which opens
-/// a Sandbox window: "Menu key: P", Change, Unbind, Go back. Only where Sandbox's spawn menu is (a
+/// a Sandbox window: "Menu key: P", Change, Unbind, Back. Only where Sandbox's spawn menu is (a
 /// <c>SpawnMenuHost</c> in the scene, its inspect mode built); anywhere else nothing is added.
 ///
 /// Added to the bar Sandbox already built, not through <c>IMenuBarEvent</c>: Sandbox builds the bar once, often before
@@ -157,7 +157,7 @@ public sealed class PicassoMenuSandboxEntry
 
 	// ------------------------------------------------------------------ the key window
 
-	// Sandbox's own window, over its menu: the key, what else it does, Change, Unbind, Go back
+	// Sandbox's own window, over its menu: the key, what else it does, Change, Unbind, Back
 	void OpenKeyWindow()
 	{
 		if ( !_host.IsValid() || !_host.Panel.IsValid() ) return;
@@ -189,7 +189,7 @@ public sealed class PicassoMenuSandboxEntry
 		System.Action unbind = Unbind;
 		_unbind = AddButton( buttons, "Unbind", unbind );
 		System.Action goBack = CloseModal;
-		AddButton( buttons, "Go back", goBack );
+		AddButton( buttons, "Back", goBack );
 
 		_waitingShown = false;
 		ShowModalState();

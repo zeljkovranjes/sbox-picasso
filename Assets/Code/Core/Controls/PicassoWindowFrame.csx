@@ -5,7 +5,7 @@
 /// maximised (the whole screen) and restored to where it was. A window that isn't resizable keeps its start size.
 /// Kept on this machine as it is (the window saves it as JSON), so it opens where it was left, fitted to the screen it
 /// opens on. The same rules as the code editor's <c>PicassoCodeEditorFrame</c>, for every other window.
-/// The screen's left side can be kept clear (<see cref="KeepClearLeft"/>: the menu's wordmark, "Go back" and section
+/// The screen's left side can be kept clear (<see cref="KeepClearLeft"/>: the menu's back arrow, wordmark and section
 /// rail): the window then never stands, sizes or maximises over it, a remembered place included.
 /// </summary>
 public sealed class PicassoWindowFrame

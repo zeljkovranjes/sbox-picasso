@@ -1,16 +1,19 @@
 /// <summary>
-/// Players: everyone connected but you, 20 a page, searchable by name. Each row shows what they wear, or what you set
-/// on them, and what is held back from them, and carries the common actions as icons (set their character, edit it as
-/// code, give it back, mute effects, hide skins, hide paint, reset the look others see, block publishing), each pressed
-/// again to undo; right-click gives the same actions as a menu; clicking a name opens all their controls. Above the
-/// list: set everyone's character, or give every character back. New restrictions last as long as the "For" choice.
+/// Players, like the Moderation window's lists: on the left everyone connected but you (avatar, name, what they wear
+/// or what you set on them, what is held back), 20 a page, searchable by name, with "Set everyone's character" and
+/// "Give everyone back" above; each row shows the model they wear and carries Set character and a menu (also on
+/// right-click: the common actions, until you give them back). Clicking a player shows all their controls on the
+/// right (<see cref="PicassoAdminPlayerDetail"/>); Escape there goes back to nobody picked.
 /// </summary>
 public sealed class PicassoAdminPlayers : PicassoAdminScreen
 {
-	PicassoAdminSegments _duration;
 	Sandbox.UI.Panel _list;
+	Sandbox.UI.Label _count;
 	PicassoAdminPager _pager;
 	Sandbox.UI.Label _empty;
+	Sandbox.UI.Panel _main;
+	PicassoAdminPlayerDetail _detail;
+	string _detailFor = "-";
 	int _page;
 	string _query = "";
 	PicassoAdminRows Kit;
@@ -22,25 +25,24 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-players" );
-		var forRow = AddChild<Sandbox.UI.Panel>( "admin-for" );
-		forRow.AddChild( new Sandbox.UI.Label( "For" ) ).AddClass( "for-label" );
-		_duration = forRow.AddChild( new PicassoAdminSegments() );
-		foreach ( var choice in PicassoAdminDuration.Choices() ) _duration.Add( choice, PicassoAdminDuration.Title( choice ), "How long the next action lasts" );
-		_duration.Set( PicassoAdminDuration.Forever );
+		AddClass( "split" );
+		var side = AddChild<Sandbox.UI.Panel>( "server-side" );
+		_count = side.AddChild( new Sandbox.UI.Label( "" ) );
+		_count.AddClass( "side-title" );
 
-		var everyone = AddChild<Sandbox.UI.Panel>( "admin-for" );
+		var everyone = side.AddChild<Sandbox.UI.Panel>( "admin-for" );
 		System.Action setAll = () => PicassoAdminForceDialog.Open( this, Owner, "", "Everyone" );
-		everyone.AddChild( new PicassoButton( "Everyone", "secondary", setAll ) );
+		everyone.AddChild( new PicassoButton( "Set everyone", "secondary", setAll ) ).Tooltip = "Set a character on every player but you, and everyone who joins";
 		System.Action giveAll = () =>
 		{
 			Server.Edits.RevertAll();
 			Server.Edits.Revert( "", "everyone" );
 		};
-		everyone.AddChild( new PicassoButton( "Give all back", "ghost", giveAll ) );
+		everyone.AddChild( new PicassoButton( "Give all back", "ghost", giveAll ) ).Tooltip = "Every character you set goes back to its player";
 
-		_list = AddChild<Sandbox.UI.Panel>( "admin-list" );
-		_empty = Kit.Note( this, "" );
-		_pager = AddChild( new PicassoAdminPager() );
+		_list = side.AddChild<Sandbox.UI.Panel>( "admin-list side-list picasso-scroll" );
+		_empty = Kit.Note( side, "" );
+		_pager = side.AddChild( new PicassoAdminPager() );
 		System.Action<int> picked = page =>
 		{
 			_page = page;
@@ -49,9 +51,13 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		};
 		_pager.Picked = picked;
 		_page = PicassoUiMemory.GetNumber( "server/page/players", 0 );
+
+		_main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
 	}
 
 	public override bool Turn( int pages ) => _pager.Turn( pages );
+
+	public override bool Back() => _detail is not null && _detail.IsValid() && _detail.Back();
 
 	public override void Search( string query )
 	{
@@ -64,12 +70,15 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	public override void Refresh()
 	{
 		var players = new List<Connection>();
+		var here = 0;
 		foreach ( var connection in Connection.All )
 		{
 			if ( connection is null || connection.IsHost ) continue;
+			here++;
 			if ( _query != "" && (connection.DisplayName ?? "").ToLowerInvariant().IndexOf( _query ) < 0 ) continue;
 			players.Add( connection );
 		}
+		_count.Text = here == 0 ? "Nobody else here" : here == 1 ? "1 player here" : here + " players here";
 
 		_page = PicassoAdminPaging.Clamp( _page, players.Count );
 		_list.DeleteChildren( true );
@@ -77,54 +86,75 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		for ( int i = first; i < players.Count && i < first + PicassoAdminPaging.PerPage; i++ ) Row( players[i] );
 		_pager.Show( _page, PicassoAdminPaging.Pages( players.Count ) );
 
-		var text = players.Count > 0 ? "" : _query != "" ? "No players match \u201c" + _query + "\u201d." : "Nobody else is here. Players who join show up here, with everything you can do for or about them.";
+		var text = players.Count > 0 ? "" : _query != "" ? "No players match \u201c" + _query + "\u201d." : "Players who join show up here, with everything you can do for or about them.";
 		_empty.Text = text;
 		_empty.SetClass( "hidden", text == "" );
+		ShowDetail();
+	}
+
+	// The picked player's controls on the right, made again only when another is picked
+	void ShowDetail()
+	{
+		var player = Owner.Player;
+		if ( player != _detailFor )
+		{
+			_detailFor = player;
+			_main.DeleteChildren( true );
+			_detail = null;
+			if ( player == "" )
+			{
+				var state = _main.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
+				state.AddChild( new Sandbox.UI.Label( "Pick a player" ) ).AddClass( "empty-title" );
+				state.AddChild( new Sandbox.UI.Label( "Their controls show here: set their character, turn off what they show or do, block what they wear. Right-click a player for the common actions." ) ).AddClass( "empty-text" );
+			}
+			else _detail = _main.AddChild( new PicassoAdminPlayerDetail( Owner, player, Owner.PlayerName ) );
+		}
+		if ( _detail is not null && _detail.IsValid() ) _detail.Refresh();
 	}
 
 	void Row( Connection connection )
 	{
 		var player = PicassoServerRulesSystem.SteamOf( connection );
 		var name = connection.DisplayName ?? "";
-		var row = _list.AddChild( new PicassoAdminListRow( player, "", name, Wears( connection ) + " \u2014 " + Summary( player ) ) );
-		System.Action open = () => Owner.OpenPlayer( player, name );
+		var row = _list.AddChild( new PicassoAdminListRow( player, "", name, Wears( connection ) + ". " + Summary( player ) ) );
+		row.SetClass( "picked", player == Owner.Player );
+		System.Action open = () =>
+		{
+			Owner.Pick( player, name );
+			Refresh();
+		};
 		row.Opened = open;
+
+		// The model they wear (or you set), as its card shows it
+		var model = ModelOn( connection );
+		var thumb = Owner.ThumbOf( model );
+		if ( thumb != "" )
+		{
+			var picture = row.Actions.AddChild<Sandbox.UI.Panel>( "row-model" );
+			picture.Style.SetBackgroundImage( thumb );
+			picture.Tooltip = model.Name;
+		}
 
 		var forced = Server.Forces.Exactly( player ) is not null;
 		System.Action set = () => PicassoAdminForceDialog.Open( this, Owner, player, name );
 		row.AddAction( "person", "Set their character", set ).SetActive( forced, forced ? "Change the character you set on them" : "Set their character" );
-		System.Action code = () => PicassoAdminForceDialog.Open( this, Owner, player, name ).EditAsCode();
-		row.AddAction( "code", "Edit their character as code", code );
-		if ( forced )
-		{
-			System.Action back = () => Server.Edits.Revert( player, name );
-			row.AddAction( "undo", "Give them their own character back", back );
-		}
+		System.Action menu = () => Menu( player, name );
+		row.AddAction( "more", "More: mute, hide, reset, block", menu );
+		row.MenuRequested = menu;
+	}
 
+	void Menu( string player, string name )
+	{
 		var muted = Server.IsMuted( player, PicassoAdminCapability.Effects );
 		var skins = Server.IsMuted( player, PicassoAdminCapability.WeaponSkins );
 		var paint = Server.IsMuted( player, PicassoAdminCapability.Paint );
 		var publish = Server.IsMuted( player, PicassoAdminCapability.Publish );
-
-		System.Action mute = () => Toggle( player, name, PicassoAdminCapability.Effects, !muted );
-		row.AddAction( "effects", "", mute ).SetActive( muted, muted ? "Unmute their effects" : "Mute their effects for everyone here" );
-		System.Action hideSkins = () => ToggleSkins( player, name, !skins );
-		row.AddAction( "colour", "", hideSkins ).SetActive( skins, skins ? "Show their skins again" : "Hide their weapon skins, finishes and cosmetic colours" );
-		System.Action hidePaint = () => Toggle( player, name, PicassoAdminCapability.Paint, !paint );
-		row.AddAction( "brush", "", hidePaint ).SetActive( paint, paint ? "Show their paint again" : "Hide their paint" );
-		System.Action reset = () => Server.Edits.ResetLook( player, name, _duration.Value );
-		row.AddAction( "reset", "Reset the look others see (they keep it; give it back any time)", reset );
-		System.Action block = () => Toggle( player, name, PicassoAdminCapability.Publish, !publish );
-		row.AddAction( "ban", "", block ).SetActive( publish, publish ? "Let them publish again" : "Block them from publishing" );
-
-		System.Action menu = () => Menu( player, name, muted, skins, paint, publish );
-		row.MenuRequested = menu;
-	}
-
-	void Menu( string player, string name, bool muted, bool skins, bool paint, bool publish )
-	{
 		var menu = Owner.NewMenu();
-		System.Action open = () => Owner.OpenPlayer( player, name );
+		System.Action open = () =>
+		{
+			Owner.Pick( player, name );
+			Refresh();
+		};
 		menu.Add( "All their controls", true, open );
 		System.Action set = () => PicassoAdminForceDialog.Open( this, Owner, player, name );
 		menu.Add( "Set character", true, set );
@@ -138,7 +168,7 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		menu.Add( skins ? "Show skins" : "Hide skins", true, hideSkins );
 		System.Action hidePaint = () => Toggle( player, name, PicassoAdminCapability.Paint, !paint );
 		menu.Add( paint ? "Show paint" : "Hide paint", true, hidePaint );
-		System.Action reset = () => Server.Edits.ResetLook( player, name, _duration.Value );
+		System.Action reset = () => Server.Edits.ResetLook( player, name, PicassoAdminDuration.Forever );
 		menu.Add( "Reset look shown to others", true, reset );
 		System.Action block = () => Toggle( player, name, PicassoAdminCapability.Publish, !publish );
 		menu.Add( publish ? "Allow publishing" : "Block publishing", true, block );
@@ -146,9 +176,10 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		menu.Add( "Give everything back", Server.Rules.RestrictionsOf( player, Server.Now ).Count > 0, giveBack );
 	}
 
+	// From the menu: until you give it back (a player's controls offer how long)
 	void Toggle( string player, string name, string what, bool take )
 	{
-		if ( take ) Server.Edits.Restrict( player, name, what, _duration.Value );
+		if ( take ) Server.Edits.Restrict( player, name, what, PicassoAdminDuration.Forever );
 		else Server.Edits.Lift( player, name, what );
 	}
 
@@ -158,6 +189,24 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		Toggle( player, name, PicassoAdminCapability.WeaponSkins, take );
 		Toggle( player, name, PicassoAdminCapability.Finishes, take );
 		Toggle( player, name, PicassoAdminCapability.CosmeticSkins, take );
+	}
+
+	// The model you set on them, else the one they wear (null: their own character)
+	PicassoAdminModelPick ModelOn( Connection connection )
+	{
+		var force = Server.ForceOn( connection );
+		if ( force is not null && force.HasModel )
+		{
+			var set = new PicassoAdminModelPick();
+			set.Source = force.ModelSource;
+			set.Ident = force.ModelIdent;
+			set.Model = force.ModelPath;
+			set.Title = force.ModelTitle;
+			return set;
+		}
+		var of = Server.ModelOf;
+		var pick = of is null ? null : of( connection );
+		return pick is null || pick.Source == PicassoAdminModelRules.SourceDefault || pick.Source == "" ? null : pick;
 	}
 
 	// "Set: Model Male 07, paint" when you set their character, else "Wears Male 07" (what the model selector knows)

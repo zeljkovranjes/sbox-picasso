@@ -132,12 +132,10 @@ public sealed class PicassoMenu : PanelComponent
 		_brand = _viewport.AddChild<Sandbox.UI.Panel>( "brand" );
 		_brand.AddChild( new Sandbox.UI.Label( "Picasso" ) ).AddClass( "brand-name" );
 		_brand.AddChild<Sandbox.UI.Panel>( "brand-line" );
-		// The one way back on screen, beside the wordmark (Escape does the same): shown while there is somewhere to go
-		// back to, a part open or a section picked
-		_goBack = _viewport.AddChild<Sandbox.UI.Panel>( "go-back" );
-		_goBack.AddChild( new Sandbox.UI.Label( "Go back" ) ).AddClass( "go-back-words" );
-		_goBack.AddChild<Sandbox.UI.Panel>( "go-back-line" );
-		_goBack.AddEventListener( "onclick", back );
+		// The one way back on screen, an arrow in its own slot left of the wordmark (Escape does the same): shown while
+		// there is somewhere to go back to, a part open or a section picked; hidden, it keeps its slot
+		_goBack = _viewport.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", back ) );
+		_goBack.AddClass( "go-back" );
 		System.Action<string> open = Open;
 		_toolbar = _viewport.AddChild( new PicassoMenuToolbar( open ) );
 		System.Action<int> number = n => _toolbar.PickNumber( n );
@@ -178,7 +176,7 @@ public sealed class PicassoMenu : PanelComponent
 
 		_pageHost = _viewport.AddChild<Sandbox.UI.Panel>( "page-host" );
 		WindowHost = _viewport.AddChild<Sandbox.UI.Panel>( "window-host" );
-		// Floating windows stand right of the wordmark, "Go back" and the section rail, never over them
+		// Floating windows stand right of the back arrow, the wordmark and the section rail, never over them
 		System.Func<float> windowArea = WindowAreaRight;
 		PicassoWindowArea.Set( WindowHost, windowArea );
 		_codeHost = _viewport.AddChild<Sandbox.UI.Panel>( "code-host" );
@@ -267,7 +265,7 @@ public sealed class PicassoMenu : PanelComponent
 	// The gap (UI units) between the menu's left side and a floating window
 	const float WindowGap = 24f;
 
-	// The screen-pixel x floating windows stay right of: the wordmark, "Go back" (while shown) and the section rail,
+	// The screen-pixel x floating windows stay right of: the back arrow (while shown), the wordmark and the section rail,
 	// plus the gap
 	float WindowAreaRight()
 	{
@@ -324,6 +322,7 @@ public sealed class PicassoMenu : PanelComponent
 		// The Workshop: your character in the middle of the wider free side beside its floating window
 		if ( WorkshopOpen ) shift = _workshop.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
 		if ( ModelsOpen ) shift = _models.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
+		if ( AdminOpen ) shift = _admin.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
 		// Appearance code: your character in the middle of the wider free side beside its floating window
 		if ( CodeOpen ) shift = _code.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
 		_camera.ShiftPixels = shift;
@@ -360,7 +359,7 @@ public sealed class PicassoMenu : PanelComponent
 				: CodeOpen ? _codeInput : DresserOpen ? _dresser.World : PaintOpen ? _paint.World : EffectsOpen ? _effects.World
 				: WorkshopOpen ? _workshop.World : ModelsOpen ? _models.World : AdminOpen ? _admin.World : WeaponsOpen ? _weapons.World : ViewModelOpen ? _viewModel.World : LoadoutsOpen ? _loadouts.World : PosesOpen ? _posesPage.World : _weaponClick;
 		}
-		// The host set your character: what is open closes, every section is disabled (Escape and Go back still close)
+		// The host set your character: what is open closes, every section is disabled (Escape and the back arrow still close)
 		var forced = Forced;
 		if ( forced && (CodeOpen || (_toolbar is not null && _toolbar.HasPick)) )
 		{
@@ -817,7 +816,9 @@ public sealed class PicassoMenu : PanelComponent
 		}
 		else if ( section == "server" )
 		{
-			_admin = _pageHost.AddChild( new PicassoAdminPage( Scene ) );
+			_admin = WindowHost.AddChild( new PicassoAdminPage( Scene ) );
+			System.Action adminDone = () => _toolbar.Unpick();
+			_admin.Done = adminDone;
 			_page = _admin;
 		}
 		else if ( section == "customize" )

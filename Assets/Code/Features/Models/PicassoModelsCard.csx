@@ -3,13 +3,16 @@
 /// mounted model), a live turntable once its model is kept here and the card is hovered or picked
 /// (<see cref="PicassoModelsPage"/> keeps at most six turning), its kind's icon once read, a star when it is a
 /// favourite, its title and game or author on one ellipsised line each. A model the server refuses is greyed with the
-/// reason as its second line. Click picks it, double-click wears it.
+/// reason as its second line. For the host (who can set the server's rules) a ban icon sits at its top right, shown on
+/// hover and always while the model is banned here; pressing it asks <see cref="BanPressed"/>, never picking the card.
+/// Click picks it, double-click wears it.
 /// </summary>
 public sealed class PicassoModelsCard : Sandbox.UI.Panel
 {
 	Sandbox.UI.Panel _picture;
 	Sandbox.UI.Panel _kind;
 	Sandbox.UI.Panel _star;
+	Sandbox.UI.Panel _ban;
 	Sandbox.UI.Label _note;
 	string _kindShown = "-";
 	string _noteShown = "";
@@ -27,6 +30,12 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 	/// <summary>The turntable it holds (null: the picture).</summary>
 	public PicassoTurntable Turntable { get; private set; }
 
+	/// <summary>Whether the server bans exactly this model (shown only to the host).</summary>
+	public bool Banned { get; private set; }
+
+	/// <summary>Told when the host presses the ban icon.</summary>
+	public System.Action<PicassoModelsCard> BanPressed { get; set; }
+
 	public PicassoModelsCard( PicassoModelEntry entry, System.Action<PicassoModelsCard> picked, System.Action<PicassoModelsCard> used )
 	{
 		Entry = entry;
@@ -40,6 +49,20 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		_kind = _picture.AddChild<Sandbox.UI.Panel>( "mc-kind" );
 		_star = _picture.AddChild<Sandbox.UI.Panel>( "mc-star" );
 		_star.Style.SetBackgroundImage( PicassoIcons.Path( "star-filled" ) );
+		// The host's ban: its own clicks, never the card's
+		_ban = _picture.AddChild<Sandbox.UI.Panel>( "mc-ban" );
+		_ban.AddClass( "hidden" );
+		PicassoIcons.Add( _ban, "ban" ).AddClass( "mc-ban-icon" );
+		_ban.TooltipClass = "picasso-tooltip";
+		System.Action<Sandbox.UI.PanelEvent> press = e =>
+		{
+			e.StopPropagation();
+			var told = BanPressed;
+			if ( told is not null ) told( this );
+		};
+		_ban.AddEventListener( "onclick", press );
+		System.Action<Sandbox.UI.PanelEvent> twice = e => e.StopPropagation();
+		_ban.AddEventListener( "ondoubleclick", twice );
 		var title = AddChild( new Sandbox.UI.Label( entry.Title == "" ? PicassoModelEntry.TitleOf( entry.Model ) : entry.Title ) );
 		title.AddClass( "mc-title" );
 		_sub = entry.Author ?? "";
@@ -55,8 +78,8 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		}
 		System.Action click = () => picked( this );
 		AddEventListener( "onclick", click );
-		System.Action twice = () => used( this );
-		AddEventListener( "ondoubleclick", twice );
+		System.Action wear = () => used( this );
+		AddEventListener( "ondoubleclick", wear );
 	}
 
 	/// <summary>Shows what is known now: its kind, favourite, whether you wear it, and the server's refusal.</summary>
@@ -74,12 +97,27 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		_star.SetClass( "hidden", !favourite );
 		SetClass( "worn", worn );
 		SetClass( "refused", Refusal != "" );
-		var note = Refusal != "" ? Refusal : Kind == "NotBody" ? "Not a body" : _sub;
+		var note = Refusal != "" ? Refusal : Banned ? "Banned on this server" : Kind == "NotBody" ? "Not a body" : _sub;
 		if ( note != _noteShown )
 		{
 			_noteShown = note;
 			_note.Text = note;
 		}
+	}
+
+	/// <summary>The host's ban icon: shown when <paramref name="can"/> (the host, a model a rule can name), marked while <paramref name="banned"/>.</summary>
+	public void ShowBan( bool can, bool banned )
+	{
+		Banned = can && banned;
+		_ban.SetClass( "hidden", !can );
+		_ban.SetClass( "on", Banned );
+		SetClass( "banned", Banned );
+		SetClass( "can-ban", can );
+		_ban.Tooltip = Banned ? "Allow on this server" : "Ban on this server";
+		var note = Refusal != "" ? Refusal : Banned ? "Banned on this server" : Kind == "NotBody" ? "Not a body" : _sub;
+		if ( note == _noteShown ) return;
+		_noteShown = note;
+		_note.Text = note;
 	}
 
 	/// <summary>Puts <paramref name="turntable"/> over the picture (null takes it out).</summary>
@@ -93,5 +131,7 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		_kind.Parent = _picture;
 		_star.Parent = null;
 		_star.Parent = _picture;
+		_ban.Parent = null;
+		_ban.Parent = _picture;
 	}
 }

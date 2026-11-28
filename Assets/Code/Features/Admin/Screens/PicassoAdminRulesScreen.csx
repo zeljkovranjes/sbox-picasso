@@ -1,7 +1,7 @@
 /// <summary>
-/// Rules: what every player but the host may do and show, grouped into sections that open on demand: What players can
-/// do, Effects (with the budget table), Weapons and skins, Workshop. Advanced settings wait behind "More settings".
-/// Every change applies at once to everyone here and is kept on this machine.
+/// Rules: what every player but the host may do and show, in two columns of sections that open on demand: What players
+/// can do and Weapons and skins on the left, Effects (with the budget table) and Workshop on the right. Advanced
+/// settings wait behind "More settings". Every change applies at once to everyone here and is kept on this machine.
 /// </summary>
 public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 {
@@ -24,6 +24,8 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	Sandbox.UI.Label _cloudStatus;
 	string _cloudShown = "-";
 	Sandbox.UI.Label _empty;
+	Sandbox.UI.Panel _left;
+	Sandbox.UI.Panel _right;
 	PicassoAdminRows Kit;
 
 	PicassoServerRulesSystem Server => Kit.Server;
@@ -32,16 +34,20 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-rules" );
+		AddClass( "columns" );
+		AddClass( "picasso-scroll" );
+		_left = AddChild<Sandbox.UI.Panel>( "server-column" );
+		_right = AddChild<Sandbox.UI.Panel>( "server-column" );
 		BuildPlayers();
-		BuildEffects();
 		BuildWeapons();
+		BuildEffects();
 		BuildWorkshop();
-		_empty = Kit.Note( this, "" );
+		_empty = Kit.Note( _left, "" );
 	}
 
 	void BuildPlayers()
 	{
-		var section = Section( "What players can do", true );
+		var section = Section( _left, "What players can do", true );
 		Capability( section, PicassoAdminCapability.Look );
 		Capability( section, PicassoAdminCapability.Cosmetics );
 		Capability( section, PicassoAdminCapability.CosmeticSkins );
@@ -52,7 +58,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 
 	void BuildEffects()
 	{
-		var section = Section( "Effects", false );
+		var section = Section( _right, "Effects", true );
 		Capability( section, PicassoAdminCapability.Effects );
 
 		var budgetRow = section.Add( new PicassoPropertyRow( "Effects each player shows", "budget" ) );
@@ -82,7 +88,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 
 	void BuildWeapons()
 	{
-		var section = Section( "Weapons and skins", false );
+		var section = Section( _left, "Weapons and skins", true );
 		Capability( section, PicassoAdminCapability.WeaponSkins );
 		Capability( section, PicassoAdminCapability.Finishes );
 		Capability( section, PicassoAdminCapability.WeaponEffects );
@@ -90,7 +96,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 
 	void BuildWorkshop()
 	{
-		var section = Section( "Workshop", false );
+		var section = Section( _right, "Workshop", false );
 		Capability( section, PicassoAdminCapability.Publish );
 		Capability( section, PicassoAdminCapability.Vote );
 		Capability( section, PicassoAdminCapability.Report );
@@ -151,9 +157,9 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		Kit.Advanced( _workshopMost );
 	}
 
-	PicassoPropertySection Section( string title, bool open )
+	PicassoPropertySection Section( Sandbox.UI.Panel parent, string title, bool open )
 	{
-		var section = AddChild( new PicassoPropertySection( title, open ) );
+		var section = parent.AddChild( new PicassoPropertySection( title, open ) );
 		_sections.Add( section );
 		return section;
 	}

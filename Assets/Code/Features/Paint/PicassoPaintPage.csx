@@ -138,7 +138,7 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		return PicassoScreenBounds.OfBones( camera, body, null, BodyPad );
 	}
 
-	/// <summary>Escape or "Go back": lets go of what is isolated first (Escape reaches the page as a key before this).</summary>
+	/// <summary>Escape or the back arrow: lets go of what is isolated first (Escape reaches the page as a key before this).</summary>
 	public bool Back() => _paint.Unisolate();
 
 	public override void Tick()

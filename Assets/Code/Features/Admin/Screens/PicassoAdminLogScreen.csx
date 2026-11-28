@@ -14,6 +14,8 @@ public sealed class PicassoAdminLogScreen : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-log" );
+		AddClass( "column" );
+		AddClass( "picasso-scroll" );
 		_list = AddChild<Sandbox.UI.Panel>( "admin-list" );
 		_empty = Kit.Note( this, "" );
 		_pager = AddChild( new PicassoAdminPager() );

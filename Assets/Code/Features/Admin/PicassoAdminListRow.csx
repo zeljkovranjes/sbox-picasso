@@ -1,10 +1,11 @@
 /// <summary>
-/// A 44px+ list row: a player's avatar (or a glyph), a title and a detail line, and icon buttons on the right.
-/// Clicking the title opens it (<see cref="Opened"/>); right-clicking anywhere asks for its menu
-/// (<see cref="MenuRequested"/>).
+/// A 44px+ list row: a player's avatar (or a glyph, or a picture: a model's thumbnail, a cosmetic's icon, a game's
+/// logo, see <see cref="ShowPicture"/>), a title and a detail line, and icon buttons on the right. Clicking the title
+/// opens it (<see cref="Opened"/>); right-clicking anywhere asks for its menu (<see cref="MenuRequested"/>).
 /// </summary>
 public sealed class PicassoAdminListRow : Sandbox.UI.Panel
 {
+	Sandbox.UI.Panel _lead;
 	Sandbox.UI.Panel _text;
 
 	/// <param name="steamId">The player whose avatar leads the row; "" for a glyph instead.</param>
@@ -12,15 +13,14 @@ public sealed class PicassoAdminListRow : Sandbox.UI.Panel
 	public PicassoAdminListRow( string steamId, string glyph, string title, string detail )
 	{
 		AddClass( "admin-row" );
+		_lead = AddChild<Sandbox.UI.Panel>( "row-lead" );
 		if ( !string.IsNullOrEmpty( steamId ) )
 		{
-			var avatar = AddChild<Sandbox.UI.Panel>( "avatar" );
-			avatar.Style.SetBackgroundImage( "avatar:" + steamId );
+			_lead.AddClass( "avatar" );
+			_lead.Style.SetBackgroundImage( "avatar:" + steamId );
 		}
-		else if ( !string.IsNullOrEmpty( glyph ) )
-		{
-			PicassoIcons.Add( this, glyph ).AddClass( "row-glyph" );
-		}
+		else if ( !string.IsNullOrEmpty( glyph ) ) PicassoIcons.Add( _lead, glyph ).AddClass( "row-glyph" );
+		else _lead.AddClass( "hidden" );
 
 		_text = AddChild<Sandbox.UI.Panel>( "row-text" );
 		var name = _text.AddChild( new Sandbox.UI.Label( title ) );
@@ -59,6 +59,17 @@ public sealed class PicassoAdminListRow : Sandbox.UI.Panel
 
 	/// <summary>Called when the row is right-clicked.</summary>
 	public System.Action MenuRequested { get; set; }
+
+	/// <summary>Leads the row with <paramref name="image"/> (a model's thumbnail, an icon, a logo) in place of its glyph; "" keeps the glyph.</summary>
+	public void ShowPicture( string image )
+	{
+		if ( string.IsNullOrEmpty( image ) ) return;
+		_lead.DeleteChildren( true );
+		_lead.SetClass( "hidden", false );
+		_lead.SetClass( "avatar", false );
+		_lead.AddClass( "row-picture" );
+		_lead.Style.SetBackgroundImage( image );
+	}
 
 	/// <summary>Adds an icon button on the right.</summary>
 	public PicassoAdminIconButton AddAction( string icon, string tooltip, System.Action action )

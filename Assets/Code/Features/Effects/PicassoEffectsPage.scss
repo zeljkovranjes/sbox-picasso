@@ -183,10 +183,16 @@
 			gap: 12px;
 		}
 
+		// The way back to the list at the far left, the effect's name right of it
 		.detail-top
 		{
 			flex-direction: row;
 			flex-shrink: 0;
+			align-items: center;
+			gap: 8px;
+
+			.detail-back { flex-shrink: 0; }
+			.name-field { flex-grow: 1; min-width: 0; }
 		}
 
 		.name-field .picasso-field

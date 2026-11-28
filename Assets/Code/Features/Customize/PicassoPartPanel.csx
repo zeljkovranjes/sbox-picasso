@@ -9,7 +9,7 @@
 /// - the face shapes, one folding section per region, all closed but the first;
 /// - a search field once there are more than three sections.
 /// Every change shows at once and is written to your look; sliders drag live, go finer with Shift, reset with a
-/// double-click. The way back is the menu's "Go back".
+/// double-click. The close icon at the header's right end (or Escape) closes the part.
 /// </summary>
 public sealed class PicassoPartPanel : Sandbox.UI.Panel
 {
@@ -54,6 +54,11 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		_revert.AddClass( "part-revert" );
 		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
 		header.AddChild( new PicassoIconButton( "code", "Edit your look as code", "", code ) );
+		System.Action close = () =>
+		{
+			if ( Parent is PicassoCallouts callouts ) callouts.ClosePart();
+		};
+		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "part-close" );
 
 		var searchField = AddChild<Sandbox.UI.Panel>( "picasso-search-field part-search" );
 		PicassoIcons.Add( searchField, "search" );

@@ -51,6 +51,8 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		head.AddChild( new PicassoButton( "Mark all read", "ghost", readAll ) ).AddClass( "mod-small" );
 		System.Action menu = OpenMenu;
 		_more = head.AddChild( new PicassoIconButton( "settings", "Inbox settings", "", menu ) );
+		System.Action close = CloseInbox;
+		head.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "inbox-close" );
 
 		_list = PicassoModerationUi.Box( this, "inbox-list picasso-scroll" );
 		_pager = AddChild( new PicassoModerationPager() );
@@ -60,7 +62,7 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_threadView = PicassoModerationUi.Box( this, "inbox-thread hidden" );
 		var back = PicassoModerationUi.Box( _threadView, "mod-tools" );
 		System.Action goBack = CloseThread;
-		back.AddChild( new PicassoButton( "Go back", "ghost", goBack ) ).AddClass( "mod-small" );
+		back.AddChild( new PicassoIconButton( "arrow-left", "Back to the inbox", "Esc", goBack ) ).AddClass( "inbox-back" );
 		_messages = PicassoModerationUi.Box( _threadView, "inbox-messages picasso-scroll" );
 		_compose = PicassoModerationUi.Box( _threadView, "mod-compose" );
 		_reply = _compose.AddChild( new Sandbox.UI.TextEntry() );
@@ -202,6 +204,21 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_list.SetClass( "hidden", false );
 		_pager.SetClass( "hidden", false );
 		_threadView.SetClass( "hidden", true );
+	}
+
+	// The close icon: the popover's layer goes, as a press outside or Escape does
+	void CloseInbox()
+	{
+		var panel = Parent;
+		while ( panel is not null )
+		{
+			if ( panel is PicassoLayer layer )
+			{
+				layer.Close();
+				return;
+			}
+			panel = panel.Parent;
+		}
 	}
 
 	void MarkRead( string id )

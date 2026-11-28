@@ -6,7 +6,7 @@
 ///   (<see cref="PicassoWorkshopCard"/>: votes and stars on each), 24 a page; the footer counts them, pages them and
 ///   holds Publish, the primary, bottom right. Arrows move through the grid, Enter opens, Page Up/Down turn pages.
 /// - A card opens its share page in the window (<see cref="PicassoWorkshopPreview"/>: Try on, Wear, Copy, votes,
-///   ratings and reviews); "Go back" (or Escape) returns to the grid. "Your shares" and an author's profile open the
+///   ratings and reviews); the back arrow left of its title (or Escape) returns to the grid. "Your shares" and an author's profile open the
 ///   same way.
 /// - Loading shows skeleton cards; an empty or unreachable workshop says what to do. Answers show as toasts.
 /// - Offline (<see cref="PicassoWorkshopSystem.Online"/>: the Picasso workshop server doesn't answer): the grid shows a
@@ -130,6 +130,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		World.Key = key;
 
 		_window = AddChild( new PicassoWindow( "Workshop", WindowPath, 760f, 520f, 1120f, 800f, true ) );
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_window.AddClose( fold );
 		var root = _window.Body;
 		root.AddClass( "picasso-workshop" );
 
@@ -849,7 +851,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	{
 		var back = _body.AddChild<Sandbox.UI.Panel>( "ws-back" );
 		System.Action goBack = () => ShowView( GridView );
-		back.AddChild( new PicassoButton( "Go back", "ghost", goBack ) );
+		back.AddChild( new PicassoIconButton( "arrow-left", "Back to the Workshop", "Esc", goBack ) );
 		if ( title != "" ) back.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "ws-view-title" );
 	}
 

@@ -2,7 +2,7 @@
 /// The pose editor's side panel on the Poses page: what to do (or what a drag is doing), the tools (Undo, Redo, Mirror,
 /// Reset, Look at, a pin per hand and foot), Start from (a saved pose), Blend towards another pose, the face (Basic:
 /// the common expressions; Advanced, folded: every morph your model has, 10 a page), Props in the scene, and the name.
-/// Footer: Go back, Use (holds it on your character), Save (keeps it for this character with a picture). A slider's
+/// The tools row starts with the back arrow to the poses list. Footer: Use (holds it on your character), Save (keeps it for this character with a picture). A slider's
 /// moves become one undo step once it rests.
 /// </summary>
 public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
@@ -86,6 +86,8 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		_status.AddClass( "pose-status" );
 
 		var tools = AddChild<Sandbox.UI.Panel>( "pose-tools" );
+		System.Action back = Leave;
+		tools.AddChild( new PicassoIconButton( "arrow-left", "Back to poses", "Esc", back ) ).AddClass( "pose-back" );
 		System.Action undo = () => _editor.Undo();
 		_undo = tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = () => _editor.Redo();
@@ -181,14 +183,6 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		_name.Text = _start is not null ? _start.Name : "";
 
 		_footer.DeleteChildren( true );
-		System.Action back = () =>
-		{
-			FlushSlider();
-			_props.Clear();
-			var done = _done;
-			done();
-		};
-		_footer.AddChild( new PicassoButton( "Go back", "ghost", back ) );
 		System.Action use = () =>
 		{
 			FlushSlider();
@@ -198,6 +192,15 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		_footer.AddChild( new PicassoButton( "Use", "secondary", use ) );
 		System.Action save = Save;
 		_footer.AddChild( new PicassoButton( _savedIndex >= 0 ? "Save changes" : "Save", "primary", save ) );
+	}
+
+	// The back arrow: back to the poses list, the scene's props cleared
+	void Leave()
+	{
+		FlushSlider();
+		_props.Clear();
+		var done = _done;
+		done();
 	}
 
 	void MorphRow( PicassoPropertySection section, string name )

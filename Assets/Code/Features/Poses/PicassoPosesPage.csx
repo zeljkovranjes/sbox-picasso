@@ -43,6 +43,8 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 
 		_frame = AddChild( new PicassoPageFrame( "Poses", "Search emotes and poses" ) );
 		_body = _frame.Body;
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_frame.AddClose( fold );
 		System.Action photo = () => PicassoPhotoMode.Open( _scene );
 		_frame.Tools.AddChild( new PicassoIconButton( "camera", "Photo mode", PicassoMenuKeyName.Label( _poses.Prefs.PhotoKey ), photo ) );
 		System.Action undo = () => Undo();

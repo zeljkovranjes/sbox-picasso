@@ -48,6 +48,8 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 
 		_frame = AddChild( new PicassoPageFrame( "View model", "Search settings and skins" ) );
 		_body = _frame.Body;
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_frame.AddClose( fold );
 		System.Action openCode = OpenCode;
 		_frame.Tools.AddChild( new PicassoIconButton( "code", "Edit as code", "", openCode ) );
 		System.Action<string> searched = query =>

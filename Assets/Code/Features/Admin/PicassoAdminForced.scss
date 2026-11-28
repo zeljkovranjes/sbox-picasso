@@ -2,7 +2,7 @@
 
 // A player whose character the host set: the menu's sections dim and take no clicks (`forced-off`), and a large
 // DISABLED stands in the middle with the host's words. And the host's "Set a character" dialog (a modal at the
-// menu's root). Loaded on the menu's root; Go back stays usable.
+// menu's root). Loaded on the menu's root; the back arrow stays usable.
 
 @mixin picasso-theme
 {
@@ -26,7 +26,7 @@
 		padding: $s-2 0;
 	}
 
-	.picasso-user-picker { width: 100%; }
+	.picasso-suggest { width: 100%; }
 
 	.force-who, .force-error
 	{
@@ -49,6 +49,17 @@
 		gap: $s-2;
 
 		.picasso-field { flex-grow: 1; height: $row; }
+	}
+
+	.force-model-picture
+	{
+		width: 40px;
+		height: 40px;
+		flex-shrink: 0;
+		background-color: $bg-raised;
+		background-size: cover;
+		background-position: center;
+		border: 1px solid $line;
 	}
 
 	.force-model-name

@@ -6,7 +6,7 @@
 ///   screen at most), always whole on screen; where it stands and its size are kept on this machine
 ///   (<see cref="PicassoCodeEditorFrame"/>, <c>picasso/code-window.json</c>), shared by every place that opens code.
 ///   The toolbar under it holds the tools and the green Save (only while something isn't saved). Escape (or the menu's
-///   Go back, or Close) closes it, putting back what isn't saved.
+///   back arrow, or Close) closes it, putting back what isn't saved.
 /// - The code: line numbers, colours by kind (keywords, names, numbers, texts, comments, library names), a swatch
 ///   before every colour written (click it: a picker writes the colour back in the same form, live), the bracket
 ///   matching the one at the caret marked, smart editing (indents, pairs, Tab / Shift+Tab) and its own undo.
@@ -234,7 +234,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_name.Tooltip = "Its name: type to rename it";
 		_name.TooltipClass = "picasso-tooltip";
 		titleBar.AddChild<Sandbox.UI.Panel>( "window-spacer" );
-		// Close, the title bar's last thing: as Escape and the menu's Go back (what isn't saved is put back)
+		// Close, the title bar's last thing: as Escape and the menu's back arrow (what isn't saved is put back)
 		System.Action close = Close;
 		titleBar.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "window-close" );
 		var header = AddChild<Sandbox.UI.Panel>( "editor-header" );
@@ -471,7 +471,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	}
 
 	/// <summary>
-	/// Closes, putting back what isn't saved (Go back, Escape): an effect's preview stops and what you wear shows again
+	/// Closes, putting back what isn't saved (the back arrow, Escape): an effect's preview stops and what you wear shows again
 	/// (its library script as last saved); a document hears Closed (its owner puts back what isn't saved). The reference
 	/// hides with it.
 	/// </summary>
@@ -653,7 +653,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	}
 
 	// The screen in the UI's units (the window's parent covers it) and the side its host keeps clear (the menu's
-	// wordmark, "Go back" and section rail, as PicassoWindow does); a change (another resolution, the rail growing)
+	// back arrow, wordmark and section rail, as PicassoWindow does); a change (another resolution, the rail growing)
 	// fits the window again
 	void FitToScreen()
 	{
@@ -1354,7 +1354,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 				return true;
 			case "escape":
 			case "onescape":
-				// The editor's own things first; with none open the menu's Go back gets the Escape (the reference first)
+				// The editor's own things first; with none open the menu's back gets the Escape (the reference first)
 				if ( !_hoverShown && _picking < 0 && !_signature.HasClass( "shown" ) && _findMode == "" ) return false;
 				HideHover();
 				ClosePicker();

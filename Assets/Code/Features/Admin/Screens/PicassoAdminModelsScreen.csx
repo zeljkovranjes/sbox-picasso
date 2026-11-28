@@ -1,13 +1,15 @@
 /// <summary>
-/// Models: which player models players may wear here, like the Player Model Selector's server settings.
-/// - Allow: where models may come from (all, only sbox.game, only mounted games, only those listed), animals, birds.
+/// Models: which player models players may wear here, like the Player Model Selector's server settings. On the left
+/// the views; on the right the view picked:
+/// - Allowed: where models may come from (all, only sbox.game, only mounted games, only those listed), animals, birds.
 /// - Games: each mounted game with its logo and a switch (off turns every model of that game off).
-/// - Off: what is turned off (games, models, sbox.game packages, organisations, tags), searchable, 20 a page, each
-///   with "turn back on".
+/// - Turned off: what is turned off (games, models, sbox.game packages, organisations, tags), with their pictures,
+///   searchable, 20 a page, each with "turn back on".
 /// - Listed: what may be worn while only listed models are allowed.
-/// - Add: turn off or list a game, a model, a package, an organisation or a tag, typed or browsed in the model
-///   selector, with a reason players read.
-/// A change applies at once: players wearing what was turned off go back to their own character.
+/// - Add: turn off or list a game, a model, a package, an organisation or a tag: type a name and pick a suggestion
+///   (with its picture), or browse in the model selector, with a reason players read.
+/// The Models window's cards also carry a ban icon for the host. A change applies at once: players wearing what was
+/// turned off go back to their own character.
 /// </summary>
 public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 {
@@ -24,12 +26,14 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 	PicassoAdminSwitch _birds;
 	Sandbox.UI.Panel _add;
 	PicassoAdminSegments _kind;
-	PicassoTextField _key;
+	PicassoSuggestField _find;
+	Sandbox.UI.Panel _chosen;
+	Sandbox.UI.Panel _chosenPicture;
+	Sandbox.UI.Label _chosenName;
+	string _key = "";
 	PicassoTextField _title;
 	PicassoTextField _reason;
-	Sandbox.UI.Label _keyHint;
 	Sandbox.UI.Label _addError;
-	PicassoButton _list;
 	Sandbox.UI.Panel _rows;
 	PicassoAdminPager _pager;
 	Sandbox.UI.Label _empty;
@@ -45,10 +49,13 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-models" );
-		_which = AddChild( new PicassoAdminSegments() );
-		_which.Add( AllowView, "Allow", "Where models may come from, animals and birds" );
+		AddClass( "split" );
+		var side = AddChild<Sandbox.UI.Panel>( "server-side" );
+		_which = side.AddChild( new PicassoAdminSegments() );
+		_which.AddClass( "views" );
+		_which.Add( AllowView, "Allowed", "Where models may come from, animals and birds" );
 		_which.Add( GamesView, "Games", "Turn a mounted game's models off or on" );
-		_which.Add( OffView, "Off", "What is turned off" );
+		_which.Add( OffView, "Turned off", "What is turned off" );
 		_which.Add( ListedView, "Listed", "What may be worn when only listed models are" );
 		_which.Add( AddView, "Add", "Turn off or list a model, a game, a package, an organisation or a tag" );
 		_which.Set( PicassoUiMemory.Get( "server/models/view", AllowView ) );
@@ -59,13 +66,14 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 			Refresh();
 		};
 		_which.Changed = which;
+		Kit.Note( side, "The default citizen is always allowed: it is what a player turned away wears. You are never held to these rules. You can also ban a model from its card in the Models window." );
 
-		BuildAllow();
-		BuildAdd();
-
-		_rows = AddChild<Sandbox.UI.Panel>( "admin-list" );
-		_empty = Kit.Note( this, "" );
-		_pager = AddChild( new PicassoAdminPager() );
+		var main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
+		BuildAllow( main );
+		BuildAdd( main );
+		_rows = main.AddChild<Sandbox.UI.Panel>( "admin-list" );
+		_empty = Kit.Note( main, "" );
+		_pager = main.AddChild( new PicassoAdminPager() );
 		System.Action<int> picked = page =>
 		{
 			_page = page;
@@ -74,9 +82,9 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		_pager.Picked = picked;
 	}
 
-	void BuildAllow()
+	void BuildAllow( Sandbox.UI.Panel main )
 	{
-		_allow = AddChild<Sandbox.UI.Panel>( "admin-models-allow" );
+		_allow = main.AddChild<Sandbox.UI.Panel>( "admin-models-allow" );
 		var section = _allow.AddChild( new PicassoPropertySection( "Models allowed", true ) );
 		var modeRow = section.Add( new PicassoPropertyRow( "From", "from" ) );
 		modeRow.AddClass( "stacked" );
@@ -93,24 +101,40 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		_animals = Kit.SwitchRow( section, "Animals", "Four-legged and other creature models", true, animals );
 		System.Action<bool> birds = on => Server.Edits.SetCreatures( true, on );
 		_birds = Kit.SwitchRow( section, "Birds", "Winged models", true, birds );
-		Kit.Note( _allow, "The default citizen is always allowed: it is what a player turned away wears. You are never held to these rules." );
 	}
 
-	void BuildAdd()
+	void BuildAdd( Sandbox.UI.Panel main )
 	{
-		_add = AddChild<Sandbox.UI.Panel>( "admin-models-add" );
+		_add = main.AddChild<Sandbox.UI.Panel>( "admin-models-add" );
+		_add.AddChild( new Sandbox.UI.Label( "What" ) ).AddClass( "side-title" );
 		_kind = _add.AddChild( new PicassoAdminSegments() );
 		foreach ( var kind in PicassoAdminModelRule.Kinds() ) _kind.Add( kind, PicassoAdminModelRule.KindTitle( kind ), PicassoAdminModelRule.KeyHint( kind ) );
-		_kind.Set( PicassoAdminModelRule.Game );
+		_kind.Set( PicassoAdminModelRule.Model );
 		System.Action<string> kindChanged = value =>
 		{
-			_keyHint.Text = PicassoAdminModelRule.KeyHint( value );
+			_find.Text = "";
+			Choose( "", "" );
+			_find.Close();
 		};
 		_kind.Changed = kindChanged;
 
-		_key = Field( _add, "Which", 200 );
-		_keyHint = _add.AddChild( new Sandbox.UI.Label( PicassoAdminModelRule.KeyHint( PicassoAdminModelRule.Game ) ) );
-		_keyHint.AddClass( "row-hint" );
+		_find = _add.AddChild( new PicassoSuggestField( "Type a name, an ident or a path" ) );
+		_find.KeepText = true;
+		_find.Limit( PicassoAdminModelRule.MostKey );
+		_find.Empty = "Nothing known matches: type its ident or path";
+		System.Action<string> asked = text => _find.Show( text, Owner.SuggestModels( _kind.Value, text ) );
+		_find.Asked = asked;
+		System.Action<PicassoSuggestion> chosen = item => Choose( item.Key, item.Kind == "typed" ? "" : item.Name );
+		_find.Picked = chosen;
+		System.Action<string> entered = text => Choose( text, "" );
+		_find.Entered = entered;
+
+		_chosen = _add.AddChild<Sandbox.UI.Panel>( "admin-chosen" );
+		_chosenPicture = _chosen.AddChild<Sandbox.UI.Panel>( "chosen-picture" );
+		_chosenName = _chosen.AddChild( new Sandbox.UI.Label( "" ) );
+		_chosenName.AddClass( "chosen-name" );
+		PicassoText.Clip( _chosenName );
+
 		_title = Field( _add, "Name to list it by (optional)", PicassoAdminModelRule.MostTitle );
 		_reason = Field( _add, "Reason players read (optional)", PicassoAdminModelRule.MostReason );
 
@@ -119,12 +143,13 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		var browseButton = buttons.AddChild( new PicassoButton( "Browse", "ghost", browse ) );
 		if ( Server.ModelPicker is null ) browseButton.SetEnabled( false, "The model selector isn't here: type what to add" );
 		System.Action list = () => Add( false );
-		_list = buttons.AddChild( new PicassoButton( "List", "secondary", list ) );
+		buttons.AddChild( new PicassoButton( "List", "secondary", list ) ).Tooltip = "May be worn while only listed models are allowed";
 		System.Action off = () => Add( true );
-		buttons.AddChild( new PicassoButton( "Turn off", "primary", off ) );
+		buttons.AddChild( new PicassoButton( "Turn off", "primary", off ) ).Tooltip = "Nobody but you may wear it here";
 		_addError = _add.AddChild( new Sandbox.UI.Label( "" ) );
 		_addError.AddClass( "admin-error" );
 		_addError.AddClass( "hidden" );
+		Choose( "", "" );
 	}
 
 	static PicassoTextField Field( Sandbox.UI.Panel parent, string placeholder, int most )
@@ -137,15 +162,31 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		return field;
 	}
 
+	// What Add will turn off or list: its key (as the rules keep it) and the name to list it by, with its picture
+	void Choose( string key, string name )
+	{
+		_key = (key ?? "").Trim();
+		if ( (name ?? "") != "" ) _title.Text = name;
+		else if ( _key == "" ) _title.Text = "";
+		_addError.SetClass( "hidden", true );
+		var kind = _kind.Value;
+		var normal = PicassoAdminModelRule.Normal( kind, _key );
+		_chosen.SetClass( "hidden", normal == "" );
+		if ( normal == "" ) return;
+		var picture = Owner.RuleThumb( kind, normal );
+		_chosenPicture.SetClass( "hidden", picture == "" );
+		if ( picture != "" ) _chosenPicture.Style.SetBackgroundImage( picture );
+		_chosenName.Text = PicassoAdminModelRule.KindTitle( kind ) + ": " + normal;
+	}
+
 	void Browse()
 	{
 		System.Action<PicassoAdminModelPick> picked = pick =>
 		{
 			var workshop = pick.Source == PicassoAdminModelRules.SourceWorkshop;
 			_kind.Set( workshop ? PicassoAdminModelRule.Workshop : PicassoAdminModelRule.Model );
-			_keyHint.Text = PicassoAdminModelRule.KeyHint( _kind.Value );
-			_key.Text = workshop ? pick.Ident : pick.Model;
-			_title.Text = pick.Name;
+			_find.Text = pick.Name;
+			Choose( workshop ? pick.Ident : pick.Model, pick.Name );
 		};
 		Server.PickModel( "A model to turn off or list", picked );
 	}
@@ -153,14 +194,21 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 	void Add( bool ban )
 	{
 		var kind = _kind.Value;
-		var why = ban ? Server.Edits.BanModel( kind, _key.Text, _title.Text, _reason.Text ) : Server.Edits.ListModel( kind, _key.Text, _title.Text );
+		var key = _key != "" ? _key : _find.Text;
+		var why = ban ? Server.Edits.BanModel( kind, key, _title.Text, _reason.Text ) : Server.Edits.ListModel( kind, key, _title.Text );
 		_addError.Text = why;
 		_addError.SetClass( "hidden", why == "" );
 		if ( why != "" ) return;
-		PicassoToasts.Show( this, (ban ? "Turned off " : "Listed ") + ((_title.Text ?? "") != "" ? _title.Text : _key.Text.Trim().ToLowerInvariant()), "ok", "", null );
-		_key.Text = "";
-		_title.Text = "";
+		var name = (_title.Text ?? "") != "" ? _title.Text : key.Trim().ToLowerInvariant();
+		System.Action undo = () =>
+		{
+			if ( ban ) Server.Edits.UnbanModel( kind, key, name );
+			else Server.Edits.UnlistModel( kind, key, name );
+		};
+		PicassoToasts.Show( this, (ban ? "Turned off " : "Listed ") + name, "ok", "Undo", undo );
+		_find.Text = "";
 		_reason.Text = "";
+		Choose( "", "" );
 	}
 
 	public override bool Turn( int pages ) => _pager.Turn( pages );
@@ -183,7 +231,6 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		_mode.Set( Models.Mode );
 		_animals.Set( Models.Animals );
 		_birds.Set( Models.Birds );
-		_list.SetEnabled( true, "" );
 
 		_rows.DeleteChildren( true );
 		var count = 0;
@@ -196,12 +243,12 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		else if ( view == OffView )
 		{
 			count = Rules( Models.Bans, true );
-			note = count > 0 ? "" : _query != "" ? "Nothing turned off matches \u201c" + _query + "\u201d." : "Nothing is turned off. Use Games or Add.";
+			note = count > 0 ? "" : _query != "" ? "Nothing turned off matches \u201c" + _query + "\u201d." : "Nothing is turned off. Use Games or Add, or the ban icon on a card in the Models window.";
 		}
 		else if ( view == ListedView )
 		{
 			count = Rules( Models.Allowed, false );
-			var mode = Models.Mode == PicassoAdminModelRules.OnlyListed ? "" : " The list counts only while Allow is set to Listed.";
+			var mode = Models.Mode == PicassoAdminModelRules.OnlyListed ? "" : " The list counts only while Allowed is set to Listed.";
 			note = count > 0 ? (mode == "" ? "" : mode.Trim()) : (_query != "" ? "Nothing listed matches \u201c" + _query + "\u201d." : "Nothing is listed. Use Add.") + mode;
 		}
 		_empty.Text = note;
@@ -274,7 +321,7 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		return initials;
 	}
 
-	// A list of rules (bans or listed), searchable and paged, each with its undo
+	// A list of rules (bans or listed), searchable and paged, each with its picture and its undo
 	int Rules( List<PicassoAdminModelRule> rules, bool bans )
 	{
 		var shown = new List<PicassoAdminModelRule>();
@@ -293,6 +340,7 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 		if ( rule.Reason != "" ) detail += ", " + rule.Reason;
 		detail += ", " + PicassoAdminDuration.Ago( rule.Since, Server.Now );
 		var row = _rows.AddChild( new PicassoAdminListRow( "", Glyph( rule.Kind ), rule.Name, detail ) );
+		row.ShowPicture( Owner.RuleThumb( rule.Kind, rule.Key ) );
 		var kind = rule.Kind;
 		var key = rule.Key;
 		var name = rule.Name;
@@ -314,12 +362,12 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 	{
 		switch ( kind )
 		{
-			case "game": return "frame";
-			case "model": return "person";
-			case "workshop": return "download";
+			case "game": return "mounts";
+			case "model": return "model-human";
+			case "workshop": return "model-workshop";
 			case "org": return "filter";
 			case "tag": return "marker";
 		}
-		return "person";
+		return "model-human";
 	}
 }

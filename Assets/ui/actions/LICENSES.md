@@ -8,6 +8,7 @@ Most icons here were drawn for Picasso (astra). These come from Lucide and were 
 | warning.svg | Lucide `triangle-alert` (lucide-static 1.82.0, https://lucide.dev) | ISC |
 | overlay.svg | Lucide `scan-eye` (lucide-static 1.82.0, https://lucide.dev) | ISC |
 | close.svg | Lucide `x` (lucide-static 1.82.0, https://lucide.dev) | ISC |
+| arrow-left.svg | Lucide `arrow-left` (lucide-static 1.82.0, https://lucide.dev) | ISC |
 
 `star-filled.svg` and `star-outline.svg` are the astra `star.svg`, filled and as drawn.
 

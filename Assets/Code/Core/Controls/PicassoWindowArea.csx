@@ -1,6 +1,6 @@
 /// <summary>
 /// Where floating windows (<see cref="PicassoWindow"/>) may stand inside a host: the host gives a function for the
-/// screen-pixel x its windows must stay right of (the menu: its wordmark, "Go back" and section rail, plus a gap), and
+/// screen-pixel x its windows must stay right of (the menu: its back arrow, wordmark and section rail, plus a gap), and
 /// forgets it when it goes. A window asks once, from the nearest registered ancestor, and keeps clear of it on every
 /// fit (first place, remembered place, drags, sizes, maximised).
 /// </summary>

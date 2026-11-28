@@ -4,7 +4,7 @@
 /// whole on screen. Moved by its title bar and sized from its edges and corners, both measured from where the drag
 /// started; maximised (the whole screen) and restored to where it was. Kept on this machine as it is (the editor saves
 /// it in <c>picasso/code-window.json</c>), so it opens where it was left, fitted to the screen it opens on. The screen's
-/// left side can be kept clear (<see cref="KeepClearLeft"/>: the menu's wordmark, "Go back" and section rail), as
+/// left side can be kept clear (<see cref="KeepClearLeft"/>: the menu's back arrow, wordmark and section rail), as
 /// <see cref="PicassoWindowFrame"/> does: it never stands, sizes or maximises over it, a remembered place included.
 /// </summary>
 public sealed class PicassoCodeEditorFrame

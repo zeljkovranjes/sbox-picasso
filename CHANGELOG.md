@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-28
+### Changed
+Server window - a floating window you drag by its title, like Moderation, with Host or Player in its title bar and a close button: Overview, Players (the list beside the picked player's controls: their avatar, the model they wear with its picture, Set character, Edit as code, Give character back, Reset look and Give everything back one click away), Models, Rules (two columns), Workshop, Blocked and Log tabs; players, models, packages, games, organisations, tags, cosmetics, weapons and props are found by typing, with live suggestions and their pictures (Up, Down, Enter); models show the pictures their Models cards show; nothing is written into a player's data, the host's own always shows, and changes apply at once
+Back and close - a back arrow left of the PICASSO wordmark goes back one step at a time (Escape does the same); views inside a page or window have a back arrow before their title, and every window, popup and page that can be closed has an X at its top right
+### Added
+Ban from the card - the host gets a ban icon at the top right of each card in the Models window: Ban on this server (Undo in its toast), or Allow on this server once banned; the card says "Banned on this server"
+### Fixed
+Publishing - only the names, descriptions and code inside an item are checked for bad words, so paint and pictures stored inside it no longer block publishing with "a name or text inside it contains a word that isn't allowed"
+Painting clothes - a second stroke on clothes already painted (shirts, vests, trousers) now lands; strokes on clothes show while you paint, not only after you let go
+Painting the body - a finished stroke no longer looks over the whole picture to see if any paint is left (only the eraser can take it all away), which could run past the frame's script limit
+Dresser colour panel - its content sits as far from the right edge as from the left
+
 ## 2026-11-27
 Title: First Canvas
 ### Added
@@ -7,7 +19,7 @@ Title: First Canvas
 Picasso menu - P opens it in Sandbox and P or Escape closes it: your character stands still in front of the camera, alone on a lit floor with a grid (the world is hidden from the menu's camera only), your first-person arms, crosshair and HUD hidden; closing puts every value it changed back as it was
 Sections - seven sections down the left, each a line icon and its name (Paint, Dresser, Customize, Effects, Weapons, Workshop, Server), picked by click or the keys 1 to 7; Paint, Dresser, Customize and Effects work on the character, Weapons, Workshop and Server open as a page on the right
 Camera - the menu opens with your whole character in view, a tenth of the screen free above its head, fitted to its height and your field of view at any screen size; Blender's controls: middle drag turns, Shift + middle drag slides, Ctrl + middle drag or the wheel zooms (20 to 180 inches), Home puts the camera back; opening a part flies the camera to it in 0.8 s and back
-Going back - Escape and Go back (beside the PICASSO wordmark) go back one step at a time: a popup, the appearance code, a part, the section, then the menu; Go back is the only back or close mark anywhere
+Going back - Escape and the back arrow left of the PICASSO wordmark go back one step at a time: a popup, the appearance code, a part, the section, then the menu
 Command palette - Ctrl+K searches sections, body parts, appearance code (whole or by part), theme, settings, the camera, the floor grid, reduced motion and closing the menu; arrow keys, Enter, Escape
 Right-click menus - a right click on a body part (Colour and shape, Finish, Paint here, Effects on this part, Edit as code, Reset colour), on something you wear (Move, turn, size; Colour; Edit as code; Duplicate; Take off), on your weapon (Customize weapon, Presets, Skins, Effects, Edit as code) or on empty space (Reset camera, floor grid, theme)
 Weapon click - a left click on the weapon in your hands opens Weapons on it
@@ -18,7 +30,7 @@ Moods - each section sets the light and the menu's accent: warm for Paint and th
 Glass - pages, windows and popups are dark (or frosted light) glass that blurs the stage behind, with a faint grain and the mood's colour along the top and on the edges facing the key light; sliders, toggles, focus and the picked section take the mood's accent
 Sound - off by default: a very quiet room tone while the menu is open and soft clicks on hover and select; Menu settings, Sound: on/off and volume (all sounds made for Picasso)
 Menu key - the key that opens and closes the menu is yours to pick: Menu settings, Menu key: Change, then press any key (Escape cancels, Backspace or Delete unbinds), or Unbind to have no key at all; P until changed, kept between plays; a key Sandbox already uses (or that does something inside the menu) is allowed with a note saying what else it does; typing in any text field never opens the menu
-Sandbox's C menu - a Picasso heading in the bar along the top of Sandbox's C menu, in Sandbox's own look, drops down Open Picasso (with the key beside it) and Rebind key…, a Sandbox window with the key, Change, Unbind and Go back; with no key bound this is the way in; only in Sandbox, put back if Sandbox's menu rebuilds itself, never twice
+Sandbox's C menu - a Picasso heading in the bar along the top of Sandbox's C menu, in Sandbox's own look, drops down Open Picasso (with the key beside it) and Rebind key…, a Sandbox window with the key, Change, Unbind and Back; with no key bound this is the way in; only in Sandbox, put back if Sandbox's menu rebuilds itself, never twice
 # Customize
 Labels - every part of your character (Head, Face, Torso, Arms, Hands, Legs, Feet) is labelled in 3D from the model's own bones and attachments, on any humanoid model; labels follow the camera, keep their lines off the body and hide round the far side; a part with nothing to change is dimmed ("Nothing to adjust yet")
 Looks - arrows beside the Head, Torso, Arms, Hands, Legs and Feet step through the part's own looks, or the skins on the Torso; a look that hides a part is never offered

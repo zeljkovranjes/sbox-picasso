@@ -1,6 +1,6 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The menu's own layout: the wordmark top left with "Go back" beside it, the sections in a column on the left, the
+// The menu's own layout: the back arrow top left with the wordmark beside it, the sections in a column on the left, the
 // page slot on the right, the world (your character in the studio) behind. Controls are in PicassoControls.scss.
 
 @mixin picasso-theme
@@ -46,12 +46,13 @@
 		pointer-events: none;
 	}
 
-	// The wordmark, top left: PICASSO in spaced mono capitals over a short hairline, drawn in once per open
+	// The wordmark, top left after the back arrow's slot: PICASSO in spaced mono capitals over a short hairline, drawn
+	// in once per open. It never moves, shown arrow or not
 	.brand
 	{
 		position: absolute;
 		top: 24px;
-		left: 24px;
+		left: 64px;
 		height: 32px;
 		flex-direction: column;
 		justify-content: center;
@@ -88,64 +89,24 @@
 		.brand-line { animation: picasso-brand-line 800ms $ease-quint 1; }
 	}
 
-	// The one way back, 12px after the wordmark on its baseline: "Go back" only (no icon, no box), its underline
-	// growing on hover. Shown while there is somewhere to go back to
+	// The one way back: an arrow icon button in a fixed 32px slot top left, 8px before the wordmark. Unseen and out of
+	// the mouse's way while there is nowhere to go back to (it keeps its slot), shown at 60% while there is
 	.go-back
 	{
 		position: absolute;
-		top: 23px;
-		left: 124px;
-		height: 32px;
-		display: none;
-		flex-direction: column;
-		justify-content: center;
-		padding: 0 8px;
-		cursor: pointer;
-		pointer-events: all;
-		opacity: 0.6;
+		top: 24px;
+		left: 24px;
+		opacity: 0;
+		pointer-events: none;
 		transition: opacity $t-base $ease-sine;
-
-		&:hover { opacity: 1; }
 
 		&.shown
 		{
-			display: flex;
-			animation: picasso-fade-in $t-base $ease-out 1;
+			opacity: 0.6;
+			pointer-events: all;
 		}
-	}
 
-	.go-back-words
-	{
-		font-family: $font-body;
-		font-size: $fs-label;
-		font-weight: 700;
-		line-height: 18px;
-		letter-spacing: $track;
-		text-transform: uppercase;
-		max-width: 240px;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		color: $text;
-	}
-
-	.go-back-line
-	{
-		height: 1px;
-		margin-top: 2px;
-		background-color: $text;
-		transform: scaleX( 0 );
-		transform-origin: 100% 50%;
-		transition: transform 500ms $ease-quint;
-		// Scaled to 0 it would take every press on the screen (no inverse matrix: see PicassoControls' .underline)
-		pointer-events: none;
-	}
-
-	.go-back:hover .go-back-line
-	{
-		transform: scaleX( 1 );
-		transform-origin: 0% 50%;
-		transition: transform 800ms $ease-quint;
+		&.shown:hover { opacity: 1; }
 	}
 
 	// The sections stand in a column on the left side, centred top to bottom, the menu's tools under them

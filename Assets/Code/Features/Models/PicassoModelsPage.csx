@@ -12,6 +12,8 @@
 /// - Picker mode (<see cref="Picker"/>, for the server admin): its title in the head, Use reads "Pick", no refusals;
 ///   picking hands a copy of the model on and closes, Escape closes without.
 /// While the server sets your model the window says so and Use is off; models it refuses are greyed with the reason.
+/// The host (who sets the server's rules) gets a ban icon on each model card: it bans that model on this server, or
+/// allows it again, through the server's model rules (<see cref="PicassoServerRulesEdits.BanModel"/>), Undo in its toast.
 /// </summary>
 public sealed class PicassoModelsPage : Sandbox.UI.Panel
 {
@@ -28,6 +30,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	const float SearchSeconds = 0.35f;
 	const int MostStyles = 8;
 
+	Scene _scene;
 	PicassoModelsSystem _system;
 	PicassoOutfitSystem _outfits;
 	PicassoModelsCatalog _catalog;
@@ -46,7 +49,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	Sandbox.UI.Panel _styles;
 	Sandbox.UI.Panel _mine;
 	PicassoButton _use;
-	PicassoButton _back;
+	PicassoIconButton _back;
 	PicassoButton _original;
 	PicassoButton _copy;
 	PicassoButton _paste;
@@ -132,6 +135,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 
 	public PicassoModelsPage( Scene scene )
 	{
+		_scene = scene;
 		_system = scene.GetSystem<PicassoModelsSystem>();
 		_outfits = scene.GetSystem<PicassoOutfitSystem>();
 		_catalog = _system.Catalog;
@@ -143,6 +147,8 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 
 		_lister = AddChild( new PicassoModelsMountLister() );
 		_window = AddChild( new PicassoWindow( "Models", WindowPath, 760f, 520f, 1120f, 800f, true ) );
+		System.Action fold = () => PicassoMenuSection.Fold( this );
+		_window.AddClose( fold );
 		var root = _window.Body;
 		root.AddClass( "picasso-models" );
 
@@ -169,8 +175,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		var browse = main.AddChild<Sandbox.UI.Panel>( "models-browse" );
 		var bar = browse.AddChild<Sandbox.UI.Panel>( "models-bar" );
 		System.Action back = () => Open( _catalog.Mounts );
-		_back = bar.AddChild( new PicassoButton( "Go back to Mounts", "ghost", back ) );
-		_back.Tooltip = "Go back to Mounts (Escape)";
+		_back = bar.AddChild( new PicassoIconButton( "arrow-left", "Back to mounts", "Esc", back ) );
 		var field = bar.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
 		PicassoIcons.Add( field, "search" );
 		_search = field.AddChild( new PicassoTextField() );
@@ -235,6 +240,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_use.Text = "Pick";
 		SetClass( "picking", picked is not null );
 		_changesShown = -1;
+		_bansShown = -2;
 		ShowStates( true );
 	}
 
@@ -339,6 +345,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_cards.Clear();
 		_cursor = -1;
 		_versionShown = -1;
+		_bansCards = -1;
 		Build();
 		_shelf.Sweep();
 	}
@@ -355,6 +362,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 			return;
 		}
 		System.Action<PicassoModelsCard> picked = Pick;
+		System.Action<PicassoModelsCard> ban = ToggleBan;
 		System.Action<PicassoModelsCard> used = card =>
 		{
 			Pick( card );
@@ -362,7 +370,12 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		};
 		// Cards coming in fade up: a game's next read waits until they have
 		if ( entries.Count > _cards.Count ) _lister.Hold();
-		for ( int i = _cards.Count; i < entries.Count; i++ ) _cards.Add( _grid.AddChild( new PicassoModelsCard( entries[i], picked, used ) ) );
+		for ( int i = _cards.Count; i < entries.Count; i++ )
+		{
+			var card = _grid.AddChild( new PicassoModelsCard( entries[i], picked, used ) );
+			card.BanPressed = ban;
+			_cards.Add( card );
+		}
 		ShowStates( true );
 	}
 
@@ -582,6 +595,69 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		ShowPicked();
 	}
 
+	// ------------------------------------------------------------------ the host's bans
+
+	// The rules version and card count the ban icons show (-2: ask again)
+	int _bansShown = -2;
+	int _bansCards = -1;
+
+	// The ban icons follow the server's rules: shown to the host only (as the admin decides who sets rules), marked on
+	// models banned here. Compared each frame, made again only when the rules or the cards change
+	void ShowBans()
+	{
+		var rules = _scene.GetSystem<PicassoServerRulesSystem>();
+		var can = rules is not null && rules.IsHost && !Picking;
+		var shown = can ? rules.Version : -1;
+		if ( shown == _bansShown && _cards.Count == _bansCards ) return;
+		_bansShown = shown;
+		_bansCards = _cards.Count;
+		foreach ( var card in _cards )
+		{
+			var kind = BanKind( card.Entry );
+			var banned = can && kind != "" && rules.Rules.Models.BanOf( kind, BanKey( card.Entry ) ) is not null;
+			card.ShowBan( can && kind != "", banned );
+		}
+	}
+
+	// Bans the card's model on this server, or allows it again; a ban's toast undoes it
+	void ToggleBan( PicassoModelsCard card )
+	{
+		var rules = _scene.GetSystem<PicassoServerRulesSystem>();
+		if ( rules is null || !rules.IsHost || card is null ) return;
+		var entry = card.Entry;
+		var kind = BanKind( entry );
+		if ( kind == "" ) return;
+		var key = BanKey( entry );
+		var title = (entry.Title ?? "") != "" ? entry.Title : PicassoModelEntry.TitleOf( entry.Model );
+		_bansShown = -2;
+		if ( card.Banned )
+		{
+			rules.Edits.UnbanModel( kind, key, title );
+			PicassoToasts.Show( this, title + " is allowed on this server again", "ok", "", null );
+			return;
+		}
+		var why = rules.Edits.BanModel( kind, key, title, "" );
+		if ( why != "" )
+		{
+			PicassoToasts.Show( this, why, "error", "", null );
+			return;
+		}
+		System.Action undo = () => rules.Edits.UnbanModel( kind, key, title );
+		PicassoToasts.Show( this, title + " is banned on this server: players wearing it go back to their own character", "ok", "Undo", undo );
+	}
+
+	// The server rule a model card can be banned by: an sbox.game package by its ident, a game's or the game's own model
+	// by its path; "" for game cards and anything a rule can't name
+	static string BanKind( PicassoModelEntry entry )
+	{
+		if ( entry is null ) return "";
+		if ( entry.Source == PicassoModelChoice.Workshop ) return PicassoAdminModelRule.IsPackage( (entry.Ident ?? "").ToLowerInvariant() ) ? PicassoAdminModelRule.Workshop : "";
+		var path = entry.Source == PicassoModelChoice.Mount || entry.Source == PicassoModelChoice.Local;
+		return path && PicassoAdminModelRule.IsModelPath( (entry.Model ?? "").ToLowerInvariant() ) ? PicassoAdminModelRule.Model : "";
+	}
+
+	static string BanKey( PicassoModelEntry entry ) => entry.Source == PicassoModelChoice.Workshop ? entry.Ident ?? "" : entry.Model ?? "";
+
 	void CopyStyle()
 	{
 		if ( _outfits is null || _outfits.Character == "" ) return;
@@ -628,6 +704,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_gridFit.Fit( _grid, "models-card" );
 		LoadMore();
 		ShowStates( false );
+		ShowBans();
 		foreach ( var card in _cards )
 			if ( card.HasHovered && card.Turntable is null ) Live( card );
 		ShowWorn();

@@ -552,7 +552,8 @@ $share-left: 360px;
 		.device-pin { width: 140px; height: $row; font-family: $font-ui; }
 		.ws-device-code { flex-shrink: 0; flex-direction: column; gap: 4px; padding: 16px; margin: 8px 0 16px 0; border: 1px solid $line; }
 		.device-code { font-family: $font-ui; font-size: 32px; line-height: 40px; letter-spacing: 0.2em; color: $text; }
-		.ws-back { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; margin-bottom: 8px; }
+		// The back arrow at the far left, the view's title 8px right of it
+		.ws-back { flex-shrink: 0; flex-direction: row; align-items: center; gap: 8px; margin-bottom: 8px; }
 		.ws-view-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
 		// ---- A share's page in the window
@@ -564,7 +565,7 @@ $share-left: 360px;
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 16px;
+			gap: 8px;
 			height: 64px;
 			padding: 0 $pad 0 16px;
 			border-bottom: 1px solid $line;

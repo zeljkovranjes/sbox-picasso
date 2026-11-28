@@ -1,31 +1,34 @@
 /// <summary>
-/// The Server page, in the menu's page slot on the right.
-/// - The host gets the admin: Home (players here, reports waiting, quick switches, what you see), Players (each opens
-///   their own controls; right-click for the common actions), Rules (grouped, advanced ones behind "More"), Workshop
-///   (reported and held shares), Blocked (shares, authors, cosmetics, weapons) and Log.
+/// The Server window (the menu's "Server" section): a floating <see cref="PicassoWindow"/> over the 3D view, dragged by
+/// its title bar (1040 × 680, its place kept in <c>picasso/server-window.json</c>), laid out like the Moderation
+/// window: the title bar with a chip (Host, or Player), the tabs with their icons and a search box (Ctrl+F) under it,
+/// and the open tab, mostly a side column beside a main pane.
+/// - The host gets the admin: Overview (numbers, quick switches, what you see), Players (the list beside the picked
+///   player's controls), Models, Rules, Workshop (reported and held shares), Blocked and Log.
 /// - Everyone else gets what they see (only on their screen) and what the host holds back from them, and why.
-/// A search box at the top filters the screen (Ctrl+F); ←/→ turn a list's pages; Escape closes the innermost layer.
+/// ←/→ turn a list's pages; Escape closes the innermost layer, then the search, then the window (the menu's Go back).
 /// Page contract (see the menu's CLAUDE.md): <see cref="MouseOwner"/>, <see cref="World"/>, <see cref="Back"/>.
 /// </summary>
 public sealed class PicassoAdminPage : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/Admin/PicassoAdminPage.scss";
 	const string ControlsPath = "/Code/Core/Controls/PicassoControls.scss";
+	const string FramePath = "picasso/server-window.json";
+	const float Width = 1040f;
+	const float Height = 680f;
 	// Lists fed by the workshop (reports) are asked for again this often while shown
 	const float PollSeconds = 3f;
 
 	Scene _scene;
 	List<string> _tabs = new List<string> { "home", "players", "models", "rules", "workshop", "blocked", "log" };
-	List<string> _tabTitles = new List<string> { "Home", "Players", "Models", "Rules", "Workshop", "Blocked", "Log" };
-	List<Sandbox.UI.Label> _tabLabels = new List<Sandbox.UI.Label>();
-	Sandbox.UI.Panel _nav;
-	Sandbox.UI.Label _title;
-	Sandbox.UI.Label _sub;
-	Sandbox.UI.TextEntry _search;
+	PicassoWindow _window;
+	PicassoSegmented _tabBar;
+	Sandbox.UI.Panel _bar;
+	PicassoTextField _search;
 	Sandbox.UI.Panel _body;
-	Sandbox.UI.Label _foot;
 	PicassoAdminScreen _screen;
 	PicassoContextMenu _menu;
+	PicassoAdminNavigator _navigator;
 	string _tab = "";
 	string _query = "";
 	int _seenVersion = -1;
@@ -38,43 +41,40 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		_scene = scene;
 		StyleSheet.Load( ControlsPath );
 		StyleSheet.Load( StyleSheetPath );
-		AddClass( "picasso-admin" );
+		AddClass( "picasso-admin-host" );
 
-		var head = AddChild<Sandbox.UI.Panel>( "admin-head" );
-		head.AddChild<Sandbox.UI.Panel>( "admin-badge" );
-		var words = head.AddChild<Sandbox.UI.Panel>( "admin-words" );
-		_title = words.AddChild( new Sandbox.UI.Label( "" ) );
-		_title.AddClass( "admin-title" );
-		_sub = words.AddChild( new Sandbox.UI.Label( "" ) );
-		_sub.AddClass( "admin-sub" );
-		AddChild<Sandbox.UI.Panel>( "admin-hairline" );
-
-		_nav = AddChild<Sandbox.UI.Panel>( "admin-nav" );
-		for ( int i = 0; i < _tabs.Count; i++ )
+		_window = AddChild( new PicassoWindow( "Server", FramePath, Width, Height, Width, Height, false ) );
+		_window.AddClass( "server-shell" );
+		System.Action close = () =>
 		{
-			var tab = _tabs[i];
-			var label = _nav.AddChild( new Sandbox.UI.Label( _tabTitles[i] ) );
-			label.AddClass( "admin-tab" );
-			System.Action open = () => Open( tab );
-			label.AddEventListener( "onclick", open );
-			_tabLabels.Add( label );
-		}
-
-		_search = AddChild( new Sandbox.UI.TextEntry() );
-		_search.AddClass( "picasso-search" );
-		_search.AddClass( "admin-search" );
-		_search.Placeholder = "Search (Ctrl+F)";
-		System.Action<Sandbox.UI.PanelEvent> escape = e =>
-		{
-			if ( _search.Text == "" ) return;
-			_search.Text = "";
-			e.StopPropagation();
+			var done = Done;
+			if ( done is not null ) done();
 		};
-		_search.AddEventListener( "onescape", escape );
+		_window.Tools.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "server-close" );
+		var root = _window.Body;
+		root.AddClass( "server-window" );
 
-		_body = AddChild<Sandbox.UI.Panel>( "admin-body" );
-		_foot = AddChild( new Sandbox.UI.Label( "" ) );
-		_foot.AddClass( "admin-foot" );
+		_bar = root.AddChild<Sandbox.UI.Panel>( "server-bar" );
+		_tabBar = _bar.AddChild( new PicassoSegmented() );
+		_tabBar.AddClass( "tabs" );
+		_tabBar.AddClass( "server-tabs" );
+		_tabBar.Add( "home", "Overview", "grid", "Players here, reports waiting, quick switches and what you see" );
+		_tabBar.Add( "players", "Players", "person", "Everyone here: set their character, mute or hide what they show" );
+		_tabBar.Add( "models", "Models", "model-human", "Which player models may be worn here" );
+		_tabBar.Add( "rules", "Rules", "settings", "What every player but you may do and show" );
+		_tabBar.Add( "workshop", "Workshop", "report", "Shares players reported, and shares held back" );
+		_tabBar.Add( "blocked", "Blocked", "ban", "Everything held back on this server, each with its undo" );
+		_tabBar.Add( "log", "Log", "timer", "What you changed, newest first" );
+		System.Action<string> picked = Open;
+		_tabBar.Changed = picked;
+
+		var field = _bar.AddChild<Sandbox.UI.Panel>( "picasso-search-field server-search" );
+		PicassoIcons.Add( field, "search" );
+		_search = field.AddChild( new PicassoTextField() );
+		_search.AddClass( "picasso-search" );
+		_search.Placeholder = "Search (Ctrl+F)";
+
+		_body = root.AddChild<Sandbox.UI.Panel>( "server-body" );
 
 		World = new PicassoWorldInput();
 		System.Action<PicassoKey> key = Key;
@@ -89,16 +89,17 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		ShowRole();
 	}
 
-	/// <summary>The page takes the mouse over all of it.</summary>
-	public Sandbox.UI.Panel MouseOwner => this;
+	/// <summary>The window takes the mouse over all of it.</summary>
+	public Sandbox.UI.Panel MouseOwner => _window;
 
-	/// <summary>Keys while the menu has the keyboard: Ctrl+F searches, ←/→ turn the pages of the screen's list.</summary>
+	/// <summary>Told when the window's close button is pressed (the menu folds the Server section).</summary>
+	public System.Action Done { get; set; }
+
+	/// <summary>Keys while the menu has the keyboard: Ctrl+F searches, ←/→ turn the pages of the tab's list.</summary>
 	public PicassoWorldInput World { get; private set; }
 
-	/// <summary>The game scene the page works on.</summary>
+	/// <summary>The game scene the window works on.</summary>
 	public Scene GameScene => _scene;
-
-	PicassoAdminNavigator _navigator;
 
 	/// <summary>The server rules (and what you see).</summary>
 	public PicassoServerRulesSystem Rules => _scene.GetSystem<PicassoServerRulesSystem>();
@@ -106,12 +107,18 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 	/// <summary>The search box's text, lower case and trimmed.</summary>
 	public string Query => _query;
 
-	/// <summary>Go back: closes a right-click menu, the screen's innermost layer, the search, in that order; false when there was nothing.</summary>
+	/// <summary>The tab shown.</summary>
+	public string Tab => _tab;
+
+	/// <summary>How far (pixels) the camera moves your character to stand beside the window (see <see cref="PicassoWindow.CharacterShift"/>).</summary>
+	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
+
+	/// <summary>Go back: closes a right-click menu, the tab's innermost layer, the search, in that order; false when there was nothing.</summary>
 	public bool Back()
 	{
 		if ( CloseMenu() ) return true;
 		if ( _screen is not null && _screen.Back() ) return true;
-		if ( _search.Text != "" )
+		if ( (_search.Text ?? "") != "" )
 		{
 			_search.Text = "";
 			return true;
@@ -119,21 +126,17 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		return false;
 	}
 
-	/// <summary>
-	/// Shows screen <paramref name="tab"/> (see the tabs; "player" for the navigator's player); only Home for a player
-	/// who isn't hosting.
-	/// </summary>
+	/// <summary>Shows tab <paramref name="tab"/> (see the tabs; "player" is Players); only Overview for a player who isn't hosting.</summary>
 	public void Open( string tab )
 	{
-		if ( !Rules.IsHost ) tab = "home";
+		if ( tab == "player" ) tab = "players";
+		if ( !Rules.IsHost || !_tabs.Contains( tab ) ) tab = "home";
 		_tab = tab;
-		if ( Rules.IsHost && _tabs.Contains( tab ) ) PicassoUiMemory.Set( "server/tab", tab );
-		var picked = tab == "player" ? "players" : tab;
-		for ( int i = 0; i < _tabs.Count; i++ ) _tabLabels[i].SetClass( "on", _tabs[i] == picked );
+		if ( Rules.IsHost ) PicassoUiMemory.Set( "server/tab", tab );
+		_tabBar.Set( tab, false );
 
 		PicassoAdminScreen screen = null;
 		if ( tab == "players" ) screen = new PicassoAdminPlayers( _navigator );
-		else if ( tab == "player" ) screen = new PicassoAdminPlayerDetail( _navigator, _navigator.Player, _navigator.PlayerName );
 		else if ( tab == "models" ) screen = new PicassoAdminModelsScreen( _navigator );
 		else if ( tab == "rules" ) screen = new PicassoAdminRulesScreen( _navigator );
 		else if ( tab == "workshop" ) screen = new PicassoAdminModeration( _navigator );
@@ -216,7 +219,7 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		_seenVersion = rules.Version;
 		_seenPlayers = players;
 		_polledAt = RealTime.Now;
-		ShowHeadline();
+		ShowChip();
 		if ( _screen is not null )
 		{
 			_screen.Refresh();
@@ -228,23 +231,21 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 	void ShowRole()
 	{
 		_hostShown = Rules.IsHost;
-		SetClass( "host", _hostShown );
-		_nav.SetClass( "hidden", !_hostShown );
-		_title.Text = _hostShown ? "Server" : "What you see";
-		_foot.Text = _hostShown
-			? "Applied whenever you host. Nothing here changes a player's own saves."
-			: "Only on your screen, on every server.";
-		ShowHeadline();
-		// The tab you left (the host's; Home for everyone else)
+		_window.SetClass( "host", _hostShown );
+		_tabBar.SetClass( "hidden", !_hostShown );
+		_window.Title = _hostShown ? "Server" : "What you see";
+		ShowChip();
+		// The tab you left (the host's; Overview for everyone else)
 		var kept = PicassoUiMemory.Get( "server/tab", "home" );
 		Open( _tabs.Contains( kept ) ? kept : "home" );
 	}
 
-	void ShowHeadline()
+	// The title's chip: who you are here, the headline as its tooltip
+	void ShowChip()
 	{
 		var others = Connection.All.Count - 1;
-		_sub.Text = _hostShown
-			? "You host, " + (others <= 0 ? "nobody else here" : others == 1 ? "1 other player" : others + " other players")
-			: "The host decides what players can do here";
+		if ( _hostShown ) _window.SetChip( "Host", false, "You host, " + (others <= 0 ? "nobody else is here" : others == 1 ? "1 other player is here" : others + " other players are here")
+			+ ". What you set applies whenever you host; nothing here changes a player's own saves." );
+		else _window.SetChip( "Player", false, "The host decides what players can do here. What you see is only on your screen, on every server." );
 	}
 }

@@ -49,6 +49,14 @@
 			flex-direction: column;
 		}
 
+		// The picker's close, its top right corner
+		.menu-close
+		{
+			position: absolute;
+			top: 0px;
+			right: 0px;
+		}
+
 		.menu-type
 		{
 			font-family: $font-ui;
@@ -207,7 +215,8 @@
 			max-height: 88%;
 			flex-direction: column;
 			gap: 6px;
-			padding: 12px 16px 16px 16px;
+			// The scroll area keeps an 8px lane on the right for its bar: 8px less padding there evens the sides
+			padding: 12px 8px 16px 16px;
 			background-color: $bg-panel;
 			border: 1px solid $frame;
 			pointer-events: all;

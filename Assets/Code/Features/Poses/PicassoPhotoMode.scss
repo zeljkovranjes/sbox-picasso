@@ -20,7 +20,15 @@
 
 		&.capturing, &.bar-hidden
 		{
-			.photo-bar, .photo-sheet { display: none; }
+			.photo-bar, .photo-sheet, .photo-close { display: none; }
+		}
+
+		// Leaving photo mode: the screen's top right corner, as any window's close
+		.photo-close
+		{
+			position: absolute;
+			top: $s-5;
+			right: $s-5;
 		}
 
 		.photo-count

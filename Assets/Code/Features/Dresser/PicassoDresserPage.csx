@@ -177,6 +177,9 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		head.AddChild( new Sandbox.UI.Label( "Wear" ) ).AddClass( "menu-type" );
 		_menuTitle = head.AddChild( new Sandbox.UI.Label( "" ) );
 		_menuTitle.AddClass( "menu-title" );
+		// Closes the picker (Escape does the same), at its top right corner
+		System.Action closeShelf = CloseShelf;
+		_menu.AddChild( new PicassoIconButton( "close", "Close", "Esc", closeShelf ) ).AddClass( "menu-close" );
 
 		_scope = _menu.AddChild( new PicassoSegmented() );
 		_scope.Add( "part", "This part", "", "" );

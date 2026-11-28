@@ -1,10 +1,12 @@
 /// <summary>
-/// "Set a character": the host picks a player (autocomplete with avatars over the players here, or everyone), a
-/// model for them (the model selector's catalog when it is here, or a package ident / model path typed), and parts of
-/// their appearance: look (theirs, original, or as set), cosmetics (theirs, none, as set), paint (theirs or cleared),
-/// effects (theirs or off), with a reason they read. "Edit as code" opens their appearance in the appearance-code IDE
-/// as them (nothing is tried on you); its Save sets the parts it wrote. It lasts until they leave or it is given back.
-/// A large modal over the menu; Escape or Go back closes it, Set character is the primary action, bottom right.
+/// "Set a character": the host picks a player (suggested as they type, or on focus: every player here with their
+/// avatar; or Everyone), a model for them (suggested as they type with the pictures the Models cards show: the
+/// selector's recent, favourite and listed models; or browsed in the model selector; or a package ident / model path
+/// typed), and parts of their appearance: look (theirs, original, or as set), cosmetics (theirs, none, as set), paint
+/// (theirs or cleared), effects (theirs or off), with a reason they read. "Edit as code" opens their appearance in the
+/// appearance-code IDE as them (nothing is tried on you); its Save sets the parts it wrote. It lasts until they leave
+/// or it is given back. A large modal over the menu; Escape closes it, Set character is the primary action, bottom
+/// right.
 /// </summary>
 public sealed class PicassoAdminForceDialog
 {
@@ -21,10 +23,11 @@ public sealed class PicassoAdminForceDialog
 	PicassoAdminModelPick _model;
 	string[] _texts = new string[] { "", "", "", "" };
 	List<PicassoSegmented> _parts = new List<PicassoSegmented>();
-	PicassoUserPicker _picker;
+	PicassoSuggestField _picker;
 	Sandbox.UI.Label _who;
+	Sandbox.UI.Panel _modelPicture;
 	Sandbox.UI.Label _modelName;
-	PicassoTextField _modelField;
+	PicassoSuggestField _modelField;
 	PicassoTextField _reason;
 	Sandbox.UI.Label _error;
 	PicassoButton _set;
@@ -56,19 +59,23 @@ public sealed class PicassoAdminForceDialog
 		// Who
 		var whoRow = body.AddChild( new PicassoPropertyRow( "Player", "player" ) );
 		whoRow.AddClass( "stacked" );
-		_picker = new PicassoUserPicker( "A player here, by name" );
+		_picker = new PicassoSuggestField( "A player here, by name" );
+		_picker.KeepText = true;
+		_picker.Empty = "Nobody here has that name";
 		whoRow.AddControl( _picker );
-		System.Action<string> asked = Suggest;
+		System.Action<string> asked = text => _picker.Show( text, _owner.SuggestPlayers( text ) );
 		_picker.Asked = asked;
-		System.Action<PicassoUserSuggestion> picked = user => Pick( user.SteamId, user.Name );
+		System.Action<PicassoSuggestion> picked = user => Pick( user.Key, user.Name );
 		_picker.Picked = picked;
-		System.Action<string> resolved = id =>
+		// A Steam id or profile link typed or pasted, then Enter
+		System.Action<string> entered = text =>
 		{
-			var connection = Server.Find( id );
+			var id = PicassoSteamIdText.Find( text );
+			var connection = id == "" ? null : Server.Find( id );
 			if ( connection is not null ) Pick( PicassoServerRulesSystem.SteamOf( connection ), connection.DisplayName ?? "" );
-			else Say( "Nobody with that Steam id is here." );
+			else Say( id == "" ? "Pick a player from the list." : "Nobody with that Steam id is here." );
 		};
-		_picker.Resolved = resolved;
+		_picker.Entered = entered;
 		System.Action pickEveryone = () => Pick( "", "Everyone" );
 		var everyone = new PicassoButton( "Everyone", "ghost", pickEveryone );
 		everyone.Tooltip = "Every player but you";
@@ -81,21 +88,31 @@ public sealed class PicassoAdminForceDialog
 		modelRow.AddClass( "stacked" );
 		var modelLine = modelRow.AddControl( new Sandbox.UI.Panel() );
 		modelLine.AddClass( "force-model" );
+		_modelPicture = modelLine.AddChild<Sandbox.UI.Panel>( "force-model-picture" );
 		_modelName = modelLine.AddChild( new Sandbox.UI.Label( "" ) );
 		_modelName.AddClass( "force-model-name" );
+		PicassoText.Clip( _modelName );
 		System.Action browseModels = Browse;
 		var browse = modelLine.AddChild( new PicassoButton( "Browse", "secondary", browseModels ) );
 		if ( Server.ModelPicker is null ) browse.SetEnabled( false, "The model selector isn't here: type a package ident or a model path" );
 		System.Action theirOwn = () => SetModel( null );
 		modelLine.AddChild( new PicassoButton( "Their own", "ghost", theirOwn ) );
-		var typedLine = modelRow.AddControl( new Sandbox.UI.Panel() );
-		typedLine.AddClass( "force-model" );
-		_modelField = typedLine.AddChild( new PicassoTextField() );
-		_modelField.AddClass( "picasso-field" );
-		_modelField.Placeholder = "org.package or mount://game/models/name.vmdl";
-		_modelField.MaxLength = PicassoAdminModelRule.MostKey;
-		System.Action useTyped = UseTyped;
-		typedLine.AddChild( new PicassoButton( "Use", "secondary", useTyped ) );
+		_modelField = new PicassoSuggestField( "Find a model by name, or type org.package or a model path" );
+		_modelField.Limit( PicassoAdminModelRule.MostKey );
+		_modelField.Empty = "No model you know matches: Browse finds more";
+		modelRow.AddControl( _modelField );
+		System.Action<string> modelAsked = text => _modelField.Show( text, _owner.SuggestModels( "any", text ) );
+		_modelField.Asked = modelAsked;
+		System.Action<PicassoSuggestion> modelPicked = item =>
+		{
+			var link = _owner.Models;
+			var pick = item.Kind == "typed" || link is null ? null : link.PickByKey( item.Key );
+			if ( pick is null ) UseTyped( item.Key );
+			else SetModel( pick );
+		};
+		_modelField.Picked = modelPicked;
+		System.Action<string> modelEntered = UseTyped;
+		_modelField.Entered = modelEntered;
 
 		// The parts of their appearance
 		Part( body, "Look", "Their face, colours and finishes", new List<string> { Theirs, Original, AsSet }, new List<string> { "Theirs", "Original", "As set" } );
@@ -136,24 +153,6 @@ public sealed class PicassoAdminForceDialog
 		segments.Set( Theirs, false );
 		row.AddControl( segments );
 		_parts.Add( segments );
-	}
-
-	// The players here whose name has the typed text (you excepted)
-	void Suggest( string text )
-	{
-		var users = new List<PicassoUserSuggestion>();
-		var lower = (text ?? "").ToLowerInvariant();
-		foreach ( var connection in Connection.All )
-		{
-			if ( connection is null || connection.IsHost ) continue;
-			var name = connection.DisplayName ?? "";
-			if ( name.ToLowerInvariant().IndexOf( lower ) < 0 ) continue;
-			var user = new PicassoUserSuggestion();
-			user.SteamId = PicassoServerRulesSystem.SteamOf( connection );
-			user.Name = name;
-			users.Add( user );
-		}
-		_picker.Show( text, users, "" );
 	}
 
 	// Takes the player (null: none yet; "" everyone) and what is set on them now
@@ -206,7 +205,13 @@ public sealed class PicassoAdminForceDialog
 		_giveBack.SetEnabled( force is not null, "Nothing is set on them" );
 	}
 
-	void ShowModel() => _modelName.Text = _model is null ? "Their own" : _model.Name + (_model.Source == PicassoAdminModelRules.SourceMount ? " (" + PicassoAdminModelRule.GameOf( _model.Model.ToLowerInvariant() ) + ")" : _model.Source == PicassoAdminModelRules.SourceWorkshop ? " (sbox.game)" : "");
+	void ShowModel()
+	{
+		_modelName.Text = _model is null ? "Their own" : _model.Name + (_model.Source == PicassoAdminModelRules.SourceMount ? " (" + PicassoAdminModelRule.GameOf( _model.Model.ToLowerInvariant() ) + ")" : _model.Source == PicassoAdminModelRules.SourceWorkshop ? " (sbox.game)" : "");
+		var picture = _owner.ThumbOf( _model );
+		_modelPicture.SetClass( "hidden", picture == "" );
+		if ( picture != "" ) _modelPicture.Style.SetBackgroundImage( picture );
+	}
 
 	void SetModel( PicassoAdminModelPick pick )
 	{
@@ -221,15 +226,15 @@ public sealed class PicassoAdminForceDialog
 		Server.PickModel( _player == "" ? "A model for everyone" : "A model for " + _name, chosen );
 	}
 
-	void UseTyped()
+	void UseTyped( string text )
 	{
-		var pick = PicassoAdminModelPick.Typed( _modelField.Text );
+		if ( (text ?? "").Trim() == "" ) return;
+		var pick = PicassoAdminModelPick.Typed( text );
 		if ( pick is null )
 		{
-			Say( "That isn't a package ident (org.name) or a model path (mount://game/models/name.vmdl). Links aren't taken." );
+			Say( "That isn't a model you know, a package ident (org.name) or a model path (mount://game/models/name.vmdl). Links aren't taken." );
 			return;
 		}
-		_modelField.Text = "";
 		SetModel( pick );
 	}
 

@@ -1,5 +1,5 @@
 /// <summary>
-/// A share's page, inside the Workshop window in place of the grid ("Go back" or Escape returns): its kind and name, a
+/// A share's page, inside the Workshop window in place of the grid (the back arrow left of its title, or Escape, returns): its kind and name, a
 /// large picture area with Try on, Wear and Copy under it (Wear puts it on and keeps a copy; Copy keeps an editable
 /// copy and opens its editor), what's inside (folded) or its code; beside it the author (click for their profile),
 /// your own share's state ("In review, usually within an hour" / "Live"), the description, the votes, then the ratings
@@ -47,7 +47,7 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 
 		var head = AddChild<Sandbox.UI.Panel>( "share-head" );
 		System.Action close = () => _page.Pick( null );
-		head.AddChild( new PicassoButton( "Go back", "ghost", close ) );
+		head.AddChild( new PicassoIconButton( "arrow-left", "Back to the Workshop", "Esc", close ) ).AddClass( "share-back" );
 		var titles = head.AddChild<Sandbox.UI.Panel>( "share-titles" );
 		_kind = titles.AddChild( new Sandbox.UI.Label( "" ) );
 		_kind.AddClass( "share-kind" );

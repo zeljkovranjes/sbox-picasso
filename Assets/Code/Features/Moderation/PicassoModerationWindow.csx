@@ -67,6 +67,8 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		StyleSheet.Load( StyleSheetPath );
 		_roleChip = PicassoModerationUi.Chip( shell.Tools, "", "" );
 		_roleChip.AddClass( "role-chip" );
+		System.Action close = Close;
+		shell.AddClose( close );
 
 		_tabBar = AddChild<Sandbox.UI.Panel>( "mod-tab-bar" );
 		_body = AddChild<Sandbox.UI.Panel>( "mod-body" );

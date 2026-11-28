@@ -92,6 +92,9 @@ $window-grip: 6px;
 			flex-shrink: 0;
 		}
 
+		// Close (AddClose): the title bar's last thing, never shrinking
+		.window-close { flex-shrink: 0; }
+
 		.window-body
 		{
 			flex-direction: column;
