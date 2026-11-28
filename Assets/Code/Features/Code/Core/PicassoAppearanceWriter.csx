@@ -72,14 +72,14 @@ public sealed class PicassoAppearanceWriter
 	{
 		if ( cosmetics.Count == 0 && removed.Count == 0 ) return;
 
-		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured, painted (part, brush, colour, softness, seed, points); .Avatar() marks your avatar's own" );
+		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured, painted (part, brush, colour, softness, seed, points); .Avatar() marks your avatar's own, .Free() one placed freely (no auto-fit)" );
 		var names = new List<string>();
 		foreach ( var path in removed ) Line( "Avatar.TakeOff( " + Text( path ?? "" ) + " );" );
 		foreach ( var cosmetic in cosmetics )
 		{
 			var name = VariableFor( cosmetic.Item ?? "", names );
 			names.Add( name );
-			Line( "var " + name + " = Wear( " + Text( cosmetic.Item ?? "" ) + " )" + (cosmetic.Avatar ? ".Avatar()" : "") + ";" );
+			Line( "var " + name + " = Wear( " + Text( cosmetic.Item ?? "" ) + " )" + (cosmetic.Avatar ? ".Avatar()" : "") + (cosmetic.Free ? ".Free()" : "") + ";" );
 			if ( cosmetic.Forward != 0f || cosmetic.Left != 0f || cosmetic.Up != 0f )
 				Line( name + ".Move( " + Number( cosmetic.Forward ) + ", " + Number( cosmetic.Left ) + ", " + Number( cosmetic.Up ) + " );" );
 			if ( cosmetic.Pitch != 0f || cosmetic.Yaw != 0f || cosmetic.Roll != 0f )

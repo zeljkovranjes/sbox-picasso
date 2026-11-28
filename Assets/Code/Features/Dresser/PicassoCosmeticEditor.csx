@@ -5,8 +5,9 @@
 /// - G, R or S moves, turns or sizes the picked item with the mouse; X, Y, Z keep it to an axis (Shift+X: off it);
 ///   digits type an exact amount; a left click, Enter or Space confirms, a right click or Escape cancels;
 /// - Ctrl snaps and Shift slows the mouse while dragging; Alt+G, Alt+R, Alt+S put it back; Shift+D wears a copy of it;
-///   Delete takes it off; Ctrl+Z / Ctrl+Y undo and redo.
-/// Every change goes straight into the cosmetic, bounded by the part it sits on and kept out of the body by auto-fit.
+///   Delete takes it off; F switches it between auto-fit and free placement; Ctrl+Z / Ctrl+Y undo and redo.
+/// Every change goes straight into the cosmetic, bounded by the part it sits on and kept out of the body by auto-fit
+/// (placed freely: within sane limits only, where you put it).
 /// </summary>
 public sealed class PicassoCosmeticEditor
 {
@@ -100,7 +101,7 @@ public sealed class PicassoCosmeticEditor
 	{
 		var on = _dresser.WornAt( Picked );
 		var body = _dresser.Body;
-		if ( on is null || !on.Pinned || !on.Fitted || on.Object is null || !on.Object.IsValid() || body is null || !body.IsValid() ) return false;
+		if ( on is null || !on.Pinned || !on.Placed || on.Object is null || !on.Object.IsValid() || body is null || !body.IsValid() ) return false;
 
 		_frame.Pivot = on.Pivot;
 		_frame.Axes = on.Heading;
@@ -194,6 +195,11 @@ public sealed class PicassoCosmeticEditor
 		{
 			if ( key.Alt ) Clear( name );
 			else Start( name == "g" ? PicassoTransformGizmo.Move : name == "r" ? PicassoTransformGizmo.Rotate : PicassoTransformGizmo.Scale );
+			return true;
+		}
+		if ( name == "f" && !key.Ctrl && !key.Alt && !key.Shift )
+		{
+			SetFree( !_dresser.Cosmetics.Worn[Picked].Free );
 			return true;
 		}
 		if ( key.Shift && name == "d" )
@@ -324,6 +330,20 @@ public sealed class PicassoCosmeticEditor
 		_dresser.TakeOff( Picked );
 		_changed();
 		Pick( -1 );
+	}
+
+	/// <summary>
+	/// Places the picked cosmetic freely, or by auto-fit again, where it shows now (one undo step); false when nothing
+	/// that can be is picked (clothes that bend with the body have no auto-fit to turn off).
+	/// </summary>
+	public bool SetFree( bool free )
+	{
+		if ( Picked < 0 || _operation is not null || !_dresser.CanPlaceFreely( Picked ) ) return false;
+		if ( _dresser.Cosmetics.Worn[Picked].Free == free ) return true;
+		Remember( Snapshot() );
+		_dresser.SetFree( Picked, free );
+		_changed();
+		return true;
 	}
 
 	/// <summary>Notes the outfit before a change made elsewhere (put on from the shelf), so it can be undone.</summary>

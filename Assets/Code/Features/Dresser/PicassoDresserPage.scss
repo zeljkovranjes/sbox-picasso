@@ -608,6 +608,9 @@
 			max-width: 240px;
 		}
 
+		// Auto-fit or Free for the picked item (pinned ones only): two mono words over a line, under their label
+		.fit-group .fit-choice { width: 152px; }
+
 		.worn-name
 		{
 			max-width: 168px;

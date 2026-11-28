@@ -52,8 +52,11 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	int _shelf = -1;
 	bool _allParts;
 	string _searched = "";
-	// The cards' 3D previews, kept across rebuilds by item
+	// The cards' 3D previews, kept across rebuilds by item, and the cards still waiting for a new one (made one a frame:
+	// see TurnNext)
 	PicassoTurntableShelf _turntables = new PicassoTurntableShelf();
+	List<Sandbox.UI.Panel> _toTurn = new List<Sandbox.UI.Panel>();
+	List<PicassoCosmeticItem> _toTurnItems = new List<PicassoCosmeticItem>();
 	int _page;
 	// Cards whose thumbnail isn't judged yet, and their items
 	PicassoCosmeticPicture _pictures = new PicassoCosmeticPicture();
@@ -70,6 +73,9 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	Sandbox.UI.Label _hint;
 	PicassoIconButton _takeOff;
 	Sandbox.UI.Label _poseName;
+	// How the picked cosmetic is placed: by auto-fit, or freely (pinned items only; hidden for clothes)
+	Sandbox.UI.Panel _fitGroup;
+	PicassoSegmented _fitChoice;
 	// The avatar bar: its slots and how many of your avatar's items are on; which worn entry each slot of both bars
 	// shows (worn bar: -1 for an empty slot; avatar bar: -1 - n for the nth taken-off item)
 	Sandbox.UI.Panel _avatarBar;
@@ -270,6 +276,8 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_menuItems.DeleteChildren( true );
 		_waiting.Clear();
 		_waitingItems.Clear();
+		_toTurn.Clear();
+		_toTurnItems.Clear();
 		var matches = new List<PicassoCosmeticItem>();
 		var items = _allParts ? _dresser.Catalog.Items : _dresser.Catalog.On( shelf );
 		foreach ( var item in items )
@@ -321,17 +329,36 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 
 	// A card's picture: the item itself slowly turning in 3D (PicassoTurntable: at most 6 turn at once, the rest stay
 	// still; kept across rebuilds), else its thumbnail, or, when that came out as the engine's error model, the item's
-	// initials and its part's badge on a tile. A thumbnail not judged yet is looked at once it has drawn (CheckPictures).
+	// initials and its part's badge on a tile. A preview kept from before shows at once; a new one is made later, one a
+	// frame (TurnNext). A thumbnail not judged yet is looked at once it has drawn (CheckPictures).
 	void ShowPicture( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
 	{
-		var turntable = _turntables.Take( item.Path, item.Model ?? "" );
-		if ( turntable is not null )
+		var model = item.Model ?? "";
+		if ( _turntables.Has( item.Path, model ) )
 		{
-			picture.Style.Set( "position", "relative" );
-			picture.AddClass( "has-turntable" );
-			picture.AddChild( turntable );
+			var kept = _turntables.Take( item.Path, model );
+			if ( kept is not null ) Turn( picture, kept );
+			else ShowStill( picture, item );
 			return;
 		}
+		if ( model != "" )
+		{
+			_toTurn.Add( picture );
+			_toTurnItems.Add( item );
+			return;
+		}
+		ShowStill( picture, item );
+	}
+
+	void Turn( Sandbox.UI.Panel picture, PicassoTurntable turntable )
+	{
+		picture.Style.Set( "position", "relative" );
+		picture.AddClass( "has-turntable" );
+		picture.AddChild( turntable );
+	}
+
+	void ShowStill( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
+	{
 		if ( item.Picture == PicassoCosmeticPicture.Failed )
 		{
 			Fallback( picture, item );
@@ -341,6 +368,29 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		if ( item.Picture != PicassoCosmeticPicture.Unknown ) return;
 		_waiting.Add( picture );
 		_waitingItems.Add( item );
+	}
+
+	// Makes the next waiting card's 3D preview, one new one a frame (kept ones cost nothing). Each is a scene of its own,
+	// and making a scene runs every game system's constructor inside the caller's script budget: a picker's 24 at once
+	// ran past it ("Instruction limit exceeded" when a part's label was clicked, PicassoWorkshopSystem's constructor
+	// the last straw)
+	void TurnNext()
+	{
+		while ( _toTurn.Count > 0 )
+		{
+			var picture = _toTurn[0];
+			var item = _toTurnItems[0];
+			_toTurn.RemoveAt( 0 );
+			_toTurnItems.RemoveAt( 0 );
+			if ( !picture.IsValid() ) continue;
+
+			var model = item.Model ?? "";
+			var made = !_turntables.Has( item.Path, model );
+			var turntable = _turntables.Take( item.Path, model );
+			if ( turntable is not null ) Turn( picture, turntable );
+			else ShowStill( picture, item );
+			if ( made ) return;
+		}
 	}
 
 	void Fallback( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
@@ -490,6 +540,16 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "cosmetics" );
 		picked.AddChild( new PicassoIconButton( "code", "Edit your cosmetics as code", "", code ) ).AddClass( "code-button" );
 
+		_fitGroup = _bar.AddChild<Sandbox.UI.Panel>( "bar-group" );
+		_fitGroup.AddClass( "fit-group" );
+		_fitGroup.AddChild( new Sandbox.UI.Label( "Placement" ) ).AddClass( "bar-type" );
+		_fitChoice = _fitGroup.AddChild( new PicassoSegmented() );
+		_fitChoice.AddClass( "fit-choice" );
+		_fitChoice.Add( "auto", "Auto-fit", "", "Auto-fit: fitted to your body and kept out of the skin, your move, turn and size on top (F)" );
+		_fitChoice.Add( "free", "Free", "", "Free: placed exactly where you put it; auto-fit no longer moves it (F)" );
+		System.Action<string> placement = value => _editor.SetFree( value == "free" );
+		_fitChoice.Changed = placement;
+
 		var pose = _bar.AddChild<Sandbox.UI.Panel>( "pose" );
 		pose.AddChild( new Sandbox.UI.Label( "Pose" ) ).AddClass( "bar-type" );
 		var stepper = pose.AddChild<Sandbox.UI.Panel>( "pose-stepper" );
@@ -570,6 +630,14 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		menu.AddSeparator();
 		System.Action move = () => EditCosmetic( index, false );
 		menu.Add( "edit", "Move, turn, size", "G", true, "", move );
+		var free = worn[index].Free;
+		System.Action placement = () =>
+		{
+			_editor.Pick( index );
+			_editor.SetFree( !free );
+			ShowWorn();
+		};
+		menu.Add( free ? "pin" : "unlock", free ? "Auto-fit" : "Free placement", "F", _dresser.CanPlaceFreely( index ), "Clothes that bend with the body have no auto-fit to turn off", placement );
 		System.Action colour = () => EditCosmetic( index, true );
 		menu.Add( "colour", "Colour and skins…", "", true, "", colour );
 		System.Action duplicate = () =>
@@ -694,6 +762,7 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	{
 		base.Tick();
 		if ( _shelf >= 0 && (_search.Text ?? "") != _searched ) ShowItems();
+		TurnNext();
 		CheckPictures();
 		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout): the bars follow
 		if ( _dresser.Changes != _shownChanges ) ShowWorn();
@@ -704,7 +773,12 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_callouts.SetClass( "behind-picker", _shelf >= 0 );
 		_editor.Tick();
 		var status = _editor.Status;
-		_status.Text = status != "" ? status : _editor.Picked >= 0 ? "G to move, R to turn, S to size, Ctrl+Z to undo" : "";
+		var picked = _editor.Picked;
+		var canFree = picked >= 0 && _dresser.CanPlaceFreely( picked );
+		_fitGroup.SetClass( "hidden", !canFree );
+		if ( canFree ) _fitChoice.Set( _dresser.Cosmetics.Worn[picked].Free ? "free" : "auto", false );
+		if ( status == "" && picked >= 0 ) status = canFree ? "G to move, R to turn, S to size, F to switch placement, Ctrl+Z to undo" : "G to move, R to turn, S to size, Ctrl+Z to undo";
+		_status.Text = status;
 		_status.SetClass( "hidden", _status.Text == "" );
 		if ( _unsaved && RealTime.Now - _changedAt > SaveDelaySeconds ) SaveNow();
 	}

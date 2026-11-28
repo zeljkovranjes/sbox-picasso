@@ -6,7 +6,9 @@
 /// vertices inside its measured ellipsoid (see <see cref="PicassoBodyShape"/>), a little grown. Only the meshes the body
 /// groups show count (one head of the seven a human citizen carries), and eyes and the mouth's inside aren't skin.
 /// <c>Model.GetVertices</c> is the most detailed level's meshes one after another. Made once per model, joint and body
-/// groups, a stage a frame (<see cref="Build"/>): the whole pass runs past a script's budget for one frame.
+/// groups, a share a call (<see cref="Build"/>, one call a frame): the whole pass runs past a script's budget for one
+/// frame, and on a dense mesh (the Rust tiger: 69,122 triangles, 41,575 vertices) a single pass over its triangles nears
+/// it too, so the skin's indices are read at most <c>IndicesAStep</c> a call.
 /// The normals are worked out from the skin's triangles: the human citizen's stored vertex normals point every which
 /// way (about 60% outward on its head, against 94% on the citizen's), and the signed distance stands on them.
 /// The lookup is the hot path (auto-fit asks it a few thousand times a fit): plain numbers in flat arrays, a grid of
@@ -24,6 +26,8 @@ public sealed class PicassoBodySurface
 	const int MostPoints = 1500;
 	// At most this many grid cells spread their stand-ins a frame
 	const int MostSpread = 6000;
+	// At most this many of the skin's indices (a third as many triangles) are read a call, finding the skin and its normals
+	const int IndicesAStep = 30000;
 
 	PicassoBodyVolume _part;
 	float[] _x;
@@ -60,6 +64,10 @@ public sealed class PicassoBodySurface
 	int[] _queue;
 	int _queued;
 	int _spread;
+	// Where the pass over the skin's draw calls is (the call and the index in it), and each vertex's test so far
+	int _call;
+	int _at;
+	byte[] _tested;
 
 	/// <summary>The skin's normal where <see cref="Distance"/> last measured: which way is out from the skin there.</summary>
 	public Vector3 LastNormal { get; private set; } = Vector3.Up;
@@ -81,11 +89,17 @@ public sealed class PicassoBodySurface
 		_groups = groups;
 	}
 
-	/// <summary>Runs the next stage of building it (one a frame; the grid's spreading over several) until <see cref="Ready"/>.</summary>
+	/// <summary>Runs the next share of building it (one call a frame) until <see cref="Ready"/>.</summary>
 	public void Build()
 	{
-		if ( _stage == 0 ) FindSkin();
-		else if ( _stage == 1 ) FaceNormals();
+		if ( _stage == 0 )
+		{
+			if ( !FindSkin() ) return;
+		}
+		else if ( _stage == 1 )
+		{
+			if ( !FaceNormals() ) return;
+		}
 		else if ( _stage == 2 ) Keep();
 		else if ( _stage == 3 && !Spread() ) return;
 		_stage++;
@@ -93,27 +107,35 @@ public sealed class PicassoBodySurface
 
 	// The skin's draw calls among the shown meshes, and the skin's vertices in the part. A mesh's eyes or mouth may be
 	// draw calls of their own in it (the citizen's head). Draw calls follow one another in the indices (their StartIndex
-	// isn't always set), and the indices name vertices of the whole list (as PicassoBodyMesh reads them for paint)
-	void FindSkin()
+	// isn't always set), and the indices name vertices of the whole list (as PicassoBodyMesh reads them for paint).
+	// The first call finds the draw calls; each after it tests the next IndicesAStep indices; true once all are
+	bool FindSkin()
 	{
-		_vertices = _model.GetVertices();
-		_indices = _model.GetIndices();
-		_callFirst = new List<int>();
-		_callEnd = new List<int>();
-		var indexAt = 0;
-		foreach ( var mesh in _model.MeshInfo.Meshes )
+		if ( _vertices is null )
 		{
-			if ( (mesh.LodMask & 1) == 0 ) continue;
-			var shown = (mesh.MeshGroupMask & _groups) != 0;
-			foreach ( var call in mesh.DrawCalls )
+			_vertices = _model.GetVertices();
+			_indices = _model.GetIndices();
+			_callFirst = new List<int>();
+			_callEnd = new List<int>();
+			var indexAt = 0;
+			foreach ( var mesh in _model.MeshInfo.Meshes )
 			{
-				if ( shown && IsSkin( call.Material ) )
+				if ( (mesh.LodMask & 1) == 0 ) continue;
+				var shown = (mesh.MeshGroupMask & _groups) != 0;
+				foreach ( var call in mesh.DrawCalls )
 				{
-					_callFirst.Add( indexAt );
-					_callEnd.Add( Math.Min( indexAt + call.Indices, _indices.Length ) );
+					if ( shown && IsSkin( call.Material ) )
+					{
+						_callFirst.Add( indexAt );
+						_callEnd.Add( Math.Min( indexAt + call.Indices, _indices.Length ) );
+					}
+					indexAt += call.Indices;
 				}
-				indexAt += call.Indices;
 			}
+			_tested = new byte[_vertices.Length];
+			_inPart = new List<int>();
+			StartPass();
+			return false;
 		}
 
 		// Each vertex tested once (1 in, 2 out), against the part's ellipsoid, grown, in its own directions
@@ -122,12 +144,13 @@ public sealed class PicassoBodySurface
 		var reachX = 1f / (_part.Half.x * Grown);
 		var reachY = 1f / (_part.Half.y * Grown);
 		var reachZ = 1f / (_part.Half.z * Grown);
-		var tested = new byte[_vertices.Length];
-		_inPart = new List<int>();
-		for ( int c = 0; c < _callFirst.Count; c++ )
+		var tested = _tested;
+		var left = IndicesAStep;
+		while ( _call < _callFirst.Count && left > 0 )
 		{
-			var end = _callEnd[c];
-			for ( int i = _callFirst[c]; i < end; i++ )
+			var first = _at;
+			var end = Math.Min( _callEnd[_call], first + left );
+			for ( int i = first; i < end; i++ )
 			{
 				var v = (int)_indices[i];
 				if ( v >= tested.Length || tested[v] != 0 ) continue;
@@ -139,24 +162,61 @@ public sealed class PicassoBodySurface
 				tested[v] = isIn ? (byte)1 : (byte)2;
 				if ( isIn ) _inPart.Add( v );
 			}
+			Advance( end );
+			left -= Math.Max( 1, end - first );
 		}
+		if ( _call < _callFirst.Count ) return false;
 
+		_tested = null;
 		_isPart = new bool[_vertices.Length];
 		for ( int k = 0; k < _inPart.Count; k++ ) _isPart[_inPart[k]] = true;
+		return true;
 	}
 
-	// The part's skin vertices' normals: the faces round each, weighted by size
-	void FaceNormals()
+	// Back to the first skin draw call's first index
+	void StartPass()
 	{
-		var inPart = _isPart;
-		_sumX = new float[_vertices.Length];
-		_sumY = new float[_vertices.Length];
-		_sumZ = new float[_vertices.Length];
-		var length = _vertices.Length;
-		for ( int c = 0; c < _callFirst.Count; c++ )
+		_call = 0;
+		_at = _callFirst.Count > 0 ? _callFirst[0] : 0;
+	}
+
+	// The pass has read up to index <paramref name="end"/>: at its draw call's end, on to the next one
+	void Advance( int end )
+	{
+		_at = end;
+		if ( _at < _callEnd[_call] ) return;
+		_call++;
+		if ( _call < _callFirst.Count ) _at = _callFirst[_call];
+	}
+
+	// The part's skin vertices' normals: the faces round each, weighted by size; IndicesAStep indices a call, true once
+	// every skin triangle is in
+	bool FaceNormals()
+	{
+		if ( _sumX is null )
 		{
-			var end = _callEnd[c];
-			for ( int i = _callFirst[c]; i + 2 < end; i += 3 )
+			_sumX = new float[_vertices.Length];
+			_sumY = new float[_vertices.Length];
+			_sumZ = new float[_vertices.Length];
+			StartPass();
+		}
+
+		var inPart = _isPart;
+		var length = _vertices.Length;
+		var left = IndicesAStep;
+		while ( _call < _callFirst.Count && left > 0 )
+		{
+			var first = _at;
+			// Whole triangles only: a share ends on a triangle's last index (or the draw call's end)
+			var end = Math.Min( _callEnd[_call], first + left );
+			if ( end < _callEnd[_call] ) end = first + (end - first) / 3 * 3;
+			if ( end == first )
+			{
+				// Less than a triangle of this call's share left: the next call goes on from here
+				if ( first + 3 <= _callEnd[_call] ) break;
+				end = _callEnd[_call];
+			}
+			for ( int i = first; i + 2 < end; i += 3 )
 			{
 				var a = (int)_indices[i];
 				var b = (int)_indices[i + 1];
@@ -170,11 +230,16 @@ public sealed class PicassoBodySurface
 				_sumX[b] += face.x; _sumY[b] += face.y; _sumZ[b] += face.z;
 				_sumX[d] += face.x; _sumY[d] += face.y; _sumZ[d] += face.z;
 			}
+			Advance( end );
+			left -= Math.Max( 1, end - first );
 		}
+		if ( _call < _callFirst.Count ) return false;
+
 		_indices = null;
 		_isPart = null;
 		_callFirst = null;
 		_callEnd = null;
+		return true;
 	}
 
 	// The skin kept: facing out of the part, evenly thinned, filed in the grid

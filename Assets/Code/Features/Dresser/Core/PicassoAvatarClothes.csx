@@ -173,11 +173,11 @@ public sealed class PicassoAvatarClothes
 		return dropped;
 	}
 
-	/// <summary>Whether <paramref name="cosmetic"/> was moved, turned, sized, coloured or painted.</summary>
+	/// <summary>Whether <paramref name="cosmetic"/> was moved, turned, sized, placed freely, coloured or painted.</summary>
 	public static bool IsEdited( PicassoCosmetic cosmetic )
 	{
 		if ( cosmetic.Forward != 0f || cosmetic.Left != 0f || cosmetic.Up != 0f ) return true;
-		if ( cosmetic.Pitch != 0f || cosmetic.Yaw != 0f || cosmetic.Roll != 0f || cosmetic.Scale != 1f ) return true;
+		if ( cosmetic.Pitch != 0f || cosmetic.Yaw != 0f || cosmetic.Roll != 0f || cosmetic.Scale != 1f || cosmetic.Free ) return true;
 		if ( cosmetic.Paint is not null && cosmetic.Paint.IsSet() ) return true;
 		if ( cosmetic.Parts is not null && cosmetic.Parts.Count > 0 ) return true;
 		return !string.IsNullOrEmpty( cosmetic.PaintCode );

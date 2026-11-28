@@ -1005,6 +1005,21 @@ public sealed class PicassoMenu : PanelComponent
 			if ( DresserOpen ) _dresser.EditCosmetic( index, false );
 		};
 		menu.Add( "edit", "Move, turn, size", "G", true, "", edit );
+		var free = index >= 0 && index < dresser.Cosmetics.Worn.Count && dresser.Cosmetics.Worn[index].Free;
+		System.Action placement = () =>
+		{
+			// Undo puts its settings back exactly (switching back would keep where it shows, not what it was set to)
+			var was = Json.Serialize( dresser.Cosmetics.Worn[index] );
+			if ( !dresser.SetFree( index, !free ) ) return;
+			System.Action undo = () =>
+			{
+				if ( index >= dresser.Cosmetics.Worn.Count ) return;
+				dresser.Cosmetics.Worn[index] = Json.Deserialize<PicassoCosmetic>( was );
+				dresser.Save();
+			};
+			PicassoToasts.Show( Panel, free ? "Auto-fit again" : "Placed freely: auto-fit no longer moves it", "info", "Undo", undo );
+		};
+		menu.Add( free ? "pin" : "unlock", free ? "Auto-fit" : "Free placement", "F", dresser.CanPlaceFreely( index ), "Clothes that bend with the body have no auto-fit to turn off", placement );
 		System.Action colour = () =>
 		{
 			_toolbar.PickSection( "dresser" );

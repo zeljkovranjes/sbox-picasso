@@ -10,12 +10,15 @@ Effects on any rig - effects find the head, neck, chest, hips, elbows, hands, kn
 Wings - every wing preset sits 2 inches further back and lower, between the shoulder blades, clear of vests and shirts
 ### Added
 Ban from the card - the host gets a ban icon at the top right of each card in the Models window: Ban on this server (Undo in its toast), or Allow on this server once banned; the card says "Banned on this server"
+Free placement - a hat, glasses, hair, a beard or a necklace you are adjusting in the Dresser can leave auto-fit: pick Free under Placement in the worn bar, press F, or right-click it (Free placement); it stays exactly where it showed and then where you put it, at any size from 0.2 to 4 and up to 24 inches off its joint, and others see it the same; Auto-fit takes it back with your changes on top, pushed out of the skin only where it sinks
 ### Fixed
 Publishing - only the names, descriptions and code inside an item are checked for bad words, so paint and pictures stored inside it no longer block publishing with "a name or text inside it contains a word that isn't allowed"
 Painting clothes - a second stroke on clothes already painted (shirts, vests, trousers) now lands; strokes on clothes show while you paint, not only after you let go
 Painting the body - a finished stroke no longer looks over the whole picture to see if any paint is left (only the eraser can take it all away), which could run past the frame's script limit
 Dresser colour panel - its content sits as far from the right edge as from the left
 Painting big models - on a dense model (a tiger, most animals and many workshop characters) Paint now gets the body ready a share a frame: binding its triangles, drawing each skin's part map and the shade round an isolated part; before, it ran past the frame's script limit ("PicassoBodyPaintSystem: Instruction limit exceeded") every frame and could never paint; saving also waits for any redraw after an undo to finish
+Paint on the face and on other bodies - paint now shows on a face that has a Customize finish (and on a plain face: strokes landed but never showed), and on bodies other than the citizen (the tiger and other animals, workshop and mounted characters): it used to be put on by the materials' skin and face tags, which a second copy of the body ignores; the body's copies now show the face's paint on the head and the skin's on the rest by body group
+Dresser picker - opening a part's picker (or turning its page) no longer runs past the script limit ("Instruction limit exceeded" on the click): the cards' turning 3D previews are made one a frame, each card filling in as its preview arrives; fitting cosmetics to a dense body (the tiger and other animals) also reads its skin a share a frame
 
 ## 2026-11-27
 Title: First Canvas

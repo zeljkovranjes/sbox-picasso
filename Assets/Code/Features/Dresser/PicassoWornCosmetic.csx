@@ -132,14 +132,46 @@ public sealed class PicassoWornCosmetic
 	float _foundYaw;
 	float _foundRoll;
 	float _foundScale;
+	bool _foundFree;
 
 	public bool Pinned => Bone != "";
+
+	/// <summary>Whether it is where it shows: fitted, or placed freely (which waits for no fit).</summary>
+	public bool Placed => Fitted || (Cosmetic is not null && Cosmetic.Free);
+
+	/// <summary>
+	/// Switches <paramref name="c"/> (the cosmetic it wears) between auto-fit and free placement, keeping it where it
+	/// shows now: turned free, auto-fit's carry, swell and push go into your move and its size into yours (each
+	/// direction's stretch gives way to the item's own shape); back to auto-fit, your move and size count on top of the
+	/// fit again, and auto-fit pushes it out of the skin where it sinks. Before a fit, only the flag changes.
+	/// </summary>
+	public void SetFree( PicassoCosmetic c, bool free )
+	{
+		if ( c.Free == free ) return;
+		if ( Fitted && free )
+		{
+			var moved = new Vector3( c.Forward, c.Left, c.Up );
+			var at = SwellAbout + (moved + Base - SwellAbout) * Swell + (Fit - Base);
+			c.Forward = at.x;
+			c.Left = at.y;
+			c.Up = at.z;
+			c.Scale *= FitScale * Swell;
+		}
+		else if ( Fitted )
+		{
+			c.Forward -= Base.x;
+			c.Left -= Base.y;
+			c.Up -= Base.z;
+			if ( FitScale > 0f ) c.Scale /= FitScale;
+		}
+		c.Free = free;
+	}
 
 	/// <summary>Whether the fit was found for the cosmetic's settings now.</summary>
 	public bool FitIsCurrent()
 	{
 		var c = Cosmetic;
-		return _foundForward == c.Forward && _foundLeft == c.Left && _foundUp == c.Up && _foundPitch == c.Pitch && _foundYaw == c.Yaw && _foundRoll == c.Roll && _foundScale == c.Scale;
+		return _foundForward == c.Forward && _foundLeft == c.Left && _foundUp == c.Up && _foundPitch == c.Pitch && _foundYaw == c.Yaw && _foundRoll == c.Roll && _foundScale == c.Scale && _foundFree == c.Free;
 	}
 
 	/// <summary>Notes the settings the fit was just found for.</summary>
@@ -153,6 +185,7 @@ public sealed class PicassoWornCosmetic
 		_foundYaw = c.Yaw;
 		_foundRoll = c.Roll;
 		_foundScale = c.Scale;
+		_foundFree = c.Free;
 	}
 
 	/// <summary>Forgets the settings the fit was found for: it is found again next frame.</summary>

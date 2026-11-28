@@ -74,6 +74,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindMethod, Cosmetics, ".Avatar", "Avatar", "shirt.Avatar()",
 			"Marks a cosmetic as one of your s&box avatar's own items, which the game puts on you: edited like any other, and taken off with Avatar.TakeOff. Avatar items don't count against the cap.",
 			"var shirt = Wear( \"models/citizen_clothes/shirt/chef_shirt/chef_shirt.clothing\" ).Avatar();\nshirt.Colour( Finish.Clay, \"#295fc4\", 1 );" );
+		Add( PicassoFxDoc.KindMethod, Cosmetics, ".Free", "Free", "hat.Free()",
+			"Places a pinned cosmetic freely: exactly where its .Move, .Turn and .Size put it on its joint, at the shape it was made. Auto-fit no longer moves it, sizes it to your body or keeps it out of the skin.",
+			"var hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" ).Free();\nhat.Move( 0, 0, 1.5 );" );
 		Add( PicassoFxDoc.KindFunction, Cosmetics, "Avatar.TakeOff", "TakeOff", "Avatar.TakeOff( item );",
 			"Takes off one of your s&box avatar's own items (its clothing path): it stays off every time the game dresses you, until you wear it again.",
 			"Avatar.TakeOff( \"models/citizen_clothes/shoes/trainers/trainers.clothing\" );" );

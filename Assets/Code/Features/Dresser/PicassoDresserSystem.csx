@@ -391,6 +391,37 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	}
 
 	/// <summary>
+	/// Whether the cosmetic at <paramref name="index"/> can be placed freely: one pinned to a joint (hats, glasses,
+	/// hair, necklaces …). Clothes that bend with the body have no auto-fit to turn off.
+	/// </summary>
+	public bool CanPlaceFreely( int index )
+	{
+		if ( index < 0 || index >= Cosmetics.Worn.Count ) return false;
+		var on = _tryOn is null ? _rack.At( index ) : null;
+		if ( on is not null && on.Item is not null && on.Built == (Cosmetics.Worn[index].Item ?? "") ) return on.Pinned;
+		var item = Catalog.Resolve( Cosmetics.Worn[index].Item );
+		return item is not null && item.Pinned;
+	}
+
+	/// <summary>
+	/// Places the cosmetic at <paramref name="index"/> freely (<paramref name="free"/>) or by auto-fit again, keeping
+	/// it where it shows (see <see cref="PicassoWornCosmetic.SetFree"/>), and saves; false when there is no such
+	/// cosmetic or it can't be placed freely.
+	/// </summary>
+	public bool SetFree( int index, bool free )
+	{
+		if ( !CanPlaceFreely( index ) ) return false;
+		var cosmetic = Cosmetics.Worn[index];
+		if ( cosmetic.Free == free ) return true;
+		// Converted by the rack's item only when it was built for this cosmetic (else the flag alone changes)
+		var on = _tryOn is null ? _rack.At( index ) : null;
+		if ( on is not null && on.Built == (cosmetic.Item ?? "") ) on.SetFree( cosmetic, free );
+		else cosmetic.Free = free;
+		Save();
+		return true;
+	}
+
+	/// <summary>
 	/// Writes what you wear to your local data, for the character it is on; the same as last read or written isn't
 	/// written again (switching away from a character you didn't change leaves its file as it was).
 	/// </summary>

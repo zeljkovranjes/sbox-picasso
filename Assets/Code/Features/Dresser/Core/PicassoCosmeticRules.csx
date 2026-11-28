@@ -134,5 +134,23 @@ public sealed class PicassoCosmeticRules
 		worn.Scale = Math.Clamp( float.IsFinite( worn.Scale ) ? worn.Scale : 1f, LeastScale, MaxScale( partSize, itemSize, fitScale ) );
 	}
 
+	// Free placement's limits, the same for every part: moved at most this many inches along each axis, sized within
+	// this band of the size it was made
+	const float FreeReach = 24f;
+	const float FreeLeastScale = 0.2f;
+	const float FreeMostScale = 4f;
+
+	/// <summary>Puts <paramref name="worn"/>, placed freely, within sane limits (not tied to the part), in place.</summary>
+	public void BoundFree( PicassoCosmetic worn )
+	{
+		worn.Forward = Finite( Math.Clamp( worn.Forward, -FreeReach, FreeReach ) );
+		worn.Left = Finite( Math.Clamp( worn.Left, -FreeReach, FreeReach ) );
+		worn.Up = Finite( Math.Clamp( worn.Up, -FreeReach, FreeReach ) );
+		worn.Pitch = Finite( Math.Clamp( worn.Pitch, -MostTurn, MostTurn ) );
+		worn.Yaw = Finite( Math.Clamp( worn.Yaw, -MostTurn, MostTurn ) );
+		worn.Roll = Finite( Math.Clamp( worn.Roll, -MostTurn, MostTurn ) );
+		worn.Scale = Math.Clamp( float.IsFinite( worn.Scale ) ? worn.Scale : 1f, FreeLeastScale, FreeMostScale );
+	}
+
 	static float Finite( float value ) => float.IsFinite( value ) ? value : 0f;
 }

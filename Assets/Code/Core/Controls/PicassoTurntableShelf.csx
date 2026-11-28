@@ -24,6 +24,20 @@ public sealed class PicassoTurntableShelf
 		}
 	}
 
+	/// <summary>
+	/// Whether <see cref="Take"/> for <paramref name="key"/> and <paramref name="model"/> costs nothing: its preview is
+	/// kept (or its model is known not to load). A new preview is a scene of its own, whose making runs every game
+	/// system's constructor in the caller's script budget: make new ones a few a frame.
+	/// </summary>
+	public bool Has( string key, string model )
+	{
+		if ( string.IsNullOrEmpty( model ) ) return true;
+		var at = key + "|" + model;
+		if ( !_kept.ContainsKey( at ) ) return false;
+		var kept = _kept[at];
+		return kept is null || kept.IsValid();
+	}
+
 	/// <summary>The preview for <paramref name="key"/> showing <paramref name="model"/> ("" for none: null).</summary>
 	public PicassoTurntable Take( string key, string model )
 	{

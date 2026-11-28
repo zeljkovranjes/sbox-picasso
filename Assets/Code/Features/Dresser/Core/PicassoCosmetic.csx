@@ -16,6 +16,13 @@ public sealed class PicassoCosmetic
 	/// </summary>
 	public bool Avatar { get; set; }
 
+	/// <summary>
+	/// Free placement (pinned items only): placed exactly by its joint and your move, turn and size, with none of
+	/// auto-fit (no carrying onto your body, no swelling, no push out of the skin, no limits tied to the part; see
+	/// <see cref="PicassoCosmeticRules.BoundFree"/>). False (older saves too): auto-fitted, your settings on top.
+	/// </summary>
+	public bool Free { get; set; }
+
 	/// <summary>How far it is moved from where it was made to sit, in inches along the joint's rest directions.</summary>
 	public float Forward { get; set; }
 	public float Left { get; set; }

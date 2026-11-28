@@ -250,7 +250,7 @@ public sealed class PicassoAppearanceReader
 		{
 			Next();
 			var member = Next();
-			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part, Paint, Motion or Avatar" );
+			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part, Paint, Motion, Avatar or Free" );
 			var args = Arguments();
 			if ( member.Is( "Motion" ) ) Motion( member, args );
 			else
@@ -320,6 +320,11 @@ public sealed class PicassoAppearanceReader
 				Count( member, args, 0, ".Avatar()" );
 				cosmetic.Avatar = true;
 				return;
+			case "Free":
+				// Placed freely: auto-fit no longer moves it (pinned items)
+				Count( member, args, 0, ".Free()" );
+				cosmetic.Free = true;
+				return;
 			case "Paint":
 			{
 				var stroke = Stroke( member, args );
@@ -334,7 +339,7 @@ public sealed class PicassoAppearanceReader
 			}
 		}
 
-		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour, Part, Paint, Original or Avatar" );
+		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour, Part, Paint, Original, Avatar or Free" );
 	}
 
 	// Avatar.TakeOff( item ): one of your s&box avatar's own items taken off

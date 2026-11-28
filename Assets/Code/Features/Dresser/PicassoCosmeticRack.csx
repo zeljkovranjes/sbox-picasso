@@ -5,7 +5,9 @@
 ///   Model Selector places them: lined up with the joint as they were made round it, carried from the citizen onto your
 ///   body by auto-fit when they were made for the citizen, then moved, turned and sized by you within the bounds of
 ///   that part of your body (see <see cref="PicassoCosmeticRules.Bound"/>), and pushed back out of it whenever that
-///   would sink them deeper than they were made to sit (see <see cref="PicassoCosmeticFit"/>).
+///   would sink them deeper than they were made to sit (see <see cref="PicassoCosmeticFit"/>). One placed freely
+///   (<see cref="PicassoCosmetic.Free"/>) skips all of auto-fit: its joint and your settings alone, within
+///   <see cref="PicassoCosmeticRules.BoundFree"/>.
 /// Each item is a local object under the body it dresses, tagged as clothing (hidden with clothing; head items hidden in
 /// first person), so it follows the character everywhere. One rack dresses your body, and one each other player's
 /// (their cosmetics heard over the network, see <see cref="PicassoAppearanceSystem"/>). The picked one is outlined.
@@ -131,19 +133,35 @@ public sealed class PicassoCosmeticRack
 			else if ( on.Item is null && worn[i].Avatar && _catalog.Resolve( worn[i].Item ) is not null ) on = BuildAgain( i, worn[i] );
 			if ( on.Object is null || !on.Object.IsValid() ) continue;
 
-			if ( on.Pinned && !on.Fitted )
+			// Placed freely: shown at once, no fit waited for; your own items are still fitted in the background, so
+			// turning auto-fit back on keeps them where they are
+			var free = on.Pinned && worn[i].Free;
+			if ( on.Pinned && !on.Fitted && !free )
 			{
 				if ( busy ) continue;
 				busy = true;
 				FitStep( on );
 				continue;
 			}
+			if ( free && !on.Fitted && !busy && Player is null )
+			{
+				busy = true;
+				FitStep( on );
+			}
 
 			if ( !Skin( on ) ) Colour( on );
 			Strokes( on );
 			if ( !on.Pinned ) continue;
 
-			if ( !on.FitIsCurrent() )
+			if ( free )
+			{
+				if ( !on.FitIsCurrent() )
+				{
+					_rules.BoundFree( on.Cosmetic );
+					on.FitFound();
+				}
+			}
+			else if ( !on.FitIsCurrent() )
 			{
 				if ( busy ) continue;
 				busy = true;
@@ -339,7 +357,7 @@ public sealed class PicassoCosmeticRack
 	public string PartAt( int index, Ray ray )
 	{
 		var on = At( index );
-		if ( on is null || !on.Pinned || !on.Fitted || on.Object is null || !on.Object.IsValid() || on.Model is null ) return "";
+		if ( on is null || !on.Pinned || !on.Placed || on.Object is null || !on.Object.IsValid() || on.Model is null ) return "";
 
 		var path = on.Model.ResourcePath ?? on.Item.Model;
 		if ( !_meshes.ContainsKey( path ) ) _meshes[path] = new PicassoCosmeticMesh( on.Model );
@@ -932,8 +950,8 @@ public sealed class PicassoCosmeticRack
 		on.FitLost();
 	}
 
-	// On its joint as it is posed now, as Refit found it (placed, swollen round its part's middle, pushed out); notes
-	// where it is for the gizmo
+	// On its joint as it is posed now, as Refit found it (placed, swollen round its part's middle, pushed out), or
+	// placed freely (your move, turn and size alone, at the shape it was made); notes where it is for the gizmo
 	void Place( PicassoWornCosmetic on )
 	{
 		var c = on.Cosmetic;
@@ -941,11 +959,15 @@ public sealed class PicassoCosmeticRack
 		var size = _body.WorldScale.x;
 		var heading = joint.Rotation * on.Rest.Rotation.Inverse;
 		var turned = heading * Rotation.From( c.Pitch, c.Yaw, c.Roll );
-		var scale = on.Stretch * (c.Scale * on.FitScale * size * on.Swell);
-		var pivot = joint.Position + heading * ((new Vector3( c.Forward, c.Left, c.Up ) + on.Base) * size);
-		var middle = joint.Position + heading * (on.SwellAbout * size);
-		var push = heading * ((on.Fit - on.Base) * size);
-		pivot = middle + (pivot - middle) * on.Swell + push;
+		var moved = new Vector3( c.Forward, c.Left, c.Up );
+		var scale = c.Free ? Vector3.One * (c.Scale * size) : on.Stretch * (c.Scale * on.FitScale * size * on.Swell);
+		var pivot = joint.Position + heading * ((c.Free ? moved : moved + on.Base) * size);
+		if ( !c.Free )
+		{
+			var middle = joint.Position + heading * (on.SwellAbout * size);
+			var push = heading * ((on.Fit - on.Base) * size);
+			pivot = middle + (pivot - middle) * on.Swell + push;
+		}
 		on.Object.WorldTransform = new Transform( pivot - turned * Times( on.Rest.Position, scale ), turned, scale );
 		on.Heading = heading;
 		on.Pivot = pivot;
