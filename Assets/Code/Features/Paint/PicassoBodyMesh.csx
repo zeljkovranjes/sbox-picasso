@@ -62,6 +62,10 @@ public sealed class PicassoBodyMesh
 	List<PicassoBodyMeshBucket> _candidates = new List<PicassoBodyMeshBucket>();
 	List<float> _entries = new List<float>();
 	List<int> _orders = new List<int>();
+	// Triangle tests every hit of a frame may spend between them (each about a hundred instructions, posing included)
+	const int TestsPerFrame = 40000;
+	int _testedFrame = -1;
+	int _tested;
 
 	// Triangles bucketed, or drawn into a mask or shade, per call: a dense model (an animal's fur in one piece) would
 	// otherwise run one frame past the script's instruction budget, every frame, and never finish
@@ -250,12 +254,20 @@ public sealed class PicassoBodyMesh
 			}
 		}
 
+		// Hits share a budget of triangle tests a frame (a dense model's fur piles thousands of triangles into a few
+		// buckets): past it the nearest hit found so far is the answer, or none, rather than the frame's script limit
+		if ( _testedFrame != _frame )
+		{
+			_testedFrame = _frame;
+			_tested = 0;
+		}
 		for ( int c = 0; c < _candidates.Count; c++ )
 		{
-			if ( _entries[c] > nearest ) break;
+			if ( _entries[c] > nearest || _tested >= TestsPerFrame ) break;
 
 			var bucket = _candidates[c];
 			var triangles = bucket.Triangles;
+			_tested += triangles.Count;
 			for ( int n = 0; n < triangles.Count; n++ )
 			{
 				var k = triangles[n];
