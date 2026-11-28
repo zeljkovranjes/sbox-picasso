@@ -15,6 +15,7 @@ Publishing - only the names, descriptions and code inside an item are checked fo
 Painting clothes - a second stroke on clothes already painted (shirts, vests, trousers) now lands; strokes on clothes show while you paint, not only after you let go
 Painting the body - a finished stroke no longer looks over the whole picture to see if any paint is left (only the eraser can take it all away), which could run past the frame's script limit
 Dresser colour panel - its content sits as far from the right edge as from the left
+Painting big models - on a dense model (a tiger, most animals and many workshop characters) Paint now gets the body ready a share a frame: binding its triangles, drawing each skin's part map and the shade round an isolated part; before, it ran past the frame's script limit ("PicassoBodyPaintSystem: Instruction limit exceeded") every frame and could never paint; saving also waits for any redraw after an undo to finish
 
 ## 2026-11-27
 Title: First Canvas

@@ -63,6 +63,20 @@ public sealed class PicassoBodyMesh
 	List<float> _entries = new List<float>();
 	List<int> _orders = new List<int>();
 
+	// Triangles bucketed, or drawn into a mask or shade, per call: a dense model (an animal's fur in one piece) would
+	// otherwise run one frame past the script's instruction budget, every frame, and never finish
+	const int TrianglesPerStep = 1500;
+	// The piece being bucketed, its stage (0 triangles into cells, 1 each bucket's sphere, 2 the bones' spheres) and
+	// where that stage is
+	PicassoBodyMeshPiece _bucketing;
+	int _bucketStage;
+	int _bucketAt;
+	Dictionary<int, PicassoBodyMeshBucket> _byCell = new Dictionary<int, PicassoBodyMeshBucket>();
+	// The part mask and the shade being drawn: what, and how far each has got
+	PicassoBodyMeshDraw _partsDraw = new PicassoBodyMeshDraw();
+	PicassoBodyMeshDraw _shadeDraw = new PicassoBodyMeshDraw();
+	Vector2[] _drawPoints = new Vector2[3];
+
 	/// <summary>The model read, by path ("" for none).</summary>
 	public string Path => _path;
 
@@ -80,6 +94,9 @@ public sealed class PicassoBodyMesh
 		_path = path;
 		_pieces.Clear();
 		_binding = null;
+		_bucketing = null;
+		_partsDraw.Key = "";
+		_shadeDraw.Key = "";
 		_usable = false;
 		if ( path == "" ) return;
 
@@ -137,7 +154,8 @@ public sealed class PicassoBodyMesh
 			}
 
 			if ( _nextVertex < end ) return false;
-			Bucket( _binding );
+			// Its triangles into buckets, a share a call; the piece stays this one until that is done too
+			if ( !BucketStep( _binding ) ) return false;
 			_binding.Ready = true;
 			_binding = null;
 		}
@@ -282,56 +300,77 @@ public sealed class PicassoBodyMesh
 	/// Draws which part each texel of <paramref name="layer"/> belongs to into <paramref name="mask"/> (its red channel:
 	/// the part's number, 0 where no triangle lies): every triangle's rim a texel wide first, so the texture's filtering
 	/// at a seam still finds the part's own paint, then the triangles themselves over the rims. Texture coordinates out
-	/// of 0..1 wrap round, as the texture does.
+	/// of 0..1 wrap round, as the texture does. A share a call (<see cref="TrianglesPerStep"/>): call again with the same
+	/// layer and bitmap until it returns true.
 	/// </summary>
-	public void DrawParts( string layer, Bitmap mask )
+	public bool DrawParts( string layer, Bitmap mask ) => Draw( _partsDraw, layer, layer, 2, -1, mask, Color.Transparent );
+
+	/// <summary>
+	/// Draws <paramref name="shade"/> over every texel of <paramref name="layer"/> whose part isn't
+	/// <paramref name="keep"/> (the parts left out while one is isolated), clear elsewhere. A share a call, as
+	/// <see cref="DrawParts"/>; true once done.
+	/// </summary>
+	public bool DrawShade( string layer, int keep, Bitmap picture, Color shade ) => Draw( _shadeDraw, layer + "#" + keep, layer, 1, keep, picture, shade );
+
+	// Carries a drawing over layer's triangles on from where it got: two passes (rims, then fills, each in its part's
+	// colour) for a mask, one (the shade, past the part kept) for a shade; true once every triangle is drawn
+	bool Draw( PicassoBodyMeshDraw draw, string key, string layer, int passes, int keep, Bitmap picture, Color shade )
 	{
-		var size = (float)mask.Width;
-		var points = new Vector2[3];
-		mask.SetAntialias( false );
-
-		for ( int pass = 0; pass < 2; pass++ )
+		if ( draw.Key != key ) draw.Start( key );
+		var size = (float)picture.Width;
+		picture.SetAntialias( false );
+		var shading = passes == 1;
+		if ( shading )
 		{
-			var drawing = -1;
-			foreach ( var piece in _pieces )
+			picture.SetPen( Color.Transparent, 0f );
+			picture.SetFill( shade );
+		}
+		var budget = TrianglesPerStep;
+		var drawing = -1;
+		while ( draw.Pass < passes )
+		{
+			while ( draw.Piece < _pieces.Count )
 			{
-				if ( piece.Layer != layer || !piece.Ready ) continue;
-
-				var end = piece.IndexStart + piece.IndexCount;
-				for ( int k = piece.IndexStart; k < end; k += 3 )
+				var piece = _pieces[draw.Piece];
+				if ( piece.Layer != layer || !piece.Ready )
 				{
+					draw.Piece++;
+					draw.At = -1;
+					continue;
+				}
+				if ( draw.At < 0 ) draw.At = piece.IndexStart;
+				var end = piece.IndexStart + piece.IndexCount;
+				while ( draw.At < end )
+				{
+					if ( budget <= 0 ) return false;
+					budget--;
+					var k = draw.At;
+					draw.At += 3;
 					var part = _trianglePart[k / 3];
+					if ( shading )
+					{
+						if ( part != keep ) DrawWrapped( picture, k, size, _drawPoints );
+						continue;
+					}
 					if ( part != drawing )
 					{
 						drawing = part;
 						var colour = new Color( part / 255f, 0f, 0f, 1f );
-						if ( pass == 0 ) mask.SetPen( colour, 2f );
-						else mask.SetFill( colour );
+						if ( draw.Pass == 0 ) picture.SetPen( colour, 2f );
+						else picture.SetFill( colour );
 					}
-					DrawWrapped( mask, k, size, points );
+					DrawWrapped( picture, k, size, _drawPoints );
 				}
+				draw.Piece++;
+				draw.At = -1;
 			}
+			draw.Pass++;
+			draw.Piece = 0;
+			draw.At = -1;
+			drawing = -1;
 		}
-	}
-
-	/// <summary>
-	/// Draws <paramref name="shade"/> over every texel of <paramref name="layer"/> whose part isn't
-	/// <paramref name="keep"/> (the parts left out while one is isolated), clear elsewhere.
-	/// </summary>
-	public void DrawShade( string layer, int keep, Bitmap picture, Color shade )
-	{
-		var size = (float)picture.Width;
-		var points = new Vector2[3];
-		picture.SetAntialias( false );
-		picture.SetPen( Color.Transparent, 0f );
-		picture.SetFill( shade );
-		foreach ( var piece in _pieces )
-		{
-			if ( piece.Layer != layer || !piece.Ready ) continue;
-			var end = piece.IndexStart + piece.IndexCount;
-			for ( int k = piece.IndexStart; k < end; k += 3 )
-				if ( _trianglePart[k / 3] != keep ) DrawWrapped( picture, k, size, points );
-		}
+		draw.Key = "";
+		return true;
 	}
 
 	void ReadPieces( Model model )
@@ -461,49 +500,76 @@ public sealed class PicassoBodyMesh
 	}
 
 	// Sorts a bound piece's triangles into buckets by the bone of their first vertex and the cube of that bone's bind
-	// space their middle is in, each round a sphere, and gives each triangle its part
-	void Bucket( PicassoBodyMeshPiece piece )
+	// space their middle is in, each round a sphere, and gives each triangle its part: about TrianglesPerStep triangles'
+	// worth a call, carried on from where the last call got; true once the piece is done
+	bool BucketStep( PicassoBodyMeshPiece piece )
 	{
-		piece.Buckets.Clear();
-		var byCell = new Dictionary<int, PicassoBodyMeshBucket>();
-		var end = piece.IndexStart + piece.IndexCount;
-		for ( int k = piece.IndexStart; k < end; k += 3 )
+		if ( _bucketing != piece )
 		{
-			var bone = _vertexBone[(int)_indices[k]] - 1;
-			_trianglePart[k / 3] = _parts.Of( piece.GroupPart, _bonePart[bone] );
-
-			var middle = (_vertices[(int)_indices[k]].Position + _vertices[(int)_indices[k + 1]].Position + _vertices[(int)_indices[k + 2]].Position) / 3f;
-			var key = bone * CellsPerAxis * CellsPerAxis * CellsPerAxis + Cell( _bind[bone].PointToLocal( middle ) );
-			if ( !byCell.ContainsKey( key ) )
+			_bucketing = piece;
+			_bucketStage = 0;
+			_bucketAt = piece.IndexStart;
+			piece.Buckets.Clear();
+			_byCell.Clear();
+		}
+		var budget = TrianglesPerStep;
+		var end = piece.IndexStart + piece.IndexCount;
+		if ( _bucketStage == 0 )
+		{
+			while ( _bucketAt < end && budget > 0 )
 			{
-				var made = new PicassoBodyMeshBucket();
-				made.Bone = bone;
-				made.Piece = piece;
-				byCell[key] = made;
-				piece.Buckets.Add( made );
+				var k = _bucketAt;
+				_bucketAt += 3;
+				budget--;
+				var bone = _vertexBone[(int)_indices[k]] - 1;
+				_trianglePart[k / 3] = _parts.Of( piece.GroupPart, _bonePart[bone] );
+
+				var middle = (_vertices[(int)_indices[k]].Position + _vertices[(int)_indices[k + 1]].Position + _vertices[(int)_indices[k + 2]].Position) / 3f;
+				var key = bone * CellsPerAxis * CellsPerAxis * CellsPerAxis + Cell( _bind[bone].PointToLocal( middle ) );
+				if ( !_byCell.ContainsKey( key ) )
+				{
+					var made = new PicassoBodyMeshBucket();
+					made.Bone = bone;
+					made.Piece = piece;
+					_byCell[key] = made;
+					piece.Buckets.Add( made );
+				}
+				_byCell[key].Triangles.Add( k );
 			}
-			byCell[key].Triangles.Add( k );
+			if ( _bucketAt < end ) return false;
+			_bucketStage = 1;
+			_bucketAt = 0;
+			_byCell.Clear();
 		}
 
-		foreach ( var bucket in piece.Buckets )
+		if ( _bucketStage == 1 )
 		{
-			var bind = _bind[bucket.Bone];
-			var sum = Vector3.Zero;
-			foreach ( var k in bucket.Triangles ) sum += bind.PointToLocal( _vertices[(int)_indices[k]].Position );
-			var centre = sum / bucket.Triangles.Count;
-
-			var reach = 0f;
-			foreach ( var k in bucket.Triangles )
+			// Each bucket's sphere costs about four times its triangles
+			while ( _bucketAt < piece.Buckets.Count && budget > 0 )
 			{
-				for ( int corner = 0; corner < 3; corner++ )
-				{
-					var distance = (bind.PointToLocal( _vertices[(int)_indices[k + corner]].Position ) - centre).Length;
-					if ( distance > reach ) reach = distance;
-				}
-			}
+				var bucket = piece.Buckets[_bucketAt];
+				_bucketAt++;
+				budget -= bucket.Triangles.Count * 4;
+				var bind = _bind[bucket.Bone];
+				var sum = Vector3.Zero;
+				foreach ( var k in bucket.Triangles ) sum += bind.PointToLocal( _vertices[(int)_indices[k]].Position );
+				var centre = sum / bucket.Triangles.Count;
 
-			bucket.Centre = centre;
-			bucket.Radius = reach + BucketMargin;
+				var reach = 0f;
+				foreach ( var k in bucket.Triangles )
+				{
+					for ( int corner = 0; corner < 3; corner++ )
+					{
+						var distance = (bind.PointToLocal( _vertices[(int)_indices[k + corner]].Position ) - centre).Length;
+						if ( distance > reach ) reach = distance;
+					}
+				}
+
+				bucket.Centre = centre;
+				bucket.Radius = reach + BucketMargin;
+			}
+			if ( _bucketAt < piece.Buckets.Count ) return false;
+			_bucketStage = 2;
 		}
 
 		// The buckets again by bone, each bone's in a sphere round all of their spheres (centred on their middle)
@@ -532,6 +598,8 @@ public sealed class PicassoBodyMesh
 			boneGroup.Centre = centre;
 			boneGroup.Radius = reach + BoneGroupSlack;
 		}
+		_bucketing = null;
+		return true;
 	}
 
 	// A point's cube, numbered, in a bone's space: CellsPerAxis cubes along each axis, centred on the bone

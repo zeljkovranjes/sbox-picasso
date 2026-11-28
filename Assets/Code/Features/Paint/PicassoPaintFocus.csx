@@ -41,6 +41,9 @@ public sealed class PicassoPaintFocus
 	PicassoPaintOverlay _bodyShade = new PicassoPaintOverlay();
 	List<ModelRenderer> _dimmed = new List<ModelRenderer>();
 	Dictionary<string, Material> _bodyShades = new Dictionary<string, Material>();
+	// The body shade being drawn, a share a frame (its key, "" for none) and its picture
+	string _bodyShadeDrawing = "";
+	Bitmap _bodyShadePicture;
 
 	public PicassoPaintFocus( Scene scene )
 	{
@@ -241,22 +244,33 @@ public sealed class PicassoPaintFocus
 			_bodyShade.Hide();
 			return;
 		}
+		// One shade is drawn at a time, a share a frame: the skin's, then the face's; each shows once it is done
+		var part = isolated.BodyPart;
 		var skin = paint.SkinLayerShown;
 		var face = paint.FaceLayerShown;
-		_bodyShade.Show( body, skin + "#" + isolated.BodyPart, BodyShade( paint, skin, isolated.BodyPart ), face + "#" + isolated.BodyPart, BodyShade( paint, face, isolated.BodyPart ), true );
+		var skinShade = BodyShade( paint, skin, part );
+		var faceShade = skin == "" || skinShade is not null ? BodyShade( paint, face, part ) : null;
+		_bodyShade.Show( body, skinShade is null ? "" : skin + "#" + part, skinShade, faceShade is null ? "" : face + "#" + part, faceShade, true );
 	}
 
-	// A layer's shade over every part but keep, drawn once per layer and part
+	// A layer's shade over every part but keep, drawn once per layer and part, a share a frame: null until it is done
 	Material BodyShade( PicassoBodyPaintSystem paint, string layer, int keep )
 	{
 		if ( layer == "" ) return null;
 		var key = layer + "#" + keep;
 		if ( _bodyShades.ContainsKey( key ) ) return _bodyShades[key];
-		var picture = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
-		picture.Clear( Color.Transparent );
-		paint.DrawShade( layer, keep, picture, ShadeColour() );
-		var made = PicassoPaintLayer.Translucent( picture.ToTexture( false ) );
-		picture.Dispose();
+		if ( _bodyShadeDrawing != key || _bodyShadePicture is null )
+		{
+			if ( _bodyShadePicture is not null ) _bodyShadePicture.Dispose();
+			_bodyShadePicture = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
+			_bodyShadePicture.Clear( Color.Transparent );
+			_bodyShadeDrawing = key;
+		}
+		if ( !paint.DrawShade( layer, keep, _bodyShadePicture, ShadeColour() ) ) return null;
+		var made = PicassoPaintLayer.Translucent( _bodyShadePicture.ToTexture( false ) );
+		_bodyShadePicture.Dispose();
+		_bodyShadePicture = null;
+		_bodyShadeDrawing = "";
 		_bodyShades[key] = made;
 		return made;
 	}

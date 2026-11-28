@@ -145,8 +145,12 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public string SkinLayerShown => _ready ? _mesh.LayerShown( SkinTarget, _shown ) : "";
 	public string FaceLayerShown => _ready ? _mesh.LayerShown( FaceTarget, _shown ) : "";
 
-	/// <summary>Draws <paramref name="shade"/> over every texel of <paramref name="layer"/> outside body part <paramref name="keep"/>.</summary>
-	public void DrawShade( string layer, int keep, Bitmap picture, Color shade ) => _mesh.DrawShade( layer, keep, picture, shade );
+	/// <summary>Draws a layer's shade past part <paramref name="keep"/> into <paramref name="picture"/>, a share a call; true once done (see <see cref="PicassoBodyMesh.DrawShade"/>).</summary>
+	public bool DrawShade( string layer, int keep, Bitmap picture, Color shade ) => _mesh.DrawShade( layer, keep, picture, shade );
+
+	// The part mask being drawn, a share a frame, and its layer ("" for none)
+	Bitmap _maskPicture;
+	string _maskLayer = "";
 
 	void Update()
 	{
@@ -180,8 +184,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var path = body.Model.ResourcePath ?? "";
 		if ( path != _loadedFor ) Load( path );
 
-		// Saved before anything else: clearing the last paint with the page closed returns below
-		if ( _unsaved && RealTime.Now - _changedAt >= SaveDelaySeconds ) Save();
+		// Saved before anything else, once no layer is being drawn again (saving one mid-way would finish it in this frame)
+		if ( _unsaved && RealTime.Now - _changedAt >= SaveDelaySeconds && !Redrawing() ) Save();
 
 		if ( _tryOn is not null )
 		{
@@ -1084,6 +1088,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_loadedFor = path;
 		Changes++;
 		_layers.Clear();
+		DropMask();
 		DropBodySteps();
 		_stroking = false;
 		_pressed = false;
@@ -1174,6 +1179,13 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return false;
 	}
 
+	bool Redrawing()
+	{
+		foreach ( var layer in _layers.Values )
+			if ( layer.Busy ) return true;
+		return false;
+	}
+
 	PicassoPaintLayer Painted( string key )
 	{
 		var layer = Layer( key );
@@ -1186,7 +1198,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return _layers[key];
 	}
 
-	// Draws the part mask of one shown layer a frame, once its pieces are bound; true when every shown layer has one
+	// Draws the part mask of one shown layer, a share a frame, once its pieces are bound; true when every shown layer
+	// has one
 	bool Masked()
 	{
 		foreach ( var piece in _mesh.Pieces )
@@ -1197,14 +1210,26 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			if ( layer.HasMask ) continue;
 			if ( !_mesh.LayerReady( piece.Layer ) ) return false;
 
-			var parts = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
-			parts.Clear( Color.Transparent );
-			_mesh.DrawParts( piece.Layer, parts );
-			layer.SetMask( parts );
-			parts.Dispose();
+			if ( _maskLayer != piece.Layer || _maskPicture is null )
+			{
+				DropMask();
+				_maskPicture = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
+				_maskPicture.Clear( Color.Transparent );
+				_maskLayer = piece.Layer;
+			}
+			if ( !_mesh.DrawParts( piece.Layer, _maskPicture ) ) return false;
+			layer.SetMask( _maskPicture );
+			DropMask();
 			return false;
 		}
 		return true;
+	}
+
+	void DropMask()
+	{
+		if ( _maskPicture is not null ) _maskPicture.Dispose();
+		_maskPicture = null;
+		_maskLayer = "";
 	}
 
 	float DabTexels( PicassoPaintHit hit ) => Math.Clamp( Brush.Radius() * hit.UvPerInch * PicassoPaintLayer.Size, MinDabTexels, MaxDabTexels );
