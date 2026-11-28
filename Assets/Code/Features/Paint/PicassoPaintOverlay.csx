@@ -1,10 +1,15 @@
 /// <summary>
 /// Shows paint on a character (yours, or another player's from their paint heard over the network): every renderer
 /// that draws the body's skin (the body; Customize's piece copies, which share its model; clothing that brings its own
-/// skin, like the citizen's underpants with the legs) gets a copy of itself, bone-merged onto it, whose "skin" and
-/// "face" materials are the paint layers' translucent ones. The copy lies exactly on what it copies, so the paint shows
-/// over whatever colour or finish Customize gave the skin, and keeps showing however Customize changes it. The copies
-/// are local objects (not networked), with no shadows.
+/// skin, like the citizen's underpants with the legs) gets copies of itself, bone-merged onto it, wearing the paint
+/// layers' translucent materials. A copy lies exactly on what it copies, so the paint shows over whatever colour or
+/// finish Customize gave the skin, and keeps showing however Customize changes it. The copies are local objects (not
+/// networked), with no shadows.
+/// - The body's own model: overrides by material tag ("skin", "face") don't take on a second renderer of it, so each
+///   of its renderers gets two copies that wear a layer as their whole material: one showing every body group but the
+///   head (the skin's paint), one showing only the head (the face's). A body with no Head group (an animal, most
+///   workshop and mounted characters) gets the first only, over all of it, wearing the skin's paint (or the face's).
+/// - Clothing that brings skin: one copy, its "skin" and "face" materials overridden by tag (its cloth stays clear).
 /// </summary>
 public sealed class PicassoPaintOverlay
 {
@@ -13,12 +18,20 @@ public sealed class PicassoPaintOverlay
 	const string ClothingTag = "clothing";
 	const string SkinTarget = "skin";
 	const string FaceTarget = "face";
+	const string HeadGroup = "head";
 	// How often, in frames, it looks again for renderers to copy (a re-dress, a respawn, a Customize piece)
 	const int RescanFrames = 20;
+	// What a copy shows: both tagged layers (clothing), the skin's layer over all but the head, the face's on the head
+	const int Tagged = 0;
+	const int Skin = 1;
+	const int Face = 2;
 
 	List<SkinnedModelRenderer> _targets = new List<SkinnedModelRenderer>();
 	List<SkinnedModelRenderer> _copies = new List<SkinnedModelRenderer>();
-	// What each copy wears, by layer key ("" for nothing yet), so a material is set only when it changes
+	List<int> _roles = new List<int>();
+	// Each copy's target's head body groups (0 for none)
+	List<ulong> _heads = new List<ulong>();
+	// What each copy wears, by layer key ("-" for nothing put on yet), so a material is set only when it changes
 	List<string> _skinShown = new List<string>();
 	List<string> _faceShown = new List<string>();
 	// The shaders' level of detail on each copy (-1 not set yet), so the combo is written only when it changes
@@ -28,10 +41,10 @@ public sealed class PicassoPaintOverlay
 	PicassoBodyChoices _choices = new PicassoBodyChoices();
 
 	/// <summary>
-	/// Keeps a copy on each renderer drawing <paramref name="body"/>'s skin, every frame, wearing the paint layers given
-	/// for the skin and the face: each a layer's key and its material, "" and null for nothing painted there. A key
-	/// is put on only when it changes; the shaders' level of detail is set on each copy every frame.
-	/// <paramref name="faceShapes"/> copies the body's face shapes onto its copy, so face paint moves with them.
+	/// Keeps copies on each renderer drawing <paramref name="body"/>'s skin, every frame, wearing the paint layers
+	/// given for the skin and the face: each a layer's key and its material, "" and null for nothing painted there. A
+	/// key is put on only when it changes; the shaders' level of detail is set on each copy every frame.
+	/// <paramref name="faceShapes"/> copies the body's face shapes onto its copies, so face paint moves with them.
 	/// </summary>
 	public void Show( SkinnedModelRenderer body, string skinKey, Material skinLook, string faceKey, Material faceLook, bool faceShapes )
 	{
@@ -52,24 +65,59 @@ public sealed class PicassoPaintOverlay
 				continue;
 			}
 
-			if ( copy.BodyGroups != target.BodyGroups ) copy.BodyGroups = target.BodyGroups;
+			var role = _roles[i];
+			var head = _heads[i];
+			var groups = role == Face ? target.BodyGroups & head : role == Skin ? target.BodyGroups & ~head : target.BodyGroups;
+			if ( copy.BodyGroups != groups ) copy.BodyGroups = groups;
+			// A head copy with no head choice showing would draw every group's empty choice: nothing, but kept off
+			var shows = role != Face || groups != 0UL;
+			if ( copy.Enabled != shows ) copy.Enabled = shows;
 			if ( copy.MaterialGroup != target.MaterialGroup ) copy.MaterialGroup = target.MaterialGroup;
 			if ( lod is not null ) _levels[i] = lod.Keep( copy, _levels[i] );
+			if ( faceShapes && target == body && role != Skin ) CopyFaceShapes( body, copy );
+
+			if ( role == Face )
+			{
+				if ( _faceShown[i] == faceKey ) continue;
+				_faceShown[i] = faceKey;
+				copy.MaterialOverride = faceLook is null ? Clear() : faceLook;
+				continue;
+			}
+
+			if ( role == Skin )
+			{
+				// Without a head of its own the copy covers all of the body: the skin's paint, else the face's
+				var key = head != 0UL || skinKey != "" ? skinKey : "face:" + faceKey;
+				if ( _skinShown[i] == key ) continue;
+				_skinShown[i] = key;
+				copy.MaterialOverride = skinLook is not null ? skinLook : head == 0UL && faceLook is not null ? faceLook : Clear();
+				continue;
+			}
 
 			if ( _skinShown[i] != skinKey )
 			{
 				_skinShown[i] = skinKey;
 				copy.SetMaterialOverride( skinLook is null ? Clear() : skinLook, SkinTarget );
 			}
-
 			if ( _faceShown[i] != faceKey )
 			{
 				_faceShown[i] = faceKey;
 				copy.SetMaterialOverride( faceLook is null ? Clear() : faceLook, FaceTarget );
 			}
-
-			if ( faceShapes && target == body ) CopyFaceShapes( body, copy );
 		}
+	}
+
+	/// <summary>The body groups of <paramref name="model"/>'s Head group (every choice of it), or 0 for a model without one.</summary>
+	public static ulong HeadOf( Model model )
+	{
+		if ( model is null ) return 0UL;
+		ulong head = 0UL;
+		foreach ( var group in model.BodyParts )
+		{
+			if ( (group.Name ?? "").ToLowerInvariant() != HeadGroup ) continue;
+			foreach ( var choice in group.Choices ) head |= choice.Mask;
+		}
+		return head;
 	}
 
 	/// <summary>The body groups shown by the body and the renderers sharing its model (Customize's piece copies).</summary>
@@ -114,6 +162,8 @@ public sealed class PicassoPaintOverlay
 			if ( copy.IsValid() ) copy.GameObject.Destroy();
 		_targets.Clear();
 		_copies.Clear();
+		_roles.Clear();
+		_heads.Clear();
 		_skinShown.Clear();
 		_faceShown.Clear();
 		_levels.Clear();
@@ -129,6 +179,8 @@ public sealed class PicassoPaintOverlay
 			if ( _copies[i].IsValid() ) _copies[i].GameObject.Destroy();
 			_targets.RemoveAt( i );
 			_copies.RemoveAt( i );
+			_roles.RemoveAt( i );
+			_heads.RemoveAt( i );
 			_skinShown.RemoveAt( i );
 			_faceShown.RemoveAt( i );
 			_levels.RemoveAt( i );
@@ -142,14 +194,18 @@ public sealed class PicassoPaintOverlay
 			var name = renderer.GameObject.Name;
 			if ( name.StartsWith( "Picasso paint" ) || name == PicassoGlitchSwap.CopyName || _targets.Contains( renderer ) ) continue;
 
-			var sameModel = (renderer.Model?.ResourcePath ?? "") == path;
-			var skinClothing = renderer.GameObject.Tags.Has( ClothingTag ) && HasSkin( renderer.Model );
-			if ( sameModel || skinClothing ) Copy( renderer );
+			if ( (renderer.Model?.ResourcePath ?? "") == path )
+			{
+				var head = HeadOf( renderer.Model );
+				Copy( renderer, Skin, head );
+				if ( head != 0UL ) Copy( renderer, Face, head );
+			}
+			else if ( renderer.GameObject.Tags.Has( ClothingTag ) && HasSkin( renderer.Model ) ) Copy( renderer, Tagged, 0UL );
 		}
 	}
 
 	// A copy under the renderer, so it goes when the renderer does and hides with it (clothing tags carry down)
-	void Copy( SkinnedModelRenderer target )
+	void Copy( SkinnedModelRenderer target, int role, ulong head )
 	{
 		var holder = new GameObject( target.GameObject, true, CopyName );
 		holder.NetworkMode = NetworkMode.Never;
@@ -162,7 +218,9 @@ public sealed class PicassoPaintOverlay
 
 		_targets.Add( target );
 		_copies.Add( copy );
-		// Unset, so the first Show puts both materials on
+		_roles.Add( role );
+		_heads.Add( head );
+		// Unset, so the first Show puts its materials on
 		_skinShown.Add( "-" );
 		_faceShown.Add( "-" );
 		_levels.Add( -1 );

@@ -215,6 +215,9 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			layer.Upload();
 		}
 		var skin = Painted( _mesh.LayerShown( SkinTarget, _shown ) );
+		// A body with no Head group shows one layer over all of it (PicassoPaintOverlay): the one you last painted, so a
+		// stroke on its fur shows even when another of its materials (whiskers, eyes) comes first
+		if ( PicassoPaintOverlay.HeadOf( body.Model ) == 0UL && LastLayer != "" && Painted( LastLayer ) is not null ) skin = Painted( LastLayer );
 		var face = Painted( _mesh.LayerShown( FaceTarget, _shown ) );
 		_overlay.Show( body, skin is null ? "" : skin.Key, skin is null ? null : skin.Look, face is null ? "" : face.Key, face is null ? null : face.Look, true );
 	}
