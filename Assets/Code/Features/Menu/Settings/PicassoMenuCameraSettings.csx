@@ -7,9 +7,9 @@ public sealed class PicassoMenuCameraSettings
 {
 	/// <summary>
 	/// How much of the screen's height the start leaves free above your character's head (and below its feet), as a
-	/// share (0.1 is 10%). The camera starts as far away as that needs, and looks at the character's middle.
+	/// share (0.22 is 22%). The camera starts as far away as that needs, and looks at the character's middle.
 	/// </summary>
-	[Property, Range( 0f, 0.4f )] public float Headroom { get; set; } = 0.1f;
+	[Property, Range( 0f, 0.4f )] public float Headroom { get; set; } = 0.22f;
 
 	/// <summary>How far round from straight in front the camera starts, in degrees.</summary>
 	[Property, Range( -180f, 180f )] public float Yaw { get; set; } = 20f;

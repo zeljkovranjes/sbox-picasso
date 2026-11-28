@@ -400,11 +400,11 @@ public sealed class PicassoMenuCamera
 		return half;
 	}
 
-	// Your character's height in inches: its model's height at its scale (72 without a model)
+	// Your character's height in inches: the body you show (the worn model, else your citizen) at its scale; 72 without one
 	float CharacterHeight()
 	{
-		var body = _player.IsValid() ? _player.Renderer : null;
-		if ( !body.IsValid() || body.Model is null ) return 72f;
+		var body = _player.IsValid() ? PicassoCharacterWatch.ShownBodyOf( _player.Renderer ) : null;
+		if ( body is null || !body.IsValid() || body.Model is null ) return 72f;
 		var height = body.Model.Bounds.Size.z * body.WorldScale.z;
 		return height > 1f ? height : 72f;
 	}

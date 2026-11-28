@@ -6,8 +6,9 @@
 /// (<see cref="PicassoModelAnimation"/>):
 /// - <b>Merge</b>: the citizen's skeleton by name, bone-merged onto it (the engine poses it, like clothing);
 /// - <b>Retarget</b>: a human with its own skeleton; its mapped bones are procedural bone objects set from the
-///   citizen's pose each frame (rotation deltas from the bind poses, limbs aligned at bind, the pelvis's height scaled),
-///   so the engine poses the rest and anything bone-merged onto it;
+///   citizen's pose each frame (rotation deltas from the bind poses, limbs aligned at bind, the pelvis's height scaled,
+///   then the whole body lifted so its lower foot is as high off the floor as the citizen's), so the engine poses the
+///   rest and anything bone-merged onto it;
 /// - <b>Graph</b>: its own animation graph, given the citizen graph's movement parameters each frame;
 /// - <b>Sequences</b>: its own idle/walk/run/jump/fly sequences by speed and ground (<see cref="PicassoModelMotion"/>);
 /// - <b>Still</b>: as made, bobbing gently while moving.
@@ -85,6 +86,14 @@ public sealed class PicassoModelsBody : Component
 	int _sourcePelvis = -1;
 	float _pelvisScale = 1f;
 	Vector3 _targetPelvisBind;
+
+	// Feet planted: per side (left, right) the model's ankle and the citizen's with their bind heights, and this frame's
+	// lift (world) of the whole body that puts the model's lower ankle as far above its bind height as the citizen's
+	int[] _modelAnkle = new int[] { -1, -1 };
+	int[] _citizenAnkle = new int[] { -1, -1 };
+	float[] _modelAnkleBind = new float[2];
+	float[] _citizenAnkleBind = new float[2];
+	Vector3 _lift;
 
 	// What the game hangs on the citizen's hold bones (a held weapon's world model, on hold_R) goes where the model's
 	// hand is: per side (right, left) the model's hand bone and the citizen's, and each carried object with the local
@@ -378,6 +387,8 @@ public sealed class PicassoModelsBody : Component
 			var sourceHeight = sourcePelvis.LocalTransform.Position.z;
 			_pelvisScale = sourceHeight > 1f ? Math.Clamp( _targetPelvisBind.z / sourceHeight, 0.1f, 10f ) : 1f;
 		}
+		PlanAnkle( 0, "ankle_L", model, source );
+		PlanAnkle( 1, "ankle_R", model, source );
 
 		_carried = new List<GameObject>();
 		_carriedHome = new List<Vector3>();
@@ -385,11 +396,12 @@ public sealed class PicassoModelsBody : Component
 		PlanHand( 1, "hand_L", model, source );
 		PlanFingers( bones, binds, source, facing );
 
-		// The followed bones (and the pelvis) are set by hand; the engine poses every other bone from its parent
+		// The followed bones, the pelvis and the top bones (they carry the lift) are set by hand; the engine poses every
+		// other bone from its parent
 		Renderer.CreateBoneObjects = true;
 		for ( int i = 0; i < count; i++ )
 		{
-			if ( _follows[i] < 0 && i != _pelvis ) continue;
+			if ( _follows[i] < 0 && i != _pelvis && _parents[i] >= 0 ) continue;
 			var bone = Renderer.GetBoneObject( i );
 			if ( bone is null ) continue;
 			bone.Flags = bone.Flags | GameObjectFlags.ProceduralBone;
@@ -531,8 +543,45 @@ public sealed class PicassoModelsBody : Component
 			bone.LocalRotation = parentRotation.Inverse * _worldRotation[i];
 		}
 
+		Plant( root, sourceModel );
 		Carry( 0, "hold_R", sourceModel );
 		Carry( 1, "hold_L", sourceModel );
+	}
+
+	// The model's bone playing the citizen's <paramref name="ankle"/>, and the citizen's own, with their bind heights
+	void PlanAnkle( int side, string ankle, Model model, Model source )
+	{
+		if ( !Armature.Has( ankle ) ) return;
+		var target = model.Bones.GetBone( Armature.Roles[ankle] );
+		var follow = source.Bones.GetBone( ankle );
+		if ( target is null || follow is null ) return;
+		_modelAnkle[side] = target.Index;
+		_citizenAnkle[side] = follow.Index;
+		_modelAnkleBind[side] = target.LocalTransform.Position.z;
+		_citizenAnkleBind[side] = follow.LocalTransform.Position.z;
+	}
+
+	// The pelvis's height is only the citizen's scaled, and legs differ in length and bind pose (the citizen stands
+	// taller in its idle than in its bind), so the feet floated 5 to 6" (bot_demo, HL2's humans, the hazmat,
+	// 2026-11-28). The whole body moves up or down until its lower ankle is as far above its bind height as the
+	// citizen's lower ankle is above its own: planted when the citizen's is, as high as the citizen's in a jump.
+	void Plant( Transform root, SceneModel sourceModel )
+	{
+		var modelLift = float.MaxValue;
+		var citizenLift = float.MaxValue;
+		for ( int side = 0; side < 2; side++ )
+		{
+			if ( _modelAnkle[side] < 0 ) continue;
+			modelLift = Math.Min( modelLift, root.PointToLocal( _worldPosition[_modelAnkle[side]] ).z - _modelAnkleBind[side] );
+			citizenLift = Math.Min( citizenLift, root.PointToLocal( sourceModel.GetBoneWorldTransform( _citizenAnkle[side] ).Position ).z - _citizenAnkleBind[side] );
+		}
+		var lift = modelLift == float.MaxValue ? 0f : citizenLift - modelLift;
+		_lift = root.Rotation * new Vector3( 0f, 0f, lift );
+		for ( int i = 0; i < _parents.Length; i++ )
+		{
+			var bone = _boneObjects[i];
+			if ( _parents[i] < 0 && bone is not null ) bone.LocalPosition = bone.LocalPosition + new Vector3( 0f, 0f, lift );
+		}
 	}
 
 	// The model's bone playing the citizen's <paramref name="hand"/>, and the citizen's own
@@ -556,7 +605,7 @@ public sealed class PicassoModelsBody : Component
 		if ( hand < 0 ) return;
 		var bone = Source.GetBoneObject( hold );
 		if ( bone is null || !bone.IsValid() ) return;
-		var shift = _worldPosition[hand] - sourceModel.GetBoneWorldTransform( _citizenHand[side] ).Position;
+		var shift = _worldPosition[hand] + _lift - sourceModel.GetBoneWorldTransform( _citizenHand[side] ).Position;
 		var at = bone.WorldTransform;
 		var children = bone.Children;
 		for ( int i = 0; i < children.Count; i++ )
