@@ -24,7 +24,8 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	// The arms that show this frame: your picked model's own, or the game's hands
 	SkinnedModelRenderer _arms;
 	PicassoViewModelPresets _presets = new PicassoViewModelPresets();
-	PicassoViewModelLook _look;
+	// What you wear (Worn reads picasso/viewmodel.json the first time, with Library)
+	PicassoViewModelLook _worn;
 	PicassoViewModelLook _tryOn;
 	string _tryOnCode = "";
 	PicassoViewModelSettings _shown = new PicassoViewModelSettings();
@@ -39,8 +40,28 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	// The view model's weapon renderer this frame: tilt and size turn round its middle
 	SkinnedModelRenderer _weapon;
 
-	/// <summary>What <c>picasso/viewmodel.json</c> holds. Change it through this system's methods, which save.</summary>
-	public PicassoViewModelLibrary Library { get; private set; }
+	/// <summary>
+	/// What <c>picasso/viewmodel.json</c> holds, read the first time it (or what you wear) is asked for: every scene
+	/// gets this system, a card's preview scene too. Change it through this system's methods, which save.
+	/// </summary>
+	public PicassoViewModelLibrary Library
+	{
+		get
+		{
+			Load();
+			return _library;
+		}
+	}
+	PicassoViewModelLibrary _library;
+
+	PicassoViewModelLook Worn
+	{
+		get
+		{
+			Load();
+			return _worn;
+		}
+	}
 
 	/// <summary>How Picasso's own bob and lag feel. Read live.</summary>
 	public PicassoViewModelFeelSettings Feel { get; set; } = new PicassoViewModelFeelSettings();
@@ -74,27 +95,34 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 
 	public PicassoViewModelSystem( Scene scene ) : base( scene )
 	{
-		Library = _store.Load();
+		// The file is read on first use (Load), not here
+
+		// Only in a game's scene: a reload in the editor can't carry a script listener across
+		if ( scene.IsEditor ) return;
+		// After the character watch (-100) has found the view, before it settles (1000)
+		Listen( GameObjectSystem.Stage.FinishUpdate, 3, Frame, "PicassoViewModel" );
+	}
+
+	void Load()
+	{
+		if ( _library is not null ) return;
+		_library = _store.Load();
 		// Saved as the old Minimal (which hid the physgun's hands): loaded as today's, written back with the next save
-		var current = Migrated( Library.Current );
-		var migrated = current != (Library.Current ?? "");
-		Library.Current = current;
-		foreach ( var skin in Library.Skins )
+		var current = Migrated( _library.Current );
+		var migrated = current != (_library.Current ?? "");
+		_library.Current = current;
+		foreach ( var skin in _library.Skins )
 		{
 			var code = Migrated( skin.Code );
 			if ( code != (skin.Code ?? "") ) migrated = true;
 			skin.Code = code;
 		}
-		_look = Parse( Library.Current );
+		_worn = Parse( _library.Current );
 		if ( migrated )
 		{
 			_dirty = true;
 			_changedAt = RealTime.Now;
 		}
-		// Only in a game's scene: a reload in the editor can't carry a script listener across
-		if ( scene.IsEditor ) return;
-		// After the character watch (-100) has found the view, before it settles (1000)
-		Listen( GameObjectSystem.Stage.FinishUpdate, 3, Frame, "PicassoViewModel" );
 	}
 
 	// Gone (the scene or the scripts unloaded): the game's hands come back
@@ -107,17 +135,17 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	// ------------------------------------------------------------------ what you wear
 
 	/// <summary>What you wear: change it, then call <see cref="Changed"/>.</summary>
-	public PicassoViewModelLook Look => _look;
+	public PicassoViewModelLook Look => Worn;
 
 	/// <summary>Shown now: a try-on, else what you wear.</summary>
-	public PicassoViewModelLook Shown => _tryOn ?? _look;
+	public PicassoViewModelLook Shown => _tryOn ?? Worn;
 
 	/// <summary>Takes a change to <see cref="Look"/>: shown at once, saved a moment later.</summary>
 	public void Changed()
 	{
-		_look.Settings.Clamp();
-		foreach ( var weapon in _look.Weapons ) weapon.Settings.Clamp();
-		Library.Current = _code.Write( _look );
+		Worn.Settings.Clamp();
+		foreach ( var weapon in Worn.Weapons ) weapon.Settings.Clamp();
+		Library.Current = _code.Write( Worn );
 		Library.Using = UsingAfterEdit();
 		_dirty = true;
 		_changedAt = RealTime.Now;
@@ -125,7 +153,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	}
 
 	/// <summary>What you wear as view model code.</summary>
-	public string CurrentCode() => _code.Write( _look );
+	public string CurrentCode() => _code.Write( Worn );
 
 	/// <summary>Wears <paramref name="code"/> (the appearance code's Save); its mistakes in plain words, "" when none (then nothing changes).</summary>
 	public string SetCode( string code )
@@ -151,8 +179,8 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	{
 		var preset = _presets.Find( name );
 		if ( preset is null ) return;
-		_look.Settings = preset.Settings.Copy();
-		_look.Weapons.Clear();
+		Worn.Settings = preset.Settings.Copy();
+		Worn.Weapons.Clear();
 		Changed();
 	}
 
@@ -162,14 +190,15 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	/// <summary>The preset whose settings you wear now (no weapon of its own), or "".</summary>
 	public string PresetShown()
 	{
-		if ( _look.Weapons.Count > 0 ) return "";
-		var preset = _presets.Matching( _look.Settings );
+		if ( Worn.Weapons.Count > 0 ) return "";
+		var preset = _presets.Matching( Worn.Settings );
 		return preset is null ? "" : preset.Name;
 	}
 
 	void Wear( PicassoViewModelLook look )
 	{
-		_look = look;
+		Load();
+		_worn = look;
 		Changed();
 	}
 
@@ -199,7 +228,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	/// <summary>Keeps what you wear as a new skin called <paramref name="name"/>; its index, or -1 when there are too many.</summary>
 	public int SaveAs( string name )
 	{
-		var index = Library.Add( name, _code.Write( _look ) );
+		var index = Library.Add( name, _code.Write( Worn ) );
 		if ( index >= 0 ) Library.Using = Library.Skins[index].Name;
 		SaveSoon();
 		return index;
@@ -218,7 +247,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	public void UpdateSkin( int index )
 	{
 		if ( !ValidSkin( index ) ) return;
-		Library.Skins[index].Code = _code.Write( _look );
+		Library.Skins[index].Code = _code.Write( Worn );
 		Library.Using = Library.Skins[index].Name;
 		SaveSoon();
 	}
@@ -380,7 +409,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	public string ArmsInert => _armsLook.Inert;
 
 	/// <summary>Whether the arms look you wear is for other arms than these (it then does nothing; the settings still apply).</summary>
-	public bool ArmsElsewhere => _look.Arms.Changes() && ArmsModel != "" && !_look.Arms.Fits( ArmsModel );
+	public bool ArmsElsewhere => Worn.Arms.Changes() && ArmsModel != "" && !Worn.Arms.Fits( ArmsModel );
 
 	/// <summary>Why each of your arms effects can't run on these arms ("" for one that can), by its place in <see cref="Look"/>.Effects.</summary>
 	public string EffectNote( string name )

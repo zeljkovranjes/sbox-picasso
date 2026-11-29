@@ -158,6 +158,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		if ( _mine is not null && _mine.IsValid() ) Publish( now );
 		if ( Networking.IsActive && Networking.IsHost ) HostForces();
 		if ( _inboxes.Count > 0 ) Flush( now );
+		WatchWorkshop();
 		if ( _peers.Count == 0 ) return;
 
 		See();
@@ -876,6 +877,47 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	int _rulesVersion = -1;
 	int _itemsVersion = -1;
 	int _budgetKey = -1;
+
+	// The workshop's listing for the rule that hides workshop effects (AllowedEffects asks it): wanted from the start
+	// while that rule is on here, for everyone or for one player shown; once the listing has come (or changed) and
+	// settled, the effects of every player the rule hides them for are handed on again, so what arrived before it is
+	// filtered too. ShowRemote keeps effects that didn't change as they are, so nothing else restarts.
+	void WatchWorkshop()
+	{
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		var workshop = Scene.GetSystem<PicassoWorkshopSystem>();
+		if ( rules is null || workshop is null ) return;
+		if ( rules.Version != _workshopRulesVersion || _peers.Count != _workshopPeers )
+		{
+			_workshopRulesVersion = rules.Version;
+			_workshopPeers = _peers.Count;
+			if ( !workshop.ListingWanted && WorkshopEffectsHidden( rules ) ) workshop.WantListing();
+		}
+		if ( !workshop.ListingWanted || workshop.ListingVersion == _listingVersion || workshop.Loading ) return;
+		_listingVersion = workshop.ListingVersion;
+		foreach ( var peer in _peers )
+		{
+			var who = rules.Find( peer.Id );
+			if ( who is not null && !rules.Shows( PicassoAdminCapability.WorkshopEffects, who ) ) peer.Shown[EffectsSection] = null;
+		}
+	}
+
+	// Whether the rule hides workshop effects here: off for everyone, or for one of the players shown
+	bool WorkshopEffectsHidden( PicassoServerRulesSystem rules )
+	{
+		if ( !rules.Rules.IsOn( PicassoAdminCapability.WorkshopEffects ) ) return true;
+		foreach ( var peer in _peers )
+		{
+			var who = rules.Find( peer.Id );
+			if ( who is not null && !rules.Shows( PicassoAdminCapability.WorkshopEffects, who ) ) return true;
+		}
+		return false;
+	}
+
+	// The rules' version and the number of players shown when the workshop rule was last looked at; the listing's version last handed on
+	int _workshopRulesVersion = -1;
+	int _workshopPeers = -1;
+	int _listingVersion = -1;
 
 	// Takes everything shown on a peer's body off it
 	void Hide( PicassoAppearancePeer peer )

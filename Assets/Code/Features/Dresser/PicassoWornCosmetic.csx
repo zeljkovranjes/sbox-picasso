@@ -42,6 +42,14 @@ public sealed class PicassoWornCosmetic
 	public string Showing { get; set; } = "";
 
 	/// <summary>
+	/// The last few looks of a pinned item of several materials made (its model copied with each part's material), by
+	/// what they show (<see cref="Showing"/>), oldest first: lighting a part and back again shows one already made.
+	/// </summary>
+	public List<string> Looks { get; set; } = new List<string>();
+	// Made by the rack on first need (in here Model names the property, which a field initializer can't use)
+	public List<Model> LookModels { get; set; }
+
+	/// <summary>
 	/// What dresses it while a cosmetic skin shows on it (Features/Weapons' skins, keyed by its clothing path), else null:
 	/// then the skin's colours, finishes, patterns and motions take the place of its own colours.
 	/// </summary>
@@ -60,6 +68,8 @@ public sealed class PicassoWornCosmetic
 	public string Lit { get; set; } = "";
 	public Material LitMaterial { get; set; }
 	public string LitFor { get; set; } = "";
+	/// <summary>Goes up whenever <see cref="LitMaterial"/> is a new material (a look made with an older one isn't shown again).</summary>
+	public int LitVersion { get; set; }
 
 	/// <summary>The body's bone a pinned item rides; "" for clothes that follow the whole body.</summary>
 	public string Bone { get; set; } = "";

@@ -97,6 +97,8 @@ public sealed class PicassoLoadoutsPage : Sandbox.UI.Panel
 		_frame.Footer.DeleteChildren( true );
 		_pager = null;
 		if ( _system is null ) return;
+		// The old cards are gone: pictures replaced or deleted since they were built can be freed
+		_system.DropRetiredPictures();
 		_versionShown = _system.Version;
 		_applyingShown = _system.Applying;
 

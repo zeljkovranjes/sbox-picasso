@@ -19,6 +19,8 @@ public sealed class PicassoStickerWearer
 	int _children = -1;
 	string _worldModel = "";
 	Dictionary<string, string> _clothingModels = new Dictionary<string, string>();
+	// The pictures its slots show, each taken once per slot (see PicassoStickerTextures.Use)
+	List<PicassoStickerTexture> _held = new List<PicassoStickerTexture>();
 
 	/// <summary>Every slot shown (a placement on several models has one each), for reactions.</summary>
 	public List<PicassoStickerSlot> AllSlots { get; private set; } = new List<PicassoStickerSlot>();
@@ -84,6 +86,8 @@ public sealed class PicassoStickerWearer
 		foreach ( var overlay in _overlays ) overlay.Remove();
 		_overlays.Clear();
 		Slots.Clear();
+		foreach ( var was in _held ) _textures.Release( was );
+		_held.Clear();
 		_shownVersion = -2;
 	}
 
@@ -179,6 +183,17 @@ public sealed class PicassoStickerWearer
 		}
 
 		_overlays = kept;
+		// The pictures shown now are taken before those shown before are let go (a picture in both stays)
+		var held = new List<PicassoStickerTexture>();
+		foreach ( var shownSlot in AllSlots )
+		{
+			if ( shownSlot.Pictures is null ) continue;
+			_textures.Use( shownSlot.Pictures );
+			held.Add( shownSlot.Pictures );
+		}
+
+		foreach ( var was in _held ) _textures.Release( was );
+		_held = held;
 		Built++;
 	}
 

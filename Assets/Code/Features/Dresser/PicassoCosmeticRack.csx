@@ -11,18 +11,21 @@
 /// Each item is a local object under the body it dresses, tagged as clothing (hidden with clothing; head items hidden in
 /// first person), so it follows the character everywhere. One rack dresses your body, and one each other player's
 /// (their cosmetics heard over the network, see <see cref="PicassoAppearanceSystem"/>). The picked one is outlined.
+/// Racks share what they read from models: bodies and their skins (<see cref="PicassoBodyShape"/>, the citizen's too)
+/// and items' points and parts (<see cref="PicassoCosmeticShapes"/>).
 /// </summary>
 public sealed class PicassoCosmeticRack
 {
 	const string ClothingTag = "clothing";
 	const string FirstPersonHiddenTag = "firstperson-hidden";
-	// The most of an item's vertices auto-fit tests: plenty to keep a hat's band off a head, few enough to test each frame
-	const int MostPoints = 160;
-	// Carrying an item from the citizen: rounds of the least-squares step (a few a frame) and the most of the citizen's
-	// skin points a round fits (a frame's skin tests stay well inside the script's budget)
+	// Carrying an item from the citizen: rounds of the least-squares step and the most of the citizen's skin points a
+	// round fits
 	const int FitRounds = 20;
-	const int RoundsAFrame = 3;
 	const int MostSkinPoints = 300;
+	// A frame's auto-fit work, in skin points compared (see PicassoBodySurface.LastCost; about 25 script instructions
+	// each, so some 4M of the 10M a frame's scripts get): fitting rounds, depths and push-out rounds stop there and go on
+	// next frame. A human's skin fits 3 rounds a frame; a dense one (a skeleton's neck) fewer, instead of running out
+	const int WorkAFrame = 160000;
 	// The skin within this of the item (inches round its box) counts this many times over: the fit is best under it
 	const float RegionMargin = 1.5f;
 	const float RegionWeight = 6f;
@@ -48,6 +51,8 @@ public sealed class PicassoCosmeticRack
 	const string TintAttribute = "g_vColorTint";
 	// How fast a lit part pulses, and the colour it pulses towards
 	const float LitSpeed = 5f;
+	// The looks of a painted item of several materials kept made (lighting a part and back again goes back and forth)
+	const int MostLooks = 2;
 	Color _litColour = new Color( 0.55f, 0.55f, 0.55f );
 	PicassoFinishes _finishes = new PicassoFinishes();
 	PicassoFaceColours _colours = new PicassoFaceColours();
@@ -57,8 +62,8 @@ public sealed class PicassoCosmeticRack
 	PicassoCosmeticRules _rules;
 	PicassoCosmeticCatalog _catalog;
 	PicassoBodyShape _shape;
+	PicassoCosmeticShapes _shapes;
 	PicassoCosmeticFit _fit = new PicassoCosmeticFit();
-	PicassoBodyShape _citizenShape;
 	Model _citizen;
 	SkinnedModelRenderer _body;
 	// The body's model the items were built and fitted for: another model on the same body builds them afresh
@@ -68,8 +73,6 @@ public sealed class PicassoCosmeticRack
 	// Every body group of the citizen (it has one head); a field: host constants can't start a script constant
 	ulong _everyGroup = ulong.MaxValue;
 	List<PicassoWornCosmetic> _worn = new List<PicassoWornCosmetic>();
-	// Each item model's vertices, sampled, in its own space
-	Dictionary<string, List<Vector3>> _points = new Dictionary<string, List<Vector3>>();
 	// Reused by every fit: the item's points where they would be, the citizen's skin points being fitted (in the item's
 	// own space) and how much each counts, and the least-squares step's numbers (a move and three sizes)
 	List<Vector3> _placed = new List<Vector3>();
@@ -85,13 +88,31 @@ public sealed class PicassoCosmeticRack
 	Vector3 _toward;
 	int _outlined = -1;
 	HighlightOutline _outline;
+	// This frame's auto-fit work so far (see WorkAFrame)
+	int _spent;
+	// Work going on over frames, and whose: the depths being noted (on the item's MadeDepths), the skin points carried
+	// (_skinPoints), the fitting round being gathered (in _matrix and _values: how far, and its weights' sum), and the
+	// push-out being found (its points, which rounds, how far, and the swell and push so far)
+	PicassoWornCosmetic _depthsFor;
+	PicassoWornCosmetic _skinFor;
+	PicassoWornCosmetic _roundFor;
+	int _roundAt;
+	float _roundTotal;
+	PicassoWornCosmetic _refitFor;
+	List<Vector3> _refitPlaced = new List<Vector3>();
+	bool _refitSwelling;
+	int _refitRound;
+	int _refitAt;
+	float _refitNeed;
+	float _refitSwell;
+	float _refitPush;
 
-	public PicassoCosmeticRack( PicassoCosmeticRules rules, PicassoCosmeticCatalog catalog, PicassoBodyShape shape )
+	public PicassoCosmeticRack( PicassoCosmeticRules rules, PicassoCosmeticCatalog catalog, PicassoBodyShape shape, PicassoCosmeticShapes shapes )
 	{
 		_rules = rules;
 		_catalog = catalog;
 		_shape = shape;
-		_citizenShape = new PicassoBodyShape( rules );
+		_shapes = shapes;
 	}
 
 	/// <summary>The cosmetic worn at <paramref name="index"/> as it is worn now, or null.</summary>
@@ -110,6 +131,8 @@ public sealed class PicassoCosmeticRack
 			_body = body;
 			_bodyModel = body.Model;
 		}
+		// The body's measure and skins are kept while someone shown wears it
+		_shape.Touch( _bodyModel );
 
 		if ( !Matches( worn ) ) Rebuild( worn );
 		if ( body.BodyGroups != _groups )
@@ -119,7 +142,8 @@ public sealed class PicassoCosmeticRack
 		}
 
 		// Fitting an item costs a pass over a body's skin or a few hundred skin tests, and so does pushing it out of your
-		// skin: one of those a frame, the rest wait their turn (an item shows once it has been pushed out)
+		// skin: one of those a frame (at most WorkAFrame of skin tests, the rest next frame), the rest wait their turn (an
+		// item shows once it has been pushed out)
 		for ( int i = 0; i < _worn.Count; i++ )
 		{
 			var on = _worn[i];
@@ -141,12 +165,14 @@ public sealed class PicassoCosmeticRack
 			{
 				if ( busy ) continue;
 				busy = true;
+				_spent = 0;
 				FitStep( on );
 				continue;
 			}
 			if ( free && !on.Fitted && !busy && Player is null )
 			{
 				busy = true;
+				_spent = 0;
 				FitStep( on );
 			}
 
@@ -162,11 +188,18 @@ public sealed class PicassoCosmeticRack
 					on.FitFound();
 				}
 			}
-			else if ( !on.FitIsCurrent() )
+			else if ( !on.FitIsCurrent() || _refitFor == on )
 			{
-				if ( busy ) continue;
-				busy = true;
-				Refit( on );
+				var done = false;
+				if ( !busy )
+				{
+					busy = true;
+					_spent = 0;
+					done = Refit( on );
+				}
+				// Pushed out over a few frames on a dense skin, or waiting its turn: an item not shown yet waits for it, one
+				// shown rides its joint with its last push until then
+				if ( !done && !on.Renderer.Enabled ) continue;
 			}
 			Place( on );
 			if ( !on.Renderer.Enabled ) on.Renderer.Enabled = true;
@@ -244,7 +277,8 @@ public sealed class PicassoCosmeticRack
 			if ( on.Lit != "" && on.Lit == name )
 			{
 				on.Shown[i] = Light( on, i );
-				showing += "|lit";
+				// Which lit material: a look kept made shows the one it was made with
+				showing += "|lit" + on.LitVersion;
 				continue;
 			}
 
@@ -264,15 +298,23 @@ public sealed class PicassoCosmeticRack
 		}
 
 		if ( showing == on.Showing ) return;
-		on.Showing = showing;
 		// Every part as made: nothing but the separators
-		Show( on, showing.Replace( "|", "" ) == "" );
+		var asMade = showing.Replace( "|", "" ) == "";
+		Model parted = null;
+		if ( !asMade && on.Materials.Count != 1 )
+		{
+			// Its parts are read a share a frame on first need: until then it shows as it did
+			parted = Parted( on, showing );
+			if ( parted is null ) return;
+		}
+		on.Showing = showing;
+		ShowParts( on, asMade, parted );
 	}
 
 	// The item as its parts show now: one material through the renderer's override; several (a pinned item) as a copy of
-	// its model made with each part's material, or the model itself while every part shows as made. The avatar's colour
-	// (an avatar item's) only tints it as made: a colour you gave it shows as given
-	void Show( PicassoWornCosmetic on, bool asMade )
+	// its model made with each part's material (<paramref name="parted"/>), or the model itself while every part shows as
+	// made. The avatar's colour (an avatar item's) only tints it as made: a colour you gave it shows as given
+	void ShowParts( PicassoWornCosmetic on, bool asMade, Model parted )
 	{
 		on.Renderer.Tint = asMade ? on.BaseTint : Color.White;
 		if ( on.Materials.Count == 1 )
@@ -281,50 +323,33 @@ public sealed class PicassoCosmeticRack
 			return;
 		}
 
-		on.Renderer.Model = asMade ? on.Model : Parted( on );
+		on.Renderer.Model = asMade ? on.Model : parted;
 	}
 
-	// A copy of the item's model, its most detailed level only, each part (draw call) a mesh with the part's material now.
-	// GetVertices and GetIndices are that level's meshes one after another, a mesh's draw calls follow one another in
-	// the indices (their StartIndex isn't always set), and indices count from the mesh's first vertex
-	Model Parted( PicassoWornCosmetic on )
+	// A copy of the item's model, its most detailed level only, each part (draw call) a mesh with the part's material in
+	// <paramref name="showing"/> (see PicassoCosmeticGeometry, read once per model for every rack). The last few looks
+	// are kept made; null while the model's parts are still being read
+	Model Parted( PicassoWornCosmetic on, string showing )
 	{
-		var vertices = on.Model.GetVertices();
-		var indices = on.Model.GetIndices();
-		var builder = new ModelBuilder();
-		var vertexStart = 0;
-		var indexStart = 0;
-		foreach ( var mesh in on.Model.MeshInfo.Meshes )
+		var at = on.Looks.IndexOf( showing );
+		if ( at >= 0 ) return on.LookModels[at];
+
+		var parts = _shapes.PartsOf( PathOf( on ), on.Model );
+		if ( parts is null ) return null;
+		var model = parts.Make( on.Materials, on.Shown, on.Model.Bounds );
+		if ( on.LookModels is null ) on.LookModels = new List<Model>();
+		if ( on.Looks.Count >= MostLooks )
 		{
-			if ( (mesh.LodMask & 1) == 0 ) continue;
-
-			var corners = new List<Vertex>();
-			var end = Math.Min( vertexStart + mesh.Vertices, vertices.Length );
-			for ( int v = vertexStart; v < end; v++ ) corners.Add( vertices[v] );
-
-			var first = indexStart;
-			foreach ( var call in mesh.DrawCalls )
-			{
-				var part = on.Materials.IndexOf( call.Material is not null ? call.Material.ResourceName : "" );
-				var material = part >= 0 ? on.Shown[part] : call.Material;
-
-				var triangles = new List<int>();
-				var last = Math.Min( first + call.Indices, indices.Length );
-				for ( int i = first; i < last; i++ ) triangles.Add( (int)indices[i] );
-				first += call.Indices;
-				if ( corners.Count == 0 || triangles.Count == 0 ) continue;
-
-				var piece = new Mesh( material );
-				piece.CreateVertexBuffer<Vertex>( corners.Count, Vertex.Layout, corners );
-				piece.CreateIndexBuffer( triangles.Count, triangles );
-				piece.Bounds = on.Model.Bounds;
-				builder.AddMesh( piece );
-			}
-			vertexStart += mesh.Vertices;
-			indexStart += mesh.Triangles * 3;
+			on.Looks.RemoveAt( 0 );
+			on.LookModels.RemoveAt( 0 );
 		}
-		return builder.Create();
+		on.Looks.Add( showing );
+		on.LookModels.Add( model );
+		return model;
 	}
+
+	// The item's model's path, what is read from it is kept by
+	static string PathOf( PicassoWornCosmetic on ) => on.Model.ResourcePath ?? on.Item.Model;
 
 	// Clothes with several materials bend with the body and can't be put together again: one tint over all of them
 	void Tint( PicassoWornCosmetic on, PicassoPaint paint )
@@ -344,6 +369,7 @@ public sealed class PicassoCosmeticRack
 		{
 			on.LitMaterial = on.Originals[index].CreateCopy();
 			on.LitFor = on.Lit;
+			on.LitVersion++;
 		}
 
 		var pulse = 0.35f + 0.35f * MathF.Sin( RealTime.Now * LitSpeed );
@@ -360,7 +386,7 @@ public sealed class PicassoCosmeticRack
 		var on = At( index );
 		if ( on is null || !on.Pinned || !on.Placed || on.Object is null || !on.Object.IsValid() || on.Model is null ) return "";
 
-		var path = on.Model.ResourcePath ?? on.Item.Model;
+		var path = PathOf( on );
 		if ( !_meshes.ContainsKey( path ) ) _meshes[path] = new PicassoCosmeticMesh( on.Model );
 
 		var at = on.Object.WorldTransform;
@@ -445,6 +471,10 @@ public sealed class PicassoCosmeticRack
 		_worn.Clear();
 		_outline = null;
 		_outlined = -1;
+		_depthsFor = null;
+		_skinFor = null;
+		_roundFor = null;
+		_refitFor = null;
 	}
 
 	/// <summary>Shows or hides every worn item (another player's far away), keeping them as fitted.</summary>
@@ -477,6 +507,7 @@ public sealed class PicassoCosmeticRack
 		// Lets its shared skin materials go first
 		if ( old.Skin is not null ) old.Skin.Clear();
 		if ( old.Strokes is not null ) old.Strokes.Clear();
+		Forget( old );
 		var on = Build( cosmetic );
 		_worn[index] = on;
 		return on;
@@ -546,7 +577,7 @@ public sealed class PicassoCosmeticRack
 		var own = model.Bones.GetBone( on.Bone );
 		// An item without the joint was made in the body's own space, round the body's joint
 		on.Rest = own is not null ? own.LocalTransform : joint;
-		on.PartSize = _shape.SizeAt( _body.Model, on.Bone, joint.Position );
+		// The part's size waits for the body to be measured, the first step of fitting (see Sized)
 		var size = model.Bounds.Size;
 		on.ItemSize = MathF.Max( size.x, MathF.Max( size.y, size.z ) );
 
@@ -566,43 +597,76 @@ public sealed class PicassoCosmeticRack
 		return item.HumanModel;
 	}
 
+	// Whether this frame's auto-fit work is used up (see WorkAFrame)
+	bool Spent => _spent >= WorkAFrame;
+
+	// Whether the skin round <paramref name="bone"/> is made (or found missing); else measuring the body or a share of
+	// making the skin is this call's work (they are kept per body for every rack, and made again if they were let go)
+	bool SkinReady( Model model, string bone, ulong groups )
+	{
+		if ( !_shape.Has( model ) )
+		{
+			_shape.Of( model );
+			return false;
+		}
+		if ( _shape.HasSurface( model, bone, groups ) ) return true;
+		_shape.MakeSurface( model, bone, groups );
+		return false;
+	}
+
+	// The size of the part <paramref name="on"/> sits on, noted once the body is measured (not while building: every
+	// rack built at once would measure its body in one frame)
+	void Sized( PicassoWornCosmetic on )
+	{
+		if ( on.PartSize > 0f ) return;
+		on.PartSize = _shape.SizeAt( _body.Model, on.Bone, Joint( _body.Model, on.Bone ).Position );
+	}
+
+	// The item's points auto-fit tests (see PicassoCosmeticPoints, kept per model for every rack), or null while a share
+	// of reading them was this call's work (a share read counts a quarter of the frame's work; what is left goes on)
+	List<Vector3> PointsOf( PicassoWornCosmetic on )
+	{
+		var points = _shapes.PointsOf( PathOf( on ), on.Model );
+		if ( !points.Ready )
+		{
+			points.Build();
+			_spent += WorkAFrame / 4;
+		}
+		return points.Ready ? points.Points : null;
+	}
+
 	// One step of fitting <paramref name="on"/>, each a frame's worth: your body's skin round its joint is made, then
-	// (an item carried from the citizen) the citizen's, then its first guess, then a few rounds of fitting onto your skin
-	// a frame until it settles; true once it is fitted
+	// the item's points read, then (an item carried from the citizen) the citizen's skin, then its first guess, then
+	// rounds of fitting onto your skin a frame until it settles; true once it is fitted
 	bool FitStep( PicassoWornCosmetic on )
 	{
 		var body = _body.Model;
-		if ( !_shape.HasSurface( body, on.Bone, _groups ) )
-		{
-			_shape.MakeSurface( body, on.Bone, _groups );
-			return false;
-		}
+		if ( !SkinReady( body, on.Bone, _groups ) ) return false;
+		if ( on.NextBone != "" && !SkinReady( body, on.NextBone, _groups ) ) return false;
+		var points = PointsOf( on );
+		if ( points is null ) return false;
+		Sized( on );
 		var skin = _shape.SurfaceOf( body, on.Bone, _groups );
-		if ( on.NextBone != "" && !_shape.HasSurface( body, on.NextBone, _groups ) )
-		{
-			_shape.MakeSurface( body, on.NextBone, _groups );
-			return false;
-		}
 
 		if ( !on.Carried )
 		{
-			Settle( on, skin );
+			if ( !Settle( on, points, skin ) ) return false;
 			on.Fitted = true;
 			return true;
 		}
 
 		if ( _citizen is null ) _citizen = Model.Load( CitizenPath );
 		var citizen = _citizen is not null && !_citizen.IsError && _citizen.Bones.GetBone( on.Bone ) is not null ? _citizen : null;
-		if ( citizen is not null && !_citizenShape.HasSurface( citizen, on.Bone, _everyGroup ) )
+		if ( citizen is not null )
 		{
-			_citizenShape.MakeSurface( citizen, on.Bone, _everyGroup );
-			return false;
+			_shape.Touch( citizen );
+			if ( !SkinReady( citizen, on.Bone, _everyGroup ) ) return false;
 		}
 
-		var citizenSkin = citizen is not null ? _citizenShape.SurfaceOf( citizen, on.Bone, _everyGroup ) : null;
-		if ( citizenSkin is null || skin is null || !Carry( on, citizen, citizenSkin, skin ) )
+		var citizenSkin = citizen is not null ? _shape.SurfaceOf( citizen, on.Bone, _everyGroup ) : null;
+		if ( citizenSkin is null || skin is null || !Carry( on, points, citizen, citizenSkin, skin ) )
 		{
-			Settle( on, skin );
+			if ( !Settle( on, points, skin ) ) return false;
 			on.Fitted = true;
 			return true;
 		}
@@ -611,14 +675,14 @@ public sealed class PicassoCosmeticRack
 
 	static Transform Joint( Model model, string bone ) => model.Bones.GetBone( bone ).LocalTransform;
 
-	// The item's points round <paramref name="joint"/>, sized by <paramref name="scale"/> along the item's own directions,
-	// moved by <paramref name="shift"/> (in the joint's rest directions), unturned, into _placed
-	void Lay( PicassoWornCosmetic on, Transform joint, Vector3 scale, Vector3 shift )
+	// The item's <paramref name="points"/> round <paramref name="joint"/>, sized by <paramref name="scale"/> along the
+	// item's own directions, moved by <paramref name="shift"/> (in the joint's rest directions), unturned, into _placed
+	void Lay( PicassoWornCosmetic on, List<Vector3> points, Transform joint, Vector3 scale, Vector3 shift )
 	{
 		var heading = joint.Rotation * on.Rest.Rotation.Inverse;
 		var pivot = joint.Position + heading * shift;
 		_placed.Clear();
-		foreach ( var point in PointsOf( on ) ) _placed.Add( pivot + heading * Times( point - on.Rest.Position, scale ) );
+		foreach ( var point in points ) _placed.Add( pivot + heading * Times( point - on.Rest.Position, scale ) );
 	}
 
 	static Vector3 Times( Vector3 a, Vector3 b ) => new Vector3( a.x * b.x, a.y * b.y, a.z * b.z );
@@ -632,27 +696,35 @@ public sealed class PicassoCosmeticRack
 		return lies.Length > 0.01f ? heading.Inverse * lies.Normal : Vector3.Up;
 	}
 
-	// Made for your body (or nothing to carry it by): it sits as made; notes how deep that is and which way it lies
-	void Settle( PicassoWornCosmetic on, PicassoBodySurface skin )
+	// Made for your body (or nothing to carry it by): it sits as made; notes how deep that is and which way it lies. True
+	// once all its depths are noted (a share a frame on a dense skin)
+	bool Settle( PicassoWornCosmetic on, List<Vector3> points, PicassoBodySurface skin )
 	{
 		var joint = Joint( _body.Model, on.Bone );
 		on.FitScale = 1f;
 		on.Stretch = Vector3.One;
 		on.Base = Vector3.Zero;
-		Lay( on, joint, Vector3.One, Vector3.Zero );
+		Lay( on, points, joint, Vector3.One, Vector3.Zero );
 		on.Outward = OutwardOf( on, _shape.VolumeOf( _body.Model, on.Bone ), joint );
-		NoteDepths( on, skin, NextSkin( on ) );
+		return NoteDepths( on, skin, NextSkin( on ) );
 	}
 
 	// Carries an item made for the citizen onto your body. First a guess from the two parts' shapes (one size, shifted
-	// so it lands on the same place of your part); then the citizen's skin round the joint is fitted onto yours, a few
-	// rounds a frame (see Align), and the item goes with it. False when it can't be carried (a part not measured)
-	bool Carry( PicassoWornCosmetic on, Model citizen, PicassoBodySurface citizenSkin, PicassoBodySurface skin )
+	// so it lands on the same place of your part); then the citizen's skin round the joint is fitted onto yours, as many
+	// rounds a frame as its work allows (see Align), and the item goes with it. False when it can't be carried (a part
+	// not measured)
+	bool Carry( PicassoWornCosmetic on, List<Vector3> points, Model citizen, PicassoBodySurface citizenSkin, PicassoBodySurface skin )
 	{
 		var body = _body.Model;
 		var bodyJoint = Joint( body, on.Bone );
 		if ( on.Rounds >= 0 )
 		{
+			// Another item's guess took the skin points meanwhile: guessed again
+			if ( _skinFor != on )
+			{
+				on.Rounds = -1;
+				return true;
+			}
 			if ( !Align( on, skin, bodyJoint ) ) return true;
 
 			// One size (what your sizing multiplies and the bounds hold), and each direction's share of it
@@ -662,19 +734,21 @@ public sealed class PicassoCosmeticRack
 			on.Stretch = sizes / size;
 			// It may sink into your skin as deep as it sank into the citizen's, sized
 			for ( int i = 0; i < on.MadeDepths.Count; i++ ) on.MadeDepths[i] *= size;
+			_skinFor = null;
 			on.Fitted = true;
 			return true;
 		}
 
-		var from = _citizenShape.VolumeOf( citizen, on.Bone );
+		var from = _shape.VolumeOf( citizen, on.Bone );
 		var to = _shape.VolumeOf( body, on.Bone );
 		if ( from is null || to is null || citizenSkin.Count == 0 ) return false;
 		var citizenJoint = Joint( citizen, on.Bone );
 
-		// As made round the citizen's joint: which way it lies, how deep it sinks, and the box it fills
-		Lay( on, citizenJoint, Vector3.One, Vector3.Zero );
+		// As made round the citizen's joint: which way it lies, how deep it sinks (a share a frame on a dense skin), and
+		// the box it fills
+		Lay( on, points, citizenJoint, Vector3.One, Vector3.Zero );
 		on.Outward = OutwardOf( on, from, citizenJoint );
-		NoteDepths( on, citizenSkin, null );
+		if ( !NoteDepths( on, citizenSkin, null ) ) return true;
 		var low = _placed[0];
 		var high = _placed[0];
 		foreach ( var point in _placed )
@@ -698,6 +772,8 @@ public sealed class PicassoCosmeticRack
 			_skinPoints.Add( on.Rest.Position + back * (q - citizenJoint.Position) );
 			_skinWeights.Add( near ? RegionWeight : 1f );
 		}
+		_skinFor = on;
+		_roundFor = null;
 
 		var stretch = new Vector3( to.Half.x / from.Half.x, to.Half.y / from.Half.y, to.Half.z / from.Half.z );
 		var guess = Math.Clamp( (stretch.x + stretch.y + stretch.z) / 3f, LeastCarry, MostCarry );
@@ -716,8 +792,9 @@ public sealed class PicassoCosmeticRack
 
 	// Fits the citizen's skin points (_skinPoints) onto <paramref name="skin"/> (your body's), carried as the item is:
 	// each round a least-squares step for the item's move and its size along each of its own directions (each point's
-	// miss along your skin's normal), the sizes held a little to the guess. RoundsAFrame rounds a call; true once it has
-	// settled (or had FitRounds)
+	// miss along your skin's normal), the sizes held a little to the guess. Rounds go on, a round's points gathered over
+	// frames when its work runs out (the item doesn't move until a round is whole); true once it has settled (or had
+	// FitRounds)
 	bool Align( PicassoWornCosmetic on, PicassoBodySurface skin, Transform joint )
 	{
 		var heading = joint.Rotation * on.Rest.Rotation.Inverse;
@@ -728,19 +805,26 @@ public sealed class PicassoCosmeticRack
 		if ( count == 0 ) return true;
 
 		var settled = false;
-		for ( int round = 0; round < RoundsAFrame && !settled; round++ )
+		while ( !settled )
 		{
-			on.Rounds++;
-			for ( int k = 0; k < 36; k++ ) _matrix[k] = 0f;
-			for ( int k = 0; k < 6; k++ ) _values[k] = 0f;
+			if ( _roundFor != on )
+			{
+				for ( int k = 0; k < 36; k++ ) _matrix[k] = 0f;
+				for ( int k = 0; k < 6; k++ ) _values[k] = 0f;
+				_roundAt = 0;
+				_roundTotal = 0f;
+				_roundFor = on;
+			}
 
 			var sizes = on.Stretch;
 			var pivot = joint.Position + heading * on.Base;
-			var total = 0f;
-			for ( int i = 0; i < count; i++ )
+			for ( ; _roundAt < count; _roundAt++ )
 			{
+				if ( Spent ) return false;
+				var i = _roundAt;
 				var reach = _skinPoints[i] - on.Rest.Position;
 				var miss = skin.Distance( pivot + heading * Times( reach, sizes ) );
+				_spent += skin.LastCost;
 				if ( !skin.LastFound ) continue;
 				var normal = skin.LastNormal;
 				// How the miss changes: with a move, along the normal; with a size, along that direction's share of the reach
@@ -751,10 +835,13 @@ public sealed class PicassoCosmeticRack
 				_row[4] = Vector3.Dot( normal, alongY ) * reach.y;
 				_row[5] = Vector3.Dot( normal, alongZ ) * reach.z;
 				Gather( miss, _skinWeights[i] );
-				total += _skinWeights[i];
+				_roundTotal += _skinWeights[i];
 			}
+			_roundFor = null;
+			on.Rounds++;
 
 			// Moves held a little still, sizes held to the guess (a reach of about four inches)
+			var total = _roundTotal;
 			var still = 0.01f * total;
 			_matrix[0] += still;
 			_matrix[7] += still;
@@ -766,11 +853,7 @@ public sealed class PicassoCosmeticRack
 			_values[3] += hold * (on.Guess - sizes.x);
 			_values[4] += hold * (on.Guess - sizes.y);
 			_values[5] += hold * (on.Guess - sizes.z);
-			if ( !_fit.Solve( _matrix, _values, 6 ) )
-			{
-				settled = true;
-				break;
-			}
+			if ( !_fit.Solve( _matrix, _values, 6 ) ) return true;
 
 			var move = new Vector3( _values[0], _values[1], _values[2] );
 			if ( move.Length > MostStep ) move = move.Normal * MostStep;
@@ -784,8 +867,9 @@ public sealed class PicassoCosmeticRack
 				Math.Clamp( sizes.z + growZ, LeastCarry, MostCarry ) );
 			var grew = MathF.Max( MathF.Abs( growX ), MathF.Max( MathF.Abs( growY ), MathF.Abs( growZ ) ) );
 			settled = (move.Length < 0.005f && grew < 0.001f) || on.Rounds >= FitRounds;
+			if ( !settled && Spent ) return false;
 		}
-		return settled;
+		return true;
 	}
 
 	// Adds one point's row (_row) to the least-squares step, counted <paramref name="weight"/> times
@@ -809,70 +893,121 @@ public sealed class PicassoCosmeticRack
 
 	// Bounds the settings, then auto-fits, in the body's model space at its bind pose: fitted onto you, moved, turned and
 	// sized as set, it is pushed back out along the way it lies from its part until nothing sinks under your skin deeper
-	// than it sat as fitted
-	void Refit( PicassoWornCosmetic on )
+	// than it sat as fitted. Over frames when its work runs out (a dense skin): nothing on the item changes until it is
+	// done; true then. A change of settings meanwhile starts it again
+	bool Refit( PicassoWornCosmetic on )
 	{
 		var c = on.Cosmetic;
-		_rules.Bound( c, on.PartSize, on.ItemSize, on.FitScale );
-		on.FitFound();
-		on.Fit = on.Base;
-		on.Swell = 1f;
-		var skin = _shape.SurfaceOf( _body.Model, on.Bone, _groups );
-		if ( skin is null ) return;
+		var body = _body.Model;
+		// Its skins and points (made again, a share a frame, if they were let go)
+		if ( !SkinReady( body, on.Bone, _groups ) ) return false;
+		if ( on.NextBone != "" && !SkinReady( body, on.NextBone, _groups ) ) return false;
+		var points = PointsOf( on );
+		if ( points is null ) return false;
+		Sized( on );
+
+		var fresh = _refitFor != on || !on.FitIsCurrent();
+		if ( fresh )
+		{
+			_rules.Bound( c, on.PartSize, on.ItemSize, on.FitScale );
+			on.FitFound();
+		}
+		var skin = _shape.SurfaceOf( body, on.Bone, _groups );
+		if ( skin is null )
+		{
+			on.Fit = on.Base;
+			on.Swell = 1f;
+			_refitFor = null;
+			return true;
+		}
 		var next = NextSkin( on );
 
-		var joint = Joint( _body.Model, on.Bone );
+		var joint = Joint( body, on.Bone );
 		var heading = joint.Rotation * on.Rest.Rotation.Inverse;
-		var scale = on.Stretch * (c.Scale * on.FitScale);
-		var turned = heading * Rotation.From( c.Pitch, c.Yaw, c.Roll );
-		var origin = joint.Position + heading * (on.Base + new Vector3( c.Forward, c.Left, c.Up )) - turned * Times( on.Rest.Position, scale );
-		_placed.Clear();
-		foreach ( var point in PointsOf( on ) ) _placed.Add( origin + turned * Times( point, scale ) );
+		var part = _shape.VolumeOf( body, on.Bone );
+		var middle = part is not null ? part.Middle : joint.Position;
+		if ( fresh )
+		{
+			var scale = on.Stretch * (c.Scale * on.FitScale);
+			var turned = heading * Rotation.From( c.Pitch, c.Yaw, c.Roll );
+			var origin = joint.Position + heading * (on.Base + new Vector3( c.Forward, c.Left, c.Up )) - turned * Times( on.Rest.Position, scale );
+			_refitPlaced.Clear();
+			foreach ( var point in points ) _refitPlaced.Add( origin + turned * Times( point, scale ) );
+			_refitFor = on;
+			_refitSwelling = true;
+			_refitRound = 0;
+			_refitAt = 0;
+			_refitNeed = 0f;
+			_refitSwell = 1f;
+			_refitPush = 0f;
+		}
+		var placed = _refitPlaced;
 
 		// Each point may sink as deep as it was made to (at least the clearance): a stud through the ear, a hat's hidden
 		// inside, but not the rest of the hat. A carried item first swells round its part's middle, up to MostSwell, so its
 		// sides, crown and cheeks clear the skin together; whatever still sinks is pushed out along the way it lies
-		var part = _shape.VolumeOf( _body.Model, on.Bone );
-		var middle = part is not null ? part.Middle : joint.Position;
-		var swell = 1f;
-		for ( int round = 0; round < PushRounds && on.Carried; round++ )
+		while ( _refitSwelling )
 		{
-			var need = 0f;
-			for ( int i = 0; i < _placed.Count; i++ )
+			if ( _refitRound >= PushRounds || !on.Carried )
 			{
-				var reach = (_placed[i] - middle) * swell;
+				for ( int i = 0; i < placed.Count; i++ ) placed[i] = middle + (placed[i] - middle) * _refitSwell;
+				_refitSwelling = false;
+				_refitRound = 0;
+				_refitAt = 0;
+				_refitNeed = 0f;
+				break;
+			}
+
+			var swell = _refitSwell;
+			for ( ; _refitAt < placed.Count; _refitAt++ )
+			{
+				if ( Spent ) return false;
+				var p = _refitAt;
+				var reach = (placed[p] - middle) * swell;
 				var depth = DepthAt( skin, next, middle + reach );
-				if ( depth <= Allowed( on, i ) ) continue;
+				if ( depth <= Allowed( on, p ) ) continue;
 				// How fast swelling lifts this point off the skin: little where the skin faces across the line from the middle
 				var lift = Vector3.Dot( _out, reach ) / swell;
 				if ( lift < LeastLift ) continue;
-				need = MathF.Max( need, (depth - Allowed( on, i )) / lift );
+				_refitNeed = MathF.Max( _refitNeed, (depth - Allowed( on, p )) / lift );
 			}
-			if ( need < 0.002f ) break;
-			swell = MathF.Min( swell + need, MostSwell );
+			// Swollen enough: on to the push
+			if ( _refitNeed < 0.002f ) _refitRound = PushRounds;
+			else
+			{
+				_refitSwell = MathF.Min( swell + _refitNeed, MostSwell );
+				_refitRound++;
+			}
+			_refitAt = 0;
+			_refitNeed = 0f;
 		}
-		for ( int i = 0; i < _placed.Count; i++ ) _placed[i] = middle + (_placed[i] - middle) * swell;
-		on.Swell = swell;
-		on.SwellAbout = heading.Inverse * (middle - joint.Position);
 
 		// Each round, the push that clears the deepest point, measured along the skin's slope there
 		var away = heading * on.Outward;
-		var push = 0f;
-		for ( int round = 0; round < PushRounds; round++ )
+		while ( _refitRound < PushRounds )
 		{
-			var shift = away * push;
-			var need = 0f;
-			for ( int i = 0; i < _placed.Count; i++ )
+			var shift = away * _refitPush;
+			for ( ; _refitAt < placed.Count; _refitAt++ )
 			{
-				var depth = DepthAt( skin, next, _placed[i] + shift );
-				if ( depth <= Allowed( on, i ) ) continue;
+				if ( Spent ) return false;
+				var p = _refitAt;
+				var depth = DepthAt( skin, next, placed[p] + shift );
+				if ( depth <= Allowed( on, p ) ) continue;
 				var slope = MathF.Max( Vector3.Dot( _out, away ), LeastSlope );
-				need = MathF.Max( need, (depth - Allowed( on, i )) / slope );
+				_refitNeed = MathF.Max( _refitNeed, (depth - Allowed( on, p )) / slope );
 			}
-			if ( need < 0.01f ) break;
-			push = MathF.Min( push + need, on.PartSize );
+			if ( _refitNeed < 0.01f ) break;
+			_refitPush = MathF.Min( _refitPush + _refitNeed, on.PartSize );
+			_refitRound++;
+			_refitAt = 0;
+			_refitNeed = 0f;
 		}
-		on.Fit = on.Base + heading.Inverse * (away * push);
+
+		on.Swell = _refitSwell;
+		on.SwellAbout = heading.Inverse * (middle - joint.Position);
+		on.Fit = on.Base + heading.Inverse * (away * _refitPush);
+		_refitFor = null;
+		return true;
 	}
 
 	// How deep point <paramref name="index"/> of the item may sink: as deep as it was made to, at least the clearance
@@ -883,11 +1018,21 @@ public sealed class PicassoCosmeticRack
 	}
 
 	// Notes how deep each laid point (_placed) sinks into <paramref name="skin"/> (and <paramref name="next"/>, the skin
-	// round the joint next to it)
-	void NoteDepths( PicassoWornCosmetic on, PicassoBodySurface skin, PicassoBodySurface next )
+	// round the joint next to it), going on from the last call's while this frame's work lasts; true once all are noted
+	bool NoteDepths( PicassoWornCosmetic on, PicassoBodySurface skin, PicassoBodySurface next )
 	{
-		on.MadeDepths.Clear();
-		for ( int i = 0; i < _placed.Count; i++ ) on.MadeDepths.Add( skin is not null ? DepthAt( skin, next, _placed[i] ) : 0f );
+		if ( _depthsFor != on )
+		{
+			on.MadeDepths.Clear();
+			_depthsFor = on;
+		}
+		while ( on.MadeDepths.Count < _placed.Count )
+		{
+			on.MadeDepths.Add( skin is not null ? DepthAt( skin, next, _placed[on.MadeDepths.Count] ) : 0f );
+			if ( Spent && on.MadeDepths.Count < _placed.Count ) return false;
+		}
+		_depthsFor = null;
+		return true;
 	}
 
 	// The skin round the joint next to the item's (your body's), or null; notes the item's joint and the way to that one
@@ -902,48 +1047,19 @@ public sealed class PicassoCosmeticRack
 
 	// How deep <paramref name="point"/> sinks into <paramref name="skin"/>, or into <paramref name="next"/> (the skin round
 	// the joint next to the item's, from NextSkin) where that is deeper: tested only on that joint's side, the far skin
-	// read across the whole head costing a frame's budget. The way out of the deeper one is left in _out
+	// read across the whole head costing a frame's budget. The way out of the deeper one is left in _out; the lookups
+	// count towards this frame's work
 	float DepthAt( PicassoBodySurface skin, PicassoBodySurface next, Vector3 point )
 	{
 		var depth = -skin.Distance( point );
+		_spent += skin.LastCost;
 		_out = skin.LastNormal;
 		if ( next is null || Vector3.Dot( point - _joint, _toward ) <= 0f ) return depth;
 		var other = -next.Distance( point );
+		_spent += next.LastCost;
 		if ( other <= depth ) return depth;
 		_out = next.LastNormal;
 		return other;
-	}
-
-	// The item's vertices that its triangles use (most detailed level only; a model may carry stray vertices no triangle
-	// uses: the human beanie has one inside the skull, which read as the beanie sunk 3" in), at most MostPoints of them,
-	// evenly spread
-	List<Vector3> PointsOf( PicassoWornCosmetic on )
-	{
-		var path = on.Model.ResourcePath ?? on.Item.Model;
-		if ( _points.ContainsKey( path ) ) return _points[path];
-
-		var vertices = on.Model.GetVertices();
-		var indices = on.Model.GetIndices();
-		var used = new bool[vertices.Length];
-		var count = 0;
-		for ( int i = 0; i < indices.Length; i++ )
-		{
-			var v = (int)indices[i];
-			if ( v >= used.Length || used[v] ) continue;
-			used[v] = true;
-			count++;
-		}
-
-		var points = new List<Vector3>();
-		var step = Math.Max( 1, count / MostPoints );
-		var seen = 0;
-		for ( int v = 0; v < vertices.Length; v++ )
-		{
-			if ( !used[v] ) continue;
-			if ( seen++ % step == 0 ) points.Add( vertices[v].Position );
-		}
-		_points[path] = points;
-		return points;
 	}
 
 	// A pinned item to fit again (another head): hidden until it is
@@ -954,6 +1070,16 @@ public sealed class PicassoCosmeticRack
 		on.Rounds = -1;
 		on.Renderer.Enabled = false;
 		on.FitLost();
+		Forget( on );
+	}
+
+	// Drops any work going on over frames for <paramref name="on"/> (it starts afresh)
+	void Forget( PicassoWornCosmetic on )
+	{
+		if ( _depthsFor == on ) _depthsFor = null;
+		if ( _skinFor == on ) _skinFor = null;
+		if ( _roundFor == on ) _roundFor = null;
+		if ( _refitFor == on ) _refitFor = null;
 	}
 
 	// On its joint as it is posed now, as Refit found it (placed, swollen round its part's middle, pushed out), or

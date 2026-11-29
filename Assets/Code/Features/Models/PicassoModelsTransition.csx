@@ -309,6 +309,8 @@ public sealed class PicassoModelsTransition
 		_playing = false;
 		_fadingAt = -1f;
 		_swapping = null;
+		// The body is let go too: a renderer taken off keeps its model, which would stay loaded with it
+		_body = null;
 		if ( _late is not null ) _late.Unfollow( this );
 		_late = null;
 	}

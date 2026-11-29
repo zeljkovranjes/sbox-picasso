@@ -13,7 +13,9 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 {
 	const string FileName = "dresser.json";
 
+	// Shared by every rack: bodies and their skins, and what is read from item models
 	PicassoBodyShape _shape;
+	PicassoCosmeticShapes _shapes = new PicassoCosmeticShapes();
 	PicassoCosmeticRack _rack;
 	PicassoPoser _poser = new PicassoPoser();
 	List<PicassoCosmeticsRemote> _remotes = new List<PicassoCosmeticsRemote>();
@@ -49,7 +51,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	{
 		Catalog = new PicassoCosmeticCatalog( Rules );
 		_shape = new PicassoBodyShape( Rules );
-		_rack = new PicassoCosmeticRack( Rules, Catalog, _shape );
+		_rack = new PicassoCosmeticRack( Rules, Catalog, _shape, _shapes );
 		_wardrobe = new PicassoAvatarWardrobe( Catalog );
 		_rack.Wardrobe = _wardrobe;
 		// The pose you picked last (PicassoUiMemory "dresser/pose")
@@ -181,6 +183,11 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		_shapes.NewFrame();
+		// The stock catalog first, a share a frame from the start of play: every rack and your avatar's clothing look items
+		// up in it (the frame it is done in does nothing more)
+		var catalogReady = Catalog.Loaded;
+		if ( !catalogReady ) Catalog.LoadStep();
 
 		// Yours first: your fitting comes before anyone else's
 		var busy = false;
@@ -194,19 +201,23 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 			else _poser.Release();
 
 			// Your avatar's clothing: adopted as it appears (the game dresses you whenever it likes), its taken-off items'
-			// body groups shown before the cosmetics refit to them, the game's garments hidden once Picasso's show
+			// body groups shown before the cosmetics refit to them, the game's garments hidden once Picasso's show. Once
+			// the catalog is in (the first look adopts what the game dressed you in meanwhile)
 			var dressed = DressedNow( body );
-			if ( _wardrobe.Scan( body ) || dressed || _adoptedAt != Changes ) Reconcile();
-			_wardrobe.Groups( Cosmetics.Removed );
-			var worn = _tryOn ?? Cosmetics.Worn;
-			busy = _rack.Apply( body, worn, false );
-			_wardrobe.Hide( worn, _rack, Cosmetics.Removed );
+			if ( catalogReady )
+			{
+				if ( _wardrobe.Scan( body ) || dressed || _adoptedAt != Changes ) Reconcile();
+				_wardrobe.Groups( Cosmetics.Removed );
+				var worn = _tryOn ?? Cosmetics.Worn;
+				busy = _rack.Apply( body, worn, false );
+				_wardrobe.Hide( worn, _rack, Cosmetics.Removed );
+			}
 		}
 
 		// Other players: placed only on screen and near (see PicassoAppearanceSight), hidden beyond its detail range;
 		// their fitting takes the frame's one heavy step for other players, and only when yours left it free
 		var count = _remotes.Count;
-		if ( count == 0 ) return;
+		if ( count == 0 || !catalogReady ) return;
 		var network = Scene.GetSystem<PicassoAppearanceSystem>();
 		_firstRemote = (_firstRemote + 1) % count;
 		for ( int n = 0; n < count; n++ )
@@ -310,7 +321,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		remote.Body = body;
 		remote.Worn = worn;
 		remote.Sight = sight;
-		remote.Rack = new PicassoCosmeticRack( Rules, Catalog, _shape );
+		remote.Rack = new PicassoCosmeticRack( Rules, Catalog, _shape, _shapes );
 		remote.Wardrobe = new PicassoAvatarWardrobe( Catalog );
 		remote.Rack.Wardrobe = remote.Wardrobe;
 		// Their skins are kept by their player object (a stand-in's is its body's), as the network hands them on

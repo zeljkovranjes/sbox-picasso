@@ -16,6 +16,9 @@
 ///   <see cref="PicassoCloudReach"/> decides from them whether the server is offline.
 /// - While <see cref="Offline"/>, every request but a probe (<see cref="Probe"/>) is answered "" at once, and nothing
 ///   waiting or on its way is kept: nothing waits its 15 s for a server that's gone.
+/// - Failures slow the link down (<see cref="PicassoCloudBackoff"/>): after one, a request at a time after a pause
+///   doubling from 2 s to 5 minutes, until something is answered. Each failed request is an engine
+///   "HttpRequestException" line in the player's console, so a queue of them must never fail one after another.
 /// Nothing is allocated in a frame with nothing to do.
 /// </summary>
 public sealed class PicassoCloudLink
@@ -35,6 +38,7 @@ public sealed class PicassoCloudLink
 	int _nextStart;
 
 	PicassoCloudCodec _codec = new PicassoCloudCodec();
+	PicassoCloudBackoff _backoff = new PicassoCloudBackoff();
 	PicassoCloudHash _hash = new PicassoCloudHash();
 	List<PicassoCloudRequest> _waiting = new List<PicassoCloudRequest>();
 	List<PicassoCloudRequest> _flying = new List<PicassoCloudRequest>();
@@ -116,6 +120,8 @@ public sealed class PicassoCloudLink
 			// One answer read at a time, and none started in a frame that already read one
 			if ( answered && (_reading is not null || budget < ReadAFrame) ) continue;
 			_flying.RemoveAt( i );
+			if ( answered ) _backoff.Answered();
+			else _backoff.Missed( now );
 			Outcome?.Invoke( answered );
 			var begun = answered && Begin( request );
 			if ( texture.IsValid() ) texture.Dispose();
@@ -124,7 +130,7 @@ public sealed class PicassoCloudLink
 			else request.Done?.Invoke( "" );
 		}
 
-		for ( int started = 0; started < StartsAFrame && _waiting.Count > 0 && _flying.Count < MostFlying && MayStart( now ); started++ )
+		for ( int started = 0; started < StartsAFrame && _waiting.Count > 0 && _flying.Count < MostFlying && MayStart( now ) && _backoff.MayStart( now, _flying.Count ); started++ )
 		{
 			var request = _waiting[0];
 			_waiting.RemoveAt( 0 );
@@ -281,7 +287,11 @@ public sealed class PicassoCloudLink
 			FaultCount--;
 			if ( FaultMode == 1 || FaultMode == 3 )
 			{
-				if ( FaultMode == 3 ) Outcome?.Invoke( false );
+				if ( FaultMode == 3 )
+				{
+					_backoff.Missed( now );
+					Outcome?.Invoke( false );
+				}
 				request.Done?.Invoke( FaultMode == 1 ? "{\"Ok\":true}" : "" );
 				return;
 			}
@@ -305,6 +315,7 @@ public sealed class PicassoCloudLink
 		}
 		if ( texture is null )
 		{
+			_backoff.Missed( now );
 			Outcome?.Invoke( false );
 			request.Done?.Invoke( "" );
 			return;

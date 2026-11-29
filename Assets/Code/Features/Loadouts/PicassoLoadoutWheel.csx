@@ -87,6 +87,20 @@ public sealed class PicassoLoadoutWheel : PanelComponent
 		_ring?.SetClass( "shown", false );
 	}
 
+	/// <summary>
+	/// Lets go of the ring's cards while it is down (their pictures are about to be freed); it builds them again when it
+	/// next shows, as it always does.
+	/// </summary>
+	public void Release()
+	{
+		if ( IsShown || _ring is null ) return;
+		_ring.DeleteChildren( true );
+		_slots.Clear();
+		_ids.Clear();
+		_aimed = -1;
+		_versionShown = -1;
+	}
+
 	void Build( PicassoLoadoutSystem system )
 	{
 		_versionShown = system.Version;

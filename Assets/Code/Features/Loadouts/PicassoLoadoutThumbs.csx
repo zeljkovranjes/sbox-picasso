@@ -1,7 +1,8 @@
 /// <summary>
 /// Each loadout's picture: your character rendered from the front, full height, by a camera of its own for one frame,
 /// <see cref="Width"/>×<see cref="Height"/> PNG in <c>picasso/loadouts/&lt;id&gt;.png</c> (a few KB, synced with the
-/// loadout). Pictures are loaded once and kept until the loadout changes or goes.
+/// loadout). Pictures are loaded once and kept until the loadout changes or goes; a picture dropped then is freed once
+/// nothing shows it any more (<see cref="DropRetired"/>, when the lists showing it are built again).
 /// </summary>
 public sealed class PicassoLoadoutThumbs
 {
@@ -13,6 +14,8 @@ public sealed class PicassoLoadoutThumbs
 	const string StudioTag = "picasso-studio";
 
 	Dictionary<string, Texture> _loaded = new Dictionary<string, Texture>();
+	// Pictures dropped (Forget) that a list may still show until it is built again
+	List<Texture> _retired = new List<Texture>();
 
 	/// <summary>The picture file of loadout <paramref name="id"/>.</summary>
 	public static string PathOf( string id ) => PicassoLoadoutStore.Folder + "/" + id + ".png";
@@ -84,11 +87,28 @@ public sealed class PicassoLoadoutThumbs
 	public Texture Of( string id )
 	{
 		if ( _loaded.ContainsKey( id ) ) return _loaded[id];
-		Texture texture = null;
 		var path = PathOf( id );
-		if ( FileSystem.Data.FileExists( path ) ) texture = Texture.Load( FileSystem.Data, path, false );
+		var texture = FileSystem.Data.FileExists( path ) ? Load( path ) : null;
 		_loaded[id] = texture;
 		return texture;
+	}
+
+	// The picture decoded into a texture of its own (with mips, as Texture.Load makes it): not the engine's copy kept by
+	// path, which would still be the old picture after a new one is written, and which can't be freed while shared
+	static Texture Load( string path )
+	{
+		try
+		{
+			var bitmap = Bitmap.CreateFromBytes( FileSystem.Data.ReadAllBytes( path ).ToArray() );
+			if ( bitmap is null ) return null;
+			var texture = bitmap.ToTexture( true );
+			bitmap.Dispose();
+			return texture;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
 	}
 
 	/// <summary>Gives loadout <paramref name="to"/> a copy of <paramref name="from"/>'s picture (a duplicate).</summary>
@@ -109,9 +129,22 @@ public sealed class PicassoLoadoutThumbs
 		}
 	}
 
-	/// <summary>Drops the kept picture (it changed, or the loadout went).</summary>
+	/// <summary>Drops the kept picture (it changed, or the loadout went); it is freed by <see cref="DropRetired"/>.</summary>
 	public void Forget( string id )
 	{
+		if ( !_loaded.ContainsKey( id ) ) return;
+		var texture = _loaded[id];
 		_loaded.Remove( id );
+		if ( texture is not null ) _retired.Add( texture );
+	}
+
+	/// <summary>Whether pictures wait to be freed (<see cref="DropRetired"/>).</summary>
+	public bool HasRetired => _retired.Count > 0;
+
+	/// <summary>Frees the dropped pictures: call once nothing built before the drop shows them.</summary>
+	public void DropRetired()
+	{
+		foreach ( var texture in _retired ) texture.Dispose();
+		_retired.Clear();
 	}
 }

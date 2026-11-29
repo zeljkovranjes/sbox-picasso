@@ -11,4 +11,8 @@ public sealed class PicassoStickerTexture
 	/// <summary>The border's outline (sticker units, x,y pairs), for effects run round it.</summary>
 	public List<float> BorderPath { get; set; } = new List<float>();
 	public List<string> Errors { get; set; } = new List<string>();
+	/// <summary>How many show it now (see <see cref="PicassoStickerTextures.Use"/>): its textures are freed only at none.</summary>
+	public int Users { get; set; }
+	/// <summary>When it was last asked for, taken or let go (<see cref="RealTime.Now"/>).</summary>
+	public float TouchedAt { get; set; }
 }

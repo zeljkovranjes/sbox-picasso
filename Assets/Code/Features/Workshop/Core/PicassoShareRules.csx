@@ -288,12 +288,36 @@ public sealed class PicassoShareRules
 
 	static bool Has( string text, string search ) => text is not null && text.IndexOf( search, System.StringComparison.OrdinalIgnoreCase ) >= 0;
 
-	/// <summary>Puts <paramref name="share"/> into <paramref name="list"/>, newest first.</summary>
-	public void Insert( List<PicassoShare> list, PicassoShare share )
+	/// <summary>
+	/// Puts <paramref name="share"/> into <paramref name="list"/>, newest first, after every share made at the same time
+	/// or later. Found by halving (the list is newest first), so a listing of n shares goes in with n log n steps.
+	/// </summary>
+	public void Insert( List<PicassoShare> list, PicassoShare share ) => list.Insert( Place( list, share.Created ), share );
+
+	/// <summary>Where a share made at <paramref name="created"/> goes in <paramref name="list"/> (newest first): after every one made then or later.</summary>
+	public int Place( List<PicassoShare> list, long created )
 	{
-		var at = 0;
-		while ( at < list.Count && list[at].Created >= share.Created ) at++;
-		list.Insert( at, share );
+		var low = 0;
+		var high = list.Count;
+		while ( low < high )
+		{
+			var mid = (low + high) / 2;
+			if ( list[mid].Created >= created ) low = mid + 1;
+			else high = mid;
+		}
+		return low;
+	}
+
+	/// <summary>Where <paramref name="share"/> (by id, made at its <see cref="PicassoShare.Created"/>) is in <paramref name="list"/> (newest first); -1 when it isn't.</summary>
+	public int IndexOf( List<PicassoShare> list, PicassoShare share )
+	{
+		// Shares made at the same time sit just before its place
+		for ( int i = Place( list, share.Created ) - 1; i >= 0 && list[i].Created == share.Created; i-- )
+			if ( list[i].Id == share.Id ) return i;
+		// Not where its time puts it (a list out of order): looked for one by one
+		for ( int j = 0; j < list.Count; j++ )
+			if ( list[j].Id == share.Id ) return j;
+		return -1;
 	}
 
 	/// <summary>Orders <paramref name="list"/> (newest first already) by <paramref name="order"/>; newest first among equals.</summary>

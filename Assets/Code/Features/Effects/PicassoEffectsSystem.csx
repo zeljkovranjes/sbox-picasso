@@ -50,13 +50,18 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	List<PicassoEffectsRemote> _remotes = new List<PicassoEffectsRemote>();
 
-	PicassoFxLibrary _fx = new PicassoFxLibrary();
+	// The names scripts can use and the compiler over them: made on first use (Fx, Compiler), so a scene that never
+	// runs an effect (a card's preview scene) never builds the tables
+	PicassoFxLibrary _fx;
 	PicassoFxCompiler _compiler;
 	PicassoEffectParts _parts = new PicassoEffectParts();
 	Dictionary<string, PicassoFxProgram> _programs = new Dictionary<string, PicassoFxProgram>();
 	List<PicassoEffectRun> _runs = new List<PicassoEffectRun>();
 	PicassoFxBody _body = new PicassoFxBody();
 	PlayerController _player;
+	// When the local player was last looked for while there was none (Player looks at most every PlayerLookSeconds)
+	float _playerLookedAt = -1f;
+	const float PlayerLookSeconds = 0.5f;
 	string _previewSource;
 
 	// You, watched for your effects' events; where hits land on bodies; your budget left this frame
@@ -90,11 +95,40 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// The character model the worn list was last moved to (PicassoCharacterWatch.Character); null before any body
 	string _followed;
 
-	/// <summary>Your effects and what you wear on the character you are on. Change it through this system's methods, which save.</summary>
-	public PicassoEffectLibrary Library { get; private set; } = new PicassoEffectLibrary();
+	/// <summary>
+	/// Your effects and what you wear on the character you are on, read from <c>picasso/effects.json</c> (or the
+	/// examples) the first time it is asked for. Change it through this system's methods, which save.
+	/// </summary>
+	public PicassoEffectLibrary Library
+	{
+		get
+		{
+			if ( _library is null ) Load();
+			return _library;
+		}
+	}
+	PicassoEffectLibrary _library;
 
 	/// <summary>The library of names scripts can use (for the editor).</summary>
-	public PicassoFxLibrary Names => _fx;
+	public PicassoFxLibrary Names => Fx;
+
+	PicassoFxLibrary Fx
+	{
+		get
+		{
+			if ( _fx is null ) _fx = new PicassoFxLibrary();
+			return _fx;
+		}
+	}
+
+	PicassoFxCompiler Compiler
+	{
+		get
+		{
+			if ( _compiler is null ) _compiler = new PicassoFxCompiler( Fx );
+			return _compiler;
+		}
+	}
 
 	/// <summary>The preview being run while the code editor is open, or null.</summary>
 	public PicassoEffectRun Preview { get; private set; }
@@ -111,11 +145,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	public PicassoEffectsSystem( Scene scene ) : base( scene )
 	{
-		_compiler = new PicassoFxCompiler( _fx );
 		_me = new PicassoFxActor( "", true, _hits );
 		var letters = "abcdefghijklmnopqrstuvwxyz0123456789";
 		for ( int i = 0; i < letters.Length; i++ ) _keys.Add( letters.Substring( i, 1 ) );
-		Load();
+		// The library is read on first use (Library), not here: every scene gets this system, a card's preview too
+
 		// Placed once the frame is final and before anything draws it, so effects sit on their joints in the frame that
 		// renders: after the animation (UpdateBones), the camera's view and the view model (PreRender, Picasso's driver
 		// included), and before the engine's sprite upload (SceneSpriteSystem, FinishUpdate 1) and particle step (0).
@@ -128,12 +162,32 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		Listen( GameObjectSystem.Stage.FinishUpdate, -1, Apply, "PicassoEffects" );
 	}
 
-	/// <summary>The local player's controller, or null while there is none.</summary>
+	/// <summary>
+	/// The local player's controller, or null while there is none: the character watch's when it has one, else looked
+	/// for at most every <see cref="PlayerLookSeconds"/> (dead, spectating).
+	/// </summary>
 	public PlayerController Player
 	{
 		get
 		{
-			if ( !_player.IsValid() ) _player = Scene.GetAllComponents<PlayerController>().FirstOrDefault( x => !x.IsProxy );
+			if ( _player.IsValid() ) return _player;
+			var watch = Scene.GetSystem<PicassoCharacterWatch>();
+			var watched = watch is null ? null : watch.Player;
+			if ( watched is not null )
+			{
+				_player = watched;
+				return _player;
+			}
+			var now = RealTime.Now;
+			if ( _playerLookedAt >= 0f && now - _playerLookedAt < PlayerLookSeconds ) return null;
+			_playerLookedAt = now;
+			_player = null;
+			foreach ( var controller in Scene.GetAllComponents<PlayerController>() )
+			{
+				if ( controller.IsProxy ) continue;
+				_player = controller;
+				break;
+			}
 			return _player.IsValid() ? _player : null;
 		}
 	}
@@ -299,7 +353,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		source = source ?? "";
 		if ( _programs.ContainsKey( source ) ) return _programs[source];
 		if ( _programs.Count >= MaxPrograms ) _programs.Clear();
-		var program = _compiler.Compile( source );
+		var program = Compiler.Compile( source );
 		_programs[source] = program;
 		return program;
 	}
@@ -1010,7 +1064,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	{
 		try
 		{
-			run.Build( _fx, Scene );
+			run.Build( Fx, Scene );
 		}
 		catch ( Exception e )
 		{
@@ -1446,12 +1500,13 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	void Load()
 	{
+		_library = new PicassoEffectLibrary();
 		if ( !FileSystem.Data.FileExists( SavePath ) )
 		{
 			// First time: a few examples to start from
 			var examples = new PicassoEffectExamples();
-			for ( int i = 0; i < examples.Names.Count; i++ ) Library.Add( examples.Names[i], examples.Sources[i], NewId() );
-			foreach ( var effect in Library.Effects ) effect.Part = _parts.Of( effect.Source );
+			for ( int i = 0; i < examples.Names.Count; i++ ) _library.Add( examples.Names[i], examples.Sources[i], NewId() );
+			foreach ( var effect in _library.Effects ) effect.Part = _parts.Of( effect.Source );
 			return;
 		}
 
@@ -1460,7 +1515,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			var saved = Json.Deserialize<PicassoEffectLibrary>( FileSystem.Data.ReadAllText( SavePath ) );
 			if ( saved is null ) return;
 			saved.Tidy();
-			Library = saved;
+			_library = saved;
 		}
 		catch ( Exception e )
 		{

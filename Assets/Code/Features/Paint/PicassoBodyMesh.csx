@@ -25,6 +25,8 @@ public sealed class PicassoBodyMesh
 	PicassoPaintParts _parts = new PicassoPaintParts();
 	string _path = "";
 	bool _usable;
+	// Whether the vertices were read, not only the pieces' layers
+	bool _full;
 	Vertex[] _vertices;
 	uint[] _indices;
 	List<PicassoBodyMeshPiece> _pieces = new List<PicassoBodyMeshPiece>();
@@ -89,20 +91,52 @@ public sealed class PicassoBodyMesh
 
 	public List<PicassoBodyMeshPiece> Pieces => _pieces;
 
-	/// <summary>Reads <paramref name="model"/>, unless it is the one read already.</summary>
+	/// <summary>Whether its vertices were read (<see cref="Use"/>), not only its layers (<see cref="UseLayers"/>).</summary>
+	public bool Full => _full;
+
+	/// <summary>Reads <paramref name="model"/> whole (vertices to bind and hit), unless it is the one read whole already.</summary>
 	public void Use( Model model )
 	{
 		var path = model is null ? "" : model.ResourcePath ?? "";
-		if ( path == _path ) return;
+		if ( path == _path && _full ) return;
+		Read( model, path, true );
+	}
 
+	/// <summary>
+	/// Reads only which layer each of <paramref name="model"/>'s meshes paints (for <see cref="LayerShown"/>), unless
+	/// it is the one read already: no vertex data is copied, nothing can be hit or drawn until <see cref="Use"/>.
+	/// </summary>
+	public void UseLayers( Model model )
+	{
+		var path = model is null ? "" : model.ResourcePath ?? "";
+		if ( path == _path ) return;
+		Read( model, path, false );
+	}
+
+	void Read( Model model, string path, bool full )
+	{
 		_path = path;
+		_full = full;
 		_pieces.Clear();
 		_binding = null;
 		_bucketing = null;
 		_partsDraw.Key = "";
 		_shadeDraw.Key = "";
 		_usable = false;
+		_vertices = null;
+		_indices = null;
+		_vertexBone = null;
+		_vertexLocal = null;
+		_posed = null;
+		_posedFrame = null;
+		_trianglePart = null;
+		_byCell.Clear();
 		if ( path == "" ) return;
+		if ( !full )
+		{
+			ReadPieces( model, false );
+			return;
+		}
 
 		_vertices = model.GetVertices();
 		_indices = model.GetIndices();
@@ -112,7 +146,7 @@ public sealed class PicassoBodyMesh
 			return;
 		}
 
-		ReadPieces( model );
+		ReadPieces( model, true );
 		ReadBones( model );
 		_vertexBone = new int[_vertices.Length];
 		_vertexLocal = new Vector3[_vertices.Length];
@@ -385,7 +419,8 @@ public sealed class PicassoBodyMesh
 		return true;
 	}
 
-	void ReadPieces( Model model )
+	// The pieces; with check, whether they add up to the vertex data read (usable)
+	void ReadPieces( Model model, bool check )
 	{
 		var indexAt = 0;
 		var vertexAt = 0;
@@ -423,6 +458,7 @@ public sealed class PicassoBodyMesh
 			vertexAt += mesh.Vertices;
 		}
 
+		if ( !check ) return;
 		_usable = indexAt == _indices.Length && vertexAt == _vertices.Length;
 		if ( !_usable )
 			Log.Warning( $"Picasso paint: {_path}'s meshes don't add up to its vertex data ({vertexAt}/{_vertices.Length} vertices, {indexAt}/{_indices.Length} indices), so it can't be painted" );

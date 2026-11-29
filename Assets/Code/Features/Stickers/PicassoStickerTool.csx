@@ -31,6 +31,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	List<Sandbox.UI.Panel> _cells = new List<Sandbox.UI.Panel>();
 	List<string> _cellNames = new List<string>();
 	List<bool> _cellDrawn = new List<bool>();
+	// The pictures each cell shows (null: none), taken while shown (see PicassoStickerTextures.Use)
+	List<PicassoStickerTexture> _cellPictures = new List<PicassoStickerTexture>();
 	int _filter = -1;
 	int _page;
 	int _namesVersion = -1;
@@ -74,6 +76,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			_cells.Add( cell );
 			_cellNames.Add( "" );
 			_cellDrawn.Add( false );
+			_cellPictures.Add( null );
 		}
 
 		_pager = AddChild( new PicassoPager() );
@@ -185,6 +188,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			_cells[i].SetClass( "chosen", name != "" && name == Chosen );
 			_cells[i].Tooltip = name;
 			_cells[i].Style.BackgroundImage = null;
+			if ( _stickers is not null ) _stickers.Textures.Release( _cellPictures[i] );
+			_cellPictures[i] = null;
 		}
 	}
 
@@ -198,9 +203,23 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			if ( design is null ) continue;
 			var picture = _stickers.Textures.Of( design );
 			if ( picture is null || !picture.Ready || picture.Colour is null ) continue;
+			_stickers.Textures.Use( picture );
+			_stickers.Textures.Release( _cellPictures[i] );
+			_cellPictures[i] = picture;
 			_cells[i].Style.BackgroundImage = picture.Colour;
 			_cells[i].SetClass( "loading", false );
 			_cellDrawn[i] = true;
+		}
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		if ( _stickers is null ) return;
+		for ( int i = 0; i < _cellPictures.Count; i++ )
+		{
+			_stickers.Textures.Release( _cellPictures[i] );
+			_cellPictures[i] = null;
 		}
 	}
 

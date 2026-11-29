@@ -417,6 +417,16 @@ public sealed class PicassoBodySurface
 	public bool LastFound { get; private set; }
 
 	/// <summary>
+	/// What the last <see cref="Distance"/> cost, in skin points compared (its cells counted as <c>LookupCost</c> more): a
+	/// lookup on a dense skin (a skeleton's neck packs hundreds of points round a cell) costs many times a human's, so
+	/// auto-fit budgets its frame by this instead of by lookups.
+	/// </summary>
+	public int LastCost { get; private set; }
+
+	// A lookup's own work (its 27 cells), in skin points compared
+	const int LookupCost = 40;
+
+	/// <summary>
 	/// How far <paramref name="point"/> is from the skin, signed: more than 0 outside, less inside. Near the skin (a
 	/// skin point in the cells round it) it is measured to the plane of the nearest skin point. Further off, straight to
 	/// its cell's stand-in (a skin point near it, worked out when filed), and inside only when that point's normal and
@@ -436,7 +446,9 @@ public sealed class PicassoBodySurface
 		_cz = (int)MathF.Floor( (_pz - _bottom) / Cell );
 
 		var inGrid = _cx >= 0 && _cx < _wide && _cy >= 0 && _cy < _deep && _cz >= 0 && _cz < _tall;
+		_visited = 0;
 		var nearest = inGrid ? Nearest() : -1;
+		LastCost = LookupCost + _visited;
 		var near = nearest >= 0;
 		if ( !near && inGrid ) nearest = _far[Index( _cx, _cy, _cz )];
 		LastFound = nearest >= 0;
@@ -472,6 +484,8 @@ public sealed class PicassoBodySurface
 	int _cx;
 	int _cy;
 	int _cz;
+	// The skin points the lookup compared
+	int _visited;
 
 	// The nearest skin point within a cell's width of the point being measured, looked for in its cell and those round
 	// it, or -1
@@ -493,6 +507,7 @@ public sealed class PicassoBodySurface
 				{
 					var cell = _cells[Index( x, y, z )];
 					if ( cell is null ) continue;
+					_visited += cell.Count;
 
 					for ( int k = 0; k < cell.Count; k++ )
 					{

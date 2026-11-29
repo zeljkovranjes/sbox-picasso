@@ -10,6 +10,8 @@ public sealed class PicassoItemCanvases
 	const float TexelsPerFrame = 24000f;
 	const float KeepUnusedSeconds = 20f;
 	const int MostUnused = 24;
+	// A canvas let go this recently stays a moment: copies destroyed this frame may still draw its picture
+	const float ReleaseGraceSeconds = 1f;
 
 	Dictionary<string, PicassoItemCanvas> _canvases = new Dictionary<string, PicassoItemCanvas>();
 	List<PicassoItemCanvas> _all = new List<PicassoItemCanvas>();
@@ -149,7 +151,8 @@ public sealed class PicassoItemCanvases
 			canvas.Upload();
 			if ( canvas.Users > 0 ) continue;
 			unused++;
-			if ( RealTime.Now - canvas.LastUsed > KeepUnusedSeconds || unused > MostUnused ) Drop( i );
+			var idle = RealTime.Now - canvas.LastUsed;
+			if ( idle > KeepUnusedSeconds || (unused > MostUnused && idle > ReleaseGraceSeconds) ) Drop( i );
 		}
 	}
 

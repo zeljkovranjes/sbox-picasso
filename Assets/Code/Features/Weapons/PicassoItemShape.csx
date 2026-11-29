@@ -7,7 +7,9 @@
 ///   welded by position), the largest ones (each at least 3% of the triangles, 10 at most) as parts and every smaller
 ///   island added to the part it lies nearest; named by where they sit ("Body", "Front top", "Grip").
 /// Then a model of each part alone (its own materials) for drawing it on its own and outlining it. Worked out a stage at
-/// a time (<see cref="Step"/>, a few thousand vertices or triangles each), so no frame runs out of instructions.
+/// a time (<see cref="Step"/>, a few thousand vertices or triangles each), so no frame runs out of instructions. Once
+/// ready it keeps only what drawing and picking use (the parts, and each triangle's part, corners, bounding sphere and
+/// texture coordinates): the model's vertex and index copies and everything worked out on the way are let go.
 /// </summary>
 public sealed class PicassoItemShape
 {
@@ -63,12 +65,15 @@ public sealed class PicassoItemShape
 	List<List<int>> _buildLists;
 	int _buildAt;
 
-	// Per triangle, for picking: its corners (9 numbers) and bounding sphere (middle and radius squared)
+	// Per triangle, for picking: its corners (9 numbers) and bounding sphere (middle and radius squared), and its corners'
+	// texture coordinates (6 numbers)
 	float[] _corners;
 	float[] _spheres;
+	float[] _uvs;
 
 	public PicassoItemShape( Model model )
 	{
+		UsedAt = RealTime.Now;
 		_model = model;
 		Path = model is null ? "" : model.ResourcePath ?? "";
 	}
@@ -83,6 +88,15 @@ public sealed class PicassoItemShape
 
 	/// <summary>Whether the model couldn't be read (no vertex data): it has no parts.</summary>
 	public bool Failed { get; private set; }
+
+	/// <summary>When it was last asked for or shown (<see cref="RealTime.Now"/>): shapes nobody uses go from <see cref="PicassoItemShapes"/>.</summary>
+	public float UsedAt { get; private set; }
+
+	/// <summary>Marks it in use now (whoever keeps it and shows it calls this every frame).</summary>
+	public void MarkUsed()
+	{
+		UsedAt = RealTime.Now;
+	}
 
 	/// <summary>The stage it is at (0 read … 7 ready), and where in it: for checks.</summary>
 	public int Stage => _stage;
@@ -108,6 +122,7 @@ public sealed class PicassoItemShape
 		else if ( _stage == StageGroup ) Group();
 		else if ( _stage == StageLists ) Lists();
 		else if ( _stage == StageBuild ) Build();
+		if ( Failed ) Release();
 		return Ready || Failed;
 	}
 
@@ -411,6 +426,7 @@ public sealed class PicassoItemShape
 			}
 			_corners = new float[_triangleCount * 9];
 			_spheres = new float[_triangleCount * 4];
+			_uvs = new float[_triangleCount * 6];
 		}
 
 		var end = Math.Min( _cursor + TrianglesPerStep, _triangleCount );
@@ -421,6 +437,9 @@ public sealed class PicassoItemShape
 			var a = Corner( t, 0 );
 			var b = Corner( t, 1 );
 			var c = Corner( t, 2 );
+			KeepUv( t, 0, a );
+			KeepUv( t, 1, b );
+			KeepUv( t, 2, c );
 			if ( a < 0 || b < 0 || c < 0 ) continue;
 			var pa = _vertices[a].Position;
 			var pb = _vertices[b].Position;
@@ -517,13 +536,53 @@ public sealed class PicassoItemShape
 		_buildCorners = null;
 		_buildLists = null;
 		_buildAt = 0;
+		// Grown a triangle at a time: kept at their size from now on
+		part.Triangles = new List<int>( part.Triangles );
+		part.Chunks = new List<float>( part.Chunks );
 
 		_cursor++;
 		if ( _cursor < Parts.Count ) return;
 
+		_stage = StageReady;
+		Release();
+	}
+
+	// Lets go of everything but the parts and the per-triangle numbers picking and painting read (once ready or failed)
+	void Release()
+	{
+		_model = null;
+		_names = null;
+		_vertices = null;
+		_indices = null;
+		_triangleMaterial = null;
+		_materials = null;
+		_weldIds = null;
+		_weld = null;
+		_parent = null;
+		_rootIsland = null;
+		_triangleIsland = null;
+		_islandCount = null;
+		_islandMin = null;
+		_islandMax = null;
 		_map = null;
 		_mapStamp = null;
-		_stage = StageReady;
+		_buildCorners = null;
+		_buildLists = null;
+	}
+
+	// Keeps corner k's texture coordinate of triangle t (vertex, -1 past the vertices: none)
+	void KeepUv( int t, int k, int vertex )
+	{
+		var at = t * 6 + k * 2;
+		if ( vertex < 0 )
+		{
+			_uvs[at] = 0f;
+			_uvs[at + 1] = 0f;
+			return;
+		}
+		var uv = _vertices[vertex].TexCoord0;
+		_uvs[at] = uv.x;
+		_uvs[at + 1] = uv.y;
 	}
 
 	int Mapped( int vertex, int stamp, List<Vertex> corners )
@@ -668,10 +727,9 @@ public sealed class PicassoItemShape
 	/// <summary>The texture coordinate of corner <paramref name="corner"/> of triangle <paramref name="triangle"/> (its first set, as made: it may run past 0 to 1).</summary>
 	public Vector2 CornerUv( int triangle, int corner )
 	{
-		var vertex = Corner( triangle, corner );
-		if ( vertex < 0 ) return Vector2.Zero;
-		var uv = _vertices[vertex].TexCoord0;
-		return new Vector2( uv.x, uv.y );
+		if ( _uvs is null ) return Vector2.Zero;
+		var at = triangle * 6 + corner * 2;
+		return new Vector2( _uvs[at], _uvs[at + 1] );
 	}
 
 	/// <summary>The texture coordinate at <paramref name="point"/> (model space) on triangle <paramref name="triangle"/>.</summary>

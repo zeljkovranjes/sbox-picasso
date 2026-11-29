@@ -70,6 +70,7 @@ public sealed class PicassoItemPaintMasks
 		_bitmap = staged;
 		_masks[key] = mask;
 		Touch( key );
+		Trim();
 
 		var waiting = _waitingKeys.IndexOf( key );
 		if ( waiting >= 0 )
@@ -131,16 +132,22 @@ public sealed class PicassoItemPaintMasks
 		{
 			_masks[_drawingKey] = mask;
 			Touch( _drawingKey );
-			while ( _order.Count > MostKept )
-			{
-				_masks.Remove( _order[0] );
-				_order.RemoveAt( 0 );
-			}
+			Trim();
 		}
 		_bitmap?.Dispose();
 		_bitmap = null;
 		_drawingShape = null;
 		_drawingKey = "";
+	}
+
+	// The masks no canvas has asked for longest go beyond the cap (plain arrays: nothing to free)
+	void Trim()
+	{
+		while ( _order.Count > MostKept )
+		{
+			_masks.Remove( _order[0] );
+			_order.RemoveAt( 0 );
+		}
 	}
 
 	void Touch( string key )

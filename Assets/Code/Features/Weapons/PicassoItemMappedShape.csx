@@ -27,7 +27,6 @@ public sealed class PicassoItemMappedShape
 	uint[] _indices;
 	int _triangleCount;
 	int[] _triangleMaterial;
-	int[] _trianglePart;
 	List<Material> _materials = new List<Material>();
 	Vector3 _min = new Vector3( float.MaxValue, float.MaxValue, float.MaxValue );
 	Vector3 _max = new Vector3( float.MinValue, float.MinValue, float.MinValue );
@@ -45,6 +44,7 @@ public sealed class PicassoItemMappedShape
 
 	public PicassoItemMappedShape( Model model, PicassoItemShape world )
 	{
+		UsedAt = RealTime.Now;
 		_model = model;
 		_world = world;
 		Path = model is null ? "" : model.ResourcePath ?? "";
@@ -62,6 +62,15 @@ public sealed class PicassoItemMappedShape
 	public bool Ready => _stage == StageReady;
 	public bool Failed { get; private set; }
 
+	/// <summary>When it was last asked for or shown: mapped shapes nobody uses go from <see cref="PicassoItemShapes"/>.</summary>
+	public float UsedAt { get; private set; }
+
+	/// <summary>Marks it in use now (whoever keeps it and shows it calls this every frame).</summary>
+	public void MarkUsed()
+	{
+		UsedAt = RealTime.Now;
+	}
+
 	/// <summary>The bone the parts ride, and its bind pose in the model's space.</summary>
 	public int Pivot { get; private set; }
 	public Transform PivotBind { get; private set; }
@@ -76,6 +85,7 @@ public sealed class PicassoItemMappedShape
 		if ( !_world.Ready )
 		{
 			if ( _world.Failed ) Failed = true;
+			if ( Failed ) Release();
 			return Failed;
 		}
 
@@ -83,6 +93,7 @@ public sealed class PicassoItemMappedShape
 		else if ( _stage == StageBounds ) Bounds();
 		else if ( _stage == StageAssign ) Assign();
 		else if ( _stage == StageBuild ) Build();
+		if ( Ready || Failed ) Release();
 		return Ready || Failed;
 	}
 
@@ -120,7 +131,6 @@ public sealed class PicassoItemMappedShape
 		}
 		_triangleCount = Math.Min( triangle, _indices.Length / 3 );
 		_triangleMaterial = new int[_triangleCount];
-		_trianglePart = new int[_triangleCount];
 		if ( _materials.Count == 0 ) _materials.Add( Material.Load( "materials/default.vmat" ) );
 		for ( int p = 0; p < pieceStart.Count; p++ )
 		{
@@ -238,7 +248,6 @@ public sealed class PicassoItemMappedShape
 				bestDistance = distance;
 				bestVolume = _volumes[p];
 			}
-			_trianglePart[t] = best;
 			_assigned[best].Triangles.Add( t );
 		}
 		_cursor = end;
@@ -312,11 +321,26 @@ public sealed class PicassoItemMappedShape
 
 		_cursor++;
 		if ( _cursor < Parts.Count ) return;
-		_map = null;
-		_mapStamp = null;
+		_stage = StageReady;
+	}
+
+	// Lets go of the model's vertex and index copies and everything worked out on the way, once ready or failed: only the
+	// parts' names, models and the pivot are read after
+	void Release()
+	{
+		_model = null;
 		_vertices = null;
 		_indices = null;
-		_stage = StageReady;
+		_triangleMaterial = null;
+		_materials = null;
+		_boxes = null;
+		_volumes = null;
+		_assigned = null;
+		_map = null;
+		_mapStamp = null;
+		_buildCorners = null;
+		_buildLists = null;
+		foreach ( var part in Parts ) part.Triangles = new List<int>();
 	}
 
 	int Mapped( int vertex, int stamp )

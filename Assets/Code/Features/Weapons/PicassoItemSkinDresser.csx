@@ -148,6 +148,9 @@ public sealed class PicassoItemSkinDresser
 			_shape = Parted ? _shapes.Of( renderer.Model ) : null;
 			_meshParts = !Parted && renderer.Model.BoneCount > 0 ? new PicassoItemMeshParts( renderer.Model ) : null;
 		}
+		// Shapes this item keeps stay in the shared cache while it shows (one copy for every player wearing the item)
+		_shape?.MarkUsed();
+		_mapped?.MarkUsed();
 
 		var code = look is null ? "" : source ?? "";
 		var wantsParts = look is not null && _shape is not null && !_shape.Failed && (look.Whole.NeedsMaterial || look.HasParts);

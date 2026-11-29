@@ -1,15 +1,23 @@
 /// <summary>
 /// Every item the Dresser offers: the stock clothing shipped with s&box (models/citizen_clothes), found on the mounted
-/// file system and loaded once, on first ask, sorted by shelf and then by name. Scripts can't use ResourceLibrary, so
-/// the .clothing files are listed and each is loaded by its path. Other clothing (your avatar's workshop items, which
-/// the game has loaded to dress you or another player) joins its shelf once asked for by path (<see cref="Resolve"/>).
+/// file system and loaded once, sorted by shelf and then by name. Scripts can't use ResourceLibrary, so the .clothing
+/// files are listed and each is loaded by its path: a share a frame from the start of play (<see cref="LoadStep"/>, the
+/// Dresser's system; a few hundred files in one frame ran a hitch and a script's budget), or all at once when something
+/// asks for it before then. Other clothing (your avatar's workshop items, which the game has loaded to dress you or
+/// another player) joins its shelf once asked for by path (<see cref="Resolve"/>).
 /// </summary>
 public sealed class PicassoCosmeticCatalog
 {
 	const string Root = "models/citizen_clothes";
+	// Clothing files loaded a frame by LoadStep
+	const int FilesAFrame = 12;
 
 	PicassoCosmeticRules _rules;
 	List<PicassoCosmeticItem> _items;
+	// While it is loaded a share a frame: the clothing files listed, the next to load, and each shelf's items so far
+	List<string> _files;
+	int _next;
+	List<PicassoCosmeticItem>[] _onShelf;
 	Dictionary<string, PicassoCosmeticItem> _byPath = new Dictionary<string, PicassoCosmeticItem>();
 	Dictionary<string, PicassoCosmeticItem> _byLower = new Dictionary<string, PicassoCosmeticItem>();
 	// Each item by any of its models (lowercase), made on first ask; clothing paths that didn't load, and when they may
@@ -23,6 +31,9 @@ public sealed class PicassoCosmeticCatalog
 	{
 		_rules = rules;
 	}
+
+	/// <summary>Whether every stock item is loaded (see <see cref="LoadStep"/>); asking for any loads the rest at once.</summary>
+	public bool Loaded => _items is not null;
 
 	/// <summary>Every item, by shelf (in the Dresser's order) and then by name.</summary>
 	public List<PicassoCosmeticItem> Items
@@ -224,32 +235,56 @@ public sealed class PicassoCosmeticCatalog
 		return found;
 	}
 
-	void Load()
+	/// <summary>
+	/// Loads the next share of the stock clothing (the listing first, then <c>FilesAFrame</c> files a call), until
+	/// <see cref="Loaded"/>: one call a frame spreads the load from the start of play.
+	/// </summary>
+	public void LoadStep()
 	{
-		_items = new List<PicassoCosmeticItem>();
-		var loaded = new List<PicassoCosmeticItem>();
-		foreach ( var file in FileSystem.Mounted.FindFile( Root, "*.clothing", true ) )
+		if ( _items is not null ) return;
+		var shelves = _rules.Shelves;
+		if ( _files is null )
 		{
+			_files = new List<string>();
+			foreach ( var listed in FileSystem.Mounted.FindFile( Root, "*.clothing", true ) ) _files.Add( listed );
+			_onShelf = new List<PicassoCosmeticItem>[shelves.Length];
+			for ( int s = 0; s < shelves.Length; s++ ) _onShelf[s] = new List<PicassoCosmeticItem>();
+			_next = 0;
+			return;
+		}
+
+		// Each into its shelf (one the Dresser doesn't show is left out), in name order there
+		var end = Math.Min( _files.Count, _next + FilesAFrame );
+		for ( ; _next < end; _next++ )
+		{
+			var file = _files[_next];
 			var path = Root + "/" + file;
 			var clothing = GameResource.Load<Clothing>( path );
 			if ( clothing is null ) continue;
 			var item = Make( path, file, clothing, true );
-			if ( item is not null ) loaded.Add( item );
+			if ( item is null ) continue;
+			var rank = Rank( item.Shelf );
+			if ( rank < shelves.Length ) Insert( _onShelf[rank], item );
 		}
+		if ( _next < _files.Count ) return;
 
-		// Shelf by shelf, each in name order
-		foreach ( var shelf in _rules.Shelves )
-		{
-			var on = new List<PicassoCosmeticItem>();
-			foreach ( var item in loaded )
-				if ( item.Shelf == shelf ) Insert( on, item );
-			_items.AddRange( on );
-		}
+		// Shelf by shelf
+		var items = new List<PicassoCosmeticItem>();
+		foreach ( var on in _onShelf ) items.AddRange( on );
+		_files = null;
+		_onShelf = null;
+		_items = items;
 		foreach ( var item in _items )
 		{
 			_byPath[item.Path] = item;
 			_byLower[item.Path.ToLowerInvariant()] = item;
 		}
+	}
+
+	// The rest of the stock clothing at once: something asked before the shares were done
+	void Load()
+	{
+		while ( _items is null ) LoadStep();
 	}
 
 	// One item from its clothing resource, or null for a body's skin or one without a model. Stock items only when their

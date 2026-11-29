@@ -130,6 +130,7 @@ public sealed class PicassoItemCanvas
 	/// </summary>
 	public void Upload()
 	{
+		if ( _bitmap is null ) return;
 		_maps?.Step();
 		if ( _replay.Busy ) return;
 		if ( Raster.Channels is not null && _maps is null )
@@ -147,9 +148,15 @@ public sealed class PicassoItemCanvas
 		return _bitmap.ToPng();
 	}
 
-	/// <summary>Lets its pictures go.</summary>
+	/// <summary>
+	/// Lets its pictures go (called once nothing uses it): its material lets go of the picture first, then the picture's
+	/// bitmap and texture are freed.
+	/// </summary>
 	public void Dispose()
 	{
+		_material?.Set( "g_tColor", Texture.Transparent );
+		if ( _texture is not null && _texture.IsValid() ) _texture.Dispose();
+		_texture = null;
 		_bitmap?.Dispose();
 		_bitmap = null;
 		_maps?.Dispose();

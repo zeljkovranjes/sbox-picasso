@@ -6,7 +6,9 @@
 ///   first hello registers it for your Steam id; another device waits with a code until you approve it from one you
 ///   use.
 /// - Listing: pages of 100 (the first signed, with your own unlisted shares and your votes), at most the server's
-///   most; asked again on <see cref="Refresh"/> when older than 30 s, or at once after an error.
+///   most; asked only once something wants it (<see cref="PicassoWorkshopSystem.ListingWanted"/>: the Workshop page, a
+///   search, the server's workshop-effects rule), then again on <see cref="Refresh"/> when older than 30 s, or at once
+///   after an error. A player who never opens the Workshop says hello (role, inbox count) and nothing more.
 /// - Publishing: the share's JSON as UTF-8 base64url, made over two frames, sent in 6,000-character pieces.
 /// - Reviews, one share, the inbox count and staff requests go through the same link.
 /// - Offline (<see cref="Reach"/>, from what requests really got): nothing goes out but a hello now and then, backed
@@ -352,7 +354,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		Linking = reply.Linking;
 		ListingError = "";
 		_system.Changed();
-		AskList();
+		if ( _system.ListingWanted ) AskList();
 		InboxRefresh();
 		Whoami();
 		// A publish stopped by going offline: the server drops its upload, so it doesn't hold the cap of open publishes
@@ -469,6 +471,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		}
 		// The whole listing is in: shares no longer on it go
 		_system.KeepOnly( _heardIds );
+		_heardIds.Clear();
 		_listing = false;
 		_listedAt = RealTime.Now;
 	}
@@ -798,6 +801,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	/// <summary>Share <paramref name="id"/>'s reviews as fetched so far; the first page is asked for once.</summary>
 	public PicassoShareReviews ReviewsOf( string id )
 	{
+		ReadReviews( id );
 		if ( _reviews.ContainsKey( id ) ) return _reviews[id];
 		// Offline: nothing kept, so they're asked for once it's back
 		if ( !_reach.Online ) return _offlineReviews;
@@ -845,6 +849,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	/// <summary>Your review of share <paramref name="id"/>, or null; asked for once.</summary>
 	public PicassoShareReview MyReview( string id )
 	{
+		ReadReviews( id );
 		if ( _myReviews.ContainsKey( id ) ) return _myReviews[id];
 		if ( _myAsked.Contains( id ) || !Reachable() ) return null;
 		_myAsked.Add( id );
@@ -852,7 +857,8 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		{
 			var reply = Read( text );
 			if ( reply is null || reply.Error != "" ) return;
-			if ( reply.Review is not null )
+			// Kept only while its share's reviews are (not after they were let go)
+			if ( reply.Review is not null && _myAsked.Contains( id ) )
 			{
 				reply.Review.At = reply.Review.At * 10000 + TicksAt1970;
 				_myReviews[id] = reply.Review;
@@ -868,6 +874,28 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	{
 		if ( reply.ReviewsLeft >= 0 ) ReviewsLeft = reply.ReviewsLeft;
 		if ( reply.ReviewEditsLeft >= 0 ) ReviewEditsLeft = reply.ReviewEditsLeft;
+	}
+
+	// Shares whose reviews are kept, the one read last at the end: the open share page's, and a few before it
+	const int ReviewsKept = 8;
+	List<string> _reviewsRead = new List<string>();
+
+	// Share id's reviews were read now; the longest unread beyond ReviewsKept are let go (asked again if opened again)
+	void ReadReviews( string id )
+	{
+		var count = _reviewsRead.Count;
+		if ( count > 0 && _reviewsRead[count - 1] == id ) return;
+		var at = _reviewsRead.IndexOf( id );
+		if ( at >= 0 ) _reviewsRead.RemoveAt( at );
+		_reviewsRead.Add( id );
+		while ( _reviewsRead.Count > ReviewsKept )
+		{
+			var old = _reviewsRead[0];
+			_reviewsRead.RemoveAt( 0 );
+			_reviews.Remove( old );
+			_myReviews.Remove( old );
+			_myAsked.Remove( old );
+		}
 	}
 
 	// Asks share id's reviews and your review again (after yours changed)

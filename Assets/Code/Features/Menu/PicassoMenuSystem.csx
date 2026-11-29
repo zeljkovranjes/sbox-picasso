@@ -40,7 +40,7 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 	public Dictionary<Sandbox.UI.Panel, System.Func<Rect>> KeepClearOwners { get; private set; } = new Dictionary<Sandbox.UI.Panel, System.Func<Rect>>();
 	/// <summary>Where each host's windows may stand (<see cref="PicassoWindowArea"/>).</summary>
 	public Dictionary<Sandbox.UI.Panel, System.Func<float>> WindowHosts { get; private set; } = new Dictionary<Sandbox.UI.Panel, System.Func<float>>();
-	/// <summary>Pose shares' own pictures, by share id (null when one has none).</summary>
+	/// <summary>Pose shares' own pictures, by share id (null when one has none): only those the Workshop window shows (<see cref="PicassoWorkshopCard.ReleasePosePictures"/>).</summary>
 	public Dictionary<string, Texture> PosePictures { get; private set; } = new Dictionary<string, Texture>();
 	/// <summary>The code editor's folded regions, by document.</summary>
 	public Dictionary<string, HashSet<string>> FoldedKeys { get; private set; } = new Dictionary<string, HashSet<string>>();

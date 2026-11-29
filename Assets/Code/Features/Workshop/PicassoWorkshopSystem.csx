@@ -5,9 +5,11 @@
 ///   with no cloud URL, the host-kept workshop (<see cref="PicassoWorkshopServerStore"/> asking <see cref="Host"/>
 ///   through <see cref="PicassoWorkshopNet"/>). Either answers through the <c>Heard…</c> methods below, so pages work
 ///   against both the same way.
-/// - Every player keeps the listing (no items), newest first, their own unlisted shares and votes, the search words it
-///   holds (<see cref="Vocabulary"/>), and fetches an item only when it is needed. Nothing is sent but when a player
-///   asks: no traffic per frame.
+/// - A player keeps the listing (no items), newest first, their own unlisted shares and votes, and the search words it
+///   holds (<see cref="Vocabulary"/>) once something wants it (<see cref="WantListing"/>: the Workshop page, a search,
+///   the server's workshop-effects rule); a player who never opens the Workshop asks for none of it. Items are fetched
+///   only when needed and kept while shown plus a few recent ones (<see cref="SweepItems"/>). Nothing is sent but when a
+///   player asks: no traffic per frame.
 /// - The server's rules (Features/Admin) set <see cref="Policy"/>; in the cloud they also hide here what this server
 ///   blocks, and refuse here what it doesn't allow.
 /// - <see cref="Apply"/> is the line to weapons and skins.
@@ -19,9 +21,10 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 
 	const float LoadingSeconds = 5f;
 	const int ReviewTextMost = 300;
+	// Fetched items kept beyond those in use: the cards of a page and of the one before it
+	const int ItemsKept = 48;
 
 	PicassoShareRules _rules = new PicassoShareRules();
-	PicassoLinks _links = new PicassoLinks( new PicassoLinkWords() );
 	PicassoCloudCodec _codec = new PicassoCloudCodec();
 	PicassoWorkshopStore _store;
 	string _storeUrl = "-";
@@ -35,6 +38,12 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	Dictionary<string, string> _items = new Dictionary<string, string>();
 	List<string> _asking = new List<string>();
 	Dictionary<string, int> _votes = new Dictionary<string, int>();
+	// Whether anything wanted the listing yet (it is asked for only then)
+	bool _wanted;
+	// When each item was last read (a count of reads), and the items read since the last sweep
+	Dictionary<string, int> _itemRead = new Dictionary<string, int>();
+	HashSet<string> _itemsInUse = new HashSet<string>();
+	int _itemReads;
 	// What each outfit added from the workshop replaced, to put back on Remove
 	Dictionary<string, PicassoOutfit> _before = new Dictionary<string, PicassoOutfit>();
 
@@ -135,7 +144,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 		{
 			var first = _policyVersion < 0;
 			_policyVersion = version;
-			if ( !first && IsCloud ) _store.AskList();
+			if ( !first && IsCloud && _wanted ) _store.AskList();
 		}
 	}
 
@@ -226,6 +235,8 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 		_store = url == "" ? new PicassoWorkshopServerStore( this ) : new PicassoWorkshopCloud( this, url );
 		StartListing();
 		_items.Clear();
+		_itemRead.Clear();
+		_itemsInUse.Clear();
 		_asking.Clear();
 		ReleaseTickets();
 		Changed();
@@ -252,11 +263,27 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// <summary>Why the listing couldn't be read ("" when fine): pages show it with a retry (<see cref="Refresh"/>).</summary>
 	public string ListingError => Cloud is not null ? Cloud.ListingError : "";
 
-	/// <summary>Asks for the listing again when it may be out of date (a page opened), or at once after an error.</summary>
+	/// <summary>Asks for the listing again when it may be out of date (a page opened), or at once after an error; the first time, asks for it at all.</summary>
 	public void Refresh()
 	{
+		_wanted = true;
 		if ( _store is not null && Online ) _store.Refresh();
 	}
+
+	/// <summary>Whether anything wanted the listing yet: stores ask for it only then.</summary>
+	public bool ListingWanted => _wanted;
+
+	/// <summary>
+	/// Something needs the listing (a page, a search, the server's workshop-effects rule): the first time, it is asked
+	/// for (at once when the store can be asked, else as soon as it can). Until then a player holds none of it.
+	/// </summary>
+	public void WantListing()
+	{
+		if ( !_wanted ) Refresh();
+	}
+
+	/// <summary>The workshop's link check (one for the host, the listing and the pages), made on first use.</summary>
+	public PicassoLinks Links => Host.Links;
 
 	/// <summary>Something pages show changed.</summary>
 	public void Changed() => Version++;
@@ -330,6 +357,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	public bool IsShared( string fingerprint )
 	{
 		if ( string.IsNullOrEmpty( fingerprint ) ) return false;
+		WantListing();
 		for ( int i = 0; i < _listed.Count; i++ )
 			if ( _listed[i].Fingerprint == fingerprint ) return true;
 		return false;
@@ -338,6 +366,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// <summary>The shares that show for <paramref name="query"/>, in its order.</summary>
 	public List<PicassoShare> Find( PicassoShareQuery query )
 	{
+		WantListing();
 		var found = new List<PicassoShare>();
 		foreach ( var share in _listed )
 			if ( _rules.Shows( share, query ) ) found.Add( share );
@@ -372,6 +401,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	{
 		get
 		{
+			WantListing();
 			if ( _vocabularyVersion != ListingVersion )
 			{
 				_vocabularyVersion = ListingVersion;
@@ -481,7 +511,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// <summary>The item of share <paramref name="id"/> if it has been fetched, else null (and it is asked for once). Cards' own pictures only: what the player asks for goes through <see cref="Fetch"/>.</summary>
 	public string ItemOf( string id )
 	{
-		if ( _items.ContainsKey( id ) ) return _items[id];
+		if ( _items.ContainsKey( id ) ) return HeldItem( id );
 		if ( !_asking.Contains( id ) && _store is not null && _store.Reachable() && Refused( "items" ) == "" )
 		{
 			_asking.Add( id );
@@ -497,7 +527,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// </summary>
 	public string Fetch( string id )
 	{
-		if ( _items.ContainsKey( id ) ) return _items[id];
+		if ( _items.ContainsKey( id ) ) return HeldItem( id );
 		if ( IsFetching( id ) || _store is null || !_store.Reachable() || Refused( "items" ) != "" ) return null;
 		if ( !Gated( "item:" + id ) )
 		{
@@ -591,7 +621,39 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	}
 
 	/// <summary>The item of share <paramref name="id"/> if it has been fetched, else null; never asks.</summary>
-	public string Fetched( string id ) => _items.ContainsKey( id ) ? _items[id] : null;
+	public string Fetched( string id ) => _items.ContainsKey( id ) ? HeldItem( id ) : null;
+
+	// A held item, marked read now: in use until the next sweep
+	string HeldItem( string id )
+	{
+		_itemRead[id] = ++_itemReads;
+		_itemsInUse.Add( id );
+		return _items[id];
+	}
+
+	/// <summary>
+	/// A page shows its cards again (call before it reads their items): items not read since the last sweep go, the
+	/// longest unread first, while more than <see cref="ItemsKept"/> are held. What the last showing read stays, however
+	/// many, so nothing shown is fetched again; one shown again after it went is fetched once more.
+	/// </summary>
+	public void SweepItems()
+	{
+		if ( _items.Count > ItemsKept )
+		{
+			var unread = new List<string>();
+			foreach ( var held in _items.Keys )
+				if ( !_itemsInUse.Contains( held ) ) unread.Add( held );
+			unread.Sort( ( a, b ) => ReadAt( a ) - ReadAt( b ) );
+			for ( int i = 0; i < unread.Count && _items.Count > ItemsKept; i++ )
+			{
+				_items.Remove( unread[i] );
+				_itemRead.Remove( unread[i] );
+			}
+		}
+		_itemsInUse.Clear();
+	}
+
+	int ReadAt( string id ) => _itemRead.ContainsKey( id ) ? _itemRead[id] : 0;
 
 	/// <summary>Remembers what you looked like before outfit share <paramref name="id"/> was added, to put back on Remove.</summary>
 	public void RememberBefore( string id, PicassoOutfit before ) => _before[id] = before;
@@ -806,6 +868,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	public List<PicassoShare> HostSharesBy( string author )
 	{
 		if ( IsHost && !IsCloud ) return Host.Moderation.By( author );
+		WantListing();
 		var shares = new List<PicassoShare>();
 		foreach ( var share in _listed )
 			if ( share.Author == author ) shares.Add( share );
@@ -829,9 +892,10 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 
 	// ---- Heard from the store
 
-	/// <summary>Heard part of the listing from the host (a <see cref="PicassoShareList"/>).</summary>
+	/// <summary>Heard part of the listing from the host (a <see cref="PicassoShareList"/>): kept once this player wants the listing (until then, not even read).</summary>
 	public void Heard( string json )
 	{
+		if ( !_wanted ) return;
 		PicassoShareList heard = null;
 		try
 		{
@@ -866,8 +930,9 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 			if ( cloud && share.Author != Me && Policy.ShareBlocked( share.Kind, share.Fingerprint, share.Author ) ) continue;
 			if ( _byId.ContainsKey( share.Id ) )
 			{
-				for ( int i = 0; i < _listed.Count; i++ )
-					if ( _listed[i].Id == share.Id ) _listed[i] = share;
+				// Found by its time (the list is newest first), not by walking the whole list
+				var at = _rules.IndexOf( _listed, _byId[share.Id] );
+				if ( at >= 0 ) _listed[at] = share;
 			}
 			else
 			{
@@ -920,17 +985,26 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	public void HeardItem( string id, string item )
 	{
 		if ( !_asking.Remove( id ) ) return;
-		if ( !string.IsNullOrEmpty( item ) ) _items[id] = _links.FlagsItem( PicassoWorkshopContents.LinkText( item ) ) ? "" : item;
+		if ( !string.IsNullOrEmpty( item ) )
+		{
+			_items[id] = Links.FlagsItem( PicassoWorkshopContents.LinkText( item ) ) ? "" : item;
+			_itemRead[id] = ++_itemReads;
+			_itemsInUse.Add( id );
+		}
 		Version++;
 	}
 
 	/// <summary>Heard share <paramref name="id"/> was deleted (or left the listing, for everyone else): forgotten.</summary>
 	public void HeardRemoved( string id )
 	{
-		for ( int i = _listed.Count - 1; i >= 0; i-- )
-			if ( _listed[i].Id == id ) _listed.RemoveAt( i );
+		if ( _byId.ContainsKey( id ) )
+		{
+			var at = _rules.IndexOf( _listed, _byId[id] );
+			if ( at >= 0 ) _listed.RemoveAt( at );
+		}
 		_byId.Remove( id );
 		_items.Remove( id );
+		_itemRead.Remove( id );
 		_votes.Remove( id );
 		ListingVersion++;
 		Version++;

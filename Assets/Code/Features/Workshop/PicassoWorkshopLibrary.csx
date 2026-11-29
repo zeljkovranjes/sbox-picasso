@@ -3,7 +3,8 @@
 /// most the server's setting, 2,000 by default) and the vote and report tables (<see cref="Tally"/>). Saved at once on a
 /// publish or delete, a few seconds later after votes. A file from before format 2 loads as it is, is copied aside
 /// once (<c>picasso/workshop-format0.json</c>), and its shares get their fingerprints and search metadata a few a frame;
-/// <see cref="Ready"/> is false until then.
+/// <see cref="Ready"/> is false until then. The host loads it over its first frames (<see cref="Tick"/>): the file read in
+/// one, parsed in the next, put in order in a third, so no frame does it all; anything asking sooner gets the rest at once.
 /// </summary>
 public sealed class PicassoWorkshopLibrary
 {
@@ -21,11 +22,15 @@ public sealed class PicassoWorkshopLibrary
 	int _unconverted;
 	bool _unsaved;
 	double _unsavedSince;
+	// Loading over frames: 0 not begun, 1 the file's text read, 2 parsed (its text kept only to copy an old file aside)
+	int _loadStep;
+	string _loadText;
+	PicassoShareList _loadSaved;
 
 	/// <summary>Who voted and reported, by share.</summary>
 	public PicassoShareTally Tally { get; private set; } = new PicassoShareTally();
 
-	/// <summary>Every share, newest first (loaded on first use).</summary>
+	/// <summary>Every share, newest first (what is left of the load done at once when asked before it finished).</summary>
 	public List<PicassoShare> Shares
 	{
 		get
@@ -78,10 +83,14 @@ public sealed class PicassoWorkshopLibrary
 		_unsaved = true;
 	}
 
-	/// <summary>Each frame on the host: converts an old library's shares, saves what is due.</summary>
+	/// <summary>Each frame on the host: the next step of the load, then converting an old library's shares and saving what is due.</summary>
 	public void Tick( double now )
 	{
-		if ( _shares is null ) return;
+		if ( _shares is null )
+		{
+			LoadStep();
+			return;
+		}
 		if ( _unconverted > 0 ) ConvertSome();
 		if ( _unsaved && now - _unsavedSince >= SaveAfterSeconds ) Save();
 	}
@@ -107,37 +116,79 @@ public sealed class PicassoWorkshopLibrary
 		Save();
 	}
 
+	// The whole load (what is left of it), at once
 	void Load()
 	{
-		_shares = new List<PicassoShare>();
-		_unconverted = 0;
-		if ( !FileSystem.Data.FileExists( LibraryPath ) ) return;
+		while ( _shares is null ) LoadStep();
+	}
 
+	// One step of the load: read the file, parse it, put its shares in order with their votes and reports
+	void LoadStep()
+	{
 		try
 		{
-			var text = FileSystem.Data.ReadAllText( LibraryPath );
-			var saved = Json.Deserialize<PicassoShareList>( text );
-			if ( saved is null || saved.Shares is null ) return;
-
-			foreach ( var share in saved.Shares )
+			if ( _loadStep == 0 )
 			{
-				if ( share is null || string.IsNullOrEmpty( share.Id ) || share.Item is null ) continue;
-				if ( share.Fingerprint is null ) share.Fingerprint = "";
-				if ( share.Target is null ) share.Target = "";
-				if ( _rules.Refusal( share ) != "" ) continue;
-				_rules.Insert( _shares, share );
-				if ( share.Fingerprint == "" ) _unconverted++;
+				_loadStep = 1;
+				if ( !FileSystem.Data.FileExists( LibraryPath ) ) EndLoad();
+				else _loadText = FileSystem.Data.ReadAllText( LibraryPath );
+				return;
 			}
-			Tally.Load( saved.Votes, saved.Reports, _shares );
-			var now = System.DateTime.UtcNow.Ticks;
-			foreach ( var share in _shares ) Tally.Count( share, now );
-
-			if ( saved.Format < _rules.Format && !FileSystem.Data.FileExists( OldLibraryPath ) ) FileSystem.Data.WriteAllText( OldLibraryPath, text );
+			if ( _loadStep == 1 )
+			{
+				_loadStep = 2;
+				_loadSaved = Json.Deserialize<PicassoShareList>( _loadText );
+				// Only an old file's text is needed again (copied aside once): the rest is let go now
+				if ( _loadSaved is null || _loadSaved.Shares is null || _loadSaved.Format >= _rules.Format ) _loadText = null;
+				if ( _loadSaved is null || _loadSaved.Shares is null ) EndLoad();
+				return;
+			}
+			Ordered();
 		}
 		catch ( Exception e )
 		{
 			Log.Warning( $"Picasso: couldn't read the workshop's library ({LibraryPath}): {e.Message}" );
+			if ( _shares is null ) EndLoad();
 		}
+		finally
+		{
+			// A failed step ends the load with what it has
+			if ( _shares is not null )
+			{
+				_loadText = null;
+				_loadSaved = null;
+			}
+		}
+	}
+
+	// The parsed file's shares, newest first, with their votes and reports
+	void Ordered()
+	{
+		var saved = _loadSaved;
+		var text = _loadText;
+		EndLoad();
+		foreach ( var share in saved.Shares )
+		{
+			if ( share is null || string.IsNullOrEmpty( share.Id ) || share.Item is null ) continue;
+			if ( share.Fingerprint is null ) share.Fingerprint = "";
+			if ( share.Target is null ) share.Target = "";
+			if ( _rules.Refusal( share ) != "" ) continue;
+			_rules.Insert( _shares, share );
+			if ( share.Fingerprint == "" ) _unconverted++;
+		}
+		Tally.Load( saved.Votes, saved.Reports, _shares );
+		var now = System.DateTime.UtcNow.Ticks;
+		foreach ( var share in _shares ) Tally.Count( share, now );
+
+		if ( saved.Format < _rules.Format && !FileSystem.Data.FileExists( OldLibraryPath ) ) FileSystem.Data.WriteAllText( OldLibraryPath, text );
+	}
+
+	// The load is over: an empty library to fill (or to keep, when there was nothing to read)
+	void EndLoad()
+	{
+		_shares = new List<PicassoShare>();
+		_unconverted = 0;
+		_loadStep = 3;
 	}
 
 	/// <summary>Writes the library now.</summary>

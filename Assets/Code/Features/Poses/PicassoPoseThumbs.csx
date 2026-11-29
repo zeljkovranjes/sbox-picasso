@@ -1,8 +1,9 @@
 /// <summary>
-/// Small pictures of emotes and poses on your character's model, made one at a time and kept for the session: a
-/// stand-in of your model (no clothes) far below the world with its own light and camera, posed with a
+/// Small pictures of emotes and poses on your character's model, made one at a time and kept while the Poses page is
+/// open: a stand-in of your model (no clothes) far below the world with its own light and camera, posed with a
 /// <see cref="PicassoPosePlayer"/>, given two frames to settle, then drawn into a 96 by 120 bitmap. Also the PNG
-/// picture a saved or shared pose carries. Your model changing starts over.
+/// picture a saved or shared pose carries. Your model changing starts over (the old pictures are freed with the
+/// page, as its cards may still show them); <see cref="Destroy"/> frees every picture.
 /// </summary>
 public sealed class PicassoPoseThumbs
 {
@@ -21,6 +22,8 @@ public sealed class PicassoPoseThumbs
 	PicassoPoseProps _props = new PicassoPoseProps();
 	string _model = "";
 	Dictionary<string, Texture> _done = new Dictionary<string, Texture>();
+	// Pictures of a model you had before: the page's cards may still show them, so they are freed with the page
+	List<Texture> _retired = new List<Texture>();
 	List<string> _queue = new List<string>();
 	List<PicassoEmote> _emotes = new List<PicassoEmote>();
 	List<PicassoPoseFile> _poses = new List<PicassoPoseFile>();
@@ -60,7 +63,7 @@ public sealed class PicassoPoseThumbs
 		if ( path != _model )
 		{
 			_model = path;
-			_done.Clear();
+			Retire();
 			_drawing = "";
 			Make( model );
 		}
@@ -81,8 +84,7 @@ public sealed class PicassoPoseThumbs
 		}
 		if ( ++_waited < SettleFrames ) return;
 
-		var texture = Draw();
-		if ( texture is not null ) _done[_drawing] = texture;
+		if ( Render() ) _done[_drawing] = _bitmap.ToTexture( false );
 		_drawing = "";
 	}
 
@@ -96,7 +98,7 @@ public sealed class PicassoPoseThumbs
 		if ( !_holder.IsValid() || (model.ResourcePath ?? "") != _model )
 		{
 			_model = model.ResourcePath ?? "";
-			_done.Clear();
+			Retire();
 			Make( model );
 		}
 		_drawing = "!picture";
@@ -110,7 +112,7 @@ public sealed class PicassoPoseThumbs
 	{
 		if ( _drawing != "!picture" ) return LastPicture is not null;
 		if ( ++_waited < SettleFrames + 1 ) return false;
-		Draw();
+		Render();
 		var png = _bitmap.ToPng();
 		// Kept small enough to share
 		LastPicture = png.Length <= PicassoPoseLimits.MostPicture ? png : null;
@@ -135,13 +137,21 @@ public sealed class PicassoPoseThumbs
 		}
 	}
 
-	Texture Draw()
+	// Draws the stand-in into the bitmap; false when there is no camera
+	bool Render()
 	{
-		if ( !_camera.IsValid() ) return null;
+		if ( !_camera.IsValid() ) return false;
 		_props.Update();
 		if ( _bitmap is null ) _bitmap = new Bitmap( Width, Height );
 		_camera.RenderToBitmap( _bitmap, false );
-		return _bitmap.ToTexture( false );
+		return true;
+	}
+
+	void Retire()
+	{
+		foreach ( var texture in _done.Values )
+			if ( texture is not null ) _retired.Add( texture );
+		_done.Clear();
 	}
 
 	// The stand-in, its light and camera, framed on the model's height
@@ -181,7 +191,7 @@ public sealed class PicassoPoseThumbs
 		_camera.Enabled = false;
 	}
 
-	/// <summary>Takes the stand-in away (the page closed).</summary>
+	/// <summary>Takes the stand-in away and frees every picture (the page closed: nothing shows them any more).</summary>
 	public void Destroy()
 	{
 		_player.Release();
@@ -190,5 +200,10 @@ public sealed class PicassoPoseThumbs
 		_holder = null;
 		_model = "";
 		_drawing = "";
+		Retire();
+		foreach ( var texture in _retired ) texture.Dispose();
+		_retired.Clear();
+		if ( _bitmap is not null ) _bitmap.Dispose();
+		_bitmap = null;
 	}
 }

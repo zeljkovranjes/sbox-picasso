@@ -10,6 +10,10 @@
 /// until done. Strokes are kept to one part by the part mask: each texel's part, drawn from the body's triangles (see
 /// <see cref="PicassoBodyMesh.DrawParts"/>). Strokes with a finish add the finish maps
 /// (<see cref="PicassoPaintFinishMaps"/>).
+/// Memory: while nothing paints on it (the Paint page closed) it sleeps (<see cref="Sleep"/>): the pixels and stroke
+/// ids go, the bitmap keeps showing the picture, and <see cref="Wake"/> plays them again from the base and strokes. A
+/// saved layer loaded before the page opens reads its base only when its strokes are played. The PNGs it is asked for
+/// (saving, sending, outfits) are kept per size while it is unchanged.
 /// </summary>
 public sealed class PicassoPaintLayer
 {
@@ -33,6 +37,21 @@ public sealed class PicassoPaintLayer
 	// the saved finished picture shows, and its surface is what is saved and sent
 	bool _waiting;
 	byte[] _waitingChannels;
+	// A saved base picture and surface not read yet (read when the strokes are played, or the base is asked for)
+	bool _pending;
+	byte[] _basePng;
+	byte[] _baseChannelsPng;
+	// Goes up whenever the picture changes; the PNGs made of it at each size while it, the surface and the base
+	// stayed as they are
+	int _version;
+	int _pngsVersion = -1;
+	Color[] _pngsBase;
+	Color[] _pngsBaseChannels;
+	Color[] _pngsChannels;
+	Dictionary<int, byte[]> _pngs = new Dictionary<int, byte[]>();
+	Dictionary<int, byte[]> _channelPngs = new Dictionary<int, byte[]>();
+	Dictionary<int, byte[]> _basePngs = new Dictionary<int, byte[]>();
+	Dictionary<int, byte[]> _baseChannelPngs = new Dictionary<int, byte[]>();
 
 	/// <param name="key">The material's file name, lower case (e.g. "body_mode_dark_03").</param>
 	public PicassoPaintLayer( string key )
@@ -50,8 +69,11 @@ public sealed class PicassoPaintLayer
 	/// <summary>The material that shows it, put over the skin by <see cref="PicassoPaintOverlay"/>.</summary>
 	public Material Look => _material;
 
-	/// <summary>Where its dabs land: the pixels, stroke ids, surface and the part mask.</summary>
+	/// <summary>Where its dabs land: the pixels, stroke ids, surface and the part mask (no pixels while it sleeps: <see cref="Awake"/>).</summary>
 	public PicassoPaintRaster Raster => _raster;
+
+	/// <summary>Whether its pixels and stroke ids are there to paint on (not asleep, see <see cref="Sleep"/>).</summary>
+	public bool Awake => _raster.Pixels is not null;
 
 	/// <summary>Its strokes, oldest first (each one's id in <see cref="PicassoPaintRaster.Ids"/> is its place plus one).</summary>
 	public List<PicassoItemPaintStroke> Strokes { get; set; } = new List<PicassoItemPaintStroke>();
@@ -65,11 +87,41 @@ public sealed class PicassoPaintLayer
 	/// <summary>Whether strokes are being drawn again (an edit, an undo, a load).</summary>
 	public bool Busy => _replay.Busy || _waiting;
 
-	/// <summary>The pixels, for reading.</summary>
+	/// <summary>The pixels, for reading (null while asleep).</summary>
 	public Color[] Pixels => _raster.Pixels;
 
 	/// <summary>Each texel's part in its red channel (see <see cref="PartAt"/>), or null without a mask. For reading.</summary>
 	public Color32[] PartMask => _raster.Mask;
+
+	/// <summary>The base paint under every stroke (read now if it was saved and not read yet), or null for none.</summary>
+	public Color[] Base
+	{
+		get
+		{
+			DecodeLate();
+			return _raster.Base;
+		}
+		set
+		{
+			DecodeLate();
+			_raster.Base = value;
+		}
+	}
+
+	/// <summary>The base paint's surface (read now if it was saved and not read yet), or null: matte.</summary>
+	public Color[] BaseChannels
+	{
+		get
+		{
+			DecodeLate();
+			return _raster.BaseChannels;
+		}
+		set
+		{
+			DecodeLate();
+			_raster.BaseChannels = value;
+		}
+	}
 
 	/// <summary>The part of the texel at <paramref name="x"/>, <paramref name="y"/> (0 where no triangle lies), or -1 without a mask.</summary>
 	public int PartAt( int x, int y ) => _raster.Mask is null ? -1 : _raster.Mask[y * Size + x].r;
@@ -85,6 +137,7 @@ public sealed class PicassoPaintLayer
 	public bool ClearPart( int part )
 	{
 		if ( _raster.Mask is null ) return false;
+		Wake();
 		var had = false;
 		for ( int i = Strokes.Count - 1; i >= 0; i-- )
 		{
@@ -108,12 +161,16 @@ public sealed class PicassoPaintLayer
 	{
 		_replay.Stop();
 		_waiting = false;
+		Drop();
 		Strokes = new List<PicassoItemPaintStroke>();
 		_raster.ClearAll();
 	}
 
 	/// <summary>Works out again whether anything is painted (a stroke of the eraser may have taken it all).</summary>
-	public void Recount() => _raster.Recount();
+	public void Recount()
+	{
+		if ( Awake ) _raster.Recount();
+	}
 
 	/// <summary>Draws the whole layer again from its base and strokes (a share a frame; at once without strokes).</summary>
 	public void Rebuild()
@@ -125,6 +182,7 @@ public sealed class PicassoPaintLayer
 		}
 		_waiting = false;
 		_waitingChannels = null;
+		DecodeLate();
 		_replay.Whole( _raster, Strokes, 0 );
 	}
 
@@ -132,11 +190,21 @@ public sealed class PicassoPaintLayer
 	public void Rerender( int left, int top, int right, int bottom )
 	{
 		if ( _raster.Mask is null ) return;
+		// Asleep, the whole of it is played again, this rectangle with it
+		if ( !Awake )
+		{
+			Wake();
+			return;
+		}
 		_replay.Rect( _raster, Strokes, 0, left, top, right, bottom );
 	}
 
 	/// <summary>Gives the stroke ids new numbers after an edit removed or moved a stroke (a share a frame, before <see cref="Rerender"/>'s drawing).</summary>
-	public void Renumber( int[] map ) => _replay.Renumber( _raster, map );
+	public void Renumber( int[] map )
+	{
+		// Asleep there are no ids: playing the strokes again numbers them anew
+		if ( Awake ) _replay.Renumber( _raster, map );
+	}
 
 	/// <summary>A frame's drawing again, about <paramref name="texels"/> texels.</summary>
 	public void Step( float texels ) => _replay.Step( texels );
@@ -148,37 +216,112 @@ public sealed class PicassoPaintLayer
 	}
 
 	/// <summary>
+	/// Plays its pixels and stroke ids again from its base and strokes when it sleeps (a share a frame, see
+	/// <see cref="Busy"/>; the picture shown meanwhile is the one it slept with). Nothing while it is awake or waits
+	/// for its part mask.
+	/// </summary>
+	public void Wake()
+	{
+		if ( Awake || _waiting ) return;
+		Rebuild();
+	}
+
+	/// <summary>
+	/// Lets its pixels and stroke ids go (5 MB) while nothing paints on it, once its picture shows all of them: the
+	/// bitmap, texture, finish maps, base, surface and part mask stay, so it looks the same, saves and sends the same,
+	/// and <see cref="Wake"/> plays the same pixels again from its strokes.
+	/// </summary>
+	public void Sleep()
+	{
+		if ( !Awake || Busy ) return;
+		if ( HasPaint && (_raster.Changed || _raster.SurfaceChanged) ) return;
+		_raster.Pixels = null;
+		_raster.Ids = null;
+	}
+
+	/// <summary>
 	/// Uploads what changed of the picture since (nothing while strokes are drawn again) and draws a frame's share of
 	/// the finish maps.
 	/// </summary>
 	public void Upload()
 	{
 		_maps?.Step();
-		if ( Busy ) return;
+		Refresh();
+	}
+
+	// Copies what changed of the pixels into the picture and uploads it (nothing while strokes are drawn again or asleep)
+	void Refresh()
+	{
+		if ( Busy || !Awake ) return;
 		if ( _raster.Channels is not null && _maps is null )
 		{
 			_maps = new PicassoPaintFinishMaps( Size );
 			_maps.Attach( _material );
 		}
-		if ( PicassoPaintPicture.Copy( _raster, _bitmap, _maps ) ) _texture.Update( _bitmap );
+		if ( !PicassoPaintPicture.Copy( _raster, _bitmap, _maps ) ) return;
+		_texture.Update( _bitmap );
+		_version++;
+	}
+
+	// Everything drawn and shown, so the PNGs are of the paint as it is
+	void Settle()
+	{
+		_replay.Finish();
+		Refresh();
+	}
+
+	// Forgets the PNGs made when the picture, its surface or its base changed since
+	void CheckPngs()
+	{
+		if ( _pngsVersion == _version && _pngsBase == _raster.Base && _pngsBaseChannels == _raster.BaseChannels && _pngsChannels == _raster.Channels ) return;
+		_pngs.Clear();
+		_channelPngs.Clear();
+		_basePngs.Clear();
+		_baseChannelPngs.Clear();
+		_pngsVersion = _version;
+		_pngsBase = _raster.Base;
+		_pngsBaseChannels = _raster.BaseChannels;
+		_pngsChannels = _raster.Channels;
 	}
 
 	/// <summary>The picture as a PNG, <paramref name="size"/> texels square (smaller than <see cref="Size"/> to save room).</summary>
 	public byte[] ToPng( int size )
 	{
-		_replay.Finish();
-		Upload();
-		return size >= Size ? _bitmap.ToPng() : _bitmap.Resize( size, size, true ).ToPng();
+		Settle();
+		CheckPngs();
+		var at = Math.Min( size, Size );
+		if ( _pngs.ContainsKey( at ) ) return _pngs[at];
+		var png = at >= Size ? _bitmap.ToPng() : PicassoPaintFinishMaps.SmallPng( _bitmap, at );
+		_pngs[at] = png;
+		return png;
 	}
 
 	/// <summary>The base paint as a PNG (<paramref name="size"/> texels square), or null for none.</summary>
 	public byte[] BaseToPng( int size )
 	{
+		DecodeLate();
 		if ( _raster.Base is null ) return null;
+		CheckPngs();
+		var at = Math.Min( size, Size );
+		if ( _basePngs.ContainsKey( at ) ) return _basePngs[at];
 		var picture = new Bitmap( Size, Size );
 		picture.SetPixels( _raster.Base );
-		var png = size >= Size ? picture.ToPng() : picture.Resize( size, size, true ).ToPng();
+		var png = at >= Size ? picture.ToPng() : PicassoPaintFinishMaps.SmallPng( picture, at );
 		picture.Dispose();
+		_basePngs[at] = png;
+		return png;
+	}
+
+	/// <summary>The base paint's surface as a PNG (<paramref name="size"/> texels square), or null when it is matte.</summary>
+	public byte[] BaseChannelsToPng( int size )
+	{
+		DecodeLate();
+		if ( _raster.BaseChannels is null ) return null;
+		CheckPngs();
+		var at = Math.Min( size, Size );
+		if ( _baseChannelPngs.ContainsKey( at ) ) return _baseChannelPngs[at];
+		var png = PicassoPaintFinishMaps.ToPng( _raster.BaseChannels, Size, at );
+		_baseChannelPngs[at] = png;
 		return png;
 	}
 
@@ -186,32 +329,70 @@ public sealed class PicassoPaintLayer
 	public byte[] ChannelsToPng( int size )
 	{
 		if ( _waiting ) return _waitingChannels;
-		_replay.Finish();
-		return PicassoPaintFinishMaps.ToPng( _raster.Channels, Size, size );
+		Settle();
+		if ( _raster.Channels is null ) return null;
+		CheckPngs();
+		var at = Math.Min( size, Size );
+		if ( _channelPngs.ContainsKey( at ) ) return _channelPngs[at];
+		var png = PicassoPaintFinishMaps.ToPng( _raster.Channels, Size, at );
+		_channelPngs[at] = png;
+		return png;
 	}
 
 	/// <summary>
 	/// Takes a saved layer: its base picture (<paramref name="basePng"/>, null for none) and surface
 	/// (<paramref name="channelsPng"/>), then its strokes played over them. Until they can be played (the body's part
 	/// mask is drawn once the Paint page opens), the saved finished picture (<paramref name="shownPng"/>) and surface
-	/// (<paramref name="shownChannels"/>) show. False when the base can't be read.
+	/// (<paramref name="shownChannels"/>) show, and the base is read only then. False when the base can't be read.
 	/// </summary>
 	public bool Load( byte[] basePng, byte[] channelsPng, List<PicassoItemPaintStroke> strokes, byte[] shownPng, byte[] shownChannels )
 	{
 		_replay.Stop();
 		_waiting = false;
 		_waitingChannels = null;
-		var good = true;
 		_raster.Base = null;
 		_raster.BaseChannels = null;
 		_raster.Channels = null;
+		_version++;
+		_pending = true;
+		_basePng = basePng;
+		_baseChannelsPng = channelsPng;
+		Strokes = strokes is null ? new List<PicassoItemPaintStroke>() : new List<PicassoItemPaintStroke>( strokes );
+		if ( Strokes.Count > 0 && _raster.Mask is null )
+		{
+			// Nothing to play on yet: the pixels come with the mask
+			_waiting = true;
+			_raster.Pixels = null;
+			_raster.Ids = null;
+			Show( shownPng, shownChannels );
+			return true;
+		}
+
+		var good = Decode();
+		if ( Strokes.Count == 0 )
+		{
+			_raster.ResetRect( 0, 0, Size - 1, Size - 1 );
+			_raster.Recount();
+		}
+		else Rebuild();
+		return good;
+	}
+
+	// Reads the saved base picture and surface not read yet; false when the base can't be read
+	bool Decode()
+	{
+		if ( !_pending ) return true;
+		var basePng = _basePng;
+		var channelsPng = _baseChannelsPng;
+		Drop();
+		var good = true;
 		if ( basePng is not null && basePng.Length > 0 )
 		{
 			var loaded = Bitmap.CreateFromBytes( basePng );
 			if ( loaded is null || !loaded.IsValid ) good = false;
 			else
 			{
-				if ( loaded.Width != Size || loaded.Height != Size ) loaded = loaded.Resize( Size, Size, true );
+				if ( loaded.Width != Size || loaded.Height != Size ) loaded = PicassoPaintFinishMaps.Resized( loaded, Size );
 				_raster.Base = loaded.GetPixels();
 				loaded.Dispose();
 			}
@@ -222,18 +403,21 @@ public sealed class PicassoPaintLayer
 			_raster.BaseChannels = channels;
 			_raster.Channels = channels.ToArray();
 		}
-		Strokes = strokes is null ? new List<PicassoItemPaintStroke>() : new List<PicassoItemPaintStroke>( strokes );
-		if ( Strokes.Count == 0 )
-		{
-			_raster.ResetRect( 0, 0, Size - 1, Size - 1 );
-			_raster.Recount();
-		}
-		else
-		{
-			Rebuild();
-			if ( _waiting ) Show( shownPng, shownChannels );
-		}
 		return good;
+	}
+
+	// Reads a saved base later than its load (its strokes played, or the base asked for)
+	void DecodeLate()
+	{
+		if ( !Decode() ) Log.Warning( $"Picasso paint: the paint for {_key} couldn't be read; that layer starts bare" );
+	}
+
+	// Forgets a saved base not read yet (the base is replaced)
+	void Drop()
+	{
+		_pending = false;
+		_basePng = null;
+		_baseChannelsPng = null;
 	}
 
 	// Shows a saved finished picture and surface while the strokes wait to be played
@@ -243,15 +427,50 @@ public sealed class PicassoPaintLayer
 		if ( png is null || png.Length == 0 ) return;
 		var loaded = Bitmap.CreateFromBytes( png );
 		if ( loaded is null || !loaded.IsValid ) return;
-		if ( loaded.Width != Size || loaded.Height != Size ) loaded = loaded.Resize( Size, Size, true );
+		var whole = loaded.Width == Size && loaded.Height == Size;
+		if ( !whole ) loaded = PicassoPaintFinishMaps.Resized( loaded, Size );
 		_bitmap.Dispose();
 		_bitmap = loaded;
 		_texture.Update( _bitmap );
+		_version++;
+		// The picture is this PNG's pixels: asked for at full size, the PNG itself
+		if ( whole )
+		{
+			CheckPngs();
+			_pngs[Size] = png;
+		}
 		var surface = PicassoPaintFinishMaps.FromPng( channels, Size );
 		if ( surface is null ) return;
 		_maps ??= new PicassoPaintFinishMaps( Size );
 		_maps.Attach( _material );
 		_maps.Mark( surface, 0, 0, Size - 1, Size - 1 );
+	}
+
+	/// <summary>
+	/// Frees it for good (its paint was replaced): the bitmaps now, the textures through <paramref name="retired"/>
+	/// once nothing can draw them.
+	/// </summary>
+	public void Dispose( PicassoPaintRetired retired )
+	{
+		_replay.Stop();
+		_waiting = false;
+		Drop();
+		_bitmap?.Dispose();
+		_bitmap = null;
+		retired.Add( _texture );
+		_texture = null;
+		_maps?.Release( retired );
+		_maps = null;
+		_raster.Pixels = null;
+		_raster.Ids = null;
+		_raster.Base = null;
+		_raster.BaseChannels = null;
+		_raster.Channels = null;
+		_raster.Mask = null;
+		_pngs.Clear();
+		_channelPngs.Clear();
+		_basePngs.Clear();
+		_baseChannelPngs.Clear();
 	}
 
 	/// <summary>

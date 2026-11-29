@@ -12,7 +12,7 @@ public sealed class PicassoTextCheck : Sandbox.UI.Label
 
 	Sandbox.UI.TextEntry _field;
 	PicassoProfanity _check;
-	PicassoLinks _links = new PicassoLinks( new PicassoLinkWords() );
+	PicassoLinks _links = new PicassoLinks( null );
 	string _read = "";
 	string _seen = "";
 	float _changedAt;

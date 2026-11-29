@@ -19,8 +19,6 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	const string DresserFile = "dresser.json";
 	/// <summary>The largest workshop package fetched to wear (megabytes).</summary>
 	public const float MostMegabytes = 300f;
-	/// <summary>How many loaded models are kept ready (switching back is instant).</summary>
-	const int MostKept = 24;
 	/// <summary>A workshop load (its download) that takes longer than this is given up (seconds).</summary>
 	const float LoadSeconds = 120f;
 	/// <summary>
@@ -42,17 +40,65 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	List<PicassoModelsRequest> _loading = new List<PicassoModelsRequest>();
 	/// <summary>
 	/// How many other players' models and window checks load at once (the Player Model Selector checks three at a time).
-	/// Your own pick never waits for these: it starts at once, beside them.
+	/// Your own pick never waits for these: it starts at once, beside them. Of these, one mounted game's model at a time:
+	/// a mount loads on the main thread (15 to 300 ms each), so two never land in the same frame.
 	/// </summary>
 	public const int LoadsAtOnce = 3;
 	// Workshop packages downloaded this session (asked again, they cost nothing: no download gate)
 	HashSet<string> _downloaded = new HashSet<string>();
 	int _ids;
+	// Loaded models kept ready: those in use (worn here, yours, turning in the window) plus a few recent of yours
+	// (PicassoModelKeep); the rest are let go so the engine can unload them
 	Dictionary<string, Model> _kept = new Dictionary<string, Model>();
 	Dictionary<string, PicassoModelsReader> _keptReaders = new Dictionary<string, PicassoModelsReader>();
-	List<string> _keptOrder = new List<string>();
 	// Model path → workshop package, for describing a body by its model (workshop models other selectors put on too)
 	Dictionary<string, string> _packages = new Dictionary<string, string>();
+	// Made on first use (a system kept across a script reload keeps its old fields): which kept models stay, whether
+	// that is looked at again this frame (something came, went or changed use), the keys the window shows turning, the
+	// keys loaded as bodies this session, the keys found unshowable here this session, and the window's reload of one
+	PicassoModelKeep _keep;
+	bool _trimDue;
+	HashSet<string> _menuKeys;
+	HashSet<string> _loadedOnce;
+	HashSet<string> _unshowable;
+	PicassoModelsRequest _warm;
+	string _warmKey = "";
+
+	PicassoModelKeep Keeper
+	{
+		get
+		{
+			if ( _keep is null ) _keep = new PicassoModelKeep();
+			return _keep;
+		}
+	}
+
+	HashSet<string> MenuKeys
+	{
+		get
+		{
+			if ( _menuKeys is null ) _menuKeys = new HashSet<string>();
+			return _menuKeys;
+		}
+	}
+
+	HashSet<string> LoadedOnce
+	{
+		get
+		{
+			if ( _loadedOnce is null ) _loadedOnce = new HashSet<string>();
+			return _loadedOnce;
+		}
+	}
+
+	HashSet<string> Unshowable
+	{
+		get
+		{
+			if ( _unshowable is null ) _unshowable = new HashSet<string>();
+			return _unshowable;
+		}
+	}
 
 	// Yours: the pick waiting to go on, the body ours put on, the renderer it is on and that renderer's own model
 	PicassoModelsRequest _mine;
@@ -109,6 +155,35 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 
 	/// <summary>Whether <paramref name="key"/>'s model is loaded and kept here (a preview can show it without a hitch).</summary>
 	public bool IsKept( string key ) => _kept.ContainsKey( key ?? "" );
+
+	/// <summary>
+	/// The models the Models window shows turning now, by key (kept ready while shown); an empty list when it closes.
+	/// </summary>
+	public void Showing( List<string> keys )
+	{
+		var shown = MenuKeys;
+		shown.Clear();
+		if ( keys is not null )
+			foreach ( var key in keys )
+				if ( (key ?? "") != "" ) shown.Add( key );
+		_trimDue = true;
+	}
+
+	/// <summary>
+	/// Loads <paramref name="entry"/>'s model (its <paramref name="key"/>) again for the window when it was loaded this
+	/// session and let go since, so a card hovered again turns once it is back; nothing when it is kept, being loaded
+	/// again, or was never loaded here. Nothing is downloaded: its package came this session.
+	/// </summary>
+	public void Warm( PicassoModelEntry entry, string key )
+	{
+		if ( entry is null || (key ?? "") == "" || _kept.ContainsKey( key ) || !LoadedOnce.Contains( key ) ) return;
+		if ( _warm is not null && !_warm.Done && !_warm.Cancelled && _warmKey == key ) return;
+		if ( _queue.Count >= 12 ) return;
+		var choice = entry.Choice();
+		if ( !PicassoModelChoice.Valid( choice ) ) return;
+		_warm = Ask( choice, "?" );
+		_warmKey = key;
+	}
 
 	/// <summary>A style copied from one model to paste on another (Copy style / Paste style in the window); null for none.</summary>
 	public PicassoOutfit CopiedStyle { get; set; }
@@ -215,6 +290,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	void Wear( PicassoModelChoice choice )
 	{
 		if ( _mine is not null ) _mine.Cancelled = true;
+		_trimDue = true;
 		_mine = Ask( choice, "" );
 		var body = WatchedBody();
 		if ( body is not null && !_mine.Done ) _transition.Wait( body );
@@ -239,6 +315,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	void TakeOursOff()
 	{
 		if ( _mine is not null ) _mine.Cancelled = true;
+		_trimDue = true;
 		_mine = null;
 		var body = Body;
 		if ( body is null ) return;
@@ -252,6 +329,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	public void Apply( PicassoModelsSwap swap )
 	{
 		if ( swap is null ) return;
+		_trimDue = true;
 		var request = swap.Request;
 		if ( request is null )
 		{
@@ -296,6 +374,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		var version = rules is null ? 0 : rules.Version;
 		if ( version == _rulesVersion ) return;
 		_rulesVersion = version;
+		_trimDue = true;
 		for ( int i = 0; i < _remotes.Count; i++ )
 			if ( _remotes[i].Section is not null ) _remotes[i].Retry = true;
 
@@ -436,6 +515,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		_transition.Tick( now );
 		for ( int i = 0; i < _remotes.Count; i++ ) _remotes[i].Transition.Tick( now );
 		if ( _cacheDirtyAt >= 0f && now - _cacheDirtyAt > CacheSaveSeconds ) SaveCache();
+		if ( _trimDue ) Trim();
 	}
 
 	SkinnedModelRenderer WatchedBody()
@@ -457,6 +537,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			_renderer = renderer;
 			_rendererModel = renderer is not null ? renderer.Model : null;
 			if ( _body is not null && (!_body.IsValid() || _body.Source != renderer) ) _body = null;
+			_trimDue = true;
 		}
 		if ( renderer is null ) return;
 
@@ -502,6 +583,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var key = wanted.Key;
 			if ( _kept.ContainsKey( key ) && _keptReaders.ContainsKey( key ) )
 			{
+				Keeper.Keep( key, true );
 				var request = new PicassoModelsRequest();
 				request.Choice = wanted;
 				request.Model = _kept[key];
@@ -533,6 +615,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	{
 		if ( _body is not null && _body.IsValid() ) _body.TakeOff();
 		_body = null;
+		_trimDue = true;
 		_picks.Use( null );
 		SavePicks();
 		Changes++;
@@ -703,6 +786,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	public void ShowRemote( string id, PlayerController player, SkinnedModelRenderer renderer, string text )
 	{
 		var remote = RemoteOf( id );
+		_trimDue = true;
 		remote.Player = player;
 		remote.Renderer = renderer;
 		var section = ReadBody( text ) ?? new PicassoModelsBodySection();
@@ -749,6 +833,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		var key = choice.Key;
 		if ( _kept.ContainsKey( key ) && _keptReaders.ContainsKey( key ) )
 		{
+			Keeper.Keep( key, false );
 			var request = new PicassoModelsRequest();
 			request.Choice = choice;
 			request.Model = _kept[key];
@@ -773,6 +858,15 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			return;
 		}
 
+		// Found unshowable here this session (not a model, over the size cap, no model in its package, its game not
+		// installed): never fetched again, their citizen shows as after the first try
+		if ( remote.Request is null && Unshowable.Contains( key ) )
+		{
+			remote.Transition.Fail();
+			Fallback( remote, true );
+			return;
+		}
+
 		// Fetched in the background; their citizen (dressed as they dressed it) meanwhile
 		if ( remote.Request is null ) remote.Request = Ask( choice, id );
 		if ( ours is null ) Fallback( remote, true );
@@ -792,6 +886,8 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var ours = remote.Renderer is not null && remote.Renderer.IsValid() ? PicassoModelsBody.On( remote.Renderer ) : null;
 			if ( ours is not null ) ours.TakeOff();
 			_remotes.RemoveAt( i );
+			// Their model is let go with them (unless in use by another player or one of your recent ones)
+			_trimDue = true;
 			return;
 		}
 	}
@@ -869,6 +965,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		if ( request is not null && request.Done )
 		{
 			remote.Request = null;
+			_trimDue = true;
 			if ( request.Ready && !request.Cancelled ) RemotePutOn( remote, request );
 			else
 			{
@@ -917,6 +1014,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		var key = choice.Key;
 		if ( _kept.ContainsKey( key ) && _keptReaders.ContainsKey( key ) )
 		{
+			Keeper.Keep( key, owner == "" || owner == "?" );
 			request.Model = _kept[key];
 			request.Reader = _keptReaders[key];
 			request.Done = true;
@@ -993,8 +1091,9 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 	}
 
 	// Your pick starts at once; others' and the window's checks up to LoadsAtOnce at a time (a download only once its gate
-	// lets it run). A load is given up after LoadSeconds (a download) or LocalSeconds (a mount, a local model); a
-	// cancelled one leaves its slot at once (its task ends on its own, its result unread)
+	// lets it run), one mounted game's model of them at a time. A load is given up after LoadSeconds (a download) or
+	// LocalSeconds (a mount, a local model); a cancelled one leaves its slot at once (its task ends on its own, its result
+	// unread)
 	void Load( float now )
 	{
 		for ( int i = _loading.Count - 1; i >= 0; i-- )
@@ -1024,11 +1123,18 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			Release( loading );
 			if ( loading.Error == "" && workshop ) _downloaded.Add( loading.Choice.Ident );
 			Finish( loading );
+			// Never fetched again for another player this session: it would fail the same way
+			if ( loading.Error != "" && loading.Lasting ) Unshowable.Add( loading.Choice.Key );
 		}
 
 		var others = 0;
+		var mounting = false;
 		foreach ( var loading in _loading )
-			if ( loading.Owner != "" ) others++;
+		{
+			if ( loading.Owner == "" ) continue;
+			others++;
+			if ( loading.Choice.Source == PicassoModelChoice.Mount ) mounting = true;
+		}
 		for ( int i = 0; i < _queue.Count; )
 		{
 			var next = _queue[i];
@@ -1039,8 +1145,10 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 				continue;
 			}
 			// Waiting in its gate, or for a slot: the ones behind it may still start (yours never waits for a slot)
+			// A mounted game's model loads on the main thread: others' and the checks' one at a time, never two a frame
 			var mine = next.Owner == "";
-			if ( (next.Ticket is not null && !next.Ticket.Running) || (!mine && others >= LoadsAtOnce) )
+			var mount = !mine && next.Choice.Source == PicassoModelChoice.Mount;
+			if ( (next.Ticket is not null && !next.Ticket.Running) || (!mine && others >= LoadsAtOnce) || (mount && mounting) )
 			{
 				i++;
 				continue;
@@ -1048,16 +1156,22 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			_queue.RemoveAt( i );
 			_loading.Add( next );
 			if ( !mine ) others++;
+			if ( mount ) mounting = true;
 			next.Started = true;
 			next.Asked = now;
 			next.Task = LoadAsync( next );
 		}
 	}
 
-	// A model loaded: read once (or from the cache's verdict), kept for switching back
+	// A model loaded: read once (or from the cache's verdict), kept for switching back. A failure that would happen again
+	// (an error model, no materials, not a body) is Lasting
 	void Finish( PicassoModelsRequest request )
 	{
-		if ( request.Error == "" && (request.Model is null || request.Model.IsError) ) request.Error = "It didn't load";
+		if ( request.Error == "" && (request.Model is null || request.Model.IsError) )
+		{
+			request.Error = "It didn't load";
+			request.Lasting = request.Model is not null;
+		}
 		if ( request.Error != "" )
 		{
 			request.Model = null;
@@ -1077,6 +1191,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		if ( reader.Kind != PicassoModelKind.NotBody && request.Choice.Source == PicassoModelChoice.Workshop && OnlyErrorMaterials( request.Model ) )
 		{
 			request.Error = "Not a body: it has no materials";
+			request.Lasting = true;
 			var none = new PicassoModelVerdict();
 			none.Key = key;
 			none.Model = path;
@@ -1090,11 +1205,13 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		if ( reader.Kind == PicassoModelKind.NotBody )
 		{
 			request.Error = "Not a body: " + reader.Reason;
+			request.Lasting = true;
 			request.Model = null;
 			return;
 		}
 
-		Keep( key, request.Model, reader );
+		// Yours and the window's may stay among the recent ones; another player's only while in use
+		Keep( key, request.Model, reader, request.Owner == "" || request.Owner == "?" );
 	}
 
 	static bool OnlyErrorMaterials( Model model )
@@ -1110,18 +1227,45 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		return any;
 	}
 
-	void Keep( string key, Model model, PicassoModelsReader reader )
+	void Keep( string key, Model model, PicassoModelsReader reader, bool yours )
 	{
-		_keptOrder.Remove( key );
-		_keptOrder.Add( key );
 		_kept[key] = model;
 		_keptReaders[key] = reader;
-		while ( _keptOrder.Count > MostKept )
+		Keeper.Keep( key, yours );
+		LoadedOnce.Add( key );
+		_trimDue = true;
+	}
+
+	// Lets go of the kept models out of use, past the few recent of yours (PicassoModelKeep): their references are
+	// dropped so the engine can unload them. In use: your body, your pick or forced model (it goes on again after a
+	// respawn), each other player's model worn, wanted or loading, and the window's turning ones. Run only after
+	// something changed, never per frame
+	void Trim()
+	{
+		_trimDue = false;
+		// The window's reload, once done, holds its model only through the kept set
+		if ( _warm is not null && _warm.Done ) _warm = null;
+		var keep = Keeper;
+		keep.BeginUse();
+		if ( Body is not null ) keep.Use( _body.Key );
+		if ( _mine is not null && !_mine.Cancelled && _mine.Choice is not null ) keep.Use( _mine.Choice.Key );
+		if ( _forced is not null ) keep.Use( _forced.Key );
+		else if ( !_refused && _picks is not null && _picks.Current is not null ) keep.Use( _picks.Current.Key );
+		for ( int i = 0; i < _remotes.Count; i++ )
 		{
-			var oldest = _keptOrder[0];
-			_keptOrder.RemoveAt( 0 );
-			_kept.Remove( oldest );
-			_keptReaders.Remove( oldest );
+			var remote = _remotes[i];
+			if ( remote.Section is not null && remote.Section.Choice is not null ) keep.Use( remote.Section.Choice.Key );
+			if ( remote.Request is not null && !remote.Request.Cancelled && remote.Request.Choice is not null ) keep.Use( remote.Request.Choice.Key );
+			var worn = PicassoModelsBody.On( remote.Renderer );
+			if ( worn is not null ) keep.Use( worn.Key );
+		}
+		if ( _menuKeys is not null )
+			foreach ( var shown in _menuKeys ) keep.Use( shown );
+		var dropped = keep.Trim();
+		for ( int i = 0; i < dropped.Count; i++ )
+		{
+			_kept.Remove( dropped[i] );
+			_keptReaders.Remove( dropped[i] );
 		}
 	}
 
@@ -1134,12 +1278,14 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var package = await Package.FetchAsync( choice.Ident, false );
 			if ( request.Cancelled || package is null || package.TypeName != "model" )
 			{
+				request.Lasting = !request.Cancelled && package is not null;
 				Done( request, "It isn't a model on sbox.game" );
 				return;
 			}
 			request.Megabytes = package.FileSize;
 			if ( package.FileSize > MostMegabytes )
 			{
+				request.Lasting = true;
 				Done( request, "It is over " + (int)MostMegabytes + " MB" );
 				return;
 			}
@@ -1147,6 +1293,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var primary = package.PrimaryAsset ?? "";
 			if ( request.Cancelled || primary == "" || !primary.ToLowerInvariant().EndsWith( ".vmdl" ) )
 			{
+				request.Lasting = !request.Cancelled;
 				Done( request, "Its package has no model" );
 				return;
 			}
@@ -1162,6 +1309,12 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var game = PicassoModelChoice.GameOf( choice.Model );
 			var mounting = new MountPrefabSpawner( "mount://" + game + "/picasso_mount.prefab" );
 			await mounting.Loading;
+			// Dropped meanwhile (the player left, a newer pick): no main-thread load for nothing
+			if ( request.Cancelled )
+			{
+				Done( request, "It was dropped" );
+				return;
+			}
 			var twin = PicassoModelsMounts.AnimatedTwin( choice.Model );
 			if ( twin != "" )
 			{
@@ -1174,9 +1327,15 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 					return;
 				}
 			}
+			if ( request.Cancelled )
+			{
+				Done( request, "It was dropped" );
+				return;
+			}
 			var spawner = new MountSpawner( choice.Model, null );
 			await spawner.Loading;
 			request.Model = spawner.HasModel ? spawner.Model : null;
+			request.Lasting = !spawner.HasModel;
 			Done( request, spawner.HasModel ? "" : "That game isn't installed here" );
 			return;
 		}

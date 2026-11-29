@@ -164,6 +164,8 @@ public sealed class PicassoPhotoMode : PanelComponent
 	{
 		base.OnDisabled();
 		_countdown = -1f;
+		// The panels go with photo mode: so do the gallery's pictures
+		ReleaseGallery();
 		_capturing = false;
 		foreach ( var screen in _hidden )
 			if ( screen.IsValid() ) screen.Enabled = true;
@@ -254,6 +256,7 @@ public sealed class PicassoPhotoMode : PanelComponent
 		Bar();
 		_sheet.DeleteChildren( true );
 		_sheet.SetClass( "shown", _sheetShown != "" );
+		if ( _sheetShown != "gallery" ) ReleaseGallery();
 		if ( _sheetShown == "" ) return;
 		var section = _sheet.AddChild( new PicassoPropertySection( "", true ) );
 		if ( _sheetShown == "camera" )
@@ -731,6 +734,16 @@ public sealed class PicassoPhotoMode : PanelComponent
 	string _viewing = "";
 	byte[] _deleted;
 	string _deletedName = "";
+	// The gallery's pictures, each a texture of its own: this page's cards by file (kept while the big view shows one,
+	// freed when the page turns or the gallery closes) and the big view's photo
+	const int PhotosPerPage = 9;
+	// A card's size in PicassoPhotoMode.scss (.photo-card), px at 1080p
+	const float CardWidth = 152f;
+	const float CardHeight = 86f;
+	Dictionary<string, Texture> _cards = new Dictionary<string, Texture>();
+	List<string> _leaving = new List<string>();
+	Texture _big;
+	string _bigFile = "";
 
 	public static List<string> Photos()
 	{
@@ -744,14 +757,18 @@ public sealed class PicassoPhotoMode : PanelComponent
 
 	void Gallery()
 	{
-		const int perPage = 9;
 		var photos = Photos();
 		var holder = _sheet.AddChild<Sandbox.UI.Panel>( "photo-gallery" );
 		if ( _viewing != "" )
 		{
 			var big = holder.AddChild<Sandbox.UI.Panel>( "photo-big" );
-			var texture = Texture.Load( FileSystem.Data, PhotoFolder + "/" + _viewing, false );
-			if ( texture is not null ) big.Style.SetBackgroundImage( texture );
+			if ( _bigFile != _viewing )
+			{
+				ReleaseBig();
+				_bigFile = _viewing;
+				_big = LoadPhoto( PhotoFolder + "/" + _viewing, false );
+			}
+			if ( _big is not null ) big.Style.SetBackgroundImage( _big );
 			var row = holder.AddChild<Sandbox.UI.Panel>( "photo-row" );
 			System.Action back = () =>
 			{
@@ -765,20 +782,25 @@ public sealed class PicassoPhotoMode : PanelComponent
 			row.AddChild( new PicassoButton( "Delete", "destructive", delete ) );
 			return;
 		}
+		ReleaseBig();
 		if ( photos.Count == 0 )
 		{
+			ReleaseCards( null );
 			holder.AddChild( new Sandbox.UI.Label( "No photos yet." ) ).AddClass( "picasso-hint" );
 			return;
 		}
-		var pages = (photos.Count + perPage - 1) / perPage;
+		var pages = (photos.Count + PhotosPerPage - 1) / PhotosPerPage;
 		_galleryPage = Math.Clamp( _galleryPage, 0, pages - 1 );
 		var grid = holder.AddChild<Sandbox.UI.Panel>( "photo-grid" );
-		// Only this page's pictures are loaded
-		for ( int i = _galleryPage * perPage; i < Math.Min( photos.Count, (_galleryPage + 1) * perPage ); i++ )
+		// Only this page's pictures are loaded; the last page's others are freed
+		var first = _galleryPage * PhotosPerPage;
+		var end = Math.Min( photos.Count, first + PhotosPerPage );
+		ReleaseCards( photos.GetRange( first, end - first ) );
+		for ( int i = first; i < end; i++ )
 		{
 			var file = photos[i];
 			var card = grid.AddChild<Sandbox.UI.Panel>( "photo-card" );
-			var texture = Texture.Load( FileSystem.Data, PhotoFolder + "/" + file, false );
+			var texture = CardPicture( file );
 			if ( texture is not null ) card.Style.SetBackgroundImage( texture );
 			card.Tooltip = file;
 			System.Action view = () =>
@@ -799,6 +821,73 @@ public sealed class PicassoPhotoMode : PanelComponent
 			};
 			pager.Changed = turned;
 		}
+	}
+
+	// Photo `file`'s card picture, made once while its page shows
+	Texture CardPicture( string file )
+	{
+		if ( _cards.ContainsKey( file ) ) return _cards[file];
+		var made = LoadPhoto( PhotoFolder + "/" + file, true );
+		_cards[file] = made;
+		return made;
+	}
+
+	// A photo as a texture of its own (with mips, as Texture.Load makes it; the engine's copy kept by path couldn't be
+	// freed), null when it can't be read. For a card it is decoded down to twice the card's size on this screen, so the
+	// card still draws it smaller than it is, as it drew the full photo; the big view keeps every pixel
+	static Texture LoadPhoto( string path, bool card )
+	{
+		try
+		{
+			var bitmap = Bitmap.CreateFromBytes( FileSystem.Data.ReadAllBytes( path ).ToArray() );
+			if ( bitmap is null ) return null;
+			if ( card )
+			{
+				var scale = 2f * MathF.Max( 1f, Screen.Height / 1080f );
+				var k = MathF.Max( CardWidth * scale / bitmap.Width, CardHeight * scale / bitmap.Height );
+				if ( k < 1f )
+				{
+					var small = bitmap.Resize( Math.Max( 1, (int)MathF.Ceiling( bitmap.Width * k ) ), Math.Max( 1, (int)MathF.Ceiling( bitmap.Height * k ) ), true );
+					bitmap.Dispose();
+					bitmap = small;
+				}
+			}
+			var texture = bitmap.ToTexture( true );
+			bitmap.Dispose();
+			return texture;
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	// Frees the card pictures of files not in `keep` (null: every one)
+	void ReleaseCards( List<string> keep )
+	{
+		_leaving.Clear();
+		foreach ( var kept in _cards.Keys )
+			if ( keep is null || !keep.Contains( kept ) ) _leaving.Add( kept );
+		foreach ( var gone in _leaving )
+		{
+			var picture = _cards[gone];
+			if ( picture is not null ) picture.Dispose();
+			_cards.Remove( gone );
+		}
+		_leaving.Clear();
+	}
+
+	void ReleaseBig()
+	{
+		if ( _big is not null ) _big.Dispose();
+		_big = null;
+		_bigFile = "";
+	}
+
+	void ReleaseGallery()
+	{
+		ReleaseCards( null );
+		ReleaseBig();
 	}
 
 	void DeletePhoto( string name )

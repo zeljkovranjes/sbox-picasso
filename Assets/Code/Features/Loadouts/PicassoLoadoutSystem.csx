@@ -26,6 +26,13 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 	float _keyDownAt = -1f;
 	// What the last switch replaced (its Undo), null when there is nothing to undo
 	PicassoLoadout _undo;
+	// The menu and the wheel's screen, kept once found (a hotload makes a fresh system, which finds them again) and
+	// looked for at most every LookSeconds while there is none: a frame in play costs no scan of the scene
+	const float LookSeconds = 0.5f;
+	PicassoMenu _menu;
+	float _menuLookedAt = -1f;
+	PicassoLoadoutWheel _hud;
+	float _hudLookedAt = -1f;
 
 	/// <summary>Bumps on every change to the list or a loadout (pages rebuild on it).</summary>
 	public int Version { get; private set; }
@@ -102,6 +109,22 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 
 	/// <summary>Loadout <paramref name="id"/>'s picture, null when it has none yet.</summary>
 	public Texture Picture( string id ) => _thumbs.Of( id );
+
+	/// <summary>
+	/// Frees the pictures replaced or deleted since the last call: the Loadouts page calls it as it builds its cards
+	/// again (the wheel, hidden then, lets go of its own cards; it builds them again when it next shows).
+	/// </summary>
+	public void DropRetiredPictures()
+	{
+		if ( !_thumbs.HasRetired ) return;
+		var wheel = FindHud( true );
+		if ( wheel is not null )
+		{
+			if ( wheel.IsShown ) return;
+			wheel.Release();
+		}
+		_thumbs.DropRetired();
+	}
 
 	/// <summary>Reads the folder again: loadouts that arrived (Steam Cloud, another PC) or went show up.</summary>
 	public void Reload()
@@ -440,7 +463,8 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 	void QuickKey()
 	{
 		var key = QuickSwitchKey();
-		if ( key == "" || MenuOpen() )
+		// While the key is held, a menu not found yet is looked for at once
+		if ( key == "" || MenuOpen( Input.Keyboard.Down( key ) ) )
 		{
 			HideWheel();
 			_keyDownAt = -1f;
@@ -451,7 +475,7 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 		if ( _keyDownAt < 0f ) return;
 
 		var held = RealTime.Now - _keyDownAt;
-		var wheel = FindHud();
+		var wheel = FindHud( false );
 		if ( Input.Keyboard.Down( key ) )
 		{
 			if ( held < TapSeconds ) return;
@@ -474,7 +498,7 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 
 	void HideWheel()
 	{
-		var wheel = FindHud();
+		var wheel = FindHud( false );
 		if ( wheel is not null && wheel.IsShown ) wheel.Hide();
 	}
 
@@ -492,11 +516,26 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 		return "";
 	}
 
-	bool MenuOpen()
+	bool MenuOpen( bool now )
 	{
-		foreach ( var menu in Scene.GetAllComponents<PicassoMenu>() )
-			if ( menu.Active ) return true;
-		return false;
+		var menu = FindMenu( now );
+		return menu is not null && menu.Active;
+	}
+
+	// The menu (an open one first), null while there is none; looked for now when `now`, else at most every LookSeconds
+	PicassoMenu FindMenu( bool now )
+	{
+		if ( _menu.IsValid() ) return _menu;
+		var at = RealTime.Now;
+		if ( !now && _menuLookedAt >= 0f && at - _menuLookedAt < LookSeconds ) return null;
+		_menuLookedAt = at;
+		_menu = null;
+		foreach ( var found in Scene.GetAllComponents<PicassoMenu>() )
+		{
+			if ( _menu is null || found.Active ) _menu = found;
+			if ( found.Active ) break;
+		}
+		return _menu;
 	}
 
 	// ------------------------------------------------------------------ toasts and the wheel's screen
@@ -504,31 +543,44 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 	/// <summary>A toast over the menu when it is open, else over the game (the wheel's screen).</summary>
 	public void Notify( string text, string kind, string actionLabel, System.Action action )
 	{
-		foreach ( var menu in Scene.GetAllComponents<PicassoMenu>() )
+		var menu = FindMenu( true );
+		if ( menu is not null && menu.Active && menu.Panel is not null )
 		{
-			if ( !menu.Active || menu.Panel is null ) continue;
 			PicassoToasts.Show( menu.Panel, text, kind, actionLabel, action );
 			return;
 		}
-		var hud = FindHud() ?? MakeHud();
+		var hud = FindHud( false ) ?? MakeHud();
 		if ( hud is not null && hud.Panel is not null ) PicassoToasts.Show( hud.Panel, text, kind, actionLabel, action );
 	}
 
-	// Looked up, not kept: a hotload replaces this system
-	PicassoLoadoutWheel FindHud()
+	// The wheel's screen, null while there is none; looked for now when `now`, else at most every LookSeconds
+	PicassoLoadoutWheel FindHud( bool now )
 	{
-		foreach ( var wheel in Scene.GetAllComponents<PicassoLoadoutWheel>() ) return wheel;
-		return null;
+		if ( _hud.IsValid() ) return _hud;
+		var at = RealTime.Now;
+		if ( !now && _hudLookedAt >= 0f && at - _hudLookedAt < LookSeconds ) return null;
+		_hudLookedAt = at;
+		_hud = null;
+		foreach ( var found in Scene.GetAllComponents<PicassoLoadoutWheel>() )
+		{
+			_hud = found;
+			break;
+		}
+		return _hud;
 	}
 
+	// The wheel's screen, made when there is none (one left by a hotloaded system is taken instead)
 	PicassoLoadoutWheel MakeHud()
 	{
+		var found = FindHud( true );
+		if ( found is not null ) return found;
 		var screen = new GameObject( true, "Picasso Loadouts" );
 		screen.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 		screen.NetworkMode = NetworkMode.Never;
 		var panel = screen.AddComponent<ScreenPanel>();
 		panel.ZIndex = 200;
-		return screen.AddComponent<PicassoLoadoutWheel>();
+		_hud = screen.AddComponent<PicassoLoadoutWheel>();
+		return _hud;
 	}
 
 	// ------------------------------------------------------------------ helpers

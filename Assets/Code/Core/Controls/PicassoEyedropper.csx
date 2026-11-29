@@ -44,7 +44,8 @@ public sealed class PicassoEyedropper : Sandbox.UI.Panel
 	/// <summary>Whether the view has been read (the frame after opening, once the layer has its size).</summary>
 	public bool Ready => _view is not null;
 
-	// The camera's view as a bitmap of the screen's size (this panel's, in screen pixels), or null without a camera
+	// The camera's view as a bitmap of the screen's size (this panel's, in screen pixels), or null without a camera;
+	// the render target it is drawn into is freed once read
 	static Bitmap Capture( Vector2 size )
 	{
 		var scene = Game.ActiveScene;
@@ -54,8 +55,10 @@ public sealed class PicassoEyedropper : Sandbox.UI.Panel
 		var width = Math.Max( 16, (int)size.x );
 		var height = Math.Max( 16, (int)size.y );
 		var texture = Texture.CreateRenderTarget( "picasso-eyedropper", ImageFormat.RGBA8888, new Vector2( width, height ) );
-		if ( texture is null || !camera.RenderToTexture( texture ) ) return null;
-		return texture.GetBitmap( 0 );
+		if ( texture is null ) return null;
+		var view = camera.RenderToTexture( texture ) ? texture.GetBitmap( 0 ) : null;
+		texture.Dispose();
+		return view;
 	}
 
 	/// <summary>The colour at a screen point (pixels), or "" outside the view or before it is read.</summary>
@@ -111,5 +114,12 @@ public sealed class PicassoEyedropper : Sandbox.UI.Panel
 		_view?.Dispose();
 		_view = null;
 		if ( _layer is not null && _layer.IsValid() ) _layer.Close();
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		_view?.Dispose();
+		_view = null;
 	}
 }

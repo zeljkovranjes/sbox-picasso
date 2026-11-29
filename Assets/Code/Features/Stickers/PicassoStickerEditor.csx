@@ -18,6 +18,8 @@ public sealed class PicassoStickerEditor : Sandbox.UI.Panel
 	PicassoSlider _border;
 	PicassoStickerDesign _design;
 	PicassoStickerTexture _picture;
+	// The pictures the preview shows (kept, like _picture, until let go: see PicassoStickerTextures.Use)
+	PicassoStickerTexture _previewPicture;
 	string _replacing;
 	string _read = "";
 	float _changedAt = -1f;
@@ -141,9 +143,22 @@ public sealed class PicassoStickerEditor : Sandbox.UI.Panel
 		if ( !_shown && _picture is not null && _picture.Ready && _picture.Colour is not null )
 		{
 			_shown = true;
+			_stickers.Textures.Use( _picture );
+			_stickers.Textures.Release( _previewPicture );
+			_previewPicture = _picture;
 			_preview.Style.BackgroundImage = _picture.Colour;
 			_preview.SetClass( "loading", false );
 		}
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		if ( _stickers is null ) return;
+		_stickers.Textures.Release( _picture );
+		_stickers.Textures.Release( _previewPicture );
+		_picture = null;
+		_previewPicture = null;
 	}
 
 	void Reread()
@@ -164,7 +179,10 @@ public sealed class PicassoStickerEditor : Sandbox.UI.Panel
 		_design = design.Sanitized();
 		for ( int i = 0; i < _chipPanels.Count; i++ ) _chipPanels[i].SetClass( "active", i == _design.Material );
 		_border.Set( _design.Border, false );
-		_picture = _stickers.Textures.Of( _design );
+		var picture = _stickers.Textures.Of( _design );
+		_stickers.Textures.Use( picture );
+		_stickers.Textures.Release( _picture );
+		_picture = picture;
 		_shown = false;
 		_preview.SetClass( "loading", true );
 	}

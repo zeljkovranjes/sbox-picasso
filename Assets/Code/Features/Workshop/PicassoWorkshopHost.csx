@@ -22,7 +22,7 @@ public sealed class PicassoWorkshopHost
 
 	PicassoShareRules _rules = new PicassoShareRules();
 	PicassoShareProfanity _profanity = new PicassoShareProfanity();
-	PicassoLinks _links = new PicassoLinks( new PicassoLinkWords() );
+	PicassoLinks _links;
 	PicassoWorkshopContents _contents = new PicassoWorkshopContents();
 	PicassoShareLimiter _votes;
 	PicassoShareLimiter _asks;
@@ -42,6 +42,16 @@ public sealed class PicassoWorkshopHost
 
 	public PicassoWorkshopLibrary Library { get; private set; }
 	public PicassoWorkshopModeration Moderation { get; private set; }
+
+	/// <summary>The workshop's one link check (the host's, the listing's and the page's), made on first use.</summary>
+	public PicassoLinks Links
+	{
+		get
+		{
+			if ( _links is null ) _links = new PicassoLinks( new PicassoLinkWords() );
+			return _links;
+		}
+	}
 
 	/// <summary>The server's rules (the server-rules feature sets its own); allows everything by default.</summary>
 	public PicassoWorkshopPolicy Policy { get; set; } = new PicassoWorkshopPolicy();
@@ -99,7 +109,7 @@ public sealed class PicassoWorkshopHost
 		share.Item = share.Item ?? "";
 		refusal = Clean( share.Name, share.Description );
 		// No address in anything it holds or names, so a share never points another player's game at the web
-		if ( refusal == "" && (_links.FlagsItem( share.Kind == PicassoShareRules.PoseKind ? PicassoWorkshopContents.LinkText( share.Item ) : share.Item ) || _links.FlagsCode( share.Model.Replace( "mount://", "" ) ) || _links.FlagsCode( share.Target ) || _links.FlagsCode( share.Part )) ) refusal = PicassoLinks.Message;
+		if ( refusal == "" && (Links.FlagsItem( share.Kind == PicassoShareRules.PoseKind ? PicassoWorkshopContents.LinkText( share.Item ) : share.Item ) || Links.FlagsCode( share.Model.Replace( "mount://", "" ) ) || Links.FlagsCode( share.Target ) || Links.FlagsCode( share.Part )) ) refusal = PicassoLinks.Message;
 		if ( refusal == "" ) refusal = _rules.Refusal( share );
 		if ( refusal == "" && share.Kind == PicassoShareRules.PoseKind && PicassoWorkshopContents.ReadPose( share.Item ) is null ) refusal = "That pose can't be read, or it breaks the pose limits.";
 		if ( refusal == "" && share.Kind == PicassoShareRules.StickerKind && PicassoWorkshopStickers.Read( share.Item ) is null ) refusal = "That sticker's code can't be read.";
@@ -361,7 +371,7 @@ public sealed class PicassoWorkshopHost
 	string Clean( string name, string description )
 	{
 		if ( _profanity.Finds( name ) || _profanity.Finds( description ) ) return "That name or description isn't allowed here: keep it clean.";
-		if ( _links.Flags( name ) || _links.Flags( description ) ) return PicassoLinks.Message;
+		if ( Links.Flags( name ) || Links.Flags( description ) ) return PicassoLinks.Message;
 		return "";
 	}
 
@@ -369,7 +379,7 @@ public sealed class PicassoWorkshopHost
 	string Shown( string displayName )
 	{
 		var name = _rules.Tidy( displayName, 32 );
-		return _links.Flags( name ) ? "Player" : name;
+		return Links.Flags( name ) ? "Player" : name;
 	}
 
 	// Share id when the caller is its author and isn't changing too fast; else null, and the caller is told why

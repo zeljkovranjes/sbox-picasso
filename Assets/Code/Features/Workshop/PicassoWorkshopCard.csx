@@ -192,7 +192,7 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		return card;
 	}
 
-	/// <summary>A pose share's own picture on <paramref name="thumb"/> once its item is here (made once a share, kept on <see cref="PicassoMenuSystem.PosePictures"/>).</summary>
+	/// <summary>A pose share's own picture on <paramref name="thumb"/> once its item is here (made once while shown, kept on <see cref="PicassoMenuSystem.PosePictures"/> until <see cref="ReleasePosePictures"/>).</summary>
 	public static void SetPosePicture( Sandbox.UI.Panel thumb, string item, string id )
 	{
 		var system = PicassoMenuSystem.Current();
@@ -206,7 +206,12 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 			if ( pose is not null && pose.Picture is not null && pose.Picture.Length <= PicassoPoseLimits.MostPicture )
 			{
 				var bitmap = Bitmap.CreateFromBytes( pose.Picture );
-				if ( bitmap is not null && bitmap.Width == PicassoPoseLimits.PictureWidth && bitmap.Height == PicassoPoseLimits.PictureHeight ) texture = bitmap.ToTexture( false );
+				if ( bitmap is not null )
+				{
+					if ( bitmap.Width == PicassoPoseLimits.PictureWidth && bitmap.Height == PicassoPoseLimits.PictureHeight ) texture = bitmap.ToTexture( false );
+					// The texture holds its own copy: the decoded pixels go at once
+					bitmap.Dispose();
+				}
 			}
 			posePictures[id] = texture;
 		}
@@ -214,6 +219,26 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		if ( picture is null ) return;
 		var art = thumb.AddChild<Sandbox.UI.Panel>( "card-pose" );
 		art.Style.SetBackgroundImage( picture );
+	}
+
+	/// <summary>
+	/// Frees the pose pictures of shares not in <paramref name="keep"/> (null: all). Call once the panels that showed
+	/// them are deleted: a card made again later makes its picture again.
+	/// </summary>
+	public static void ReleasePosePictures( HashSet<string> keep )
+	{
+		var system = PicassoMenuSystem.Current();
+		if ( system is null || system.PosePictures.Count == 0 ) return;
+		var pictures = system.PosePictures;
+		var gone = new List<string>();
+		foreach ( var held in pictures.Keys )
+			if ( keep is null || !keep.Contains( held ) ) gone.Add( held );
+		for ( int i = 0; i < gone.Count; i++ )
+		{
+			var texture = pictures[gone[i]];
+			if ( texture is not null && texture.IsValid() ) texture.Dispose();
+			pictures.Remove( gone[i] );
+		}
 	}
 
 	/// <summary>

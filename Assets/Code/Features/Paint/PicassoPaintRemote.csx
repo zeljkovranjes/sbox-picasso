@@ -3,7 +3,8 @@
 /// (<see cref="Record"/>, and its content hash), each painted layer's material by key (pictures from
 /// <see cref="PicassoPaintPictures"/>, nothing kept to paint with), the copies showing it
 /// (<see cref="PicassoPaintOverlay"/>), and which layers the body shows on its skin and face, worked out again only
-/// when <see cref="Stale"/> or what the body shows changes. Let go (<see cref="Unload"/>) while the player is far away.
+/// when <see cref="Stale"/> or what the body shows changes. Let go (<see cref="Unload"/>) while the player is far away
+/// and when they go: the pictures it showed are released, its finish maps freed.
 /// </summary>
 public sealed class PicassoPaintRemote
 {
@@ -17,6 +18,8 @@ public sealed class PicassoPaintRemote
 	// The finish maps of layers with finished strokes, by layer key (made at a quarter of a layer's texels)
 	Dictionary<string, PicassoPaintFinishMaps> _maps = new Dictionary<string, PicassoPaintFinishMaps>();
 	const int MapSize = 256;
+	// The picture each layer's material shows, by layer key: its key in the pictures (one use of it each)
+	Dictionary<string, string> _pictures = new Dictionary<string, string>();
 	public PicassoPaintOverlay Overlay { get; set; } = new PicassoPaintOverlay();
 
 	/// <summary>Whether its materials were let go (far away): <see cref="Take"/> makes them again.</summary>
@@ -42,7 +45,7 @@ public sealed class PicassoPaintRemote
 	/// <summary>
 	/// Makes the materials of <see cref="Record"/>'s layers (at most <paramref name="most"/>), pictures shared through
 	/// <paramref name="pictures"/>: a layer already shown gets its new picture in place, so the copies keep their
-	/// material; a layer no longer painted goes.
+	/// material (the same picture again costs nothing); a layer no longer painted goes.
 	/// </summary>
 	public void Take( int most, PicassoPaintPictures pictures )
 	{
@@ -54,10 +57,20 @@ public sealed class PicassoPaintRemote
 				if ( kept.Count >= most ) break;
 				if ( saved is null || saved.Key is null || saved.Key == "" || kept.Contains( saved.Key ) ) continue;
 
-				var texture = pictures.Of( Hash + "/" + saved.Key, saved.Png );
+				var picture = Hash + "/" + saved.Key;
+				var held = _pictures.ContainsKey( saved.Key ) ? _pictures[saved.Key] : null;
+				if ( held == picture && Looks.ContainsKey( saved.Key ) )
+				{
+					// The same paint: its material, picture and finish stay as they are
+					kept.Add( saved.Key );
+					continue;
+				}
+				var texture = pictures.Take( picture, saved.Png );
 				if ( texture is null ) continue;
 				if ( Looks.ContainsKey( saved.Key ) ) Looks[saved.Key].Set( "g_tColor", texture );
 				else Looks[saved.Key] = PicassoPaintLayer.Translucent( texture );
+				if ( held is not null ) pictures.Release( held );
+				_pictures[saved.Key] = picture;
 				ShowFinish( saved );
 				kept.Add( saved.Key );
 			}
@@ -67,7 +80,8 @@ public sealed class PicassoPaintRemote
 		foreach ( var key in Looks.Keys )
 			if ( !kept.Contains( key ) ) gone.Add( key );
 		foreach ( var key in gone ) Looks.Remove( key );
-		DropMaps( kept );
+		ReleasePictures( kept, pictures );
+		DropMaps( kept, pictures.Retired );
 		Unloaded = false;
 		Stale = true;
 	}
@@ -89,24 +103,39 @@ public sealed class PicassoPaintRemote
 		foreach ( var maps in _maps.Values ) maps.Step();
 	}
 
-	void DropMaps( List<string> kept )
+	// Releases the pictures of layers not kept
+	void ReleasePictures( List<string> kept, PicassoPaintPictures pictures )
+	{
+		var gone = new List<string>();
+		foreach ( var key in _pictures.Keys )
+			if ( !kept.Contains( key ) ) gone.Add( key );
+		foreach ( var key in gone )
+		{
+			pictures.Release( _pictures[key] );
+			_pictures.Remove( key );
+		}
+	}
+
+	void DropMaps( List<string> kept, PicassoPaintRetired retired )
 	{
 		var gone = new List<string>();
 		foreach ( var key in _maps.Keys )
 			if ( !kept.Contains( key ) ) gone.Add( key );
 		foreach ( var key in gone )
 		{
-			_maps[key].Dispose();
+			_maps[key].Release( retired );
 			_maps.Remove( key );
 		}
 	}
 
 	/// <summary>Takes the paint off the body and lets its materials go, keeping the record to make them again.</summary>
-	public void Unload()
+	public void Unload( PicassoPaintPictures pictures )
 	{
 		Overlay.Hide();
 		Looks.Clear();
-		DropMaps( new List<string>() );
+		var none = new List<string>();
+		ReleasePictures( none, pictures );
+		DropMaps( none, pictures.Retired );
 		Unloaded = true;
 		Stale = true;
 	}

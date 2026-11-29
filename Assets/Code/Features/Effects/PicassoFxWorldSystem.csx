@@ -34,7 +34,7 @@ public sealed class PicassoFxWorldSystem : GameObjectSystem
 	{
 		get
 		{
-			if ( _gate is null ) _gate = new PicassoFxTextGate( new PicassoProfanity( new PicassoProfanityWords() ), new PicassoLinks( new PicassoLinkWords() ) );
+			if ( _gate is null ) _gate = new PicassoFxTextGate( new PicassoProfanity( new PicassoProfanityWords() ), new PicassoLinks( null ) );
 			return _gate;
 		}
 	}

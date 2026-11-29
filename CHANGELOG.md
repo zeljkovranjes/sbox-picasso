@@ -13,6 +13,10 @@ Weapons panel - Looks has Yours (the original and your skins) and Presets (Finis
 ### Fixed
 Stickers don't show - stickers on your body, cosmetics and weapons now draw: their placement and picture never reached the sticker shader, so every sticker was clear
 Workshop can't be reached - when the Picasso workshop server can't be reached from your network, Picasso no longer asks it again many times a second (thousands of "HttpRequestException when downloading .../v1/hello" lines and the game dropping to a few frames a second): one request at a time, at least 5 seconds apart, waiting twice as long after each one that fails (up to 5 minutes)
+HTTP errors in the console - every request to the Picasso workshop (listing, items, inbox, reviews, publishing, the service notice) now slows down when one fails: after a failure one request at a time, 2 seconds apart, doubling up to 5 minutes until the server answers, so a blocked or offline server costs a handful of "HttpRequestException" lines instead of one for every queued request
+Less memory - other players' player models are let go when nobody here wears them (the 4 most recent of yours are kept for quick switching, before up to 24 whole models stayed loaded); body paint layers free about 5 MB each while the Paint page is closed and old layers are freed when paint reloads; other players' paint pictures, sticker pictures, painted item canvases and weapon part shapes are freed when nothing shows them; photo gallery cards load at card size (about 2.5 MB a page instead of 100 MB); the eyedropper no longer keeps a screen-size picture each time it is used
+Faster start - the workshop listing (up to 2,000 shares) is only fetched when you open the Workshop, and putting it in order is about a hundred times cheaper; the effects library, weapon skins and view model files are read when first needed instead of by every preview card; the cosmetic catalog loads over a few frames
+Dresser "Instruction limit exceeded" - fitting cosmetics on dense bodies (skeletons, chains) is spread over frames, and each body model is measured once instead of again for every rack on a different body
 
 ## 2026-11-28
 ### Changed

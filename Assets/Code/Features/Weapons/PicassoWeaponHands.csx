@@ -5,12 +5,20 @@
 /// </summary>
 public sealed class PicassoWeaponHands
 {
+	// How often to look for your player while there is none (seconds), as PicassoCharacterWatch does
+	const float FindSeconds = 0.1f;
+	// Models kept for keys outside your inventory (the items last asked about)
+	const int MostOtherModels = 4;
+
 	Scene _scene;
 	PicassoWeaponStore _store;
 	PicassoItemShapes _shapes;
 	Dictionary<string, string> _names = new Dictionary<string, string>();
-	// Each key's model, loaded once (null when it has none): a cosmetic's key is its .clothing path, not a model
+	// Each key's model, loaded once (null when it has none): a cosmetic's key is its .clothing path, not a model. Kept
+	// for the weapons you carry and the last few other keys asked about (oldest first in _modelOrder)
 	Dictionary<string, Model> _models = new Dictionary<string, Model>();
+	List<string> _modelOrder = new List<string>();
+	float _lookedAt = -1000f;
 
 	PlayerController _player;
 	PlayerInventory _inventory;
@@ -43,7 +51,17 @@ public sealed class PicassoWeaponHands
 	{
 		get
 		{
-			if ( !_player.IsValid() ) _player = _scene.GetAllComponents<PlayerController>().FirstOrDefault( x => !x.IsProxy );
+			if ( _player.IsValid() ) return _player;
+			var now = RealTime.Now;
+			if ( now - _lookedAt < FindSeconds && now >= _lookedAt ) return null;
+			_lookedAt = now;
+			_player = null;
+			foreach ( var controller in _scene.GetAllComponents<PlayerController>() )
+			{
+				if ( controller.IsProxy ) continue;
+				_player = controller;
+				break;
+			}
 			return _player.IsValid() ? _player : null;
 		}
 	}
@@ -173,7 +191,12 @@ public sealed class PicassoWeaponHands
 	// The model a key names: a model path as it is, a .clothing path through its clothing's model
 	Model ModelOf( string key )
 	{
-		if ( _models.ContainsKey( key ) ) return _models[key];
+		if ( _models.ContainsKey( key ) )
+		{
+			_modelOrder.Remove( key );
+			_modelOrder.Add( key );
+			return _models[key];
+		}
 		var path = key;
 		if ( key.EndsWith( ".clothing" ) )
 		{
@@ -187,7 +210,33 @@ public sealed class PicassoWeaponHands
 			if ( loaded is not null && !loaded.IsError ) model = loaded;
 		}
 		_models[key] = model;
+		_modelOrder.Add( key );
+		TrimModels();
 		return model;
+	}
+
+	// Lets the models of keys you don't carry go, past the last few asked about
+	void TrimModels()
+	{
+		var carried = new List<string>();
+		if ( _inventory.IsValid() )
+		{
+			foreach ( var weapon in _inventory.Weapons )
+			{
+				var key = KeyOf( weapon );
+				if ( key != "" ) carried.Add( key );
+			}
+		}
+		var others = 0;
+		for ( int i = _modelOrder.Count - 1; i >= 0; i-- )
+		{
+			var kept = _modelOrder[i];
+			if ( carried.Contains( kept ) ) continue;
+			others++;
+			if ( others <= MostOtherModels ) continue;
+			_models.Remove( kept );
+			_modelOrder.RemoveAt( i );
+		}
 	}
 
 	public bool HitsHeld( Ray ray )

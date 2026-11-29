@@ -104,7 +104,6 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	PicassoShare _acting;
 	string _action = "";
 	PicassoProfanity _profanity;
-	PicassoLinks _links;
 
 	/// <summary>Opens the code editor on effect <paramref name="index"/> of your effects (set by the menu); null leaves forks in your effects with a note.</summary>
 	public System.Action<int> EditEffect { get; set; }
@@ -301,15 +300,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		}
 	}
 
-	/// <summary>The courtesy link check for what is published from here (made once per window).</summary>
-	public PicassoLinks Links
-	{
-		get
-		{
-			if ( _links is null ) _links = new PicassoLinks( new PicassoLinkWords() );
-			return _links;
-		}
-	}
+	/// <summary>The courtesy link check for what is published from here (the workshop's one, made on first use).</summary>
+	public PicassoLinks Links => _workshop.Links;
 
 	/// <summary>How far (pixels) the camera moves your character from the middle of a <paramref name="width"/> screen, to stand beside the window.</summary>
 	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
@@ -349,6 +341,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		// Nothing tried on outlives the window; the kept previews go with it
 		_tryOn.End();
 		_turntables.Clear();
+		PicassoWorkshopCard.ReleasePosePictures( null );
 	}
 
 	/// <summary>
@@ -672,6 +665,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_controls.SetClass( "hidden", !grid );
 		var scroll = _body.ScrollOffset;
 		_turntables.Hold();
+		// Items the last showing didn't read may go (a few recent ones stay): the cards below read what they show
+		_workshop.SweepItems();
 		_body.DeleteChildren( true );
 		_cards.Clear();
 		var cursor = _cursor;
@@ -696,6 +691,11 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_body.ScrollOffset = scroll;
 		if ( cursor >= 0 && _cards.Count > 0 ) MoveCursor( Math.Min( cursor, _cards.Count - 1 ) );
 		_turntables.Sweep();
+		// Pose pictures of shares no longer shown (the old cards are gone) are freed; the open share page keeps its own
+		var shown = new HashSet<string>();
+		foreach ( var card in _cards ) shown.Add( card.Share.Id );
+		if ( _preview.Showing is not null ) shown.Add( _preview.Showing.Id );
+		PicassoWorkshopCard.ReleasePosePictures( shown );
 	}
 
 	bool Searching() => _filters.Text.Trim() != "";

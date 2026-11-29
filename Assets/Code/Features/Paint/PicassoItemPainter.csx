@@ -70,6 +70,13 @@ public sealed class PicassoItemPainter
 		}
 	}
 
+	/// <summary>The Paint section closed: the clothes' meshes (whole vertex copies) go; opening it again reads and binds them anew.</summary>
+	public void Release()
+	{
+		_meshes.Clear();
+		_meshFrames.Clear();
+	}
+
 	// ---- What a ray meets
 
 	/// <summary>The nearest item part <paramref name="ray"/> meets (the held weapon, a worn cosmetic), or null.</summary>

@@ -11,6 +11,7 @@
 /// scheme or "//", "www.", a path or port after it, an "@" before it, a third label, or a known short-link host.
 /// <see cref="FlagsCode"/> reads code (effect scripts, appearance code, an item's paths): there "//" starts a comment
 /// and members are read with dots, so neither counts, and numbers ("0.4f") never do. Check on change, not per frame.
+/// Its tables are made on the first check, not when it is made: a check never used costs nothing.
 /// </summary>
 public sealed class PicassoLinks
 {
@@ -27,9 +28,22 @@ public sealed class PicassoLinks
 	// Reused between checks: the words of the text, and the labels of one host
 	List<string> _words = new List<string>();
 	List<string> _labels = new List<string>();
+	// The words the tables are made from on the first check (null once made); null given: the built-in ones
+	PicassoLinkWords _source;
+	bool _built;
 
+	/// <summary>A check with <paramref name="words"/> (null: <see cref="PicassoLinkWords"/>' own, made on the first check).</summary>
 	public PicassoLinks( PicassoLinkWords words )
 	{
+		_source = words;
+	}
+
+	// The tables, folded as the text is (the look-alikes and dots first: folding reads them)
+	void Build()
+	{
+		_built = true;
+		var words = _source ?? new PicassoLinkWords();
+		_source = null;
 		_dots = words.Dots;
 		var lookCount = Math.Min( words.LookFrom.Length, words.LookTo.Length );
 		for ( int i = 0; i < lookCount; i++ )
@@ -94,6 +108,7 @@ public sealed class PicassoLinks
 	bool Finds( string text, bool code )
 	{
 		if ( string.IsNullOrEmpty( text ) ) return false;
+		if ( !_built ) Build();
 		var s = Form( text );
 		if ( Scheme( s, code ) ) return true;
 		if ( s.Contains( "mailto:" ) || s.Contains( "magnet:" ) || s.Contains( "javascript:" ) ) return true;

@@ -1,7 +1,7 @@
 /// <summary>
 /// The host-kept workshop's store: asks this server's host through <see cref="PicassoWorkshopNet"/> (the host's
 /// <see cref="PicassoWorkshopHost"/> decides and answers everyone). Finds the net, or (the host) makes it, and asks for
-/// the listing once it is there.
+/// the listing once it is there and something wants it (<see cref="PicassoWorkshopSystem.ListingWanted"/>).
 /// </summary>
 public sealed class PicassoWorkshopServerStore : PicassoWorkshopStore
 {
@@ -54,16 +54,22 @@ public sealed class PicassoWorkshopServerStore : PicassoWorkshopStore
 			if ( Net is null ) return;
 		}
 
-		if ( _asked ) return;
-		_asked = true;
+		if ( _asked || !_system.ListingWanted ) return;
 		AskList();
 	}
 
 	public override void AskList()
 	{
 		if ( !Reachable() ) return;
+		_asked = true;
 		_system.StartListing();
 		Net.AskList();
+	}
+
+	/// <summary>The first want asks at once (the host answers every change as it happens, so nothing is asked again).</summary>
+	public override void Refresh()
+	{
+		if ( !_asked ) AskList();
 	}
 
 	public override void AskItem( string id )

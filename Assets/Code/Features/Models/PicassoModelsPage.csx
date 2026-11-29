@@ -337,6 +337,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_bansCards = -1;
 		Build();
 		_shelf.Sweep();
+		ShowLive();
 	}
 
 	// Cards for the entries not built yet (a new chunk appends; a source emptied for a new search starts over)
@@ -517,17 +518,24 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 
 	PicassoModelsCard Picked => _cursor >= 0 && _cursor < _cards.Count ? _cards[_cursor] : null;
 
-	// Turntables: the cards hovered or picked last turn, once their model is loaded here
+	// Turntables: the cards hovered or picked last turn, once their model is loaded here (one loaded this session and
+	// let go since is loaded again first: the card turns once it is back)
 	void Live( PicassoModelsCard card )
 	{
 		if ( card is null ) return;
 		var entry = card.Entry;
-		var verdict = _system.Known( entry.Key );
+		var key = entry.Key;
+		var verdict = _system.Known( key );
 		var model = entry.Source == PicassoModelChoice.Mount ? entry.Model : verdict is not null ? verdict.Model : "";
-		if ( model == "" || !_system.IsKept( entry.Key ) ) return;
+		if ( model == "" ) return;
+		if ( !_system.IsKept( key ) )
+		{
+			_system.Warm( entry, key );
+			return;
+		}
 		if ( card.Turntable is null )
 		{
-			var turntable = _shelf.Take( entry.Key, model );
+			var turntable = _shelf.Take( key, model );
 			if ( turntable is null ) return;
 			card.Hold( turntable );
 		}
@@ -540,6 +548,16 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 			if ( oldest.IsValid() ) oldest.Hold( null );
 		}
 		_shelf.Sweep();
+		ShowLive();
+	}
+
+	// The turning cards' models, kept ready by the system while they turn
+	void ShowLive()
+	{
+		var keys = new List<string>();
+		foreach ( var live in _live )
+			if ( live.IsValid() && live.Turntable is not null ) keys.Add( live.Entry.Key );
+		_system.Showing( keys );
 	}
 
 	// ------------------------------------------------------------------ actions
@@ -668,6 +686,12 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	public override void Tick()
 	{
 		base.Tick();
+		// On its way out (the menu's exit fade): a game's scan stops now, not once the page is deleted
+		if ( HasClass( "page-leaving" ) )
+		{
+			_lister.Stop();
+			return;
+		}
 		if ( _source is null ) return;
 		var text = _search.Text ?? "";
 		if ( text != _searchShown )
@@ -904,5 +928,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		if ( _source is not null && _grid is not null ) _source.Scroll = _grid.ScrollOffset.y;
 		_lister.Stop();
 		_shelf.Clear();
+		_system.Showing( null );
 	}
 }

@@ -43,6 +43,12 @@ public sealed class PicassoModelsRequest
 	/// <summary>Whether its download gate refused it (<see cref="Error"/> says why): nothing was downloaded.</summary>
 	public bool Refused { get; set; }
 
+	/// <summary>
+	/// Whether its failure would happen again this session (not a model, over the size cap, no model in its package, its
+	/// game not installed, not a body): another player wearing it isn't fetched again.
+	/// </summary>
+	public bool Lasting { get; set; }
+
 	/// <summary>Whether it is ready to wear.</summary>
 	public bool Ready => Done && Model is not null && Error == "";
 }

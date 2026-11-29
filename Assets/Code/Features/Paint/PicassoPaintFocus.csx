@@ -41,6 +41,8 @@ public sealed class PicassoPaintFocus
 	PicassoPaintOverlay _bodyShade = new PicassoPaintOverlay();
 	List<ModelRenderer> _dimmed = new List<ModelRenderer>();
 	Dictionary<string, Material> _bodyShades = new Dictionary<string, Material>();
+	// Their pictures (512×512 each), freed when the section closes (Release)
+	List<Texture> _bodyShadeTextures = new List<Texture>();
 	// The body shade being drawn, a share a frame (its key, "" for none) and its picture
 	string _bodyShadeDrawing = "";
 	Bitmap _bodyShadePicture;
@@ -113,6 +115,19 @@ public sealed class PicassoPaintFocus
 			if ( dimmed.IsValid() ) dimmed.Tint = Color.White;
 		}
 		_dimmed.Clear();
+	}
+
+	/// <summary>
+	/// The Paint section closed: every outline and shade goes, and the body's finished shade pictures are freed
+	/// (through <paramref name="retired"/>, once nothing can draw them); they are drawn again when a body part is
+	/// isolated. A shade half drawn stays, its drawing resumes where it was.
+	/// </summary>
+	public void Release( PicassoPaintRetired retired )
+	{
+		Clear( true );
+		foreach ( var texture in _bodyShadeTextures ) retired.Add( texture );
+		_bodyShadeTextures.Clear();
+		_bodyShades.Clear();
 	}
 
 	bool Lost()
@@ -267,7 +282,9 @@ public sealed class PicassoPaintFocus
 			_bodyShadeDrawing = key;
 		}
 		if ( !paint.DrawShade( layer, keep, _bodyShadePicture, ShadeColour() ) ) return null;
-		var made = PicassoPaintLayer.Translucent( _bodyShadePicture.ToTexture( false ) );
+		var texture = _bodyShadePicture.ToTexture( false );
+		_bodyShadeTextures.Add( texture );
+		var made = PicassoPaintLayer.Translucent( texture );
 		_bodyShadePicture.Dispose();
 		_bodyShadePicture = null;
 		_bodyShadeDrawing = "";

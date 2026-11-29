@@ -18,6 +18,7 @@ public static class PicassoWorkshopRulesTests
 		Duplicates( failures, rules );
 		Searches( failures, rules );
 		Orders( failures, rules );
+		Inserts( failures, rules );
 		ViewModels( failures, rules );
 		Stickers( failures, rules );
 		return failures;
@@ -295,5 +296,45 @@ public static class PicassoWorkshopRulesTests
 		if ( list[0].Id != "high" || list[1].Id != "mid" ) failures.Add( "Top didn't put the most votes first" );
 		rules.Sort( list, PicassoShareRules.Trending );
 		if ( list[0].Id != "mid" ) failures.Add( "Trending didn't put the trend first" );
+	}
+
+	// Insert by halving puts every share where the old walk from the front did (ties: after those already in), in any
+	// arrival order; IndexOf finds each by id, among ties too, and says -1 for one not there
+	static void Inserts( List<string> failures, PicassoShareRules rules )
+	{
+		var times = new long[] { 5, 9, 1, 5, 5, 7, 0, 9, 3, 5, 12, 1, 7, 7, 2, 9 };
+		var orders = new string[] { "as given", "oldest first", "newest first" };
+		for ( int order = 0; order < orders.Length; order++ )
+		{
+			var arriving = new List<PicassoShare>();
+			for ( int i = 0; i < times.Length; i++ ) arriving.Add( Share( "s" + i, PicassoShareRules.EffectKind, "1", times[i] ) );
+			if ( order == 1 ) arriving.Sort( ( a, b ) => a.Created.CompareTo( b.Created ) );
+			if ( order == 2 ) arriving.Sort( ( a, b ) => b.Created.CompareTo( a.Created ) );
+			var halved = new List<PicassoShare>();
+			var walked = new List<PicassoShare>();
+			foreach ( var share in arriving )
+			{
+				rules.Insert( halved, share );
+				var at = 0;
+				while ( at < walked.Count && walked[at].Created >= share.Created ) at++;
+				walked.Insert( at, share );
+			}
+			var same = halved.Count == walked.Count;
+			for ( int i = 0; same && i < halved.Count; i++ ) same = halved[i].Id == walked[i].Id;
+			if ( !same ) failures.Add( "Insert: not where the walk from the front put them (" + orders[order] + ")" );
+			var found = true;
+			for ( int i = 0; i < halved.Count; i++ ) found = found && rules.IndexOf( halved, halved[i] ) == i;
+			if ( !found ) failures.Add( "IndexOf: a share wasn't found where it is (" + orders[order] + ")" );
+		}
+		var list = new List<PicassoShare>();
+		rules.Insert( list, Share( "a", PicassoShareRules.EffectKind, "1", 4 ) );
+		if ( rules.IndexOf( list, Share( "b", PicassoShareRules.EffectKind, "1", 4 ) ) != -1 ) failures.Add( "IndexOf: found a share that isn't there" );
+		// Out of order (a time changed in place): still found
+		rules.Insert( list, Share( "c", PicassoShareRules.EffectKind, "1", 2 ) );
+		list[1].Created = 8;
+		if ( rules.IndexOf( list, list[1] ) != 1 ) failures.Add( "IndexOf: missed a share out of order" );
+		var many = new List<PicassoShare>();
+		for ( int i = 0; i < 2000; i++ ) rules.Insert( many, Share( "m" + i, PicassoShareRules.EffectKind, "1", 2000 - i ) );
+		if ( many[0].Id != "m0" || many[1999].Id != "m1999" || rules.IndexOf( many, many[1234] ) != 1234 ) failures.Add( "Insert: 2,000 newest first aren't in order" );
 	}
 }

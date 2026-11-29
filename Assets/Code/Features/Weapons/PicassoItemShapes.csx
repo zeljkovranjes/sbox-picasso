@@ -1,14 +1,31 @@
 /// <summary>
-/// Every item shape worked out so far, by model path, shared by all dressers (yours and other players'). Shapes are
-/// worked out a stage at a time (<see cref="Step"/>, two stages a frame), the latest asked for first: what was just
-/// shown or picked is what someone is looking at.
+/// The item shapes worked out, by model path, shared by all dressers (yours and other players'). Shapes are worked out a
+/// stage at a time (<see cref="Step"/>, two stages a frame), the latest asked for first: what was just shown or picked
+/// is what someone is looking at. Kept while in use (asked for, or marked used by whoever shows them, within
+/// <see cref="InUseSeconds"/>) and for the last <see cref="MostUnused"/> others up to <see cref="KeepUnusedSeconds"/>;
+/// a shape let go is worked out again when next asked for.
 /// </summary>
 public sealed class PicassoItemShapes
 {
+	/// <summary>A shape asked for or marked used this recently is in use.</summary>
+	public const float InUseSeconds = 5f;
+	/// <summary>Shapes no one uses stay this long at most, and only the most recently used of them.</summary>
+	public const float KeepUnusedSeconds = 120f;
+	public const int MostUnused = 8;
+	// How often the shapes no one uses are looked over (seconds)
+	const float SweepSeconds = 2f;
+
 	Dictionary<string, PicassoItemShape> _shapes = new Dictionary<string, PicassoItemShape>();
 	List<PicassoItemShape> _waiting = new List<PicassoItemShape>();
 	Dictionary<string, PicassoItemMappedShape> _mapped = new Dictionary<string, PicassoItemMappedShape>();
 	List<PicassoItemMappedShape> _mappedWaiting = new List<PicassoItemMappedShape>();
+	float _sweptAt;
+	// Reused by the sweep: the unused ones' keys and when each was last used
+	List<string> _unusedKeys = new List<string>();
+	List<float> _unusedAt = new List<float>();
+
+	/// <summary>How many shapes and mapped shapes are kept (for checks).</summary>
+	public int Count => _shapes.Count + _mapped.Count;
 
 	/// <summary>The shape of <paramref name="model"/>, being worked out if it isn't ready yet; null for no model.</summary>
 	public PicassoItemShape Of( Model model )
@@ -16,7 +33,12 @@ public sealed class PicassoItemShapes
 		if ( model is null ) return null;
 		var path = model.ResourcePath ?? "";
 		if ( path == "" ) return null;
-		if ( _shapes.ContainsKey( path ) ) return _shapes[path];
+		if ( _shapes.ContainsKey( path ) )
+		{
+			var known = _shapes[path];
+			known.MarkUsed();
+			return known;
+		}
 
 		var shape = new PicassoItemShape( model );
 		_shapes[path] = shape;
@@ -32,7 +54,12 @@ public sealed class PicassoItemShapes
 	{
 		if ( model is null || world is null ) return null;
 		var key = (model.ResourcePath ?? "") + "|" + world.Path;
-		if ( _mapped.ContainsKey( key ) ) return _mapped[key];
+		if ( _mapped.ContainsKey( key ) )
+		{
+			var known = _mapped[key];
+			known.MarkUsed();
+			return known;
+		}
 		var mapped = new PicassoItemMappedShape( model, world );
 		_mapped[key] = mapped;
 		_mappedWaiting.Insert( 0, mapped );
@@ -43,7 +70,12 @@ public sealed class PicassoItemShapes
 	public PicassoItemShape OfPath( string path )
 	{
 		if ( string.IsNullOrEmpty( path ) ) return null;
-		if ( _shapes.ContainsKey( path ) ) return _shapes[path];
+		if ( _shapes.ContainsKey( path ) )
+		{
+			var known = _shapes[path];
+			known.MarkUsed();
+			return known;
+		}
 		var model = Model.Load( path );
 		return model is null || model.IsError ? null : Of( model );
 	}
@@ -51,15 +83,22 @@ public sealed class PicassoItemShapes
 	/// <summary>The shapes waiting, each "path stage/cursor" (for checks).</summary>
 	public string Describe()
 	{
-		var text = _waiting.Count + " waiting";
+		var text = _waiting.Count + " waiting, " + Count + " kept";
 		foreach ( var shape in _waiting ) text += "; " + shape.Path + " " + shape.Stage + "/" + shape.Cursor + (shape.Failed ? " failed" : "");
 		foreach ( var mapped in _mappedWaiting ) text += "; mapped " + mapped.Path + " " + mapped.Stage + "/" + mapped.Cursor + (mapped.Failed ? " failed" : "");
 		return text;
 	}
 
-	/// <summary>Works the latest asked-for waiting shape on by two stages (a mapped shape once no plain one waits).</summary>
+	/// <summary>Works the latest asked-for waiting shape on by two stages (a mapped shape once no plain one waits), and now and then lets shapes no one uses go.</summary>
 	public void Step()
 	{
+		var now = RealTime.Now;
+		if ( now - _sweptAt >= SweepSeconds || now < _sweptAt )
+		{
+			_sweptAt = now;
+			Sweep( now );
+		}
+
 		for ( int i = 0; i < StagesPerFrame; i++ )
 		{
 			if ( _waiting.Count > 0 )
@@ -77,6 +116,43 @@ public sealed class PicassoItemShapes
 				_mappedWaiting.Add( mapped );
 			}
 		}
+	}
+
+	// Shapes worked out (or failed) that no one has used for a while go: all past KeepUnusedSeconds, and beyond the
+	// MostUnused most recently used. Whoever still holds one keeps using it; asking again works it out anew.
+	void Sweep( float now )
+	{
+		_unusedKeys.Clear();
+		_unusedAt.Clear();
+		// By key: Breen can't read a KeyValuePair's Value
+		foreach ( var key in _shapes.Keys )
+		{
+			var shape = _shapes[key];
+			if ( (shape.Ready || shape.Failed) && now - shape.UsedAt > InUseSeconds ) Unused( key, shape.UsedAt );
+		}
+		var shapes = _unusedKeys.Count;
+		foreach ( var key in _mapped.Keys )
+		{
+			var mapped = _mapped[key];
+			if ( (mapped.Ready || mapped.Failed) && now - mapped.UsedAt > InUseSeconds ) Unused( key, mapped.UsedAt );
+		}
+
+		// Newest first (a few dozen at most, every couple of seconds): the first MostUnused stay unless too old
+		for ( int i = 0; i < _unusedKeys.Count; i++ )
+		{
+			var newer = 0;
+			for ( int j = 0; j < _unusedKeys.Count; j++ )
+				if ( _unusedAt[j] > _unusedAt[i] || (_unusedAt[j] == _unusedAt[i] && j < i) ) newer++;
+			if ( newer < MostUnused && now - _unusedAt[i] <= KeepUnusedSeconds ) continue;
+			if ( i < shapes ) _shapes.Remove( _unusedKeys[i] );
+			else _mapped.Remove( _unusedKeys[i] );
+		}
+	}
+
+	void Unused( string key, float usedAt )
+	{
+		_unusedKeys.Add( key );
+		_unusedAt.Add( usedAt );
 	}
 
 	const int StagesPerFrame = 2;

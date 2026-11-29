@@ -24,6 +24,8 @@ public sealed class PicassoPaintFinishMaps
 	Texture _metalTexture;
 	Texture _glowTexture;
 	Texture _normalTexture;
+	// The materials reading the maps (Attach), pointed elsewhere before the textures are freed
+	List<Material> _attached = new List<Material>();
 	// The surface the marked rows are drawn from (null: all matte), each row's changed span (right < left: none),
 	// how many rows wait, and the row the next step starts at
 	Color[] _channels;
@@ -56,6 +58,7 @@ public sealed class PicassoPaintFinishMaps
 	public void Attach( Material material )
 	{
 		if ( material is null ) return;
+		if ( !_attached.Contains( material ) ) _attached.Add( material );
 		material.Set( "g_tMetalness", _metalTexture );
 		material.Set( "g_tSelfIllumMask", _glowTexture );
 		material.Set( "g_tNormal", _normalTexture );
@@ -122,8 +125,10 @@ public sealed class PicassoPaintFinishMaps
 				_normal.SetPixel( x, y, new Color( 0.5f, 0.5f, 1f - c.r, 1f ) );
 			}
 		}
-		// Once everything marked is drawn: a texture update copies the whole picture
+		// Once everything marked is drawn: a texture update copies the whole picture, and the surface read from is let go
+		// (the next mark brings it again)
 		if ( _rows > 0 ) return;
+		_channels = null;
 		_metalTexture.Update( _metal );
 		_glowTexture.Update( _glow );
 		_normalTexture.Update( _normal );
@@ -143,8 +148,17 @@ public sealed class PicassoPaintFinishMaps
 		opaque.Clear( Color.Black );
 		opaque.DrawBitmap( picture, opaque.Rect );
 		picture.Dispose();
-		var png = to >= size ? opaque.ToPng() : opaque.Resize( to, to, true ).ToPng();
+		var png = to >= size ? opaque.ToPng() : SmallPng( opaque, to );
 		opaque.Dispose();
+		return png;
+	}
+
+	/// <summary><paramref name="picture"/> made <paramref name="to"/> texels square, as a PNG (the smaller copy freed).</summary>
+	public static byte[] SmallPng( Bitmap picture, int to )
+	{
+		var small = picture.Resize( to, to, true );
+		var png = small.ToPng();
+		small.Dispose();
 		return png;
 	}
 
@@ -154,13 +168,62 @@ public sealed class PicassoPaintFinishMaps
 		if ( png is null || png.Length == 0 ) return null;
 		var loaded = Bitmap.CreateFromBytes( png );
 		if ( loaded is null || !loaded.IsValid ) return null;
-		if ( loaded.Width != size || loaded.Height != size ) loaded = loaded.Resize( size, size, true );
+		if ( loaded.Width != size || loaded.Height != size ) loaded = Resized( loaded, size );
 		var channels = loaded.GetPixels();
 		loaded.Dispose();
 		return channels;
 	}
 
+	/// <summary><paramref name="picture"/> made <paramref name="size"/> texels square; the original is freed.</summary>
+	public static Bitmap Resized( Bitmap picture, int size )
+	{
+		var resized = picture.Resize( size, size, true );
+		picture.Dispose();
+		return resized;
+	}
+
+	/// <summary>
+	/// Frees the pictures and their textures now; the materials reading them (<see cref="Attach"/>) are pointed at a
+	/// clear texture first.
+	/// </summary>
 	public void Dispose()
+	{
+		Detach();
+		_metalTexture?.Dispose();
+		_glowTexture?.Dispose();
+		_normalTexture?.Dispose();
+		Forget();
+	}
+
+	/// <summary>
+	/// Frees the pictures now and hands the textures to <paramref name="retired"/>, disposed once nothing can draw them
+	/// (a copy wearing a material that read them may still be drawn this frame); the materials are pointed at a clear
+	/// texture first.
+	/// </summary>
+	public void Release( PicassoPaintRetired retired )
+	{
+		Detach();
+		retired.Add( _metalTexture );
+		retired.Add( _glowTexture );
+		retired.Add( _normalTexture );
+		Forget();
+	}
+
+	// Points every material that read the maps at a clear texture instead
+	void Detach()
+	{
+		foreach ( var material in _attached )
+		{
+			if ( material is null ) continue;
+			material.Set( "g_tMetalness", Texture.Transparent );
+			material.Set( "g_tSelfIllumMask", Texture.Transparent );
+			material.Set( "g_tNormal", Texture.Transparent );
+		}
+		_attached.Clear();
+	}
+
+	// Frees the pictures and lets go of everything
+	void Forget()
 	{
 		_metal?.Dispose();
 		_glow?.Dispose();
@@ -168,5 +231,10 @@ public sealed class PicassoPaintFinishMaps
 		_metal = null;
 		_glow = null;
 		_normal = null;
+		_metalTexture = null;
+		_glowTexture = null;
+		_normalTexture = null;
+		_channels = null;
+		_rows = 0;
 	}
 }
