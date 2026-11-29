@@ -1,27 +1,48 @@
 /// <summary>
-/// Edits one paint (a whole item's or a part's, see <see cref="PicassoItemPaint"/>): its colour and finish first (the
-/// basics, in the editor itself); its pattern (second colour, scroll) and its motion (speed, bands, palette) in an
-/// Advanced section, flat under two sub-headings: the page's own (which it fills on after them) or, when given none,
-/// one of the editor's own, folded. Every change goes straight into the paint and tells <see cref="Changed"/>, so it
-/// shows live; right-clicking a row asks the page for its menu (<see cref="RowMenu"/>); a dot marks values off their
-/// default.
+/// Edits one paint (a whole item's or a part's, see <see cref="PicassoItemPaint"/>) as rows in three of the page's
+/// sections, one line each with its help in the name's tooltip:
+/// - Look: colour, finish, and the finish's metalness, roughness and glow over it (a value not set follows the finish,
+///   or for a part the whole item: the slider rests faintly on that value, which its tick marks, and resetting it
+///   returns there); for a part, Hidden.
+/// - Pattern (opened only when one is in use): the pattern, then its second colour, scale and scroll while one is.
+/// - Motion (opened only when one is in use): the motion, then its speed, bands and palette while one is.
+/// Every change goes straight into the paint and tells <see cref="Changed"/>, so it shows live; right-clicking a row
+/// asks the page for its menu (<see cref="RowMenu"/>). The page calls <see cref="Settle"/> every frame.
 /// </summary>
-public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
+public sealed class PicassoWeaponPaintEditor
 {
+	// A slider this close to the value it follows counts as not set
+	const float Near = 0.005f;
+	// The base materials' own roughness when the finish sets none (as PicassoItemSurface draws them)
+	const float ShinyRoughness = 0.502f;
+	const float PlainRoughness = 0.708f;
+
 	PicassoItemPaint _paint;
+	PicassoItemPaint _whole;
+	PicassoWeaponSystem _system;
+	PicassoPropertySection _patternSection;
+	PicassoPropertySection _motionSection;
 	PicassoWeaponColour _colour;
 	PicassoWeaponColour _patternColour;
 	PicassoDropdown _finish;
 	PicassoDropdown _pattern;
 	PicassoDropdown _motion;
 	PicassoDropdown _palette;
+	PicassoSlider _metalness;
+	PicassoSlider _roughness;
+	PicassoSlider _glow;
+	PicassoSlider _scale;
 	PicassoSlider _scroll;
 	PicassoSlider _speed;
 	PicassoSlider _bands;
-	// The basics' rows (the Advanced section filters its own)
-	List<PicassoPropertyRow> _rows = new List<PicassoPropertyRow>();
-	// The Advanced section when the editor made it (the page filters one it passed in)
-	PicassoPropertySection _ownAdvanced;
+	PicassoToggle _hidden;
+	PicassoPropertyRow _metalnessRow;
+	PicassoPropertyRow _roughnessRow;
+	PicassoPropertyRow _glowRow;
+	// Rows that only apply while a pattern (a motion) is in use; their section counts and resets them only then
+	List<PicassoPropertyRow> _patternRows = new List<PicassoPropertyRow>();
+	List<PicassoPropertyRow> _motionRows = new List<PicassoPropertyRow>();
+	bool _unsettled;
 
 	List<string> _paletteNames = new List<string> { "Own", "Clan tags", "Fire", "Ice", "Neon", "Picasso" };
 	List<string> _paletteColours = new List<string> { "", "#ff3333 #00ff00 #ffff00 #0000ff #00ffff", "#ffdd00 #ff7a00 #e11103 #5a0a00", "#ffffff #a8e6ff #3fa9f5 #1d3fbf", "#39ff88 #ff2fd0 #2fe0ff #fff12f", "#fab103 #e11103 #295fc4 #f8ebd4" };
@@ -35,15 +56,18 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 	/// <summary>Called when a row is right-clicked (the page shows Copy, Paste, Reset).</summary>
 	public System.Action<PicassoPropertyRow> RowMenu { get; set; }
 
-	/// <param name="advanced">The section the pattern and motion rows go in; null makes the editor's own, folded.</param>
-	public PicassoWeaponPaintEditor( PicassoItemPaint paint, List<string> finishes, List<string> patterns, List<string> motions, PicassoPropertySection advanced )
+	/// <param name="whole">The whole item's paint when <paramref name="paint"/> is a part's (what it follows), else null.</param>
+	public PicassoWeaponPaintEditor( PicassoItemPaint paint, PicassoItemPaint whole, PicassoWeaponSystem system, PicassoPropertySection look, PicassoPropertySection pattern, PicassoPropertySection motion )
 	{
 		_paint = paint;
-		AddClass( "picasso-weapon-paint" );
+		_whole = whole;
+		_system = system;
+		_patternSection = pattern;
+		_motionSection = motion;
+		var thing = whole is null ? "the whole item" : "this part";
 
-		var colourRow = Row( this, "Colour", "colour", "Over its own colours; empty keeps them" );
-		_colour = new PicassoWeaponColour( true );
-		colourRow.AddControl( _colour );
+		// ---- Look
+		_colour = ColourRow( look, "Colour", whole is null ? "Over its own colours; empty keeps them" : "Over its own colours; empty follows the whole item", false );
 		System.Action<string> colourChanged = hex =>
 		{
 			_paint.Colour = hex;
@@ -51,38 +75,84 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		};
 		_colour.Changed = colourChanged;
 
-		_finish = Dropdown( this, "Finish", finishes, "The material: stock, preset or one of yours" );
+		_finish = Dropdown( look, "Finish", _system.FinishNames(), "The material: stock, preset or one of yours" );
 		System.Action<string> finishChanged = value =>
 		{
 			_paint.Finish = value;
+			ShowFollowed();
 			Tell();
 		};
 		_finish.Changed = finishChanged;
 
-		if ( advanced is null )
+		_metalnessRow = Row( look, "Metalness", "number", "How metallic " + thing + " is; unset follows its finish" );
+		_metalness = SliderOn( _metalnessRow, 0f, 1f );
+		System.Action<float> metalnessChanged = value =>
 		{
-			_ownAdvanced = AddChild( new PicassoPropertySection( "Advanced", paint.Pattern != "" || paint.Motion != "" ) );
-			advanced = _ownAdvanced;
+			_paint.Metalness = MathF.Abs( value - _metalness.Default ) < Near ? -1f : value;
+			ShowUnset();
+			Tell();
+		};
+		_metalness.Changed = metalnessChanged;
+
+		_roughnessRow = Row( look, "Roughness", "number", "0 is a mirror, 1 fully matte; unset follows its finish" );
+		_roughness = SliderOn( _roughnessRow, 0f, 1f );
+		System.Action<float> roughnessChanged = value =>
+		{
+			_paint.Roughness = MathF.Abs( value - _roughness.Default ) < Near ? -1f : value;
+			ShowUnset();
+			Tell();
+		};
+		_roughness.Changed = roughnessChanged;
+
+		_glowRow = Row( look, "Glow", "number", "How much " + thing + " lights itself; unset follows its finish" );
+		_glow = SliderOn( _glowRow, 0f, 1f );
+		System.Action<float> glowChanged = value =>
+		{
+			_paint.Glow = MathF.Abs( value - _glow.Default ) < Near ? -1f : value;
+			ShowUnset();
+			Tell();
+		};
+		_glow.Changed = glowChanged;
+
+		if ( whole is not null )
+		{
+			var hiddenRow = Row( look, "Hidden", "toggle", "Not drawn at all: the part disappears from the item" );
+			_hidden = hiddenRow.AddToggle();
+			System.Action<bool> hiddenChanged = on =>
+			{
+				_paint.Hidden = on;
+				Tell();
+			};
+			_hidden.Changed = hiddenChanged;
 		}
-		var patternSection = advanced;
-		Heading( patternSection, "Pattern" );
-		_pattern = Dropdown( patternSection, "Pattern", patterns, "Drawn over the finish in the second colour" );
+
+		// ---- Pattern
+		_pattern = Dropdown( pattern, "Pattern", _system.PatternNames(), "Tiles drawn over the finish in the second colour" );
 		System.Action<string> patternChanged = value =>
 		{
 			_paint.Pattern = value;
+			ShowWhatApplies();
 			Tell();
 		};
 		_pattern.Changed = patternChanged;
-		var patternColourRow = Row( patternSection, "Second colour", "colour", "" );
-		_patternColour = new PicassoWeaponColour( true );
-		patternColourRow.AddControl( _patternColour );
+
+		_patternColour = ColourRow( pattern, "Second colour", "The pattern's other colour", true );
 		System.Action<string> patternColourChanged = hex =>
 		{
 			_paint.PatternColour = hex;
 			Tell();
 		};
 		_patternColour.Changed = patternColourChanged;
-		_scroll = Slider( patternSection, "Scroll", -2f, 2f, 0f, "Tiles a second, either way" );
+
+		_scale = Slider( pattern, "Scale", 0.25f, 8f, 1f, "How many times bigger the tiles are drawn", true );
+		System.Action<float> scaleChanged = value =>
+		{
+			_paint.PatternScale = MathF.Abs( value - 1f ) < 0.01f ? 0f : value;
+			Tell();
+		};
+		_scale.Changed = scaleChanged;
+
+		_scroll = Slider( pattern, "Scroll", -2f, 2f, 0f, "Tiles a second, either way", true );
 		System.Action<float> scrollChanged = value =>
 		{
 			_paint.PatternScroll = MathF.Abs( value ) < 0.01f ? 0f : value;
@@ -90,23 +160,25 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		};
 		_scroll.Changed = scrollChanged;
 
-		var motionSection = advanced;
-		Heading( motionSection, "Motion" );
-		_motion = Dropdown( motionSection, "Motion", motions, "Colours running along it, in step for everyone" );
+		// ---- Motion
+		_motion = Dropdown( motion, "Motion", _system.MotionNames(), "Colours running along it, in step for everyone" );
 		System.Action<string> motionChanged = value =>
 		{
 			_paint.Motion = value;
+			ShowWhatApplies();
 			Tell();
 		};
 		_motion.Changed = motionChanged;
-		_speed = Slider( motionSection, "Speed", 0.1f, PicassoSkinAnimator.MaxSpeed, 1f, "1 is the clan tags' pace" );
+
+		_speed = Slider( motion, "Speed", 0.1f, PicassoSkinAnimator.MaxSpeed, 1f, "1 is the clan tags' pace", false );
 		System.Action<float> speedChanged = value =>
 		{
 			_paint.Speed = MathF.Abs( value - 1f ) < 0.01f ? 0f : value;
 			Tell();
 		};
 		_speed.Changed = speedChanged;
-		_bands = Slider( motionSection, "Bands", PicassoSkinAnimator.MinBands, PicassoSkinAnimator.MaxBands, PicassoSkinAnimator.DefaultBands, "Stripes of colour along it" );
+
+		_bands = Slider( motion, "Bands", PicassoSkinAnimator.MinBands, PicassoSkinAnimator.MaxBands, PicassoSkinAnimator.DefaultBands, "Stripes of colour along it", false );
 		_bands.Step = 1f;
 		_bands.Decimals = 0;
 		System.Action<float> bandsChanged = value =>
@@ -117,7 +189,8 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		};
 		_bands.Changed = bandsChanged;
 
-		var paletteRow = Row( motionSection, "Palette", "palette", "The colours it goes through" );
+		var paletteRow = Row( motion, "Palette", "palette", "The colours it goes through" );
+		_motionRows.Add( paletteRow );
 		_palette = paletteRow.AddDropdown();
 		for ( int i = 0; i < _paletteNames.Count; i++ ) _palette.Add( _paletteColours[i], _paletteNames[i] );
 		System.Action<string> paletteChanged = value =>
@@ -128,7 +201,10 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		_palette.Changed = paletteChanged;
 		_palette.Opened = OpenedOne;
 
+		pattern.SetOpen( PatternInUse() );
+		motion.SetOpen( MotionInUse() );
 		Show();
+		Settle();
 	}
 
 	/// <summary>Shows the paint's values again (after a paste or reset), telling nobody.</summary>
@@ -138,58 +214,111 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		_finish.Set( _paint.Finish, false );
 		_pattern.Set( _paint.Pattern, false );
 		_patternColour.Set( _paint.PatternColour );
+		_scale.Set( _paint.PatternScale == 0f ? 1f : _paint.PatternScale, false );
 		_scroll.Set( _paint.PatternScroll, false );
 		_motion.Set( _paint.Motion, false );
 		_speed.Set( _paint.Speed == 0f ? 1f : _paint.Speed, false );
 		_bands.Set( _paint.Bands == 0 ? PicassoSkinAnimator.DefaultBands : _paint.Bands, false );
 		_palette.Set( _paint.Palette, false );
+		_hidden?.Set( _paint.Hidden, false );
+		ShowFollowed();
+		ShowWhatApplies();
 	}
 
-	/// <summary>Shows the rows matching <paramref name="query"/> (lower case, "" for all); how many show.</summary>
-	public int Filter( string query )
+	/// <summary>
+	/// Puts the rows that came to apply (or stopped) into their section's count and reset. Done a frame later, as a
+	/// section's reset may be going through its rows when a pattern or motion is turned off.
+	/// </summary>
+	public void Settle()
 	{
-		var shown = 0;
-		foreach ( var row in _rows )
+		if ( !_unsettled ) return;
+		_unsettled = false;
+		Include( _patternSection, _patternRows, PatternInUse() );
+		Include( _motionSection, _motionRows, MotionInUse() );
+	}
+
+	// Whether a pattern (a motion) draws on it: its own, or for a part the whole item's
+	bool PatternInUse() => _paint.Pattern != "" || (_whole is not null && _whole.Pattern != "");
+	bool MotionInUse() => _paint.Motion != "" || (_whole is not null && _whole.Motion != "");
+
+	// The rows for a pattern's or motion's settings show only while one is in use
+	void ShowWhatApplies()
+	{
+		var patterned = PatternInUse();
+		foreach ( var patternRow in _patternRows ) patternRow.SetClass( "off", !patterned );
+		var moving = MotionInUse();
+		foreach ( var motionRow in _motionRows ) motionRow.SetClass( "off", !moving );
+		_unsettled = true;
+	}
+
+	static void Include( PicassoPropertySection section, List<PicassoPropertyRow> rows, bool on )
+	{
+		foreach ( var row in rows )
 		{
-			var matches = row.Matches( query );
-			row.SetClass( "hidden", !matches );
-			if ( matches ) shown++;
+			var counted = section.Rows.Contains( row );
+			if ( on && !counted ) section.Rows.Add( row );
+			else if ( !on && counted ) section.Rows.Remove( row );
 		}
-		if ( _ownAdvanced is not null ) shown += _ownAdvanced.Filter( query );
-		return shown;
 	}
 
-	/// <summary>Closes its open dropdowns.</summary>
-	public void CloseDropdowns()
+	// The metalness, roughness and glow sliders' ticks on what an unset value follows: the whole item's when it sets
+	// one (for a part), else the finish's own (the base material's roughness when the finish sets none)
+	void ShowFollowed()
 	{
-		_finish.Close();
-		_pattern.Close();
-		_motion.Close();
-		_palette.Close();
+		var finishName = _paint.Finish != "" || _whole is null ? _paint.Finish : _whole.Finish;
+		var finish = finishName == "" ? null : _system.FindFinish( finishName );
+		var baseRoughness = finish is not null && finish.Base == PicassoItemFinish.Shiny ? ShinyRoughness : PlainRoughness;
+		_metalness.Default = Followed( _whole is null ? -1f : _whole.Metalness, finish is null ? 0f : finish.Metalness );
+		_roughness.Default = Followed( _whole is null ? -1f : _whole.Roughness, finish is not null && finish.Roughness >= 0f ? finish.Roughness : baseRoughness );
+		_glow.Default = Followed( _whole is null ? -1f : _whole.Glow, finish is null ? 0f : finish.Glow );
+		_metalness.Set( _paint.Metalness >= 0f ? _paint.Metalness : _metalness.Default, false );
+		_roughness.Set( _paint.Roughness >= 0f ? _paint.Roughness : _roughness.Default, false );
+		_glow.Set( _paint.Glow >= 0f ? _paint.Glow : _glow.Default, false );
+		ShowUnset();
 	}
 
-	// A sub-heading inside the Advanced section (a label, not a section of its own)
-	static void Heading( PicassoPropertySection section, string title )
+	static float Followed( float whole, float finish ) => whole >= 0f ? whole : finish;
+
+	// An unset value's row is faint (see the page's stylesheet)
+	void ShowUnset()
 	{
-		section.Content.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "section-subheading" );
+		_metalnessRow.SetClass( "unset", _paint.Metalness < 0f );
+		_roughnessRow.SetClass( "unset", _paint.Roughness < 0f );
+		_glowRow.SetClass( "unset", _paint.Glow < 0f );
 	}
 
-	PicassoPropertyRow Row( Sandbox.UI.Panel parent, string title, string kind, string hint )
+	PicassoPropertyRow Row( PicassoPropertySection section, string title, string kind, string tip )
 	{
-		var row = new PicassoPropertyRow( title, kind );
-		if ( parent is PicassoPropertySection section ) section.Add( row );
-		else parent.AddChild( row );
-		if ( hint != "" ) row.SetHint( hint );
+		var row = section.Add( new PicassoPropertyRow( title, kind ) );
+		row.SetTip( tip );
 		System.Action<PicassoPropertyRow> menu = AskMenu;
 		row.MenuRequested = menu;
-		if ( parent is PicassoPropertySection ) return row;
-		_rows.Add( row );
 		return row;
 	}
 
-	PicassoDropdown Dropdown( Sandbox.UI.Panel parent, string title, List<string> values, string hint )
+	// A colour field's row: off its default while a colour is set, reset clears it
+	PicassoWeaponColour ColourRow( PicassoPropertySection section, string title, string tip, bool forPattern )
 	{
-		var row = Row( parent, title, "name", hint );
+		var row = Row( section, title, "colour", tip );
+		if ( forPattern ) _patternRows.Add( row );
+		var field = new PicassoWeaponColour( true );
+		row.AddControl( field );
+		System.Func<bool> changed = () => field.Value != "";
+		row.ChangedWhen = changed;
+		System.Action reset = () =>
+		{
+			if ( field.Value == "" ) return;
+			field.Set( "" );
+			var told = field.Changed;
+			if ( told is not null ) told( "" );
+		};
+		row.ResetWith = reset;
+		return field;
+	}
+
+	PicassoDropdown Dropdown( PicassoPropertySection section, string title, List<string> values, string tip )
+	{
+		var row = Row( section, title, "name", tip );
 		var dropdown = row.AddDropdown();
 		dropdown.Add( "", "None" );
 		foreach ( var value in values ) dropdown.Add( value, value );
@@ -197,14 +326,22 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		return dropdown;
 	}
 
-	PicassoSlider Slider( PicassoPropertySection section, string title, float min, float max, float start, string hint )
+	PicassoSlider Slider( PicassoPropertySection section, string title, float min, float max, float start, string tip, bool forPattern )
 	{
-		var row = Row( section, title, "number", hint );
+		var row = Row( section, title, "number", tip );
+		if ( forPattern ) _patternRows.Add( row );
+		else _motionRows.Add( row );
+		var slider = SliderOn( row, min, max );
+		slider.Default = start;
+		slider.Set( start, false );
+		return slider;
+	}
+
+	static PicassoSlider SliderOn( PicassoPropertyRow row, float min, float max )
+	{
 		var slider = row.AddSlider();
 		slider.Min = min;
 		slider.Max = max;
-		slider.Default = start;
-		slider.Set( start, false );
 		return slider;
 	}
 

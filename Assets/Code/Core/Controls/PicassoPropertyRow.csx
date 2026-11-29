@@ -68,6 +68,13 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 		_searchText = (Title + " " + hint).ToLowerInvariant();
 	}
 
+	/// <summary>Help for the property in its name's tooltip (no line under it): for pages that keep rows to one line.</summary>
+	public void SetTip( string tip )
+	{
+		_name.Tooltip = tip == "" ? Title + "\nDouble-click to reset" : Title + "\n" + tip + "\nDouble-click to reset";
+		_searchText = (Title + " " + tip).ToLowerInvariant();
+	}
+
 	public PicassoSlider AddSlider()
 	{
 		Slider = _line.AddChild( new PicassoSlider() );

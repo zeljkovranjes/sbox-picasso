@@ -1,8 +1,8 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
 // The Weapons page inside the shared page frame (PicassoControls.scss .picasso-page): Looks and Edit tabs, sections
-// of quiet rows parted by hairlines; what is picked is full white with a 1px line beside or round it, the rest
-// dimmer; looks are a swatch and a name, no boxes. Every size comes from the spacing scale.
+// of quiet one-line rows parted by hairlines; what is picked is full white with a 1px line beside or round it, the rest
+// dimmer; looks are a swatch and a name, no boxes, four to a row. Every size comes from the spacing scale.
 
 @mixin picasso-theme
 {
@@ -38,20 +38,18 @@
 
 		.weapon-tabs { margin-bottom: 8px; }
 
-		// A sub-heading inside Advanced (Pattern, Motion, Effects, Your finishes): a label, not a section
-		.section-subheading
-		{
-			flex-shrink: 0;
-			margin-top: 12px;
-			margin-bottom: 4px;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
+		// The Looks tab's preset categories over their cards, and All presets ending the section
+		.preset-tabs { flex-shrink: 0; margin-bottom: 4px; }
+		.all-presets { align-self: flex-start; flex-shrink: 0; }
 
-			&:first-child { margin-top: 4px; }
+		// Rows that apply only while a pattern or a motion is in use
+		.picasso-row.off { display: none; }
+
+		// A finish value not set: the slider rests faintly on the value it follows (its tick)
+		.picasso-row.unset .picasso-slider
+		{
+			.fill { opacity: 0.35; }
+			.number { color: $text-2; }
 		}
 
 		// ---- List rows: parts, finishes
@@ -154,7 +152,7 @@
 			.picasso-field { flex-grow: 1; margin-right: 8px; }
 		}
 
-		// ---- The looks grid (Original, skins, presets, All presets): a swatch and a name each, three to a row
+		// ---- The Looks tab's cards (Original, skins, presets): a swatch and a name each, four to a row
 		.look-grid
 		{
 			flex-direction: row;
@@ -170,9 +168,6 @@
 		{
 			position: relative;
 			flex-direction: column;
-			// Three to a row, sharing the width: a third less its share of the two 12px gaps (no parentheses in calc),
-			// with half a pixel spare so rounding never wraps the third
-			width: calc( 33.333% - 8.5px );
 			gap: 6px;
 			cursor: pointer;
 
@@ -183,11 +178,32 @@
 			}
 
 			&:active { transform: translateY( 1px ); }
+
+			// A scripted preset's mark: the code icon in the swatch's top right corner
+			.script-mark
+			{
+				position: absolute;
+				top: 4px;
+				right: 4px;
+				width: 14px;
+				height: 14px;
+				background-tint: $text;
+				opacity: 0.8;
+				pointer-events: none;
+			}
 		}
 
+		// Your looks four to a row and presets three (names need the room): plain shares of the width, leaving room for
+		// the 12px gaps
 		.look-card
 		{
+			width: 22%;
 			height: 76px;
+
+			&.preset { width: 30%; height: 84px; }
+
+			// A scripted preset shows its own colour: the code mark says it moves
+			&.scripted .look-swatch.moving { background-image: none; }
 
 			// The picked look: its swatch framed in full white, its name full white
 			&.selected
@@ -204,17 +220,6 @@
 				background-repeat: no-repeat;
 			}
 
-			// All presets: the grid icon where the swatch is
-			&.all .look-swatch
-			{
-				align-items: center;
-				justify-content: center;
-
-				.picasso-icon { width: 20px; height: 20px; background-tint: $text-2; }
-			}
-
-			&.all:hover .look-swatch .picasso-icon { background-tint: $text; }
-
 			.card-more
 			{
 				position: absolute;
@@ -225,7 +230,8 @@
 			.look-rename { flex-shrink: 0; width: 100%; }
 		}
 
-		.preset-card { height: 96px; }
+		// The gallery's cards, three to a row
+		.preset-card { width: 30%; height: 80px; }
 
 		.look-swatch, .preset-swatch
 		{
@@ -262,7 +268,7 @@
 			.preset-name { color: $text; text-decoration: underline; }
 		}
 
-		// ---- The gallery: segmented kinds, a grid of cards, the pager
+		// ---- The gallery: segmented categories, a grid of cards, the pager
 		.picasso-weapon-presets
 		{
 			flex-direction: column;
@@ -279,21 +285,6 @@
 		}
 
 		.preset-swatch { min-height: 40px; }
-
-		.preset-kind
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-			max-width: 120px;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
 
 		// ---- Colour field: swatch, text, reset
 		.picasso-weapon-colour
@@ -326,7 +317,7 @@
 			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
-		.picasso-weapon-paint, .picasso-weapon-finish
+		.picasso-weapon-finish
 		{
 			flex-direction: column;
 			flex-shrink: 0;

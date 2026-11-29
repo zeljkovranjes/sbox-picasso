@@ -1,17 +1,20 @@
 /// <summary>
-/// The shared preset library as a gallery of cards: kinds as segmented tabs (All, Finishes, Skins, Moving), the page's
-/// search over names and descriptions, 12 cards a page with a pager. Each card shows the preset's colours, its name and
-/// what kind it is (its description in the tooltip). Clicking a card picks it and tries it on the item (nothing saved);
-/// double-clicking uses it; right-click offers Try on, Use and Edit code. The page's footer uses or forks the picked one.
+/// The shared preset library as a gallery of cards: its categories as segmented tabs (Finishes, Patterns, Motion,
+/// Scripted; the one you left remembered), the page's search over names and descriptions in the open category, 12 cards
+/// a page with a pager. Each card shows the preset's colours and its name (its description in the tooltip); a scripted
+/// one carries the code mark. Clicking a card picks it and tries it on the item (nothing saved); double-clicking uses
+/// it; right-click offers Try on, Use and Edit code. The page's footer uses or forks the picked one.
 /// </summary>
 public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 {
 	const int PerPage = 12;
+	/// <summary>Where the open category is remembered (named when the tabs were kinds).</summary>
+	public const string CategoryMemory = "weapons/presets-kind";
 
 	PicassoWeaponSystem _system;
 	PicassoItemCode _code = new PicassoItemCode();
 	string _key;
-	string _kind = "";
+	string _category = "";
 	string _query = "";
 	int _page;
 	Sandbox.UI.Panel _grid;
@@ -39,26 +42,22 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		_key = key;
 		AddClass( "picasso-weapon-presets" );
 
-		var kinds = AddChild( new PicassoSegmented() );
-		kinds.AddClass( "tabs" );
-		kinds.Add( "", "All", "", "Every preset" );
-		kinds.Add( PicassoItemPreset.FinishKind, "Finishes", "", "Materials: pick a colour yourself" );
-		kinds.Add( PicassoItemPreset.SkinKind, "Skins", "", "Patterns over a finish" );
-		kinds.Add( "moving", "Moving", "", "Colours running along it" );
-		// The kind and page you left
-		var keptKind = PicassoUiMemory.Get( "weapons/presets-kind", "" );
-		_kind = keptKind == PicassoItemPreset.FinishKind || keptKind == PicassoItemPreset.SkinKind || keptKind == "moving" ? keptKind : "";
+		var categories = AddChild( new PicassoSegmented() );
+		categories.AddClass( "tabs" );
+		foreach ( var category in _system.Presets.Categories ) categories.Add( category, PicassoItemPreset.CategoryTitle( category ), "", "" );
+		// The category and page you left (the Looks tab's All presets opens on its category)
+		_category = KeptCategory( _system.Presets );
 		_page = PicassoUiMemory.GetNumber( "weapons/presets-page", 0 );
-		kinds.Set( _kind, false );
-		System.Action<string> kindChanged = value =>
+		categories.Set( _category, false );
+		System.Action<string> categoryChanged = value =>
 		{
-			_kind = value;
+			_category = value;
 			_page = 0;
-			PicassoUiMemory.Set( "weapons/presets-kind", value );
+			PicassoUiMemory.Set( CategoryMemory, value );
 			PicassoUiMemory.SetNumber( "weapons/presets-page", 0 );
 			Refresh();
 		};
-		kinds.Changed = kindChanged;
+		categories.Changed = categoryChanged;
 
 		_grid = AddChild<Sandbox.UI.Panel>( "preset-grid" );
 		_empty = AddChild( new Sandbox.UI.Label( "" ) );
@@ -86,14 +85,22 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 	/// <summary>← and → turn pages.</summary>
 	public bool Key( string button ) => _pager.Key( button );
 
+	/// <summary>The category the gallery opens on: the one remembered, else the scripted presets.</summary>
+	public static string KeptCategory( PicassoItemPresets presets )
+	{
+		var kept = PicassoUiMemory.Get( CategoryMemory, PicassoItemPreset.ScriptCategory );
+		return presets.Categories.Contains( kept ) ? kept : PicassoItemPreset.ScriptCategory;
+	}
+
+	// The open category's presets whose name or description has the search
 	List<PicassoItemPreset> Shown()
 	{
-		var kind = _kind == "moving" ? PicassoItemPreset.SkinKind : _kind;
 		var found = new List<PicassoItemPreset>();
-		foreach ( var preset in _system.Presets.Matching( kind, _query ) )
+		var words = _query.Trim();
+		foreach ( var preset in _system.Presets.InCategory( _category ) )
 		{
-			if ( _kind == "moving" && !preset.Animated ) continue;
-			if ( _kind == PicassoItemPreset.SkinKind && preset.Animated ) continue;
+			if ( words != "" && preset.Name.IndexOf( words, System.StringComparison.OrdinalIgnoreCase ) < 0
+				&& preset.About.IndexOf( words, System.StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
 			found.Add( preset );
 		}
 		return found;
@@ -106,7 +113,7 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		var pages = (shown.Count + PerPage - 1) / PerPage;
 		_page = Math.Clamp( _page, 0, Math.Max( 0, pages - 1 ) );
 		_pager.Set( _page, pages );
-		_empty.Text = shown.Count == 0 ? (_query != "" ? "No presets match \u201c" + _query + "\u201d. Clear the search to see them all." : "No presets of this kind.") : "";
+		_empty.Text = shown.Count == 0 ? (_query != "" ? "No presets match \u201c" + _query + "\u201d. Clear the search to see them all." : "No presets here yet.") : "";
 		_empty.SetClass( "hidden", shown.Count > 0 );
 		var end = Math.Min( shown.Count, (_page + 1) * PerPage );
 		for ( int i = _page * PerPage; i < end; i++ ) Card( shown[i] );
@@ -117,7 +124,8 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		var name = preset.Name;
 		var card = _grid.AddChild<Sandbox.UI.Panel>( "preset-card" );
 		card.SetClass( "picked", name == Picked );
-		card.Tooltip = name + "\n" + preset.About;
+		var scripted = preset.Category == PicassoItemPreset.ScriptCategory;
+		card.Tooltip = name + "\n" + preset.About + (scripted ? "\nScripted: its code runs while the item is held" : "");
 		card.TooltipClass = "picasso-tooltip";
 
 		var look = _system.LookFor( _system.PresetSkinSource( name ) );
@@ -128,8 +136,8 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 		if ( second != "" ) swatch.AddChild<Sandbox.UI.Panel>( "preset-swatch-half" ).Style.BackgroundColor = ColourOf( second );
 		if ( preset.Animated ) swatch.AddClass( "moving" );
 
+		if ( scripted ) PicassoIcons.Add( card, "code" ).AddClass( "script-mark" );
 		card.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "preset-name" );
-		card.AddChild( new Sandbox.UI.Label( preset.Kind == PicassoItemPreset.FinishKind ? "Finish" : preset.Animated ? "Moving" : "Pattern" ) ).AddClass( "preset-kind" );
 
 		System.Action pick = () => Pick( name );
 		card.AddEventListener( "onclick", pick );

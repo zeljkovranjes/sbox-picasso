@@ -2,8 +2,8 @@
 /// Engine-free checks of item skins: skin code round trips (write → read → write gives the same code, every field and
 /// every part), bad statements reported and skipped, duplicates found by the fingerprint of their code whatever the
 /// spacing or name, an imported effect renamed in the skin's code, deleted skins and the one in use, and the presets
-/// (each a different material or motion, every pattern and motion they name known). <see cref="Run"/> returns the
-/// failures.
+/// (each finish a different material, every pattern and motion shown by one, every pattern, motion and finish they name
+/// known). <see cref="Run"/> returns the failures.
 /// </summary>
 public static class PicassoItemSkinTests
 {
@@ -154,21 +154,20 @@ public static class PicassoItemSkinTests
 			Check( failures, code.Errors.Count == 0, "preset " + preset.Name + " has code errors" );
 			var pattern = look.Whole.Pattern;
 			var motion = look.Whole.Motion;
-			Check( failures, (pattern != "") != (motion != ""), "preset " + preset.Name + " should be one pattern or one motion" );
 			if ( pattern != "" )
 			{
 				Check( failures, patterns.Contains( pattern ), "preset " + preset.Name + " names an unknown pattern " + pattern );
-				Check( failures, !usedPatterns.Contains( pattern ), "preset " + preset.Name + " repeats pattern " + pattern );
-				usedPatterns.Add( pattern );
+				if ( !usedPatterns.Contains( pattern ) ) usedPatterns.Add( pattern );
 			}
 			if ( motion != "" )
 			{
 				Check( failures, motions.Contains( motion ), "preset " + preset.Name + " names an unknown motion " + motion );
-				Check( failures, !usedMotions.Contains( motion ), "preset " + preset.Name + " repeats motion " + motion );
-				usedMotions.Add( motion );
+				if ( !usedMotions.Contains( motion ) ) usedMotions.Add( motion );
 			}
 			if ( look.Whole.Finish != "" ) Check( failures, catalog.Find( look.Whole.Finish ) is not null, "preset " + preset.Name + " names an unknown finish " + look.Whole.Finish );
 		}
+		foreach ( var known in patterns ) Check( failures, usedPatterns.Contains( known ), "no preset shows the pattern " + known );
+		foreach ( var kind in motions ) Check( failures, usedMotions.Contains( kind ), "no preset shows the motion " + kind );
 	}
 
 	static void Matching( List<string> failures )
