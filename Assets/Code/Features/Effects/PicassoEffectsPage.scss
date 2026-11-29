@@ -38,6 +38,42 @@
 		// The shared dropdown grows along a row (basis 0); in this column it keeps its own height
 		.fx-filter { flex-grow: 0; flex-basis: auto; flex-shrink: 0; }
 
+		// The preset families over one line: the category (or body part) dropdown, then the count
+		// Each family as wide as its word (ELEMENTS needs more than a fifth of the page)
+		.fx-families
+		{
+			flex-shrink: 0;
+
+			.cell { flex-basis: auto; padding: 0 4px; }
+		}
+
+		.fx-filter-line
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 12px;
+
+			.fx-filter { flex-grow: 1; flex-basis: 0; min-width: 0; }
+			.fx-found { white-space: nowrap; }
+		}
+
+		// While words search every family the family and category filters rest
+		.fx-families.searching, .fx-filter.searching { opacity: 0.5; }
+
+		// Sub-headings inside the effect's Advanced fold (When it plays, Skin colour, Shaders)
+		.fx-subhead
+		{
+			flex-shrink: 0;
+			padding-top: 8px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
 		.fx-rules
 		{
 			flex-shrink: 0;

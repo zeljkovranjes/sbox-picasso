@@ -100,6 +100,16 @@
 			text-transform: uppercase;
 		}
 
+		// How the pieces move, one line under the drawing
+		.face-hint
+		{
+			align-self: stretch;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 18px;
+			color: $text-2;
+		}
+
 		// The drawing in a hairline frame; its white lines take the theme's text colour
 		.drawing
 		{

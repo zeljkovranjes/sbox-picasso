@@ -109,7 +109,8 @@
 		&.shown:hover { opacity: 1; }
 	}
 
-	// The sections stand in a column on the left side, centred top to bottom, the menu's tools under them
+	// The sections stand in a column on the left side, centred top to bottom, in four captioned groups, the menu's
+	// tools under them
 	.toolbar
 	{
 		position: absolute;
@@ -148,6 +149,60 @@
 			opacity: 1;
 			transform: scaleY( 0.5 );
 		}
+	}
+
+	// A group of sections under its caption
+	.toolbar-group
+	{
+		flex-direction: column;
+	}
+
+	// A group's caption: its name in mono capitals at $text-2, then a hairline to the rail's edge. 32px high, as
+	// PicassoMenuToolbar's CaptionHeight (the indicator's maths); text only, the mouse passes through
+	.toolbar-group-caption
+	{
+		height: 32px;
+		width: 152px;
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		padding-top: 8px;
+		pointer-events: none;
+	}
+
+	.toolbar-group-name
+	{
+		flex-shrink: 0;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		font-weight: 500;
+		line-height: 16px;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		white-space: nowrap;
+		color: $text-2;
+	}
+
+	.toolbar-group-line
+	{
+		flex-grow: 1;
+		height: 1px;
+		background-color: $line;
+	}
+
+	// The first-ever open: one help line above the rail (out of its flow, so the rail never jumps when it goes)
+	.toolbar-help
+	{
+		position: absolute;
+		bottom: 100%;
+		left: 0px;
+		width: 152px;
+		margin-bottom: 12px;
+		font-family: $font-body;
+		font-size: $fs-body;
+		line-height: 18px;
+		color: $text-2;
+		pointer-events: none;
 	}
 
 	.toolbar-tools
@@ -217,6 +272,8 @@
 
 	.picasso-palette
 	{
+		// The glass's grain (PicassoMenuMood, an absolute ::after) stays inside the palette
+		position: relative;
 		width: 520px;
 		max-height: 70%;
 		flex-direction: column;

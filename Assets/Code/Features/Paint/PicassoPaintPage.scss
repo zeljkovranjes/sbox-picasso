@@ -1,8 +1,9 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Paint: the tool dock along the bottom (tools, colour, size and softness, undo, redo and clear), the target bar over
-// it (what you paint on: the thing, its part, the isolation chip) and one line of help over that. The colour picker is
-// a popover above the dock (PicassoControls.scss). The mouse passes through elsewhere.
+// Paint: the tool dock along the bottom (tools over the picked one's name, the more brushes flyout, colour, size and
+// softness, undo, redo and the more menu), the target bar over it (what you paint on: the thing, its part once a thing
+// is picked, the isolation chip) and one line of help over that. The colour picker is a popover above the dock
+// (PicassoControls.scss). The mouse passes through elsewhere.
 
 @mixin picasso-theme
 {
@@ -51,7 +52,8 @@
 			&.busy { opacity: 0.6; }
 		}
 
-		// What you paint on: a mono label, the thing and its part, and while one is isolated a chip letting go of it
+		// What you paint on: the thing (it reads "Painting: Physgun"), its part once a thing is picked, and while one is
+		// isolated a chip letting go of it
 		.target-bar
 		{
 			position: absolute;
@@ -68,28 +70,13 @@
 			pointer-events: all;
 			animation: picasso-dock-in $t-enter $ease-out 1;
 
-			.painting
-			{
-				min-width: 260px;
-				font-family: $font-ui;
-				font-size: $fs-label;
-				font-weight: 400;
-				letter-spacing: $track;
-				text-transform: uppercase;
-				color: $text;
-				white-space: nowrap;
-				max-width: 420px;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
-
 			.picasso-dropdown
 			{
 				flex-grow: 0;
 				flex-basis: auto;
 			}
 
-			.things { width: 180px; }
+			.things { width: 260px; }
 			.parts { width: 180px; }
 			.parts.off { display: none; }
 
@@ -128,7 +115,27 @@
 			gap: 4px;
 		}
 
-		.weapon-actions.off { display: none; }
+		// The tools in a row over the picked one's name in mono capitals
+		.dock-tools
+		{
+			flex-direction: column;
+			align-items: center;
+		}
+
+		.tool-caption
+		{
+			height: 14px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			white-space: nowrap;
+		}
+
+		// Select stands a little apart from the painting tools
+		.tool-select { margin-right: 8px; }
 
 		.tool
 		{

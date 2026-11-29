@@ -1,8 +1,8 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Weapons page inside the shared page frame (PicassoControls.scss .picasso-page): sections of quiet rows parted
-// by hairlines; what is picked is full white with a 1px line beside it, the rest dimmer; presets are a swatch and a
-// name, no boxes. Every size comes from the spacing scale.
+// The Weapons page inside the shared page frame (PicassoControls.scss .picasso-page): Looks and Edit tabs, sections
+// of quiet rows parted by hairlines; what is picked is full white with a 1px line beside or round it, the rest
+// dimmer; looks are a swatch and a name, no boxes. Every size comes from the spacing scale.
 
 @mixin picasso-theme
 {
@@ -36,8 +36,26 @@
 
 		.section-rows { gap: 0px; }
 
-		// ---- List rows: skins, parts, finishes
-		.skin-rows, .part-rows
+		.weapon-tabs { margin-bottom: 8px; }
+
+		// A sub-heading inside Advanced (Pattern, Motion, Effects, Your finishes): a label, not a section
+		.section-subheading
+		{
+			flex-shrink: 0;
+			margin-top: 12px;
+			margin-bottom: 4px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+
+			&:first-child { margin-top: 4px; }
+		}
+
+		// ---- List rows: parts, finishes
+		.part-rows
 		{
 			flex-direction: column;
 			flex-shrink: 0;
@@ -73,23 +91,6 @@
 			}
 
 			&.hidden { display: none; }
-
-			// The original: a taller card with the plain model's picture
-			&.original
-			{
-				height: 56px;
-
-				.original-picture
-				{
-					width: 48px;
-					height: 48px;
-					flex-shrink: 0;
-					background-size: contain;
-					background-position: center;
-					background-repeat: no-repeat;
-					border: 1px solid $line;
-				}
-			}
 
 			.row-mark
 			{
@@ -153,17 +154,19 @@
 			.picasso-field { flex-grow: 1; margin-right: 8px; }
 		}
 
-		// ---- The presets strip: a swatch and a name each, three to a row
-		.preset-strip
+		// ---- The looks grid (Original, skins, presets, All presets): a swatch and a name each, three to a row
+		.look-grid
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
 			flex-shrink: 0;
 			gap: 12px;
 			padding: 4px 0 8px 0;
+
+			.grid-hint { width: 100%; }
 		}
 
-		.strip-card, .preset-card
+		.look-card, .preset-card
 		{
 			position: relative;
 			flex-direction: column;
@@ -175,17 +178,56 @@
 
 			&:hover
 			{
-				.strip-swatch, .preset-swatch { border-color: $line; }
-				.strip-name, .preset-name { color: $text; }
+				.look-swatch, .preset-swatch { border-color: $line; }
+				.look-name, .preset-name { color: $text; }
 			}
 
 			&:active { transform: translateY( 1px ); }
 		}
 
-		.strip-card { height: 76px; }
+		.look-card
+		{
+			height: 76px;
+
+			// The picked look: its swatch framed in full white, its name full white
+			&.selected
+			{
+				.look-swatch { border-color: $accent; }
+				.look-name { color: $text; }
+			}
+
+			// The original: the plain model's own picture
+			&.original .look-swatch
+			{
+				background-size: contain;
+				background-position: center;
+				background-repeat: no-repeat;
+			}
+
+			// All presets: the grid icon where the swatch is
+			&.all .look-swatch
+			{
+				align-items: center;
+				justify-content: center;
+
+				.picasso-icon { width: 20px; height: 20px; background-tint: $text-2; }
+			}
+
+			&.all:hover .look-swatch .picasso-icon { background-tint: $text; }
+
+			.card-more
+			{
+				position: absolute;
+				top: 0px;
+				right: 0px;
+			}
+
+			.look-rename { flex-shrink: 0; width: 100%; }
+		}
+
 		.preset-card { height: 96px; }
 
-		.strip-swatch, .preset-swatch
+		.look-swatch, .preset-swatch
 		{
 			flex-grow: 1;
 			flex-direction: row;
@@ -200,7 +242,7 @@
 
 		.preset-swatch-half { flex-grow: 1; }
 
-		.strip-name, .preset-name
+		.look-name, .preset-name
 		{
 			flex-shrink: 0;
 			font-family: $font-body;

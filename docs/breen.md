@@ -101,7 +101,7 @@ Host types differ in s&box (section 3), but the language surface is the same.
 | LINQ | `Enumerable.Where(list, x => …)` static form; `list.Where(...)` extension form works in s&box (its ExtensionTypes include `Enumerable`) |
 | Collections | arrays (`new int[]{…}`, `new int[n]`, `int[,]`, jagged), `List<T>`/`Dictionary<K,V>` with collection and index initializers, object initializers, target-typed `new()`, anonymous types |
 | Types | `class` (fields, ctors, auto-props, `{ get; private set; }`, computed props, prop initializers, expression-bodied members, `protected`, `sealed`, private ctors), `static class`, `static readonly` and `const` fields, `enum` (incl. flags ops), inheritance from script **or** host classes with `virtual`/`override`/`base.X()`, implementing host interfaces. `struct` only in one-off scripts (`CreateScript`), **not in `.csx` files** |
-| Async | `async Task` / `async Task<T>` named functions awaiting a statically known `Task`. In s&box, continuations resume during the game tick (≤100 per tick). Use `Component.Task.DelaySeconds(…)` etc. (`TaskSource`) |
+| Async | `async Task` / `async Task<T>` named functions awaiting a statically known `Task`. In s&box, continuations resume during the game tick (≤100 per tick). Use `Component.Task.DelaySeconds(…)` etc. (`TaskSource`). Start one with `var task = Work();`: a task discarded with `_ = Work();` never runs (no error), seen 2026-11-28 |
 | Top level | `static int n = 0;` keeps its value between runs |
 
 **Does not work** (with the error code you'll see)

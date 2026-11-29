@@ -47,7 +47,8 @@ $pad: 24px;
 			flex-direction: row;
 			align-items: center;
 			gap: 16px;
-			padding: 16px $pad 8px $pad;
+			padding: 16px $pad 12px $pad;
+			border-bottom: 1px solid $line;
 		}
 
 		.models-worn { flex-direction: row; align-items: center; gap: 12px; flex-grow: 1; min-width: 0; }
@@ -71,20 +72,7 @@ $pad: 24px;
 		.models-state.warn { color: $accent-text; border-color: $accent; }
 		.models-tools { flex-direction: row; gap: 8px; flex-shrink: 0; }
 
-		.models-styles
-		{
-			flex-shrink: 0;
-			flex-direction: row;
-			align-items: center;
-			gap: 8px;
-			padding: 0 $pad 12px $pad;
-			border-bottom: 1px solid $line;
-			overflow: hidden;
-		}
-		.models-style { max-width: 160px; flex-shrink: 1; min-width: 64px; }
-		.models-style label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-		// Save style closes the row at its right edge, however few styles there are
-		.models-styles > .picasso-button-text:last-child { margin-left: auto; flex-shrink: 0; }
+		.models-order { flex-shrink: 0; }
 
 		.models-main { flex-grow: 1; flex-direction: row; min-height: 0; }
 
@@ -127,7 +115,6 @@ $pad: 24px;
 		.models-bar { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; padding: 12px $pad; }
 		.models-bar .picasso-search-field { flex-grow: 1; min-width: 160px; }
 		.models-kinds { width: 440px; flex-shrink: 1; min-width: 0; }
-		.models-order { width: 330px; flex-shrink: 1; min-width: 0; }
 
 		.models-grid
 		{
@@ -259,8 +246,20 @@ $pad: 24px;
 		.models-spacer { flex-grow: 1; }
 	}
 
-	.picasso-models-host.picking .models-tools,
-	.picasso-models-host.picking .models-styles { display: none; }
+	// The Styles popover (lives in the menu's layer, so outside .picasso-models): the saved chips, then Copy, Paste and
+	// Save style on one row with Save at its right end
+	.models-styles-popover
+	{
+		.models-styles { flex-direction: column; gap: 12px; width: 360px; }
+		.models-style-list { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+		.models-style { max-width: 160px; flex-shrink: 1; min-width: 64px; }
+		.models-style label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.models-styles-empty { color: $text-2; font-family: $font-body; font-size: $fs-body; }
+		.models-style-tools { flex-direction: row; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid $line; }
+		.models-spacer { flex-grow: 1; }
+	}
+
+	.picasso-models-host.picking .models-tools { display: none; }
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

@@ -273,6 +273,32 @@
 			text-overflow: ellipsis;
 		}
 	}
+
+	// The page header's undo and redo hide while the editor (which has its own) is open
+	.picasso-poses .page-tools .hidden { display: none; }
+
+	// The editor's name field, under its tools
+	.picasso-poses .pose-name-field
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+	}
+
+	// The Pins popover (in the menu's layer): a labelled toggle per hand and foot, then a hint
+	.pose-pins
+	{
+		flex-direction: column;
+		width: 280px;
+
+		.picasso-hint
+		{
+			padding-top: $s-2;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
+		}
+	}
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

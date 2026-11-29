@@ -50,6 +50,15 @@ $side-w: 360px;
 		border-bottom: 1px solid $line;
 	}
 
+	// The tabs (rebuilt for the role) share the row with the search
+	.server-tab-holder
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		flex-direction: row;
+	}
+
 	// The segmented control is full width and won't shrink on its own: here it shares the row with the search
 	.server-tabs
 	{
@@ -59,9 +68,24 @@ $side-w: 360px;
 		min-width: 0;
 		border-bottom-width: 0;
 
-		.cell { min-width: 0; }
+		// Each tab as wide as its name (ON MY SCREEN is the longest), the slack shared out
+		.cell { min-width: 0; flex-basis: auto; padding: 0 10px; }
 	}
-	.server-search { width: 220px; flex-shrink: 0; border-bottom-width: 0; }
+	.server-search { width: 180px; flex-shrink: 0; border-bottom-width: 0; }
+
+	// One sentence under the tabs: what to do on the open tab
+	.server-help
+	{
+		flex-shrink: 0;
+		padding: 8px 16px 0 16px;
+		font-family: $font-body;
+		font-size: $fs-body;
+		line-height: 18px;
+		color: $text-2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
 
 	// ---- The open tab
 
@@ -72,7 +96,7 @@ $side-w: 360px;
 		flex-direction: column;
 	}
 
-	.server-body > .admin-screen
+	.server-body > .admin-screen, .history-body > .admin-screen
 	{
 		flex-grow: 1;
 		min-height: 0;
@@ -80,7 +104,7 @@ $side-w: 360px;
 	}
 
 	// One column (Log): scrolls, padded
-	.server-body > .admin-screen.column
+	.server-body > .admin-screen.column, .history-body > .admin-screen.column
 	{
 		overflow-y: scroll;
 		padding: 12px 24px 16px 24px;
@@ -88,7 +112,7 @@ $side-w: 360px;
 	}
 
 	// Two columns of sections (Rules): the whole tab scrolls
-	.server-body > .admin-screen.columns
+	.server-body > .admin-screen.columns, .history-body > .admin-screen.columns
 	{
 		flex-direction: row;
 		align-items: flex-start;
@@ -105,8 +129,26 @@ $side-w: 360px;
 		gap: 12px;
 	}
 
-	// A side column beside a main pane (Overview, Players, Models, Workshop, Blocked)
-	.server-body > .admin-screen.split { flex-direction: row; }
+	// A side column beside a main pane (Players, Models, Reports, Held back now)
+	.server-body > .admin-screen.split, .history-body > .admin-screen.split { flex-direction: row; }
+
+	// History: its filters (Held back now, Reports, Log) over the list they pick
+	.server-body > .admin-screen.admin-history { flex-direction: column; }
+	.admin-history > .history-filters
+	{
+		padding: 0 16px;
+
+		.segment { flex-grow: 0; padding: 0 16px; }
+	}
+	.history-body
+	{
+		flex-grow: 1;
+		min-height: 0;
+		flex-direction: column;
+	}
+
+	// Overview and On my screen: one column, kept readable on the wide window
+	.admin-home > *, .admin-mine > * { max-width: 640px; flex-shrink: 0; }
 
 	.server-side
 	{
@@ -156,6 +198,28 @@ $side-w: 360px;
 		font-size: 13px;
 		line-height: 20px;
 		color: $text-2;
+	}
+
+	// A one-sentence hint; the help icon after it holds the whole text in its tooltip
+	.admin-hint
+	{
+		width: 100%;
+		flex-direction: row;
+		align-items: center;
+		gap: 6px;
+		padding-bottom: 6px;
+
+		.hint-text { flex-shrink: 1; min-width: 0; font-size: $fs-body; line-height: 18px; color: $text-2; }
+
+		.help-icon
+		{
+			width: 16px;
+			height: 16px;
+			flex-shrink: 0;
+			background-tint: $text-2;
+
+			&:hover { background-tint: $text; }
+		}
 	}
 
 	.admin-error { font-size: $fs-body; color: $red-text; }

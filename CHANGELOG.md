@@ -10,9 +10,24 @@ Effects on any rig - effects find the head, neck, chest, hips, elbows, hands, kn
 Wings - every wing preset sits 2 inches further back and lower, between the shoulder blades, clear of vests and shirts
 Sandbox's C menu - Rebind key… opens the Picasso menu on its Menu settings, where the menu key is changed; Sandbox's own window for it is gone
 Menu key - there is always one: Unbind is gone (Backspace and Delete give up like Escape), and a key left unbound by an earlier version is P again, so a game without Sandbox's C menu always has a way in
+Every page is easier to follow - each page opens on one clear first step with a line under its title saying what to do, one main button at the bottom right, and the rarely used things folded under Advanced or in the header's ... menu (code, import, the script reference); nothing was taken away
+Section rail - the 11 sections sit in four labelled groups: Character (Models, Customize, Dresser, Paint, Effects), Gear (Weapons, View model), Play (Poses, Loadouts) and Share (Workshop, Server); the number keys follow that order; the first time the menu opens it says "Pick a section, or click your character"
+Server window - six tabs: Overview, Players, Models, Rules, History and On my screen; History holds what is held back now, Reports and the Log; On my screen is your own "What you see" settings, and a player who isn't the host opens on it; long notes are one sentence with the rest behind a help icon
+Effects - opens on Presets until you have effects of your own; presets are grouped into Body, Elements, Shapes, Motion and World before their category; 15 a page; an effect's When it plays and Shaders sit under Advanced
+Weapons - Looks and Edit tabs: Looks is one grid (Original, your skins, the presets, All presets) with New skin; Edit has Colour and Finish, the parts, and one folded Advanced with Pattern, Motion, Effects and your finishes
+View model - the looks (Default, Classic, Minimal, Competitive and your skins) in one row at the top, the five common sliders open, the rest under Advanced, Apply to: Every weapon or This weapon beside Save as skin, and first person on the camera icon
+Workshop - six kinds (All, Outfits, Effects, Skins, Poses, Stickers; Skins splits into skins, finishes and view models), Top or New behind the sort icon, Fits my character in the filters, and linked computers inside Your shares
+Paint dock - Airbrush, Spray, Marker and Glow sit behind one more-brushes button (their keys still work), the picked tool is named under the tools, and Clear, code and the weapon's actions are in the ... menu, so the dock keeps its width
+Dresser - one Worn row (your avatar's items marked, the ones you took off behind an "n off" chip); picking an item shows its name, Colour, Fit to body, Take off and more just above it; the picker has only Stock and Workshop, and typing searches every part ("Only <part>" narrows it); the pose is in the bar's ... menu
+Customize - a line says what to do, the part arrows read "Look 2 of 5", the paint strip names Finish, Colour and Match, and the face says how to drag it
+Models, Loadouts and Poses - saved styles live behind one Styles button with Copy, Paste and Save; the pose editor has one Pins button for both hands and feet, the name at the top, and the face folded
+Pose editor - joints are dots you drag to bend them: the hips move the body, the spine, neck and head bend, a dot past the head nods it; the hands and feet are bigger blue dots that move the limb, gold once pinned
+Original - one word for a weapon, item or character as it comes ("As made" and "Use original" are gone)
 ### Added
 Ban from the card - the host gets a ban icon at the top right of each card in the Models window: Ban on this server (Undo in its toast), or Allow on this server once banned; the card says "Banned on this server"
-Free placement - a hat, glasses, hair, a beard or a necklace you are adjusting in the Dresser can leave auto-fit: pick Free under Placement in the worn bar, press F, or right-click it (Free placement); it stays exactly where it showed and then where you put it, at any size from 0.2 to 4 and up to 24 inches off its joint, and others see it the same; Auto-fit takes it back with your changes on top, pushed out of the skin only where it sinks
+Fit to body - a hat, glasses, hair, a beard or a necklace you are adjusting in the Dresser can stop fitting to the body: turn Fit to body off on the picked item, press F, or right-click it; it stays exactly where it showed and then where you put it, at any size from 0.2 to 4 and up to 24 inches off its joint, and others see it the same; Fit to body again takes it back with your changes on top, pushed out of the skin only where it sinks
+Workshop clothing - the Dresser's picker has a Workshop tab: search sbox.game's clothing and click one to download and wear it
+Finishes on any model - gold, chrome and every other finish (and plain colours) now go on models without a skin material, such as the Garry's Mod skeleton
 ### Fixed
 Publishing - only the names, descriptions and code inside an item are checked for bad words, so paint and pictures stored inside it no longer block publishing with "a name or text inside it contains a word that isn't allowed"
 Painting clothes - a second stroke on clothes already painted (shirts, vests, trousers) now lands; strokes on clothes show while you paint, not only after you let go
@@ -27,6 +42,10 @@ Emotes on worn models - emotes and poses now play on a model worn from Models (o
 New pose - opening the pose editor for a character with no saved poses yet no longer fails ("Cannot access a member on null"): a character without a pose file now starts with an empty list
 Games in Models - a game that is installed but not mounted yet (Garry's Mod) is mounted when you open it, so its models list; before, it was taken as mounted and said "Nothing to list: the game isn't installed"
 Models window flashing - the grid no longer jumps between 6 and 5 columns over and over at some UI scales: a card's width was trimmed both ways towards a column width it could never hit exactly, and now only narrows until it fits
+Dresser previews - picker cards show still pictures and turn in 3D only while you hover them, so opening a part no longer stutters
+Toasts - the grain of a toast stays inside it; before, it spread over the whole screen
+Prop browser in Poses - the window is styled like the rest of the menu again
+Props in poses - right-click a prop in the scene for its menu; the row's ... button no longer picks the row; the menu reads Remove, Duplicate, then Attach to
 
 ## 2026-11-27
 Title: First Canvas

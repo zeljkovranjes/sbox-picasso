@@ -1,7 +1,7 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Workshop: a floating window (PicassoWindow, its frame in PicassoWindow.scss) holding the browse view (search,
-// order, kinds, a grid of roomy cards, a footer with Publish) or a share's page (picture and actions beside the
+// The Workshop: a floating window (PicassoWindow, its frame in PicassoWindow.scss) holding the browse view (one bar:
+// search, sort, Your shares; the kinds, with Skins' chips; a grid of roomy cards, a footer with Publish) or a share's page (picture and actions beside the
 // details, votes, ratings and reviews). Black glass, hairlines, monospace capitals for labels; white for what you touch
 // or have picked; admins in red, moderators in green (name and a plain mono label). Sizes in px at 1080p, 4/8 scale.
 
@@ -46,29 +46,37 @@ $share-left: 360px;
 		}
 
 		.ws-bar .filter-bar { flex-grow: 1; flex-shrink: 1; min-width: 200px; margin-bottom: 0; }
-		.ws-order { width: 420px; flex-shrink: 0; }
+		.ws-sort, .ws-mine { flex-shrink: 0; }
 
 		.ws-controls
 		{
 			flex-shrink: 0;
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: 16px;
+			flex-direction: column;
+			gap: 12px;
 			padding: 12px $pad 16px $pad;
 			border-bottom: 1px solid $line;
 		}
 
-		// Every kind reads whole; the row wraps "For my model" and "Your shares" below on a narrow window
+		// Every kind reads whole
 		.ws-kinds
 		{
+			align-self: flex-start;
 			flex-shrink: 0;
 			width: auto;
 			.cells { width: auto; }
 			.cell { flex-grow: 0; flex-basis: auto; padding: 0 12px; }
 		}
-		.ws-for-mine { flex-direction: row; align-items: center; gap: 8px; flex-shrink: 0; }
-		.ws-for-mine .toggle-label { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		// Under Skins: Skins, Finishes, View models; the rest at half strength, the picked one white over a strong line
+		.ws-skin-kinds
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px;
+			.chip { color: $text-2; }
+			.chip:hover { color: $text; }
+			.chip.on { color: $text; border-color: $line-strong; }
+		}
 		.ws-spacer { flex-grow: 1; }
 
 		.ws-badge
@@ -141,6 +149,8 @@ $share-left: 360px;
 			max-width: 240px;
 			&:hover { border-color: $line; }
 			&.plain { padding: 0 8px; }
+			// A quick filter that is on ("Fits my character")
+			&.plain.on { border-color: $line-strong; }
 			.picasso-icon-button { width: 28px; height: 28px; flex-shrink: 0; }
 			// A long name or tag: cut with an ellipsis, the whole on hover
 			.label { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

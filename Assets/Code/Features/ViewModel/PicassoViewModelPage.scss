@@ -1,7 +1,8 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The View model page inside the shared page frame (PicassoControls.scss .picasso-page): the held weapon, presets,
-// sections of property rows, skins as quiet list rows; what is picked is full white with a 1px line beside it.
+// The View model page inside the shared page frame (PicassoControls.scss .picasso-page): the Looks row (presets and
+// skins as mono capitals, the picked one full white over a 1px line), Basic and Advanced sections of property rows,
+// and a two-line footer (Apply to, then the actions).
 
 @mixin picasso-theme
 {
@@ -33,19 +34,9 @@
 			}
 		}
 
-		.vm-weapon
-		{
-			flex-direction: row;
-			align-items: baseline;
-			flex-shrink: 0;
-			gap: 12px;
-			padding: 4px 0 8px 0;
-		}
-
-		.vm-scope { flex-shrink: 0; }
-
 		.vm-caption
 		{
+			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-label;
 			letter-spacing: $track;
@@ -53,89 +44,127 @@
 			color: $text-2;
 		}
 
-		.vm-weapon-name
+		// A small heading over a run of rows (Looks, and the runs inside Advanced)
+		.vm-subhead
 		{
-			font-family: $font-body;
-			font-size: $fs-name;
-			font-weight: 600;
-			letter-spacing: $track-name;
-			color: $text;
-			min-width: 0;
-			flex-grow: 1;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
+			flex-shrink: 0;
+			margin-top: 12px;
+			margin-bottom: 4px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+
+			&.hidden { display: none; }
 		}
 
 		.picasso-row.inert .picasso-dropdown { opacity: 0.4; pointer-events: none; }
 
-		.vm-skins
+		// ---------------------------------------------------------------- looks
+		.vm-looks-block
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 0px;
+			padding-bottom: 8px;
+
+			> .vm-subhead { margin-top: 0px; }
+			&.hidden { display: none; }
 		}
 
-		.list-row
+		.vm-looks
 		{
-			position: relative;
+			flex-direction: row;
+			flex-wrap: wrap;
+			flex-shrink: 0;
+			column-gap: 16px;
+			border-bottom: 1px solid $line;
+		}
+
+		.vm-look
+		{
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
+			max-width: 100%;
 			height: $row;
-			gap: 8px;
-			padding: 0 0 0 8px;
-			border-left: 1px solid transparent;
+			border-bottom: 1px solid transparent;
+			margin-bottom: -1px;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
+			opacity: 0.5;
+			transition: opacity 300ms $ease-sine;
 
 			&:hover
 			{
-				background-color: $bg-raised;
-				.row-text { color: $text; }
+				opacity: 1;
+				transition: opacity 175ms $ease-out;
 			}
 
 			&:active { transform: translateY( 1px ); }
 
-			&.selected
+			&.active
 			{
-				border-left: 1px solid $accent;
-				.row-text { color: $text; }
+				opacity: 1;
+				border-bottom: 1px solid $accent;
+			}
+
+			&.renaming
+			{
+				opacity: 1;
+				width: 160px;
+				border-bottom: 1px solid $line-strong;
 			}
 
 			&.hidden { display: none; }
 
-			.row-text
+			.vm-look-label
 			{
-				flex-grow: 1;
+				min-width: 0;
+				max-width: 160px;
 				flex-shrink: 1;
-				font-family: $font-body;
-				font-size: $fs-body;
-				font-weight: 500;
-				letter-spacing: $track-name;
-				color: $text-2;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				overflow: hidden;
-			}
-
-			.row-value
-			{
-				flex-shrink: 0;
-				margin-right: 8px;
 				font-family: $font-ui;
 				font-size: $fs-label;
-				letter-spacing: 0.03em;
-				color: $text-2;
-				max-width: 50%;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text;
 				white-space: nowrap;
 				overflow: hidden;
 				text-overflow: ellipsis;
 			}
+		}
 
-			.row-more { flex-shrink: 0; }
+		// ---------------------------------------------------------------- footer
+		.picasso-page .page-footer
+		{
+			flex-direction: column;
+			align-items: stretch;
+			justify-content: center;
+			height: auto;
+			min-height: $footer-h;
+			padding: 8px 16px 12px 16px;
+			gap: 8px;
+		}
 
-			.picasso-field { flex-grow: 1; margin-right: 8px; }
+		.vm-scope
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+
+			.picasso-segmented
+			{
+				width: auto;
+				flex-grow: 1;
+			}
+		}
+
+		.vm-actions
+		{
+			flex-direction: row;
+			justify-content: flex-end;
+			align-items: center;
+			gap: 8px;
 		}
 
 		// The arms' colour field (PicassoWeaponColour): swatch, text, reset

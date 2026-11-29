@@ -54,7 +54,49 @@
 			&:active { transform: translateY( 1px ); }
 		}
 
-		&.no-steps .arrow { display: none; }
+		&.no-steps .arrow, &.no-steps .step-caption { display: none; }
+
+		// Which look of how many, in mono capitals under the next arrow
+		.step-caption
+		{
+			position: absolute;
+			left: 0;
+			top: 28px;
+			transform: translateX( -50% );
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text-2;
+		}
+
+		// The paint's group names: FINISH, MATCH, COLOUR
+		.paint-caption
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text-2;
+		}
+
+		// The colour strips under their caption
+		.strips
+		{
+			flex-direction: column;
+			align-items: center;
+			gap: 4px;
+		}
+
+		.strip-row
+		{
+			flex-direction: column;
+			align-items: center;
+			gap: 8px;
+		}
 
 		// The part's paint: centred over the part, its bottom edge at the point it is placed at
 		.look
@@ -187,6 +229,13 @@
 			}
 
 			.swatches { flex-direction: column; > .picasso-icon-button:last-child { margin-right: 0px; } }
+
+			.strip-row
+			{
+				flex-direction: row;
+				align-items: stretch;
+				gap: 12px;
+			}
 
 			.divider
 			{

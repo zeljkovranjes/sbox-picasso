@@ -1,9 +1,9 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
 // The Dresser over your character: the parts' world labels (Customize's callouts, their own stylesheet), the picker
-// beside a clicked label (a large panel: scope switch, search, a grid of cards, a pager), the picked cosmetic's colour
-// panel on the right, and the worn bar along the bottom. The gizmo is drawn in the world (PicassoTransformGizmo). The
-// mouse passes through everywhere else.
+// beside a clicked label (a large panel: one tab row, search, what the cards are, a grid of cards, a pager), the
+// picked cosmetic's colour panel on the right (once asked for), and along the bottom the picked item's strip over the
+// Worn row. The gizmo is drawn in the world (PicassoTransformGizmo). The mouse passes through everywhere else.
 
 @mixin picasso-theme
 {
@@ -80,7 +80,17 @@
 			text-overflow: ellipsis;
 		}
 
-		.found
+		// What the cards are while something is searched ("Showing all parts" and the chip that narrows), and how many
+		.picker-info
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			height: 24px;
+		}
+
+		.scope-text, .found
 		{
 			flex-shrink: 0;
 			font-family: $font-ui;
@@ -88,7 +98,39 @@
 			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
+			white-space: nowrap;
 			color: $text-2;
+		}
+
+		.found { margin-left: auto; }
+
+		// The chip: mono capitals over a faint line, full on hover
+		.scope-chip
+		{
+			flex-shrink: 1;
+			min-width: 0;
+			height: 24px;
+			padding: 0 2px;
+			align-items: center;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+		}
+
+		.scope-chip-text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			color: $text;
 		}
 
 		// The cards, four to a row
@@ -126,6 +168,13 @@
 			{
 				.picture { border-color: $accent; }
 				.item-name { color: $text; }
+			}
+
+			// A Workshop item downloading to be worn: dimmed, its line drawn, until it goes on
+			&.fetching
+			{
+				opacity: 0.5;
+				.picture { border-color: $line-strong; }
 			}
 		}
 
@@ -183,6 +232,25 @@
 			overflow: hidden;
 			color: $text-2;
 			transition: color $t-fast $ease-out;
+		}
+
+		// A search over every part names each card's part under its name
+		.menu-items.all-parts .item { height: 140px; }
+
+		.item-part
+		{
+			width: 100%;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			line-height: 14px;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			text-align: center;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			color: $text-2;
 		}
 
 		.worn-mark
@@ -317,7 +385,15 @@
 
 		.skin-look .hidden, .own-colours.hidden, .skin-look.hidden { display: none; }
 
-		.paint-header { flex-direction: column; margin-bottom: 4px; }
+		// The title keeps clear of the close icon at the panel's top right
+		.paint-header { flex-direction: column; margin-bottom: 4px; padding-right: 36px; }
+
+		.paint-close
+		{
+			position: absolute;
+			top: 4px;
+			right: 4px;
+		}
 
 		.paint-type, .paint-heading
 		{
@@ -491,10 +567,11 @@
 			color: $text;
 		}
 
-		// With the avatar bar over the worn bar, the keys line stands over both
-		&.has-avatar .status { bottom: 158px; }
+		// With the picked item's strip over the Worn row, the keys line stands over both
+		&.has-picked .status { bottom: 154px; }
 
-		// The worn bar along the bottom (not ".bar": the colour strips have one inside them), its hint under it
+		// The Worn row along the bottom (not ".bar": the colour strips have one inside them), the picked item's strip
+		// over it, the hint under it
 		.worn-dock
 		{
 			position: absolute;
@@ -508,6 +585,8 @@
 
 		.worn-bar
 		{
+			// The glass's grain (PicassoMenuMood, an absolute ::after) stays inside the bar
+			position: relative;
 			flex-direction: row;
 			align-items: center;
 			gap: 12px;
@@ -529,7 +608,7 @@
 			color: $text-2;
 		}
 
-		.bar-group, .pose { flex-direction: column; }
+		.bar-group { flex-direction: column; }
 
 		.bar-type
 		{
@@ -561,6 +640,7 @@
 
 		.slot
 		{
+			position: relative;
 			width: 36px;
 			height: 36px;
 			border: 1px dashed $line;
@@ -582,69 +662,109 @@
 			{
 				border: 1px solid $accent;
 			}
-		}
 
-		// Your s&box avatar's own items, over the worn bar: lower, and a taken-off one dimmed until put back
-		.avatar-bar
-		{
-			height: 48px;
-
-			.slot { width: 32px; height: 32px; }
-
-			.slot.removed
+			// Your s&box avatar's own items: the person mark at the corner
+			.avatar-mark
 			{
-				opacity: 0.4;
-				cursor: pointer;
-
-				&:hover { opacity: 0.8; border-color: $text; }
+				display: none;
+				position: absolute;
+				right: -5px;
+				bottom: -5px;
+				width: 14px;
+				height: 14px;
+				background-size: 100%;
+				background-repeat: no-repeat;
+				background-color: $bg-solid;
+				background-tint: $text;
 			}
+
+			&.avatar .avatar-mark { display: flex; }
 		}
 
-		.bar-picked
+		// "n off": your avatar's taken-off items, mono capitals over a faint line; a click lists them to put back
+		.off-chip
 		{
+			height: 24px;
+			padding: 0 2px;
+			align-items: center;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+		}
+
+		.off-chip-text, .strip-chip-text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text;
+		}
+
+		// The picked item's strip over the Worn row (only while one is picked): name, Colour, Fit to body, Take off, ...
+		.picked-strip
+		{
+			position: relative;
 			flex-direction: row;
 			align-items: center;
-			gap: 4px;
-			max-width: 240px;
+			gap: 12px;
+			height: 44px;
+			// The last thing on the right is an icon button with its own inner space: less padding there evens the sides
+			padding: 0 2px 0 16px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation: picasso-dresser-menu-in $t-base $ease-out 1;
 		}
-
-		// Auto-fit or Free for the picked item (pinned ones only): two mono words over a line, under their label
-		.fit-group .fit-choice { width: 152px; }
 
 		.worn-name
 		{
-			max-width: 168px;
+			max-width: 200px;
 			font-family: $font-body;
-			font-size: $fs-body;
+			font-size: $fs-name;
 			font-weight: 500;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
-
-			// Nothing picked: no name (the hint under the bar says what to do)
-			&.empty { display: none; }
 		}
 
-		.pose-stepper
+		// Colour: half strength at rest, full on hover; full with a line under it while its panel is open
+		.strip-chip
+		{
+			height: 24px;
+			padding: 0 2px;
+			align-items: center;
+			border-bottom: 1px solid transparent;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+
+			&.on
+			{
+				opacity: 1;
+				border-bottom: 1px solid $accent;
+			}
+		}
+
+		// Fit to body: its words, then the toggle's circle
+		.strip-fit
 		{
 			flex-direction: row;
 			align-items: center;
-		}
-
-		.pose-name
-		{
-			min-width: 56px;
-			max-width: 160px;
-			padding: 0 2px;
-			justify-content: center;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 400;
-			letter-spacing: 0.04em;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
+			gap: 4px;
 			cursor: pointer;
+
+			.strip-chip-text { opacity: 0.6; transition: opacity $t-fast $ease-out; }
+			&:hover .strip-chip-text { opacity: 1; }
+
+			.picasso-toggle { margin-left: 0; width: 20px; justify-content: center; }
 		}
 	}
 }

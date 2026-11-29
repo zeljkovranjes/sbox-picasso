@@ -1168,6 +1168,9 @@
 	// A line of mono capitals over a hairline; a 1px mark on the left in the status's colour (white for news)
 	.picasso-toast
 	{
+		// The glass's grain (PicassoMenuMood, an absolute ::after) fills its nearest positioned box: this one, not the
+		// whole toasts layer across the screen
+		position: relative;
 		width: 400px;
 		min-height: 40px;
 		flex-direction: row;
@@ -1547,6 +1550,19 @@
 		{
 			flex-direction: row;
 			gap: 0px;
+		}
+
+		// One sentence under the title: what to do next
+		> .page-help
+		{
+			flex-shrink: 0;
+			margin: 0 16px 8px 16px;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 18px;
+			color: $text-2;
+
+			&.hidden { display: none; }
 		}
 
 		> .picasso-search-field { margin: 0 16px 4px 16px; }
