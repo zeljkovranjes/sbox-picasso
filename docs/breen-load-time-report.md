@@ -88,3 +88,7 @@ From the editor's MCP `run_csharp` (full C#, main thread):
 1. Build a `TypeLibraryScriptResolver` (via reflection) over `Game.TypeLibrary`.
 2. Create `new Breen.ScriptSystem( new Breen.ScriptSystemOptions { Resolver, CacheCapacity = 256, GlobalStaticTypes = { Sandbox.Internal.GlobalGameNamespace }, ExtensionTypes = { SandboxSystemExtensions, Enumerable, MathX, SandboxGameExtensions } } )` and `new Breen.ScriptModule( runtime, 10000000, null, null, new Breen.ScriptAssemblyOptions { Name = "Probe" }, "ProbeFacade" )`.
 3. Time `module.ApplyBatch( files.Select( f => Breen.ScriptFileChange.Add( Breen.ScriptDocument.Parse( text, path ) ) ).ToList(), default )` over the addon's .csx files.
+
+## Status
+
+Filed as https://github.com/Facepunch/sbox-public/issues/12485 (2026-11-29). Breen 1.0.0-rc.52 on NuGet already caches `HasLambdas`, the main cause. The s&box build we measured (26.11.24a) ships rc.48, so the fix reaches players when s&box moves to rc.52 or later. Re-measure the load then.
