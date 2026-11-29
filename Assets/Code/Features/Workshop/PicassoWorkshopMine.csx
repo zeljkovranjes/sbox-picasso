@@ -2,7 +2,8 @@
 /// The Workshop's Mine tab, owned by <see cref="PicassoWorkshopPage"/>, in folding sections: what you published here
 /// (cards, unpublished and held ones too), the outfits kept for this character (keep what you wear now, wear, publish,
 /// forget), your effects (publish as an effect or for weapons), your weapon skins, cosmetic skins and finishes
-/// (publish). Publishing opens the wizard on that thing; while the workshop is offline every publish icon is off with
+/// (publish), and, while the server links computers, your linked computers (how many wait, and the way to them).
+/// Publishing opens the wizard on that thing; while the workshop is offline every publish icon is off with
 /// the reason, and the rest (keep, wear, delete) works as ever.
 /// </summary>
 public sealed class PicassoWorkshopMine
@@ -41,6 +42,7 @@ public sealed class PicassoWorkshopMine
 		ShowSkins( "Weapon skins", PicassoShareRules.SkinKind, _apply.WeaponsUnavailable, _apply.SkinnedWeapons() );
 		ShowSkins( "Cosmetic skins", PicassoShareRules.CosmeticSkinKind, _apply.CosmeticsUnavailable, _apply.SkinnedCosmetics() );
 		ShowFinishes();
+		ShowComputers();
 		return _more;
 	}
 
@@ -162,6 +164,18 @@ public sealed class PicassoWorkshopMine
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.FinishKind, choice );
 			Publish( row, "upload", "Publish it", publish );
 		}
+	}
+
+	// Your workshop account's computers, while the server asks to approve a new one (else there's nothing to do there)
+	void ShowComputers()
+	{
+		if ( !_workshop.CloudLinking ) return;
+		var waiting = _workshop.CloudPendingDevices;
+		var section = Section( "Linked computers", waiting, waiting > 0 );
+		var row = Row( section, "Your linked computers", waiting > 0 ? waiting + " waiting for approval" : "Every computer you play on, and new ones to approve" );
+		System.Action open = _page.OpenDevices;
+		var button = row.AddChild( new PicassoButton( "Open", "secondary", open ) );
+		button.SetEnabled( _workshop.Online, _workshop.OfflineReason );
 	}
 
 	void KeepNow()

@@ -2,8 +2,9 @@
 /// The Models window (the menu's "Models" section): a floating <see cref="PicassoWindow"/> (kept in
 /// <c>picasso/models-window.json</c>) to switch your body to any human, animal or bird from the sbox.game workshop or a
 /// game on this machine, the game's own way.
-/// - Head: what you wear and who chose it (ours, "Chosen in another selector", the server's force), Original, Copy
-///   style and Paste style, and your saved styles for the model you wear (each one wears it; Save style keeps a new one).
+/// - Head: what you wear and who chose it (ours, "Chosen in another selector", the server's force), Original, and
+///   "Styles (n)": a popover with your saved styles (saved outfits) for the model you wear (each one wears it), Save
+///   style, Copy style and Paste style.
 /// - Left: the source rail (workshop, recent, favourites, then each game by its logo, its name as the tooltip).
 /// - Right: search, the kind chips (All, Humans, Animals, Birds) and a grid of <see cref="PicassoModelsCard"/>s that
 ///   loads 24 more as you scroll near its end (<see cref="PicassoModelsCatalog"/>; a game's models are listed by its
@@ -39,7 +40,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	Sandbox.UI.Panel _rail;
 	PicassoTextField _search;
 	PicassoSegmented _kinds;
-	PicassoSegmented _order;
+	PicassoIconButton _order;
 	Sandbox.UI.Panel _grid;
 	Sandbox.UI.Label _empty;
 	Sandbox.UI.Label _count;
@@ -47,12 +48,13 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	Sandbox.UI.Label _wornState;
 	Sandbox.UI.Label _picked;
 	Sandbox.UI.Panel _styles;
+	PicassoPopover _stylesPopover;
+	PicassoButton _stylesButton;
 	Sandbox.UI.Panel _mine;
 	PicassoButton _use;
 	PicassoIconButton _back;
 	PicassoButton _original;
-	PicassoButton _copy;
-	PicassoButton _paste;
+	string _stylesShown = "";
 	PicassoIconButton _favourite;
 	PicassoTurntableShelf _shelf = new PicassoTurntableShelf();
 	// The grid's columns fill its width evenly (cards at least 148px, 12px apart)
@@ -70,8 +72,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	float _statesAt;
 	int _cursor = -1;
 	int _changesShown = -1;
-	string _stylesFor = "-";
-	int _stylesCount = -1;
 	string _errorShown = "";
 	System.Action<PicassoModelEntry> _picker;
 
@@ -152,7 +152,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		var root = _window.Body;
 		root.AddClass( "picasso-models" );
 
-		// Head: what you wear, the style tools, your styles
+		// Head: what you wear, Original, and your styles in a popover
 		var head = root.AddChild<Sandbox.UI.Panel>( "models-head" );
 		var worn = head.AddChild<Sandbox.UI.Panel>( "models-worn" );
 		var wornLabel = worn.AddChild( new Sandbox.UI.Label( "Wearing" ) );
@@ -164,18 +164,16 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_mine = head.AddChild<Sandbox.UI.Panel>( "models-tools" );
 		System.Action original = Original;
 		_original = _mine.AddChild( new PicassoButton( "Original", "secondary", original ) );
-		System.Action copy = CopyStyle;
-		_copy = _mine.AddChild( new PicassoButton( "Copy style", "ghost", copy ) );
-		System.Action paste = PasteStyle;
-		_paste = _mine.AddChild( new PicassoButton( "Paste style", "ghost", paste ) );
-		_styles = root.AddChild<Sandbox.UI.Panel>( "models-styles" );
+		System.Action openStyles = OpenStyles;
+		_stylesButton = _mine.AddChild( new PicassoButton( "Styles", "ghost", openStyles ) );
+		_stylesButton.Tooltip = "Saved outfits for this model: wear, save, copy and paste";
 
 		var main = root.AddChild<Sandbox.UI.Panel>( "models-main" );
 		_rail = main.AddChild<Sandbox.UI.Panel>( "models-rail picasso-scroll" );
 		var browse = main.AddChild<Sandbox.UI.Panel>( "models-browse" );
 		var bar = browse.AddChild<Sandbox.UI.Panel>( "models-bar" );
 		System.Action back = () => Open( _catalog.Mounts );
-		_back = bar.AddChild( new PicassoIconButton( "arrow-left", "Back to mounts", "Esc", back ) );
+		_back = bar.AddChild( new PicassoIconButton( "arrow-left", "Back to games", "Esc", back ) );
 		var field = bar.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
 		PicassoIcons.Add( field, "search" );
 		_search = field.AddChild( new PicassoTextField() );
@@ -197,18 +195,9 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		};
 		_kinds.Changed = kindPicked;
 
-		_order = bar.AddChild( new PicassoSegmented() );
+		System.Action openOrder = OpenOrder;
+		_order = bar.AddChild( new PicassoIconButton( "sort", "Order", "", openOrder ) );
 		_order.AddClass( "models-order" );
-		_order.Add( "popular", "Popular", "", "Most popular first" );
-		_order.Add( "newest", "Newest", "", "Newest first" );
-		_order.Add( "used", "Most used", "", "Most used first" );
-		_order.Set( _catalog.Order, false );
-		System.Action<string> orderPicked = o =>
-		{
-			_catalog.SetOrder( o );
-			Rebuild();
-		};
-		_order.Changed = orderPicked;
 
 		_grid = browse.AddChild<Sandbox.UI.Panel>( "models-grid picasso-scroll" );
 		_empty = browse.AddChild( new Sandbox.UI.Label( "" ) );
@@ -759,36 +748,85 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		var waiting = card is not null && reason == PicassoDownloadGate.BusyWords;
 		var label = seconds > 0 ? "Use in " + seconds + " s" : waiting ? "Downloading" : "Use";
 		if ( _use.Text != label ) _use.Text = label;
-		_paste.SetEnabled( _system.CopiedStyle is not null, "Copy a style first" );
 	}
 
-	// Your saved styles for the model you wear: each one wears it; Save style keeps what you look like now
+	// The head's Styles button counts the styles; the popover (when open) lists them
 	void ShowStyles()
 	{
 		if ( _outfits is null || Picking ) return;
 		var character = _outfits.Character;
 		var outfits = _outfits.Outfits;
-		if ( character == _stylesFor && outfits.Count == _stylesCount ) return;
-		_stylesFor = character;
-		_stylesCount = outfits.Count;
+		var label = outfits.Count > 0 ? $"Styles ({outfits.Count})" : "Styles";
+		if ( _stylesButton.Text != label ) _stylesButton.Text = label;
+
+		var open = _stylesPopover is not null && _stylesPopover.IsOpen && _styles is not null && _styles.IsValid();
+		if ( !open ) return;
+		var shown = character + "|" + outfits.Count + "|" + (_system.CopiedStyle is not null);
+		if ( shown == _stylesShown ) return;
+		_stylesShown = shown;
 		_styles.DeleteChildren( true );
-		var label = _styles.AddChild( new Sandbox.UI.Label( "Styles" ) );
-		label.AddClass( "models-label" );
+		_styles.AddChild( new Sandbox.UI.Label( "Styles" ) ).AddClass( "popover-title" );
+		var chips = _styles.AddChild<Sandbox.UI.Panel>( "models-style-list" );
 		for ( int i = 0; i < outfits.Count && i < MostStyles; i++ )
 		{
 			var outfit = outfits[i];
 			System.Action wear = () => _outfits.Wear( outfit );
-			var chip = _styles.AddChild( new PicassoButton( outfit.Name, "ghost", wear ) );
+			var chip = chips.AddChild( new PicassoButton( outfit.Name, "ghost", wear ) );
 			chip.AddClass( "models-style" );
-			chip.Tooltip = outfit.Name;
+			chip.Tooltip = "Saved outfit for this model";
 		}
+		if ( outfits.Count == 0 ) chips.AddChild( new Sandbox.UI.Label( "No styles yet: Save style keeps what this model wears now." ) ).AddClass( "models-styles-empty" );
+
+		var tools = _styles.AddChild<Sandbox.UI.Panel>( "models-style-tools" );
+		System.Action copy = CopyStyle;
+		tools.AddChild( new PicassoButton( "Copy", "ghost", copy ) ).Tooltip = "Copy this look to paste on another model";
+		System.Action paste = PasteStyle;
+		var pasteButton = tools.AddChild( new PicassoButton( "Paste", "ghost", paste ) );
+		pasteButton.SetEnabled( _system.CopiedStyle is not null, "Copy a style first" );
+		tools.AddChild<Sandbox.UI.Panel>( "models-spacer" );
 		System.Action keep = () =>
 		{
 			var kept = _outfits.Keep( "Style " + (_outfits.Outfits.Count + 1) );
 			PicassoToasts.Show( this, kept is null ? "No room for another style on this model" : "Style saved for this model", kept is null ? "error" : "ok", "", null );
 		};
-		var save = _styles.AddChild( new PicassoButton( "Save style", "secondary", keep ) );
+		var save = tools.AddChild( new PicassoButton( "Save style", "primary", keep ) );
 		save.SetEnabled( _outfits.CanKeep, character == "" ? "No body yet" : "This model has all the styles it can keep" );
+	}
+
+	void OpenStyles()
+	{
+		if ( _outfits is null ) return;
+		if ( _stylesPopover is not null && _stylesPopover.IsOpen )
+		{
+			_stylesPopover.Close();
+			return;
+		}
+		_stylesPopover = PicassoPopover.Below( _stylesButton );
+		_stylesPopover.StyleSheet.Load( StyleSheetPath );
+		_stylesPopover.AddClass( "models-styles-popover" );
+		_styles = _stylesPopover.AddChild<Sandbox.UI.Panel>( "models-styles" );
+		_stylesShown = "";
+		ShowStyles();
+	}
+
+	// The Workshop's order: Popular, Newest, Most used
+	void OpenOrder()
+	{
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		menu.AddHeading( "Order" );
+		OrderItem( menu, "popular", "Popular" );
+		OrderItem( menu, "newest", "Newest" );
+		OrderItem( menu, "used", "Most used" );
+	}
+
+	void OrderItem( PicassoContextMenu menu, string order, string label )
+	{
+		System.Action pick = () =>
+		{
+			_catalog.SetOrder( order );
+			Rebuild();
+		};
+		menu.Add( _catalog.Order == order ? "check" : "", label, "", true, "", pick );
 	}
 
 	// ------------------------------------------------------------------ keys

@@ -42,6 +42,8 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 		_picked = picked;
 		_modal = modal;
 		AddClass( "pose-props-browser" );
+		// Its rules are the Poses page's, but the modal stands on the menu's top layer, outside the page
+		StyleSheet.Load( "/Code/Features/Poses/PicassoPoses.scss" );
 		var top = AddChild<Sandbox.UI.Panel>( "pose-props-top" );
 		var tabs = top.AddChild( new PicassoSegmented() );
 		tabs.Add( "game", "Game", "", "The game's own props" );

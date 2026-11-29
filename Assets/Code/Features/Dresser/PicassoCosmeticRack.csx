@@ -128,9 +128,10 @@ public sealed class PicassoCosmeticRack
 			// body (once the avatar has loaded, which after a restart comes well after the first frame). Built again,
 			// fitted afresh
 			if ( on.Model is not null && (on.Object is null || !on.Object.IsValid()) ) on = BuildAgain( i, worn[i] );
-			// An avatar item the game hadn't finished loading (another player's workshop item still downloading here):
-			// built once its clothing loads (Resolve tries again every few seconds)
-			else if ( on.Item is null && worn[i].Avatar && _catalog.Resolve( worn[i].Item ) is not null ) on = BuildAgain( i, worn[i] );
+			// An avatar item the game hadn't finished loading (another player's workshop item still downloading here), or a
+			// Workshop item whose package is still being mounted: built once its clothing loads (Resolve tries again every
+			// few seconds)
+			else if ( on.Item is null && (worn[i].Avatar || !string.IsNullOrEmpty( worn[i].Package )) && _catalog.Resolve( worn[i].Item ) is not null ) on = BuildAgain( i, worn[i] );
 			if ( on.Object is null || !on.Object.IsValid() ) continue;
 
 			// Placed freely: shown at once, no fit waited for; your own items are still fitted in the background, so
@@ -487,7 +488,12 @@ public sealed class PicassoCosmeticRack
 		on.Cosmetic = cosmetic;
 		on.Built = cosmetic.Item ?? "";
 		on.Item = _catalog.Resolve( cosmetic.Item );
-		if ( on.Item is null ) return on;
+		if ( on.Item is null )
+		{
+			// A Workshop item: its package is mounted (once), and the item built when it is (see Update)
+			if ( !string.IsNullOrEmpty( cosmetic.Package ) ) _catalog.Want( cosmetic.Package );
+			return on;
+		}
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
 		var made = MadeFor( on.Item );

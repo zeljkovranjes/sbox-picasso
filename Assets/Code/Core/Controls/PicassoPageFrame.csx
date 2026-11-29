@@ -1,10 +1,11 @@
 /// <summary>
 /// The frame every page sits in: a 520px panel down the right side of the screen.
 /// - Header: the page title over a short hairline that grows in, the page's icon tools on the right
-///   (<see cref="Tools"/>: undo, redo, help …), the close icon at its top right (<see cref="AddClose"/>), and the
-///   section's name in huge thin capitals behind it, low contrast
-///   and clipped to the header (<see cref="PicassoMotion.AddDisplay"/>).
-/// - The search field under it (Ctrl+F or / focuses it; the page reads <see cref="SearchChanged"/>).
+///   (<see cref="Tools"/>: at most two, plus the … menu of everything less used, see <see cref="AddMore"/>), the close
+///   icon at its top right (<see cref="AddClose"/>), and the section's name in huge thin capitals behind it, low
+///   contrast and clipped to the header (<see cref="PicassoMotion.AddDisplay"/>).
+/// - A help line under it: what to do next, one sentence (<see cref="SetHelp"/>; hidden while empty).
+/// - The search field under that (Ctrl+F or / focuses it; the page reads <see cref="SearchChanged"/>).
 /// - A scrolling body (<see cref="Body"/>, padding 24) with a thin visible scrollbar.
 /// - A footer (72px, <see cref="Footer"/>) with the actions, the primary on the right; hidden while empty.
 /// Enter ("switching on"): x +24→0 with opacity (300ms) while the frame's top and left hairlines draw in (200ms),
@@ -17,6 +18,7 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 
 	Sandbox.UI.Panel _header;
 	Sandbox.UI.Label _title;
+	Sandbox.UI.Label _help;
 	Sandbox.UI.TextEntry _search;
 	string _query = "";
 	string _typed = "";
@@ -45,6 +47,9 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 		// The section's name: the page's first title (titles of what is open inside it come and go over it)
 		PicassoMotion.AddDisplay( header, title );
 
+		_help = AddChild( new Sandbox.UI.Label( "" ) );
+		_help.AddClass( "page-help" );
+		_help.AddClass( "hidden" );
 		if ( search != "" )
 		{
 			var field = AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
@@ -64,6 +69,30 @@ public sealed class PicassoPageFrame : Sandbox.UI.Panel
 	public void AddClose( System.Action close )
 	{
 		_header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "page-close" );
+	}
+
+	/// <summary>The help line under the title: what to do next, one sentence ("" hides it).</summary>
+	public void SetHelp( string text )
+	{
+		text ??= "";
+		if ( _help.Text != text ) _help.Text = text;
+		_help.SetClass( "hidden", text == "" );
+	}
+
+	/// <summary>
+	/// Puts the … icon in the header's tools: a click opens a menu that <paramref name="fill"/> fills each time (the
+	/// page's less used actions: code, import, reference …), so the header keeps at most two icons of its own.
+	/// </summary>
+	public PicassoIconButton AddMore( System.Action<PicassoContextMenu> fill )
+	{
+		PicassoIconButton more = null;
+		System.Action open = () =>
+		{
+			var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+			if ( fill is not null ) fill( menu );
+		};
+		more = Tools.AddChild( new PicassoIconButton( "more", "More", "", open ) );
+		return more;
 	}
 
 	public string Title

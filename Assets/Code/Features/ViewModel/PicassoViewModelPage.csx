@@ -1,25 +1,25 @@
 /// <summary>
 /// The View model page in the menu's page frame: while it is open your view model (arms and weapon, exactly as the
 /// game shows them in first person) stands on the studio stage in place of your character, the camera round it, so
-/// every change is seen live; View: First person (or F) looks through your eyes in the studio instead, the page
+/// every change is seen live; the header's camera icon (or F) looks through your eyes in the studio instead, the page
 /// docked left. In reading order:
-/// - the held weapon, View (Orbit, First person), and "Only for this weapon" (its own settings in place of the ones
-///   every weapon takes);
-/// - Presets (Default, Classic, Minimal, Competitive);
-/// - Position (open): field of view, forward, left, up, size;
-/// - Tilt and Motion (folded): pitch, yaw, roll; bob, sway, lag;
-/// - Show: hide the arms, hide the view model (the crosshair stays);
-/// - Arms (folded): colour and finish, kept for this arms model only;
-/// - Effects (folded): your hand effects on the arms;
-/// - Skins: Original and your saved ones (click to use, right-click or ⋯ for Rename, Save over, Publish, Delete with Undo).
-/// Footer: Reset to original (secondary), Save as skin (primary). The code icon opens the appearance code at the view
-/// model. Nothing here is sent to anyone: your view model is yours alone.
+/// - a help line: what to do next (the held weapon's name in it);
+/// - Looks: one row of the presets (Default, Classic, Minimal, Competitive) and your saved skins after them (click to
+///   use; a skin: double-click renames, right-click for Rename, Save over, Publish, Delete with Undo);
+/// - Basic (open): field of view, size, forward, left, up;
+/// - Advanced (folded, flat with small headings): Tilt, Motion, Show (your model's arms, hide arms, hide everything),
+///   Arms (colour and finish, kept for this arms model only) and Effects (your hand effects on the arms).
+/// Footer: "Apply to: Every weapon | This weapon" while a weapon is held (its own settings in place of the ones every
+/// weapon takes), then Reset (secondary) and Save as skin (primary, named in place). The … menu holds the code
+/// (the appearance code at the view model) and the skin in use. Nothing here is sent to anyone: your view model is
+/// yours alone.
 /// </summary>
 public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/ViewModel/PicassoViewModelPage.scss";
 	const string ControlsPath = "/Code/Core/Controls/PicassoControls.scss";
 	const string Kind = "viewmodel";
+	const string LooksWords = "looks skins presets";
 
 	Scene _scene;
 	PicassoViewModelSystem _system;
@@ -31,11 +31,13 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 	int _renaming = -1;
 	string _armsShown = "";
 	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
-	List<Sandbox.UI.Panel> _skinRows = new List<Sandbox.UI.Panel>();
-	List<string> _skinNames = new List<string>();
-	PicassoSegmented _presets;
-	Sandbox.UI.Label _presetHint;
-	PicassoSegmented _view;
+	List<Sandbox.UI.Label> _subheads = new List<Sandbox.UI.Label>();
+	Sandbox.UI.Panel _looksBlock;
+	List<Sandbox.UI.Panel> _lookChips = new List<Sandbox.UI.Panel>();
+	List<string> _lookValues = new List<string>();
+	List<string> _lookNames = new List<string>();
+	Sandbox.UI.Label _lookHint;
+	PicassoIconButton _eyeButton;
 	bool _eyeShown;
 
 	public PicassoViewModelPage( Scene scene )
@@ -50,8 +52,10 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		_body = _frame.Body;
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_frame.AddClose( fold );
-		System.Action openCode = OpenCode;
-		_frame.Tools.AddChild( new PicassoIconButton( "code", "Edit as code", "", openCode ) );
+		System.Action toggleEye = ToggleEye;
+		_eyeButton = _frame.Tools.AddChild( new PicassoIconButton( "camera", "First person", "F", toggleEye ) );
+		System.Action<PicassoContextMenu> fillMore = FillMore;
+		_frame.AddMore( fillMore );
 		System.Action<string> searched = query =>
 		{
 			_query = query;
@@ -91,11 +95,7 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		// Another weapon in your hands, other arms, or a change from elsewhere (code, the workshop): shown again
 		// (the page's own edits keep the version they made: a slider isn't rebuilt under the mouse)
 		if ( _system.HeldKey != _key || _system.ArmsModel != _armsShown || (_system.Version != _versionShown && _renaming < 0) ) Rebuild();
-		if ( _system.EyeView != _eyeShown )
-		{
-			_eyeShown = _system.EyeView;
-			_view?.Set( _eyeShown ? "eye" : "orbit", false );
-		}
+		if ( _system.EyeView != _eyeShown ) ShowEye();
 	}
 
 	// F: first person in the studio, or back to the stage
@@ -106,10 +106,38 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		_system.EyeView = !_system.EyeView;
 	}
 
+	void ToggleEye()
+	{
+		if ( _system is null || _key == "" ) return;
+		_system.EyeView = !_system.EyeView;
+	}
+
+	// The camera icon: lit while you look through your eyes
+	void ShowEye()
+	{
+		_eyeShown = _system is not null && _system.EyeView;
+		_eyeButton.Active = _eyeShown;
+		_eyeButton.Rename( _eyeShown ? "Back to the stage" : "First person" );
+	}
+
 	void OpenCode()
 	{
 		var code = _scene.GetSystem<PicassoAppearanceCodeSystem>();
 		if ( code is not null ) code.Open( "viewmodel" );
+	}
+
+	// The header's … menu: the code, and the skin you wear
+	void FillMore( PicassoContextMenu menu )
+	{
+		System.Action openCode = OpenCode;
+		menu.Add( "code", "Edit as code", "", true, "", openCode );
+		if ( _system is null ) return;
+		var index = _system.Library.IndexOf( _system.Using );
+		if ( index < 0 ) return;
+		menu.AddSeparator();
+		int skin = index;
+		System.Action<PicassoContextMenu> fill = sub => FillSkinMenu( sub, skin );
+		menu.AddSubmenu( "edit", "Skin in use: " + _system.SkinName( index ), fill );
 	}
 
 	// ------------------------------------------------------------------ building
@@ -119,165 +147,224 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		_key = _system is null ? "" : _system.HeldKey;
 		_armsShown = _system is null ? "" : _system.ArmsModel;
 		_versionShown = _system is null ? 0 : _system.Version;
-		_view = null;
 		_sections.Clear();
-		_skinRows.Clear();
-		_skinNames.Clear();
+		_subheads.Clear();
+		_lookChips.Clear();
+		_lookValues.Clear();
+		_lookNames.Clear();
+		_looksBlock = null;
+		_lookHint = null;
 		_body.DeleteChildren( true );
 		_frame.Footer.DeleteChildren( true );
+		ShowEye();
+		_eyeButton.SetEnabled( _system is not null && _key != "", "Hold a weapon first" );
 		if ( _system is null ) return;
 
 		var look = _system.Look;
 		var own = look.Own( _key );
 		var settings = look.For( _key );
+		var held = _system.HeldName();
+		_frame.SetHelp( _key == ""
+			? "Hold a weapon to see your view model, then pick a look and fine tune it below."
+			: "Pick a look for your " + (held == "" ? "weapon" : held) + ", then fine tune it below." );
 
-		WeaponRow( own is not null );
-		PresetRow();
+		LooksRow();
 
-		var position = Section( "Position", true );
-		var fov = SliderRow( position, "Field of view", "°", PicassoViewModelSettings.MinFov, PicassoViewModelSettings.MaxFov, 1f, 0,
-			_system.GameFov > 0f ? _system.GameFov : 90f, settings.Fov == 0f ? (_system.GameFov > 0f ? _system.GameFov : 90f) : settings.Fov,
-			"Its own, apart from your view's; double-click: the weapon's own" );
+		var basic = Section( "Basic", true );
+		var game = _system.GameFov > 0f ? _system.GameFov : 90f;
+		var fov = SliderRow( basic, "Field of view", "°", PicassoViewModelSettings.MinFov, PicassoViewModelSettings.MaxFov, 1f, 0,
+			game, settings.Fov == 0f ? game : settings.Fov, "Its own, apart from your view's; double-click: the weapon's own" );
 		System.Action<float> setFov = v =>
 		{
 			var target = Target();
-			var game = _system.GameFov > 0f ? _system.GameFov : 90f;
-			target.Fov = MathF.Abs( v - game ) < 0.01f ? 0f : v;
+			var gameFov = _system.GameFov > 0f ? _system.GameFov : 90f;
+			target.Fov = MathF.Abs( v - gameFov ) < 0.01f ? 0f : v;
 			Edited();
 		};
 		fov.Changed = setFov;
+		System.Action<float> setScale = v => { Target().Scale = v; Edited(); };
+		SliderRow( basic, "Size", "", PicassoViewModelSettings.MinScale, PicassoViewModelSettings.MaxScale, 0.01f, 2, 1f, settings.Scale, "1 is the original size" ).Changed = setScale;
 		var most = PicassoViewModelSettings.MostOffset;
 		System.Action<float> setForward = v => { Target().Forward = v; Edited(); };
-		SliderRow( position, "Forward", " in", -most, most, 0.05f, 2, 0f, settings.Forward, "Inches towards (or away from) where you look" ).Changed = setForward;
+		SliderRow( basic, "Forward", " in", -most, most, 0.05f, 2, 0f, settings.Forward, "Inches towards (or away from) where you look" ).Changed = setForward;
 		System.Action<float> setLeft = v => { Target().Left = v; Edited(); };
-		SliderRow( position, "Left", " in", -most, most, 0.05f, 2, 0f, settings.Left, "Inches to the left; negative is right" ).Changed = setLeft;
+		SliderRow( basic, "Left", " in", -most, most, 0.05f, 2, 0f, settings.Left, "Inches to the left; negative is right" ).Changed = setLeft;
 		System.Action<float> setUp = v => { Target().Up = v; Edited(); };
-		SliderRow( position, "Up", " in", -most, most, 0.05f, 2, 0f, settings.Up, "Inches up; negative is down" ).Changed = setUp;
-		System.Action<float> setScale = v => { Target().Scale = v; Edited(); };
-		SliderRow( position, "Size", "", PicassoViewModelSettings.MinScale, PicassoViewModelSettings.MaxScale, 0.01f, 2, 1f, settings.Scale, "1 is as made" ).Changed = setScale;
+		SliderRow( basic, "Up", " in", -most, most, 0.05f, 2, 0f, settings.Up, "Inches up; negative is down" ).Changed = setUp;
 
-		var tilt = Section( "Tilt", false );
+		var advanced = Section( "Advanced", false );
+		Subhead( advanced, "Tilt" );
 		var turn = PicassoViewModelSettings.MostTilt;
 		System.Action<float> setPitch = v => { Target().Pitch = v; Edited(); };
-		SliderRow( tilt, "Pitch", "°", -turn, turn, 0.5f, 1, 0f, settings.Pitch, "Muzzle down (positive) or up" ).Changed = setPitch;
+		SliderRow( advanced, "Pitch", "°", -turn, turn, 0.5f, 1, 0f, settings.Pitch, "Muzzle down (positive) or up" ).Changed = setPitch;
 		System.Action<float> setYaw = v => { Target().Yaw = v; Edited(); };
-		SliderRow( tilt, "Yaw", "°", -turn, turn, 0.5f, 1, 0f, settings.Yaw, "Turned left (positive) or right" ).Changed = setYaw;
+		SliderRow( advanced, "Yaw", "°", -turn, turn, 0.5f, 1, 0f, settings.Yaw, "Turned left (positive) or right" ).Changed = setYaw;
 		System.Action<float> setRoll = v => { Target().Roll = v; Edited(); };
-		SliderRow( tilt, "Roll", "°", -turn, turn, 0.5f, 1, 0f, settings.Roll, "Canted" ).Changed = setRoll;
+		SliderRow( advanced, "Roll", "°", -turn, turn, 0.5f, 1, 0f, settings.Roll, "Canted" ).Changed = setRoll;
 
-		var motion = Section( "Motion", false );
+		Subhead( advanced, "Motion" );
 		var motionMost = PicassoViewModelSettings.MostMotion;
 		System.Action<float> setBob = v => { Target().Bob = v; Edited(); };
-		SliderRow( motion, "Bob", "", 0f, motionMost, 0.05f, 2, 1f, settings.Bob, "With your stride: 1 the game's own, 0 none" ).Changed = setBob;
+		SliderRow( advanced, "Bob", "", 0f, motionMost, 0.05f, 2, 1f, settings.Bob, "With your stride: 1 the game's own, 0 none" ).Changed = setBob;
 		System.Action<float> setSway = v => { Target().Sway = v; Edited(); };
-		SliderRow( motion, "Sway", "", 0f, motionMost, 0.05f, 2, 1f, settings.Sway, "As you turn: 1 the game's own, 0 none" ).Changed = setSway;
+		SliderRow( advanced, "Sway", "", 0f, motionMost, 0.05f, 2, 1f, settings.Sway, "As you turn: 1 the game's own, 0 none" ).Changed = setSway;
 		System.Action<float> setLag = v => { Target().Lag = v; Edited(); };
-		SliderRow( motion, "Lag", "", 0f, 1f, 0.01f, 2, 0f, settings.Lag, "How far it trails a turn: 0 none" ).Changed = setLag;
+		SliderRow( advanced, "Lag", "", 0f, 1f, 0.01f, 2, 0f, settings.Lag, "How far it trails a turn: 0 none" ).Changed = setLag;
 
-		var show = Section( "Show", true );
-		var ownArmsRow = show.Add( new PicassoPropertyRow( "Model's own arms", Kind ) );
+		Subhead( advanced, "Show" );
+		var ownArmsRow = advanced.Add( new PicassoPropertyRow( "Use my model's arms", Kind ) );
 		var ownArms = ownArmsRow.AddToggle();
 		ownArms.Set( look.ModelArms, false );
 		ownArmsRow.SetHint( "Your picked model's arms where it has them; off: the stock hands" );
 		System.Action<bool> setOwnArms = on => { look.ModelArms = on; Edited(); };
 		ownArms.Changed = setOwnArms;
-		var armsRow = show.Add( new PicassoPropertyRow( "Hide arms", Kind ) );
+		var armsRow = advanced.Add( new PicassoPropertyRow( "Hide arms", Kind ) );
 		var hideArms = armsRow.AddToggle();
 		hideArms.Set( settings.HideArms, false );
 		armsRow.SetHint( "The weapon only" );
 		System.Action<bool> setHideArms = on => { Target().HideArms = on; Edited(); };
 		hideArms.Changed = setHideArms;
-		var hideRow = show.Add( new PicassoPropertyRow( "Hide view model", Kind ) );
+		var hideRow = advanced.Add( new PicassoPropertyRow( "Hide everything", Kind ) );
 		var hide = hideRow.AddToggle();
 		hide.Set( settings.Hide, false );
 		hideRow.SetHint( "Nothing in your hands; the crosshair stays" );
 		System.Action<bool> setHide = on => { Target().Hide = on; Edited(); };
 		hide.Changed = setHide;
 
-		ArmsSection( look );
-		EffectsSection( look );
-		SkinsSection();
+		ArmsRows( advanced, look );
+		EffectsRows( advanced, look );
 
-		System.Action reset = ResetToOriginal;
-		var resetButton = _frame.Footer.AddChild( new PicassoButton( "Reset to original", "secondary", reset ) );
-		resetButton.SetEnabled( !look.IsOriginal(), "It is the game's own already" );
-		System.Action saveAs = () => StartSaveAs();
-		_frame.Footer.AddChild( new PicassoButton( "Save as skin", "primary", saveAs ) );
+		FooterRows( own is not null, held );
 		Filter();
 	}
 
-	// The weapon in your hands and whether it keeps its own settings
-	void WeaponRow( bool own )
+	// The presets, then your saved skins, as one row of picks; what you wear is lit
+	void LooksRow()
 	{
-		var name = _system.HeldName();
-		var head = _body.AddChild<Sandbox.UI.Panel>( "vm-weapon" );
-		head.AddChild( new Sandbox.UI.Label( "Holding" ) ).AddClass( "vm-caption" );
-		head.AddChild( new Sandbox.UI.Label( name == "" ? "Nothing" : name ) ).AddClass( "vm-weapon-name" );
-		// Whose settings the page edits, at the row's right end
-		var scope = head.AddChild( new Sandbox.UI.Label( own && _key != "" ? "Its own settings" : "Every weapon" ) );
-		scope.AddClass( "vm-caption" );
-		scope.AddClass( "vm-scope" );
-		if ( _key == "" )
+		_looksBlock = _body.AddChild<Sandbox.UI.Panel>( "vm-looks-block" );
+		_looksBlock.AddChild( new Sandbox.UI.Label( "Looks" ) ).AddClass( "vm-subhead" );
+		var row = _looksBlock.AddChild<Sandbox.UI.Panel>( "vm-looks" );
+		foreach ( var preset in _system.Presets.All )
 		{
-			Hint( _body, "Hold a weapon to see your view model; the settings below go on every weapon." );
+			var chip = LookChip( row, "preset:" + preset.Name, preset.Name, preset.Summary );
+			string name = preset.Name;
+			System.Action pick = () => PickPreset( name );
+			chip.AddEventListener( "onclick", pick );
+		}
+		for ( int i = 0; i < _system.SkinCount(); i++ ) SkinChip( row, i, _system.SkinName( i ) );
+		_lookHint = Hint( _looksBlock, "" );
+		ShowPicked();
+	}
+
+	Sandbox.UI.Panel LookChip( Sandbox.UI.Panel row, string value, string label, string tip )
+	{
+		var chip = row.AddChild<Sandbox.UI.Panel>( "vm-look" );
+		chip.AddChild( new Sandbox.UI.Label( label ) ).AddClass( "vm-look-label" );
+		if ( tip != "" )
+		{
+			chip.Tooltip = tip;
+			chip.TooltipClass = "picasso-tooltip";
+		}
+		_lookChips.Add( chip );
+		_lookValues.Add( value );
+		_lookNames.Add( label.ToLowerInvariant() );
+		return chip;
+	}
+
+	void SkinChip( Sandbox.UI.Panel row, int index, string name )
+	{
+		if ( index == _renaming )
+		{
+			var field = row.AddChild<Sandbox.UI.Panel>( "vm-look renaming" );
+			_lookChips.Add( field );
+			_lookValues.Add( "skin:" + name );
+			_lookNames.Add( name.ToLowerInvariant() );
+			var entry = field.AddChild( new Sandbox.UI.TextEntry() );
+			entry.AddClass( "picasso-field" );
+			entry.Text = name;
+			System.Action<Sandbox.UI.PanelEvent> done = e =>
+			{
+				if ( _renaming != index ) return;
+				_renaming = -1;
+				_system.RenameSkin( index, entry.Text );
+				Rebuild();
+			};
+			entry.AddEventListener( "onsubmit", done );
+			entry.AddEventListener( "onblur", done );
+			entry.Focus();
 			return;
 		}
-		ViewRow();
-		var row = _body.AddChild( new PicassoPropertyRow( "Only for this weapon", Kind ) );
-		var toggle = row.AddToggle();
-		toggle.Set( own, false );
-		row.SetHint( own ? "The " + name + " keeps these; other weapons take the rest" : "Off: these settings go on every weapon" );
-		System.Action<bool> flip = on =>
+
+		var chip = LookChip( row, "skin:" + name, name, "Your skin: double-click to rename, right-click for more" );
+		chip.AddClass( "skin" );
+		System.Action use = () => UseSkin( index );
+		chip.AddEventListener( "onclick", use );
+		System.Action rename = () =>
 		{
-			_system.Look.SetOwn( _key, on );
-			_system.Changed();
+			_renaming = index;
 			Rebuild();
 		};
-		toggle.Changed = flip;
+		chip.AddEventListener( "ondoubleclick", rename );
+		System.Action<Sandbox.UI.PanelEvent> right = e => SkinMenu( index );
+		chip.AddEventListener( "onrightclick", right );
 	}
 
-	// How the stage shows it: round your view model, or through your eyes (F)
-	void ViewRow()
+	// Lights the skin you wear, else the preset your settings match; the hint under the row says what it is
+	void ShowPicked()
 	{
-		var row = _body.AddChild( new PicassoPropertyRow( "View", Kind ) );
-		_view = new PicassoSegmented();
-		row.AddControl( _view );
-		_view.Add( "orbit", "Orbit", "camera", "Your arms and weapon on the stage; drag to turn round them" );
-		_view.Add( "eye", "First person", "look", "Through your eyes, as in play, in the studio; drag to look round" );
-		_eyeShown = _system.EyeView;
-		_view.Set( _eyeShown ? "eye" : "orbit", false );
-		row.SetHint( "F switches; Escape goes back to the stage" );
-		System.Action<string> pick = value => { _system.EyeView = value == "eye"; };
-		_view.Changed = pick;
+		if ( _lookHint is null ) return;
+		var skin = _system.Library.IndexOf( _system.Using ) >= 0 ? _system.Using : "";
+		var preset = skin == "" ? _system.Presets.Matching( Target() ) : null;
+		var picked = skin != "" ? "skin:" + skin : (preset is null ? "" : "preset:" + preset.Name);
+		for ( int i = 0; i < _lookChips.Count; i++ ) _lookChips[i].SetClass( "active", _lookValues[i] == picked );
+		_lookHint.Text = skin != "" ? "Your skin " + skin
+			: preset is not null ? preset.Summary
+			: "Your own settings: Save as skin keeps them";
 	}
 
-	void PresetRow()
+	void PickPreset( string name )
 	{
-		var row = _body.AddChild( new PicassoPropertyRow( "Preset", Kind ) );
-		row.AddClass( "stacked" );
-		_presets = new PicassoSegmented();
-		row.AddControl( _presets );
-		foreach ( var preset in _system.Presets.All ) _presets.Add( preset.Name, preset.Name, "", preset.Summary );
-		var shown = _system.Presets.Matching( _system.Look.For( _key ) );
-		_presets.Set( shown is null ? "" : shown.Name, false );
-		_presetHint = _body.AddChild( new Sandbox.UI.Label( shown is null ? "Your own settings" : shown.Summary ) );
-		_presetHint.AddClass( "picasso-hint" );
-		System.Action<string> pick = name =>
+		var preset = _system.Presets.Find( name );
+		if ( preset is null ) return;
+		// A weapon with its own settings takes the preset alone; else every weapon does
+		if ( _system.Look.Own( _key ) is not null ) _system.Look.Own( _key ).Settings = preset.Settings.Copy();
+		else _system.UsePreset( name );
+		_system.Changed();
+		Rebuild();
+	}
+
+	// Footer: whose settings the page edits (while a weapon is held), then Reset and Save as skin
+	void FooterRows( bool own, string held )
+	{
+		if ( _key != "" )
 		{
-			var preset = _system.Presets.Find( name );
-			if ( preset is null ) return;
-			// A weapon with its own settings takes the preset alone; else every weapon does
-			if ( _system.Look.Own( _key ) is not null ) _system.Look.Own( _key ).Settings = preset.Settings.Copy();
-			else _system.UsePreset( name );
-			_system.Changed();
-			Rebuild();
-		};
-		_presets.Changed = pick;
+			var scopeRow = _frame.Footer.AddChild<Sandbox.UI.Panel>( "vm-scope" );
+			scopeRow.AddChild( new Sandbox.UI.Label( "Apply to" ) ).AddClass( "vm-caption" );
+			var scope = new PicassoSegmented();
+			scopeRow.AddChild( scope );
+			scope.Add( "all", "Every weapon", "", "These settings go on every weapon" );
+			scope.Add( "own", "This weapon", "", "Only the " + (held == "" ? "weapon you hold" : held) + " keeps these; other weapons take the rest" );
+			scope.Set( own ? "own" : "all", false );
+			System.Action<string> flip = value =>
+			{
+				_system.Look.SetOwn( _key, value == "own" );
+				_system.Changed();
+				Rebuild();
+			};
+			scope.Changed = flip;
+		}
+
+		var actions = _frame.Footer.AddChild<Sandbox.UI.Panel>( "vm-actions" );
+		System.Action reset = ResetToOriginal;
+		var resetButton = actions.AddChild( new PicassoButton( "Reset", "secondary", reset ) );
+		resetButton.SetEnabled( !_system.Look.IsOriginal(), "It is the game's own already" );
+		System.Action saveAs = () => StartSaveAs();
+		actions.AddChild( new PicassoButton( "Save as skin", "primary", saveAs ) );
 	}
 
-	void ArmsSection( PicassoViewModelLook look )
+	void ArmsRows( PicassoPropertySection section, PicassoViewModelLook look )
 	{
-		var section = Section( "Arms", false );
+		Subhead( section, "Arms" );
 		var arms = look.Arms;
 		var model = _system.ArmsModel;
 		var note = "";
@@ -328,11 +415,11 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		return arms;
 	}
 
-	void EffectsSection( PicassoViewModelLook look )
+	void EffectsRows( PicassoPropertySection section, PicassoViewModelLook look )
 	{
-		var section = Section( "Effects", look.Effects.Count > 0 );
 		var effects = _scene.GetSystem<PicassoEffectsSystem>();
 		if ( effects is null ) return;
+		Subhead( section, "Effects" );
 		Hint( section.Content, $"Your hand effects on the arms, at most {PicassoViewModelLook.MostEffects}; only you see them" );
 		var parts = new PicassoEffectParts();
 		var shown = 0;
@@ -372,60 +459,14 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 
 	// ------------------------------------------------------------------ skins
 
-	void SkinsSection()
-	{
-		// Not filtered as a section: its rows are, by name
-		var section = _body.AddChild( new PicassoPropertySection( "Skins", true ) );
-		var list = section.Content.AddChild<Sandbox.UI.Panel>( "vm-skins" );
-		SkinRow( list, -1, "Original", _system.Look.IsOriginal() );
-		for ( int i = 0; i < _system.SkinCount(); i++ )
-			SkinRow( list, i, _system.SkinName( i ), _system.Using == _system.SkinName( i ) );
-	}
-
-	void SkinRow( Sandbox.UI.Panel list, int index, string name, bool used )
-	{
-		var row = list.AddChild<Sandbox.UI.Panel>( "list-row" );
-		row.SetClass( "selected", used );
-		_skinRows.Add( row );
-		_skinNames.Add( name.ToLowerInvariant() );
-		if ( index >= 0 && index == _renaming )
-		{
-			var entry = row.AddChild( new Sandbox.UI.TextEntry() );
-			entry.AddClass( "picasso-field" );
-			entry.Text = name;
-			System.Action<Sandbox.UI.PanelEvent> done = e =>
-			{
-				if ( _renaming != index ) return;
-				_renaming = -1;
-				_system.RenameSkin( index, entry.Text );
-				Rebuild();
-			};
-			entry.AddEventListener( "onsubmit", done );
-			entry.AddEventListener( "onblur", done );
-			entry.Focus();
-			return;
-		}
-
-		row.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "row-text" );
-		if ( index < 0 ) row.AddChild( new Sandbox.UI.Label( "The game's own" ) ).AddClass( "row-value" );
-		System.Action use = () => UseSkin( index );
-		row.AddEventListener( "onclick", use );
-		if ( index < 0 ) return;
-		System.Action rename = () =>
-		{
-			_renaming = index;
-			Rebuild();
-		};
-		row.AddEventListener( "ondoubleclick", rename );
-		System.Action more = () => SkinMenu( index );
-		row.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "row-more" );
-		System.Action<Sandbox.UI.PanelEvent> right = e => SkinMenu( index );
-		row.AddEventListener( "onrightclick", right );
-	}
-
 	void SkinMenu( int index )
 	{
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		FillSkinMenu( menu, index );
+	}
+
+	void FillSkinMenu( PicassoContextMenu menu, int index )
+	{
 		System.Action use = () => UseSkin( index );
 		menu.Add( "check", "Use", "Click", true, "", use );
 		System.Action rename = () =>
@@ -452,14 +493,13 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 	{
 		var before = _system.CurrentCode();
 		var usingBefore = _system.Using;
-		if ( index < 0 ) _system.UseOriginal();
-		else _system.UseSkin( index );
+		_system.UseSkin( index );
 		System.Action undo = () =>
 		{
 			_system.SetCode( before );
 			_system.Library.Using = usingBefore;
 		};
-		PicassoToasts.Show( this, (index < 0 ? "Original" : _system.SkinName( index )) + " is on", "ok", "Undo", undo );
+		PicassoToasts.Show( this, _system.SkinName( index ) + " is on", "ok", "Undo", undo );
 		Rebuild();
 	}
 
@@ -480,6 +520,7 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 			PicassoToasts.Show( this, $"You have {PicassoViewModelLibrary.MostSkins} skins: delete one first", "error", "", null );
 			return;
 		}
+		// Named in place: the new skin's chip opens as a field
 		_renaming = index;
 		Rebuild();
 	}
@@ -510,9 +551,7 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 	{
 		_system.Changed();
 		_versionShown = _system.Version;
-		var shown = _system.Presets.Matching( Target() );
-		_presets?.Set( shown is null ? "" : shown.Name, false );
-		if ( _presetHint is not null ) _presetHint.Text = shown is null ? "Your own settings" : shown.Summary;
+		ShowPicked();
 	}
 
 	PicassoPropertySection Section( string title, bool open )
@@ -520,6 +559,14 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 		var section = _body.AddChild( new PicassoPropertySection( title, open ) );
 		_sections.Add( section );
 		return section;
+	}
+
+	// A small heading inside a section (Advanced stays one flat section; no sections inside it)
+	void Subhead( PicassoPropertySection section, string text )
+	{
+		var label = section.Content.AddChild( new Sandbox.UI.Label( text ) );
+		label.AddClass( "vm-subhead" );
+		_subheads.Add( label );
 	}
 
 	PicassoSlider SliderRow( PicassoPropertySection section, string title, string unit, float min, float max, float step, int decimals, float start, float value, string hint )
@@ -547,6 +594,16 @@ public sealed class PicassoViewModelPage : Sandbox.UI.Panel
 	void Filter()
 	{
 		foreach ( var section in _sections ) section.SetClass( "hidden", section.Filter( _query ) == 0 && !section.Title.ToLowerInvariant().Contains( _query ) );
-		for ( int i = 0; i < _skinRows.Count; i++ ) _skinRows[i].SetClass( "hidden", _query != "" && !_skinNames[i].Contains( _query ) && !"skins".Contains( _query ) );
+		// Headings only make sense over the whole run of rows
+		foreach ( var subhead in _subheads ) subhead.SetClass( "hidden", _query != "" );
+		var all = _query == "" || LooksWords.Contains( _query );
+		var shown = 0;
+		for ( int i = 0; i < _lookChips.Count; i++ )
+		{
+			var match = all || _lookNames[i].Contains( _query );
+			_lookChips[i].SetClass( "hidden", !match );
+			if ( match ) shown++;
+		}
+		_looksBlock?.SetClass( "hidden", shown == 0 );
 	}
 }

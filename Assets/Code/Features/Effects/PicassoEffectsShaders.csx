@@ -1,5 +1,6 @@
 /// <summary>
-/// The Effects page's "Shaders" section for the open effect: a row for each sprite and trail layer its script makes
+/// The Effects page's "Shaders" part of the folded "Advanced" section for the open effect, under its own sub-heading
+/// (its rows join that section's): a row for each sprite and trail layer its script makes
 /// (by the layer's name), each with a dropdown of Default (the standard particle sprite, what effects always used)
 /// and Picasso's ten stock shaders by short name, and a preview picture of the picked one (its summary as tooltip).
 /// No code needed, yet the code is the truth: picking writes the layer's <c>layer.Shader = Shader.X;</c> line into
@@ -24,13 +25,14 @@ public sealed class PicassoEffectsShaders : Sandbox.UI.Panel
 	List<Sandbox.UI.Panel> _previews = new List<Sandbox.UI.Panel>();
 	List<PicassoPropertyRow> _rows = new List<PicassoPropertyRow>();
 
-	public PicassoEffectsShaders( PicassoEffectsSystem effects, PicassoCodeEditor editor )
+	public PicassoEffectsShaders( PicassoEffectsSystem effects, PicassoCodeEditor editor, PicassoPropertySection section )
 	{
 		_effects = effects;
 		_editor = editor;
+		_section = section;
 		AddClass( "fx-shaders" );
-		_section = AddChild( new PicassoPropertySection( "Shaders", true ) );
-		_none = _section.Content.AddChild( new Sandbox.UI.Label( "Its code makes no sprites or trails to shade." ) );
+		AddChild( new Sandbox.UI.Label( "Shaders" ) ).AddClass( "fx-subhead" );
+		_none = AddChild( new Sandbox.UI.Label( "Its code makes no sprites or trails to shade." ) );
 		_none.AddClass( "plays-note" );
 	}
 
@@ -86,17 +88,21 @@ public sealed class PicassoEffectsShaders : Sandbox.UI.Panel
 
 	void Build()
 	{
-		foreach ( var row in _rows ) row.Delete();
+		foreach ( var row in _rows )
+		{
+			_section.Rows.Remove( row );
+			row.Delete();
+		}
 		_rows.Clear();
 		_dropdowns.Clear();
 		_previews.Clear();
-		_section.Rows.Clear();
 		_none.SetClass( "hidden", _picks.Count > 0 );
 
 		foreach ( var pick in _picks )
 		{
 			var layer = pick.Layer;
-			var row = _section.Add( new PicassoPropertyRow( layer, "fx-shader" ) );
+			var row = AddChild( new PicassoPropertyRow( layer, "fx-shader" ) );
+			_section.Rows.Add( row );
 			row.Tooltip = $"{layer} ({pick.Kind.ToLowerInvariant()} layer)";
 			var preview = new Sandbox.UI.Panel();
 			preview.AddClass( "fx-shader-preview" );

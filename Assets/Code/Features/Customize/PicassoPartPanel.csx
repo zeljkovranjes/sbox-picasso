@@ -52,8 +52,15 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		System.Action revert = Revert;
 		_revert = header.AddChild( new PicassoIconButton( "reset", "Undo your changes to this part", "", revert ) );
 		_revert.AddClass( "part-revert" );
-		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
-		header.AddChild( new PicassoIconButton( "code", "Edit your look as code", "", code ) );
+		// Less used: the look as code, in the … menu
+		PicassoIconButton more = null;
+		System.Action openMore = () =>
+		{
+			var menu = PicassoContextMenu.OpenAt( more, Mouse.Position );
+			System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
+			menu.Add( "code", "Edit your look as code", "", true, "", code );
+		};
+		more = header.AddChild( new PicassoIconButton( "more", "More", "", openMore ) );
 		System.Action close = () =>
 		{
 			if ( Parent is PicassoCallouts callouts ) callouts.ClosePart();

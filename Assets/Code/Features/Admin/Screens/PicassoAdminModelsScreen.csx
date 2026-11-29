@@ -66,7 +66,7 @@ public sealed class PicassoAdminModelsScreen : PicassoAdminScreen
 			Refresh();
 		};
 		_which.Changed = which;
-		Kit.Note( side, "The default citizen is always allowed: it is what a player turned away wears. You are never held to these rules. You can also ban a model from its card in the Models window." );
+		PicassoAdminHelp.Add( side, "The default citizen is always allowed.", "The default citizen is always allowed: it is what a player turned away wears. You are never held to these rules. You can also ban a model from its card in the Models window." );
 
 		var main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
 		BuildAllow( main );

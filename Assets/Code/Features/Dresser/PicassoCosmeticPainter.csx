@@ -1,9 +1,10 @@
 /// <summary>
-/// The picked cosmetic's colour, in a panel beside your character: its parts (the whole item, then each of its
-/// materials, as chips), the finishes as swatches, a colour field with its live swatch that opens the colour picker,
-/// and, under "More", the hue and strength strips Customize paints with. The whole item's colour shows on every part
-/// without its own; a part's own wins. A part is picked from the chips or on the item itself (a pinned one): the part
-/// under the mouse lights up, a click picks it.
+/// The picked cosmetic's colour, in a panel beside your character, open only once asked for (the Dresser's Colour on
+/// the picked item's strip, or the 3D menu's Colour; its close icon or Escape shuts it, and letting the item go does
+/// too): its parts (the whole item, then each of its materials, as chips), the finishes as swatches, a colour field
+/// with its live swatch that opens the colour picker, and, under "Fine tune", the hue and strength strips Customize
+/// paints with. The whole item's colour shows on every part without its own; a part's own wins. A part is picked from
+/// the chips or on the item itself (a pinned one): the part under the mouse lights up, a click picks it.
 /// A picked colour becomes the nearest paint the finish can show (a hue blended in from the finish's own colour).
 /// </summary>
 public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
@@ -19,6 +20,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	PicassoFaceColours _colours = new PicassoFaceColours();
 
 	int _index = -1;
+	// Open: asked for, and stays so as other items are picked, until closed or nothing is picked
+	bool _open;
 	string _part = Whole;
 	string _hovered = Whole;
 	string _partsFor = "";
@@ -57,6 +60,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		header.AddChild( new Sandbox.UI.Label( "Colour" ) ).AddClass( "paint-type" );
 		_title = header.AddChild( new Sandbox.UI.Label( "" ) );
 		_title.AddClass( "paint-title" );
+		System.Action close = () => SetOpen( false );
+		AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "paint-close" );
 
 		_skins = AddChild( new PicassoCosmeticSkins( dresser, scene ) );
 		_own = AddChild<Sandbox.UI.Panel>( "own-colours" );
@@ -145,7 +150,18 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		SetClass( "hidden", true );
 	}
 
-	/// <summary>Shows the colour of the worn cosmetic at <paramref name="index"/>, or hides with -1.</summary>
+	/// <summary>Whether the panel is open (it shows while a cosmetic is picked).</summary>
+	public bool IsOpen => _open;
+
+	/// <summary>Opens the panel for the picked cosmetic, or closes it.</summary>
+	public void SetOpen( bool open )
+	{
+		_open = open && _index >= 0;
+		if ( !_open ) Light( "" );
+		Show( _index );
+	}
+
+	/// <summary>Follows the worn cosmetic at <paramref name="index"/> (showing it while open), or closes with -1.</summary>
 	public void Show( int index )
 	{
 		if ( index != _index )
@@ -155,7 +171,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 			_part = Whole;
 			_partsFor = "";
 		}
-		SetClass( "hidden", index < 0 );
+		if ( index < 0 ) _open = false;
+		SetClass( "hidden", index < 0 || !_open );
 		if ( index < 0 ) return;
 
 		var on = _dresser.WornAt( index );
@@ -351,9 +368,11 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		return _dresser.PartAt( _index, camera.ScreenPixelToRay( Mouse.Position ) );
 	}
 
-	/// <summary>Opens the colour picker (the 3D context menu's Colour…).</summary>
+	/// <summary>Opens the panel and its colour picker (the 3D context menu's Colour, the slot menu's Colour and skins).</summary>
 	public void PickColour()
 	{
+		SetOpen( true );
+		if ( !_open ) return;
 		if ( _skins.SkinActive ) _skins.OpenPicker();
 		else OpenPicker();
 	}

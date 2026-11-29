@@ -41,6 +41,83 @@ public sealed class PicassoEffectPresets
 		return found;
 	}
 
+	/// <summary>The families the categories are grouped in, in the order the page offers them (keys, lower case).</summary>
+	public List<string> Families() => new List<string> { "body", "elements", "shapes", "motion", "world" };
+
+	/// <summary>A family's words for the page.</summary>
+	public static string FamilyWords( string family )
+	{
+		switch ( family )
+		{
+			case "body": return "Body";
+			case "elements": return "Elements";
+			case "shapes": return "Shapes";
+			case "motion": return "Motion";
+			default: return "World";
+		}
+	}
+
+	/// <summary>The family <paramref name="category"/> belongs to; a category no family names goes to "world".</summary>
+	public static string FamilyOf( string category )
+	{
+		switch ( category )
+		{
+			case "Auras":
+			case "Halos":
+			case "Wings":
+			case "Hands":
+			case "Head":
+			case "Feet":
+				return "body";
+			case "Fire":
+			case "Smoke":
+			case "Electricity":
+			case "Weather":
+				return "elements";
+			case "Hearts":
+			case "Stars":
+			case "Sparkles":
+			case "Orbits":
+				return "shapes";
+			case "Trails":
+			case "Moves":
+			case "Reactive":
+			case "Hits":
+				return "motion";
+			default:
+				return "world";
+		}
+	}
+
+	/// <summary>The categories of <paramref name="family"/>, in the order they first come.</summary>
+	public List<string> CategoriesIn( string family )
+	{
+		var found = new List<string>();
+		foreach ( var category in Categories() )
+		{
+			if ( FamilyOf( category ) == family ) found.Add( category );
+		}
+
+		return found;
+	}
+
+	/// <summary>
+	/// <see cref="Search"/> kept to <paramref name="family"/> ("" for every family) and <paramref name="category"/>
+	/// ("" for all in the family).
+	/// </summary>
+	public List<PicassoEffectPreset> SearchIn( string words, string family, string category )
+	{
+		var found = Search( words, category );
+		if ( string.IsNullOrEmpty( family ) ) return found;
+		var kept = new List<PicassoEffectPreset>();
+		foreach ( var preset in found )
+		{
+			if ( FamilyOf( preset.Category ) == family ) kept.Add( preset );
+		}
+
+		return kept;
+	}
+
 	/// <summary>
 	/// The presets in <paramref name="category"/> ("" for all) that have every word of <paramref name="words"/> in their
 	/// name, category or summary, ignoring case.

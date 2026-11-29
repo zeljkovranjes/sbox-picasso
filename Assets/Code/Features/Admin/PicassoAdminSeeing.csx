@@ -1,7 +1,8 @@
 /// <summary>
 /// "What you see", for every player, on their own screen only (kept on their machine): effects quality (High as much as
 /// the host allows, Normal, Low, Off: everyone's, yours too, never more than the host allows), and the other players
-/// here with their effects or skins hidden for you alone, 20 a page. Built into a section of the Home screen.
+/// here with their effects or skins hidden for you alone, 20 a page. Built into the section of the Server window's
+/// "On my screen" tab (<see cref="PicassoAdminMine"/>).
 /// </summary>
 public sealed class PicassoAdminSeeing
 {

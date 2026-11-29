@@ -1,14 +1,17 @@
 /// <summary>
 /// The Paint section: paint straight onto your character, the cosmetics you wear and the weapon in your hands, in the
 /// 3D view.
-/// - Along the bottom, the tool dock: an icon button per tool (Brush B, Airbrush A, Spray S, Marker M, Glow N, Fill G,
-///   Eraser E; the picked one full strength with a line under it), the colour (white at first; its swatch and hex; a
-///   click opens the colour picker above) and the eyedropper (I: a colour from the screen), the size and softness
-///   sliders (typed values too; [ and ] step the size), then Undo, Redo, Clear part and Code.
-/// - Over it, the target bar: what you paint ("PAINTING: PHYSGUN", its part beside it), the thing (Under the brush, Body, each
-///   cosmetic, the weapon) and its part (the whole thing, or one part: the weapon's and cosmetics' parts as the
-///   Weapons page names them), and while one is isolated a chip that lets go of it (also Escape, a click on empty
-///   space, or the right-click menu). Then one line of help.
+/// - Along the bottom, the tool dock: Select (V), the main tools (Brush B, Fill G, Eraser E, Stickers K; the picked one
+///   full strength with a line under it) and a flyout of more brushes (Airbrush A, Spray S, Marker M, Glow N; its icon
+///   is the last one picked), with the picked tool's name in mono capitals under them; the colour (white at first; its
+///   swatch and hex; a click opens the colour picker above) and the eyedropper (I: a colour from the screen), the size
+///   and softness sliders (typed values too; [ and ] step the size), then Undo, Redo and the more menu (Clear part,
+///   Edit paint as code, and while a weapon is what you paint, Clear paint on this skin and Original). The dock keeps
+///   its width whatever you paint.
+/// - Over it, the target bar: the thing ("Painting: under the brush", Body, each cosmetic, the weapon), its part once a
+///   thing is picked (the whole thing, or one part: the weapon's and cosmetics' parts as the Weapons page names them),
+///   and while one is isolated a chip that lets go of it (also Escape, a click on empty space, or the right-click
+///   menu). Then one line of help.
 /// - Left-drag paints where the mouse is; a stroke keeps to the part it started on. A click on something picks it:
 ///   strokes then go only there, the rest shaded, until you pick something else or let go. A fine ring shows where and
 ///   how big a dab lands, a faint outline what it is on.
@@ -36,7 +39,10 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 	PicassoBodyPaintSystem _paint;
 	Sandbox.UI.Panel _dock;
 	Sandbox.UI.Panel _bar;
-	Sandbox.UI.Label _painting;
+	// The picked tool's name under the tools, and the flyout of more brushes (its icon: the last one picked)
+	Sandbox.UI.Label _toolCaption;
+	PicassoIconButton _brushesButton;
+	string _brushesIcon = "airbrush";
 	PicassoDropdown _things;
 	PicassoDropdown _parts;
 	Sandbox.UI.Panel _chip;
@@ -47,8 +53,9 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 	Sandbox.UI.Label _help;
 	PicassoIconButton _undo;
 	PicassoIconButton _redo;
-	PicassoIconButton _clear;
+	// The tools with their own button, and every tool's name and key (the flyout's included)
 	List<PicassoIconButton> _toolButtons = new List<PicassoIconButton>();
+	List<string> _buttonNames = new List<string>();
 	List<string> _toolNames = new List<string>();
 	List<string> _toolKeys = new List<string>();
 	PicassoSlider _size;
@@ -63,10 +70,6 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 	// A live colour edit: the step that undoes it (kept once the colour is chosen) and when it was last shown
 	PicassoPaintUndo _colourStep;
 	float _colourShownAt;
-	// Shown while a weapon is what you paint: clear its skin's paint, wear it as made
-	Sandbox.UI.Panel _weaponActions;
-	PicassoIconButton _clearSkin;
-	string _weaponShown = "?";
 	// The brush ring, in real lines the menu's studio camera sees (it doesn't draw the debug overlay)
 	PicassoLines _ring = new PicassoLines( "Picasso brush ring", PicassoLines.StudioTag );
 	// The Stickers tool (K): its panel over the dock while it is on; clicks, keys and the menu go to it
@@ -76,9 +79,7 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 	// What is shown, so the dock changes only when something did
 	int _undoShown = -1;
 	int _redoShown = -1;
-	int _clearShown = -1;
 	string _helpShown = "";
-	string _paintingShown = "";
 	int _isolationShown = -1;
 	string _thingsShown = "";
 	string _partsShown = "";
@@ -146,7 +147,6 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		base.Tick();
 		ShowState();
 		ShowTargets();
-		ShowWeaponActions();
 		// The stroke menu closed: its stroke is no longer outlined
 		if ( _strokeMenu is not null && !_strokeMenu.IsValid() )
 		{
@@ -189,7 +189,7 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		Ring( _allowed && !_selecting ? _hit : null );
 	}
 
-	// The buttons' states, the help line and the painting label: set only when they change
+	// The buttons' states and the help line: set only when they change
 	void ShowState()
 	{
 		var canUndo = _paint.CanUndo ? 1 : 0;
@@ -204,16 +204,6 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 			_redoShown = canRedo;
 			_redo.SetEnabled( canRedo == 1, "Nothing to redo" );
 		}
-		var clear = _paint.ClearTarget;
-		var canClear = clear is not null && _paint.CanClear ? 1 : 0;
-		var clearState = canClear * 2 + _paint.IsolationVersion * 4 + (clear is null ? 0 : 1);
-		if ( clearState != _clearShown )
-		{
-			_clearShown = clearState;
-			_clear.SetEnabled( canClear == 1, clear is null ? "Paint a part, or pick one" : "Nothing painted on it" );
-			_clear.Rename( clear is null ? "Clear part" : "Clear " + clear.Label().ToLowerInvariant() );
-		}
-
 		_dock.SetClass( "busy", !_paint.Ready );
 		var help = _paint.Refused != "" ? _paint.Refused
 			: !_paint.Ready ? "Getting your character ready to paint…"
@@ -224,14 +214,6 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		{
 			_helpShown = help;
 			_help.Text = help;
-		}
-
-		var target = _paint.Isolated ?? _paint.Hovered;
-		var painting = target is null ? "PAINTING: UNDER THE BRUSH" : "PAINTING: " + target.Label();
-		if ( painting != _paintingShown )
-		{
-			_paintingShown = painting;
-			_painting.Text = painting;
 		}
 	}
 
@@ -378,9 +360,6 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 
 	void BuildBar( Sandbox.UI.Panel bar )
 	{
-		_painting = bar.AddChild( new Sandbox.UI.Label( "" ) );
-		_painting.AddClass( "painting" );
-
 		_things = bar.AddChild( new PicassoDropdown() );
 		_things.AddClass( "things" );
 		_things.Tooltip = "What to paint on: whatever is under the brush, or only one thing";
@@ -418,8 +397,8 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 			_thingsShown = signature;
 			_targets = targets;
 			_things.ClearChoices();
-			_things.Add( Anything, "Under the brush" );
-			for ( int i = 0; i < targets.Count; i++ ) _things.Add( "" + i, targets[i].Title );
+			_things.Add( Anything, "Painting: under the brush" );
+			for ( int i = 0; i < targets.Count; i++ ) _things.Add( "" + i, "Painting: " + targets[i].Title );
 		}
 
 		var isolated = _paint.Isolated;
@@ -501,24 +480,35 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 
 	void BuildDock( Sandbox.UI.Panel dock )
 	{
-		var tools = dock.AddChild<Sandbox.UI.Panel>( "dock-group tools" );
+		// The tools over the picked one's name: Select, the main tools, then the flyout of more brushes
+		var toolColumn = dock.AddChild<Sandbox.UI.Panel>( "dock-tools" );
+		var tools = toolColumn.AddChild<Sandbox.UI.Panel>( "dock-group tools" );
 		System.Action select = () => PickTool( "select" );
 		_selectButton = tools.AddChild( new PicassoIconButton( "select", "Select a stroke to edit (right-click works with any tool)", "V", select ) );
 		_selectButton.AddClass( "tool" );
+		_selectButton.AddClass( "tool-select" );
 		foreach ( PicassoPaintTool tool in _paint.Tools.All )
 		{
 			string name = tool.Name;
 			var shortcut = ToolKey( name );
+			_toolNames.Add( name );
+			_toolKeys.Add( shortcut );
+			if ( IsMoreBrush( name ) ) continue;
 			System.Action pick = () => PickTool( name );
 			var button = tools.AddChild( new PicassoIconButton( name, tool.Title, shortcut.ToUpperInvariant(), pick ) );
 			button.AddClass( "tool" );
 			_toolButtons.Add( button );
-			_toolNames.Add( name );
-			_toolKeys.Add( shortcut );
+			_buttonNames.Add( name );
 		}
 		System.Action stickers = () => PickTool( "stickers" );
 		_stickerButton = tools.AddChild( new PicassoIconButton( "sticker", "Stickers: place, move and edit stickers", "K", stickers ) );
 		_stickerButton.AddClass( "tool" );
+		System.Action brushes = OpenMoreBrushes;
+		_brushesButton = tools.AddChild( new PicassoIconButton( _brushesIcon, "More brushes: Airbrush (A), Spray (S), Marker (M), Glow (N)", "", brushes ) );
+		_brushesButton.AddClass( "tool" );
+		_brushesButton.AddClass( "tool-more" );
+		_toolCaption = toolColumn.AddChild( new Sandbox.UI.Label( "" ) );
+		_toolCaption.AddClass( "tool-caption" );
 
 		dock.AddChild<Sandbox.UI.Panel>( "dock-divider" );
 
@@ -559,17 +549,50 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		_undo = actions.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = () => { _paint.Redo(); };
 		_redo = actions.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
-		System.Action clear = () => { _paint.ClearPart(); };
-		_clear = actions.AddChild( new PicassoIconButton( "clear", "Clear part", "", clear ) );
-		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "paint" );
-		actions.AddChild( new PicassoIconButton( "code", "Edit your paint as code", "", code ) );
+		System.Action<PicassoContextMenu> more = MoreMenu;
+		System.Action openMore = () => more( PicassoContextMenu.OpenAt( this, Mouse.Position ) );
+		actions.AddChild( new PicassoIconButton( "more", "More", "", openMore ) );
+	}
 
-		// While a weapon is what you paint: its skin's paint off (one step), or the weapon as made
-		_weaponActions = dock.AddChild<Sandbox.UI.Panel>( "dock-group weapon-actions" );
-		System.Action clearSkin = ClearSkinPaint;
-		_clearSkin = _weaponActions.AddChild( new PicassoIconButton( "remove", "Clear paint on this skin", "", clearSkin ) );
-		System.Action original = UseOriginal;
-		_weaponActions.AddChild( new PicassoIconButton( "restore", "Use original: the weapon as made, your skins kept", "", original ) );
+	// Airbrush, Spray, Marker and Glow: variations of the brush, picked from the flyout or by key
+	static bool IsMoreBrush( string tool )
+	{
+		return tool == "airbrush" || tool == "spray" || tool == "marker" || tool == "glow";
+	}
+
+	// The flyout of more brushes, each with its key
+	void OpenMoreBrushes()
+	{
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		menu.AddHeading( "More brushes" );
+		foreach ( PicassoPaintTool tool in _paint.Tools.All )
+		{
+			string name = tool.Name;
+			if ( !IsMoreBrush( name ) ) continue;
+			System.Action pick = () => PickTool( name );
+			menu.Add( name, tool.Title, ToolKey( name ).ToUpperInvariant(), true, "", pick );
+		}
+	}
+
+	// The dock's more menu: clear the part, the paint as code, and while a weapon is what you paint its skin's actions
+	void MoreMenu( PicassoContextMenu menu )
+	{
+		var clear = _paint.ClearTarget;
+		var canClear = clear is not null && _paint.CanClear;
+		System.Action clearPart = () => { _paint.ClearPart(); };
+		menu.Add( "clear", clear is null ? "Clear part" : "Clear " + clear.Label().ToLowerInvariant(), "", canClear,
+			clear is null ? "Paint a part, or pick one" : "Nothing painted on it", clearPart );
+		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "paint" );
+		menu.Add( "code", "Edit paint as code", "", true, "", code );
+
+		var weapon = WeaponTarget();
+		if ( weapon is null ) return;
+		menu.AddSeparator();
+		menu.AddHeading( weapon.Title );
+		System.Action clearSkin = () => ClearSkinPaint( weapon );
+		menu.Add( "remove", "Clear paint on this skin", "", _paint.ItemHasPaint( weapon ), "Nothing painted on this skin", clearSkin );
+		System.Action original = () => UseOriginal( weapon );
+		menu.Add( "restore", "Original", "", true, "", original );
 	}
 
 	// The weapon being painted: the isolated thing, else what the brush is over, else what was painted last
@@ -579,29 +602,17 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		return target is not null && target.Kind == PicassoPaintTarget.Weapon ? target.WholeThing() : null;
 	}
 
-	void ShowWeaponActions()
+	void ClearSkinPaint( PicassoPaintTarget weapon )
 	{
-		var weapon = WeaponTarget();
-		var shown = weapon is null ? "" : weapon.Item + (_paint.ItemHasPaint( weapon ) ? "|1" : "|0");
-		if ( shown == _weaponShown ) return;
-		_weaponShown = shown;
-		_weaponActions.SetClass( "off", weapon is null );
-		if ( weapon is not null ) _clearSkin.SetEnabled( _paint.ItemHasPaint( weapon ), "Nothing painted on this skin" );
-	}
-
-	void ClearSkinPaint()
-	{
-		var weapon = WeaponTarget();
-		if ( weapon is null || !_paint.ClearItemPaint( weapon ) ) return;
+		if ( !_paint.ClearItemPaint( weapon ) ) return;
 		System.Action undo = () => { _paint.Undo(); };
 		PicassoToasts.Show( this, "Paint cleared from " + weapon.Title, "info", "Undo", undo );
 	}
 
-	void UseOriginal()
+	void UseOriginal( PicassoPaintTarget weapon )
 	{
-		var weapon = WeaponTarget();
 		var weapons = _scene.GetSystem<PicassoWeaponSystem>();
-		if ( weapon is null || weapons is null ) return;
+		if ( weapons is null ) return;
 		PicassoWeaponOriginal.Use( weapons, weapon.Item, this );
 	}
 
@@ -781,13 +792,23 @@ public sealed class PicassoPaintPage : Sandbox.UI.Panel
 		ShowBrush();
 	}
 
-	// The picked tool, the colour swatch and its hex
+	// The picked tool and its name, the flyout's icon (the last more brush picked), the colour swatch and its hex
 	void ShowBrush()
 	{
 		var brush = _paint.Brush;
-		for ( int i = 0; i < _toolButtons.Count; i++ ) _toolButtons[i].Active = !_selecting && _toolNames[i] == brush.Tool.Name;
+		var tool = brush.Tool.Name;
+		for ( int i = 0; i < _toolButtons.Count; i++ ) _toolButtons[i].Active = !_selecting && _buttonNames[i] == tool;
 		_selectButton.Active = _selecting && _stickerTool is null;
 		_stickerButton.Active = _stickerTool is not null;
+		var moreBrush = !_selecting && IsMoreBrush( tool );
+		if ( moreBrush && tool != _brushesIcon )
+		{
+			_brushesIcon = tool;
+			_brushesButton.SetIcon( tool );
+		}
+		_brushesButton.Active = moreBrush;
+		var caption = _stickerTool is not null ? "Stickers" : _selecting ? "Select" : tool;
+		_toolCaption.Text = caption.ToUpperInvariant();
 
 		var colour = brush.Colour();
 		_colourSwatch.Style.BackgroundColor = colour;

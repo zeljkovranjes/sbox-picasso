@@ -9,7 +9,7 @@
 public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 {
 	const string Whole = "";
-	const string AsMade = "As made";
+	const string AsMade = "Original";
 
 	PicassoDresserSystem _dresser;
 	Scene _scene;
@@ -72,14 +72,14 @@ public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 		_swatch = field.AddChild( new PicassoColourSwatch() );
 		_hex = field.AddChild( new PicassoTextField() );
 		_hex.AddClass( "skin-hex" );
-		_hex.Placeholder = "As made";
+		_hex.Placeholder = "Original colour";
 		_swatch.Watch( _hex );
 		System.Action pick = OpenPicker;
 		_swatch.Clicked = pick;
 		System.Action typed = () => TakeTyped();
 		_hex.AddEventListener( "onsubmit", typed );
 		System.Action clear = () => Edit( "colour", "" );
-		_clear = field.AddChild( new PicassoIconButton( "reset", "Colour as made", "", clear ) );
+		_clear = field.AddChild( new PicassoIconButton( "reset", "Back to its original colour", "", clear ) );
 
 		var patternRow = _look.AddChild( new PicassoPropertyRow( "Pattern", "skin-pattern" ) );
 		_pattern = patternRow.AddDropdown();
@@ -274,7 +274,7 @@ public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 			_hexShown = paint.Colour;
 			_hex.Text = paint.Colour;
 		}
-		_clear.SetEnabled( paint.Colour != "", "It already shows its colour as made" );
+		_clear.SetEnabled( paint.Colour != "", "It already shows its original colour" );
 	}
 
 	bool _choicesListed;

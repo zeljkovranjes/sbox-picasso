@@ -35,6 +35,11 @@ public sealed class PicassoPiecePaint
 	SkinnedModelRenderer _clothing;
 	bool _lookedForClothing;
 	bool _onBody;
+	// A model with no skin material (most workshop and mounted characters): its colour covers the whole model (see
+	// WearWhole); the material it set and whether it tinted the body, so letting go undoes only its own
+	bool _whole;
+	Material _wholeSet;
+	bool _tinted;
 
 	/// <param name="key">The piece: "chest", "legs", "hands" or "feet".</param>
 	/// <param name="groupNames">Body-group names that are this piece, any case, most likely first.</param>
@@ -83,6 +88,7 @@ public sealed class PicassoPiecePaint
 	/// <summary>Makes its material over <paramref name="worn"/> (the body's skin now) and puts it where it is worn.</summary>
 	public void Make( PicassoPaint paint, string skin, Material worn, PicassoFinishes finishes )
 	{
+		_material.Whole = _whole;
 		_material.Make( paint, -1, skin, worn, finishes );
 		var made = _material.Made;
 		if ( made is null ) return;
@@ -104,6 +110,12 @@ public sealed class PicassoPiecePaint
 	{
 		var made = _material.Made;
 		if ( made is null || !_body.IsValid() ) return;
+
+		if ( _whole )
+		{
+			WearWhole( made );
+			return;
+		}
 
 		if ( _group == "" )
 		{
@@ -130,9 +142,39 @@ public sealed class PicassoPiecePaint
 		if ( (_clothing is null || !_clothing.IsValid()) && !_lookedForClothing ) FindClothing( made );
 	}
 
+	// A model with no skin material ("skin" targets nothing on it): a finish covers all of it, in its colour (one
+	// material over every one of the model's, without bumps that belong to only one of them); a plain colour tints the
+	// whole model, keeping its own textures
+	void WearWhole( Material made )
+	{
+		if ( _material.HasFinish )
+		{
+			if ( _tinted )
+			{
+				_body.Tint = Color.White;
+				_tinted = false;
+			}
+			if ( _body.MaterialOverride != made ) _body.MaterialOverride = made;
+			_wholeSet = made;
+			return;
+		}
+		if ( _wholeSet is not null && _body.MaterialOverride == _wholeSet ) _body.MaterialOverride = null;
+		_wholeSet = null;
+		var tint = _material.Tint;
+		if ( _body.Tint != tint ) _body.Tint = tint;
+		_tinted = true;
+	}
+
 	/// <summary>Puts everything back: the body's own piece, its clothing's skin, no copy.</summary>
 	public void Release()
 	{
+		if ( _body is not null && _body.IsValid() )
+		{
+			if ( _wholeSet is not null && _body.MaterialOverride == _wholeSet ) _body.MaterialOverride = null;
+			if ( _tinted ) _body.Tint = Color.White;
+		}
+		_wholeSet = null;
+		_tinted = false;
 		// The piece's own choice goes back only on the model it was taken from (a switched model has other groups)
 		if ( _body is not null && _body.IsValid() && _body.Model == _model )
 		{
@@ -195,6 +237,8 @@ public sealed class PicassoPiecePaint
 				if ( Hidden( bodyPart.Name ) < 0 ) _group = "";
 		}
 		if ( _group != "" ) _hidden = Hidden( _group );
+		_whole = !HasSkin( model );
+		if ( _whole ) _group = "";
 
 		var bones = new HashSet<string>();
 		for ( int b = 0; b < model.BoneCount; b++ ) bones.Add( model.GetBoneName( b ) );

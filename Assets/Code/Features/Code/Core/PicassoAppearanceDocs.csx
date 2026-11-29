@@ -117,7 +117,7 @@ public sealed class PicassoAppearanceDocs
 			$"Turns your first-person weapon, in degrees (each from -{PicassoViewModelSettings.MostTilt} to {PicassoViewModelSettings.MostTilt}).",
 			"ViewModel.Tilt = new Angles( 0, 0, 5 );" );
 		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Scale", "Scale", "ViewModel.Scale = size;",
-			$"Its size, from {PicassoViewModelSettings.MinScale} to {PicassoViewModelSettings.MaxScale}; 1 is as made.",
+			$"Its size, from {PicassoViewModelSettings.MinScale} to {PicassoViewModelSettings.MaxScale}; 1 is the original size.",
 			"ViewModel.Scale = 0.9;" );
 		Add( PicassoFxDoc.KindProperty, ViewModel, "ViewModel.Bob", "Bob", "ViewModel.Bob = amount;  ViewModel.Sway = amount;  ViewModel.Lag = amount;",
 			$"How much it bobs with your stride and sways as you turn (1 the game's own, 0 none, up to {PicassoViewModelSettings.MostMotion}), and how far it lags behind a turn (0 none, 1 most).",
@@ -135,7 +135,7 @@ public sealed class PicassoAppearanceDocs
 			$"Runs one of your hand effects on your first-person arms (at most {PicassoViewModelLook.MostEffects}); ViewModel.Effect brings an effect along with its script.",
 			"ViewModel.Effects.Add( \"Ember hands\" );" );
 		Add( PicassoFxDoc.KindProperty, ViewModel, "Weapon.ViewModel", "ViewModel", "Weapon( weapon ).ViewModel.Fov = degrees;",
-			"One weapon's own view model settings (Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms, Hide) in place of the ones every weapon takes: \"Only for this weapon\" on the View model page.",
+			"One weapon's own view model settings (Fov, Offset, Tilt, Scale, Bob, Sway, Lag, HideArms, Hide) in place of the ones every weapon takes: \"Apply to: This weapon\" on the View model page.",
 			"Weapon( \"weapons/m4a1/w_m4a1.vmdl\" ).ViewModel.Offset = new Vector3( 0, 1, 0 );" );
 		Add( PicassoFxDoc.KindFunction, Cosmetics, "Wear.Paint", "Paint", "hat.Paint( part, brush, colour, softness, seed, points )",
 			"A brush stroke painted on one part of a cosmetic you wear (its parts as the Paint section names them; one-piece items have \"Body\"), kept with the cosmetic: the brush, its colour, softness (0 to 1), seed and points as for a weapon. Brush.Fill takes the part and colour only.",
@@ -150,7 +150,7 @@ public sealed class PicassoAppearanceDocs
 		}
 
 		Add( PicassoFxDoc.KindConstant, Finishes, "Finish.None", "None", "Finish.None",
-			"No finish: the skin or the item as made, tinted by the hue.",
+			"No finish: the skin or the original item, tinted by the hue.",
 			"Look.Colour( \"hands\", Finish.None, 0.3, 0.5 );" );
 		foreach ( var finish in catalog.Finishes )
 		{

@@ -1005,7 +1005,7 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		menu.Add( "reset", "Reset colour", "R", painted, "Nothing to reset: this part has its own colour", reset );
 		System.Action original = () => PicassoOriginals.ResetCharacter( Scene, Panel );
-		menu.Add( "restore", "Reset character to original", "", PicassoOriginals.CharacterChanged( Scene ), "Your character is as made already", original );
+		menu.Add( "restore", "Reset character to original", "", PicassoOriginals.CharacterChanged( Scene ), "Your character is the original already", original );
 	}
 
 	void CosmeticMenu( PicassoContextMenu menu, PicassoDresserSystem dresser, int index )
@@ -1030,9 +1030,9 @@ public sealed class PicassoMenu : PanelComponent
 				dresser.Cosmetics.Worn[index] = Json.Deserialize<PicassoCosmetic>( was );
 				dresser.Save();
 			};
-			PicassoToasts.Show( Panel, free ? "Auto-fit again" : "Placed freely: auto-fit no longer moves it", "info", "Undo", undo );
+			PicassoToasts.Show( Panel, free ? "Fits your body again" : "Stopped fitting to your body: it stays where you put it", "info", "Undo", undo );
 		};
-		menu.Add( free ? "pin" : "unlock", free ? "Auto-fit" : "Free placement", "F", dresser.CanPlaceFreely( index ), "Clothes that bend with the body have no auto-fit to turn off", placement );
+		menu.Add( free ? "pin" : "unlock", free ? "Fit to body" : "Stop fitting to body", "F", dresser.CanPlaceFreely( index ), "Clothes that bend with the body always fit it", placement );
 		System.Action colour = () =>
 		{
 			_toolbar.PickSection( "dresser" );
@@ -1049,7 +1049,7 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		menu.Add( "duplicate", "Duplicate", "Shift+D", dresser.CanWear, "You're wearing as many as you can", duplicate );
 		System.Action original = () => PicassoOriginals.ResetCosmetic( Scene, index, Panel );
-		menu.Add( "restore", "Reset to original", "", PicassoOriginals.CosmeticChanged( Scene, index ), "It is as made already", original );
+		menu.Add( "restore", "Reset to original", "", PicassoOriginals.CosmeticChanged( Scene, index ), "It is the original already", original );
 		menu.AddSeparator();
 		System.Action takeOff = () =>
 		{
@@ -1099,7 +1099,7 @@ public sealed class PicassoMenu : PanelComponent
 		System.Action code = () => OpenCode( null, "weapons" );
 		menu.Add( "code", "Edit as code", "", true, "", code );
 		System.Action original = () => PicassoWeaponOriginal.Use( weapons, key, Panel );
-		menu.Add( "restore", "Use original", "", weapons.ActiveSkin( key ) >= 0, "The original is in use", original );
+		menu.Add( "restore", "Switch to original", "", weapons.ActiveSkin( key ) >= 0, "The original is in use", original );
 	}
 
 	void EmptyMenu( PicassoContextMenu menu )
@@ -1135,13 +1135,12 @@ public sealed class PicassoMenu : PanelComponent
 	List<PicassoMenuCommand> Commands()
 	{
 		var commands = new List<PicassoMenuCommand>();
-		string[] sections = new string[] { "paint", "dresser", "customize", "effects", "weapons", "viewmodel", "workshop", "server", "loadouts", "models", "poses" };
-		string[] titles = new string[] { "Paint", "Dresser", "Customize", "Effects", "Weapons", "View model", "Workshop", "Server", "Loadouts", "Models", "Poses" };
-		for ( int i = 0; i < sections.Length; i++ )
+		// The sections in the rail's order, each with its number key
+		for ( int i = 0; i < _toolbar.Count; i++ )
 		{
-			var section = sections[i];
+			var section = _toolbar.SectionAt( i );
 			System.Action pick = () => _toolbar.PickSection( section );
-			Command( commands, "Section", titles[i], PicassoMenuToolbar.KeyOf( i ), "", pick );
+			Command( commands, "Section", _toolbar.TitleAt( i ), PicassoMenuToolbar.KeyOf( i ), "", pick );
 		}
 
 		string[] parts = new string[] { "Head", "Face", "Torso", "Arms", "Hands", "Legs", "Feet" };

@@ -2,10 +2,10 @@
 /// The Server window (the menu's "Server" section): a floating <see cref="PicassoWindow"/> over the 3D view, dragged by
 /// its title bar (1040 × 680, its place kept in <c>picasso/server-window.json</c>), laid out like the Moderation
 /// window: the title bar with a chip (Host, or Player), the tabs with their icons and a search box (Ctrl+F) under it,
-/// and the open tab, mostly a side column beside a main pane.
-/// - The host gets the admin: Overview (numbers, quick switches, what you see), Players (the list beside the picked
-///   player's controls), Models, Rules, Workshop (reported and held shares), Blocked and Log.
-/// - Everyone else gets what they see (only on their screen) and what the host holds back from them, and why.
+/// one help line saying what to do on the tab, and the open tab.
+/// - The host gets six tabs: Overview (numbers and quick switches), Players (the list beside the picked player's
+///   controls), Models, Rules, History (Held back now, Reports, Log) and On my screen (what you see).
+/// - Everyone else gets Overview (what the host holds back from them, and why) and On my screen, opened first.
 /// ←/→ turn a list's pages; Escape closes the innermost layer, then the search, then the window (the menu's Go back).
 /// Page contract (see the menu's CLAUDE.md): <see cref="MouseOwner"/>, <see cref="World"/>, <see cref="Back"/>.
 /// </summary>
@@ -20,10 +20,15 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 	const float PollSeconds = 3f;
 
 	Scene _scene;
-	List<string> _tabs = new List<string> { "home", "players", "models", "rules", "workshop", "blocked", "log" };
+	// The tabs a host gets, and everyone else's
+	List<string> _hostTabs = new List<string> { "home", "players", "models", "rules", "history", "seeing" };
+	List<string> _playerTabs = new List<string> { "home", "seeing" };
+	List<string> _tabs = new List<string>();
 	PicassoWindow _window;
 	PicassoSegmented _tabBar;
 	Sandbox.UI.Panel _bar;
+	Sandbox.UI.Panel _tabHolder;
+	Sandbox.UI.Label _help;
 	PicassoTextField _search;
 	Sandbox.UI.Panel _body;
 	PicassoAdminScreen _screen;
@@ -55,25 +60,15 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		root.AddClass( "server-window" );
 
 		_bar = root.AddChild<Sandbox.UI.Panel>( "server-bar" );
-		_tabBar = _bar.AddChild( new PicassoSegmented() );
-		_tabBar.AddClass( "tabs" );
-		_tabBar.AddClass( "server-tabs" );
-		_tabBar.Add( "home", "Overview", "grid", "Players here, reports waiting, quick switches and what you see" );
-		_tabBar.Add( "players", "Players", "person", "Everyone here: set their character, mute or hide what they show" );
-		_tabBar.Add( "models", "Models", "model-human", "Which player models may be worn here" );
-		_tabBar.Add( "rules", "Rules", "settings", "What every player but you may do and show" );
-		_tabBar.Add( "workshop", "Workshop", "report", "Shares players reported, and shares held back" );
-		_tabBar.Add( "blocked", "Blocked", "ban", "Everything held back on this server, each with its undo" );
-		_tabBar.Add( "log", "Log", "timer", "What you changed, newest first" );
-		System.Action<string> picked = Open;
-		_tabBar.Changed = picked;
-
+		_tabHolder = _bar.AddChild<Sandbox.UI.Panel>( "server-tab-holder" );
 		var field = _bar.AddChild<Sandbox.UI.Panel>( "picasso-search-field server-search" );
 		PicassoIcons.Add( field, "search" );
 		_search = field.AddChild( new PicassoTextField() );
 		_search.AddClass( "picasso-search" );
 		_search.Placeholder = "Search (Ctrl+F)";
 
+		_help = root.AddChild( new Sandbox.UI.Label( "" ) );
+		_help.AddClass( "server-help" );
 		_body = root.AddChild<Sandbox.UI.Panel>( "server-body" );
 
 		World = new PicassoWorldInput();
@@ -126,24 +121,49 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		return false;
 	}
 
-	/// <summary>Shows tab <paramref name="tab"/> (see the tabs; "player" is Players); only Overview for a player who isn't hosting.</summary>
+	/// <summary>
+	/// Shows tab <paramref name="tab"/> (see the tabs; "player" is Players; "blocked", "reports" (or "workshop") and
+	/// "log" open History on that list); a tab the role hasn't falls back to its first.
+	/// </summary>
 	public void Open( string tab )
 	{
 		if ( tab == "player" ) tab = "players";
-		if ( !Rules.IsHost || !_tabs.Contains( tab ) ) tab = "home";
+		var history = tab == "blocked" ? PicassoAdminHistory.HeldView
+			: tab == "reports" || tab == "workshop" ? PicassoAdminHistory.ReportsView
+			: tab == "log" ? PicassoAdminHistory.LogView : "";
+		if ( history != "" )
+		{
+			PicassoUiMemory.Set( PicassoAdminHistory.MemoryKey, history );
+			tab = "history";
+		}
+		if ( !_tabs.Contains( tab ) ) tab = _hostShown ? "home" : "seeing";
 		_tab = tab;
-		if ( Rules.IsHost ) PicassoUiMemory.Set( "server/tab", tab );
+		PicassoUiMemory.Set( _hostShown ? "server/tab" : "server/tab/player", tab );
 		_tabBar.Set( tab, false );
+		ShowHelp();
 
 		PicassoAdminScreen screen = null;
 		if ( tab == "players" ) screen = new PicassoAdminPlayers( _navigator );
 		else if ( tab == "models" ) screen = new PicassoAdminModelsScreen( _navigator );
 		else if ( tab == "rules" ) screen = new PicassoAdminRulesScreen( _navigator );
-		else if ( tab == "workshop" ) screen = new PicassoAdminModeration( _navigator );
-		else if ( tab == "blocked" ) screen = new PicassoAdminBlocked( _navigator );
-		else if ( tab == "log" ) screen = new PicassoAdminLogScreen( _navigator );
+		else if ( tab == "history" ) screen = new PicassoAdminHistory( _navigator );
+		else if ( tab == "seeing" ) screen = new PicassoAdminMine( _navigator );
 		else screen = new PicassoAdminHome( _navigator );
 		Show( screen );
+	}
+
+	// The help line: what to do on the open tab, one sentence
+	void ShowHelp()
+	{
+		var text = "";
+		if ( _tab == "players" ) text = "Pick a player to see their controls, or right-click one for the common actions.";
+		else if ( _tab == "models" ) text = "Choose where player models may come from, then turn off or list single ones.";
+		else if ( _tab == "rules" ) text = "Turn on or off what every player but you may do and show; it applies at once.";
+		else if ( _tab == "history" ) text = "See what is held back now, the reports waiting for you and what you changed.";
+		else if ( _tab == "seeing" ) text = "Choose how much of the others you see; this is only on your screen, on every server.";
+		else if ( _hostShown ) text = "Check who is here and the reports waiting, or flip a quick switch.";
+		else text = "The host decides what players can do here; this is what they hold back from you, and why.";
+		_help.Text = text;
 	}
 
 	void Show( PicassoAdminScreen screen )
@@ -227,17 +247,39 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		}
 	}
 
-	// The host gets the admin; everyone else what they see
+	// The host gets the admin and what they see; everyone else what is held back from them and what they see
 	void ShowRole()
 	{
 		_hostShown = Rules.IsHost;
 		_window.SetClass( "host", _hostShown );
-		_tabBar.SetClass( "hidden", !_hostShown );
-		_window.Title = _hostShown ? "Server" : "What you see";
+		_window.Title = "Server";
+		BuildTabs();
 		ShowChip();
-		// The tab you left (the host's; Overview for everyone else)
-		var kept = PicassoUiMemory.Get( "server/tab", "home" );
-		Open( _tabs.Contains( kept ) ? kept : "home" );
+		// The tab you left (On my screen the first time for a player who isn't hosting)
+		var kept = _hostShown ? PicassoUiMemory.Get( "server/tab", "home" ) : PicassoUiMemory.Get( "server/tab/player", "seeing" );
+		Open( kept );
+	}
+
+	// The tab bar for the role: made again when it changes, so the picked line is sized for its tabs
+	void BuildTabs()
+	{
+		_tabHolder.DeleteChildren( true );
+		_tabs = _hostShown ? _hostTabs : _playerTabs;
+		_tabBar = _tabHolder.AddChild( new PicassoSegmented() );
+		_tabBar.AddClass( "tabs" );
+		_tabBar.AddClass( "server-tabs" );
+		if ( _hostShown )
+		{
+			_tabBar.Add( "home", "Overview", "grid", "Players here, reports waiting and quick switches" );
+			_tabBar.Add( "players", "Players", "person", "Everyone here: set their character, mute or hide what they show" );
+			_tabBar.Add( "models", "Models", "model-human", "Which player models may be worn here" );
+			_tabBar.Add( "rules", "Rules", "settings", "What every player but you may do and show" );
+			_tabBar.Add( "history", "History", "timer", "Held back now, reports and the log of what you changed" );
+		}
+		else _tabBar.Add( "home", "Overview", "grid", "What the host holds back from you here, and why" );
+		_tabBar.Add( "seeing", "On my screen", "preview", "What you see: only on your screen, on every server" );
+		System.Action<string> picked = Open;
+		_tabBar.Changed = picked;
 	}
 
 	// The title's chip: who you are here, the headline as its tooltip
@@ -246,6 +288,6 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		var others = Connection.All.Count - 1;
 		if ( _hostShown ) _window.SetChip( "Host", false, "You host, " + (others <= 0 ? "nobody else is here" : others == 1 ? "1 other player is here" : others + " other players are here")
 			+ ". What you set applies whenever you host; nothing here changes a player's own saves." );
-		else _window.SetChip( "Player", false, "The host decides what players can do here. What you see is only on your screen, on every server." );
+		else _window.SetChip( "Player", false, "The host decides what players can do here. On my screen is only yours, on every server." );
 	}
 }

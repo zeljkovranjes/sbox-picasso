@@ -134,7 +134,7 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 		if ( _which.Value == AuthorsList ) return "No authors are hidden. Hide one from a player's controls or a reported share.";
 		if ( _which.Value == PlayersList ) return "Nobody has anything turned off.";
 		if ( _which.Value == AddList ) return _addKind.Value == PicassoAdminItemKind.Prop ? "Type a prop's model path in the field, e.g. mount://hl2/models/props_c17/chair01.mdl.vmdl." : "Nothing of this kind is here to block.";
-		return "Nothing is blocked. Block a share from Workshop, something a player wears from their controls, or a cosmetic or weapon from Add.";
+		return "Nothing is blocked. Block a share from Reports, something a player wears from their controls, or a cosmetic or weapon from Add.";
 	}
 
 	// Rows from first to first + PerPage of a list count long: whether row i is on the page

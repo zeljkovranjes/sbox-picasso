@@ -1,19 +1,18 @@
 /// <summary>
-/// The Weapons page in the menu's page frame (<see cref="PicassoPageFrame"/>: title, search, scrolling body, footer
-/// with the primary action bottom right). Its first view, short and in reading order:
-/// - the item (the weapon in your hands first, then your others and any you have skins for; a cosmetic opened from
-///   elsewhere);
-/// - Presets: a strip of preset cards first (hover tries one on, click uses it with Undo, right-click for more), and
-///   "All presets" for the gallery;
-/// - Skins: "As made" and yours (click to use; double-click to rename; ⋯ or right-click for Rename, Duplicate, Share
-///   and code, Delete with Undo), a pager past 8; "New skin" is the footer's primary action;
-/// - Whole weapon: colour and finish, pattern and motion folded away;
-/// - Parts: each by name (click to paint it on its own, right-click for Copy, Paste, Reset);
-/// - Effects (folded): your effects library to attach, at most four a skin;
-/// - Finishes (folded): your own finishes, a new one, each opening its editor (and sharing as text).
-/// The search filters every list and property. In 3D with the menu open: the part under the mouse is outlined; a click
-/// opens it; the 3D right-click menu gets its actions. Every change shows at once and is kept as the skin's code; the
-/// code icon opens the appearance code on the weapons.
+/// The Weapons page in the menu's page frame (<see cref="PicassoPageFrame"/>: title, help line, search, scrolling
+/// body, footer with the primary action bottom right). The header has the more menu (the appearance code, this skin's
+/// code and sharing) and close. Two tabs, remembered (<c>weapons/tab</c>):
+/// - Looks (the first): the item (the weapon in your hands first, then your others and any you have skins for; a
+///   cosmetic opened from elsewhere), then one grid of looks to pick: Original (the item as it comes), your skins
+///   (click to use; double-click to rename; the more icon or right-click for Rename, Duplicate, Share and code, Delete
+///   with Undo; a pager past 8), six presets (hover tries one on, click uses it with Undo, right-click for more) and
+///   All presets for the gallery. "New skin" is the footer's primary action.
+/// - Edit: Basic (the whole item's colour and finish), Parts (each by name: click to paint it on its own, right-click
+///   for Copy, Paste, Reset) and Advanced, folded and flat under sub-headings: Pattern, Motion, Effects (your effects
+///   library to attach, at most four a skin) and Your finishes (each opening its editor, and sharing as text). "Done"
+///   goes back to Looks.
+/// The search filters the open tab. In 3D with the menu open: the part under the mouse is outlined; a click opens it;
+/// the 3D right-click menu gets its actions. Every change shows at once and is kept as the skin's code.
 /// </summary>
 public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 {
@@ -28,6 +27,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	string _key = "";
 	bool _followHeld = true;
 	string _view = "main";
+	string _tab = "looks";
 	string _part = "";
 	int _finishPick = -1;
 	int _renaming = -1;
@@ -43,13 +43,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	PicassoPageFrame _frame;
 	Sandbox.UI.Panel _body;
-	Sandbox.UI.Panel _skinsBox;
+	Sandbox.UI.Panel _gridBox;
 	Sandbox.UI.Panel _partsBox;
-	Sandbox.UI.Panel _stripBox;
-	PicassoPropertySection _skinsSection;
 	PicassoPropertySection _partsSection;
-	PicassoPropertySection _effectsSection;
-	PicassoPropertySection _finishesSection;
+	PicassoPropertySection _advancedSection;
 	PicassoPager _skinPager;
 	PicassoWeaponPaintEditor _editor;
 	PicassoWeaponPresetGallery _gallery;
@@ -57,8 +54,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	PicassoDropdown _openDropdown;
 	PicassoButton _galleryUse;
 	PicassoButton _galleryFork;
-	List<Sandbox.UI.Panel> _skinRows = new List<Sandbox.UI.Panel>();
-	List<string> _skinNames = new List<string>();
 	List<Sandbox.UI.Panel> _listRows = new List<Sandbox.UI.Panel>();
 	List<string> _listNames = new List<string>();
 
@@ -74,8 +69,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_body = _frame.Body;
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_frame.AddClose( fold );
-		System.Action openCode = OpenCode;
-		_frame.Tools.AddChild( new PicassoIconButton( "code", "Edit as code", "", openCode ) );
+		System.Action<PicassoContextMenu> more = FillMore;
+		_frame.AddMore( more );
 		System.Action<string> searched = query =>
 		{
 			_query = query;
@@ -92,9 +87,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		World.Menu = menu;
 
 		_key = _system.Held;
-		// The view you left (a part or a finish opens from the first view again) and the item's skin page
+		// The view you left (a part or a finish opens from the first view again), the tab and the item's skin page
 		var keptView = PicassoUiMemory.Get( "weapons/view", "main" );
 		_view = keptView == "presets" || keptView == "code" ? keptView : "main";
+		_tab = PicassoUiMemory.Get( "weapons/tab", "looks" ) == "edit" ? "edit" : "looks";
 		_skinPage = KeptSkinPage();
 		Rebuild();
 	}
@@ -126,6 +122,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_key = key;
 		_followHeld = key == _system.Held;
 		_skinPage = KeptSkinPage();
+		SetTab( "looks" );
 		Open( "main" );
 	}
 
@@ -141,8 +138,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			Open( "finish" );
 			return;
 		}
+		SetTab( "edit" );
 		Open( "main" );
-		_finishesSection?.SetOpen( true );
+		_advancedSection?.SetOpen( true );
 	}
 
 	public override void OnDeleted()
@@ -158,6 +156,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_view = view;
 		PicassoUiMemory.Set( "weapons/view", view == "presets" || view == "code" ? view : "main" );
 		Rebuild();
+	}
+
+	// Picks the tab of the first view (remembered); the caller rebuilds
+	void SetTab( string tab )
+	{
+		_tab = tab == "edit" ? "edit" : "looks";
+		PicassoUiMemory.Set( "weapons/tab", _tab );
 	}
 
 	void OpenPart( string part )
@@ -183,15 +188,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_editor = null;
 		_gallery = null;
 		_codeView = null;
-		_skinsBox = null;
+		_gridBox = null;
 		_partsBox = null;
-		_stripBox = null;
-		_skinsSection = null;
 		_partsSection = null;
-		_effectsSection = null;
-		_finishesSection = null;
-		_skinRows.Clear();
-		_skinNames.Clear();
+		_advancedSection = null;
+		_skinPager = null;
 		_listRows.Clear();
 		_listNames.Clear();
 		_body.DeleteChildren( true );
@@ -204,6 +205,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_frame.Title = "Weapons";
 			ItemRow();
 			Empty( "weapon", "Nothing in your hands", "Hold a weapon to skin it, or pick one above." );
+			_frame.SetHelp( "" );
 			return;
 		}
 
@@ -213,48 +215,114 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		else if ( _view == "code" ) BuildCode();
 		else BuildMain();
 		Filter();
+		ShowHelp();
+	}
+
+	// The help line: what to do next in the view that shows
+	void ShowHelp()
+	{
+		var thing = Cosmetic ? "item" : "weapon";
+		var help = "";
+		if ( _view == "part" ) help = "Painted over the whole " + thing + ": what you leave unset follows it.";
+		else if ( _view == "presets" ) help = "Pick a preset, then press Use.";
+		else if ( _view == "finish" ) help = "Every skin using this finish, on any item, shows each change at once.";
+		else if ( _view == "code" ) help = "";
+		else if ( _tab == "edit" )
+		{
+			var skin = _system.ActiveSkin( _key );
+			help = skin >= 0 ? "Change the colour or a part: it goes into " + _system.SkinName( _key, skin ) + "." : "Change the colour or a part: your first change starts a new skin.";
+		}
+		else help = "Pick a look for your " + thing + ", or open Edit to change it.";
+		_frame.SetHelp( help );
 	}
 
 	void BuildMain()
 	{
 		_frame.Title = _system.WeaponName( _key );
+		var tabs = _body.AddChild( new PicassoSegmented() );
+		tabs.AddClass( "tabs" );
+		tabs.AddClass( "weapon-tabs" );
+		tabs.Add( "looks", "Looks", "look", "Pick the original, a skin of yours or a preset" );
+		tabs.Add( "edit", "Edit", "edit", "Change the look in use: colour, finish, parts" );
+		tabs.Set( _tab, false );
+		System.Action<string> picked = tab =>
+		{
+			SetTab( tab );
+			Rebuild();
+		};
+		tabs.Changed = picked;
+
+		if ( _tab == "edit" ) BuildEdit();
+		else BuildLooks();
+	}
+
+	// Looks: the item, then one grid (Original, your skins, presets, All presets); New skin in the footer
+	void BuildLooks()
+	{
 		ItemRow();
-		var refusal = _system.Refusal( _key );
-		if ( refusal != "" ) Hint( _body, "Others here don't see it: " + refusal ).AddClass( "warning" );
+		Refusal();
 
-		var presets = Section( "Presets", true );
-		_stripBox = presets.Content.AddChild<Sandbox.UI.Panel>( "preset-strip" );
-		ShowStrip();
-		System.Action all = () => Open( "presets" );
-		presets.Content.AddChild( new PicassoButton( "All presets", "ghost", all ) );
-
-		_skinsSection = Section( "Skins", true );
-		_skinsBox = _skinsSection.Content.AddChild<Sandbox.UI.Panel>( "skin-rows" );
-		_skinPager = _skinsSection.Content.AddChild( new PicassoPager() );
+		var looks = Section( "Skins and presets", true );
+		_gridBox = looks.Content.AddChild<Sandbox.UI.Panel>( "look-grid" );
+		_skinPager = looks.Content.AddChild( new PicassoPager() );
 		System.Action<int> turned = page =>
 		{
 			_skinPage = page;
-			ShowSkins();
+			ShowGrid();
 		};
 		_skinPager.Changed = turned;
-		ShowSkins();
-
-		var whole = Section( Cosmetic ? "Whole item" : "Whole weapon", true );
-		_editor = whole.Content.AddChild( new PicassoWeaponPaintEditor( _look.Whole, _system.FinishNames(), _system.PatternNames(), _system.MotionNames() ) );
-		Hook( _editor, "" );
-
-		_partsSection = Section( "Parts", true );
-		_partsBox = _partsSection.Content.AddChild<Sandbox.UI.Panel>( "part-rows" );
-		ShowParts();
-
-		_effectsSection = Section( "Effects", false );
-		ShowEffects();
-
-		_finishesSection = Section( "Your finishes", false );
-		ShowFinishes();
+		ShowGrid();
 
 		System.Action make = NewSkin;
 		_frame.Footer.AddChild( new PicassoButton( "New skin", "primary", make ) );
+	}
+
+	// Edit: Basic (the whole item's colour and finish), Parts, and Advanced (pattern, motion, effects, your finishes)
+	void BuildEdit()
+	{
+		Refusal();
+		var basic = Section( "Basic", true );
+		_partsSection = Section( "Parts", true );
+		_advancedSection = Section( "Advanced", _look.Whole.Pattern != "" || _look.Whole.Motion != "" );
+
+		_editor = basic.Content.AddChild( new PicassoWeaponPaintEditor( _look.Whole, _system.FinishNames(), _system.PatternNames(), _system.MotionNames(), _advancedSection ) );
+		Hook( _editor, "" );
+
+		_partsBox = _partsSection.Content.AddChild<Sandbox.UI.Panel>( "part-rows" );
+		ShowParts();
+
+		SubHeading( _advancedSection, "Effects" );
+		ShowEffects();
+		SubHeading( _advancedSection, "Your finishes" );
+		ShowFinishes();
+
+		System.Action done = () =>
+		{
+			SetTab( "looks" );
+			Rebuild();
+		};
+		_frame.Footer.AddChild( new PicassoButton( "Done", "primary", done ) );
+	}
+
+	void Refusal()
+	{
+		var refusal = _system.Refusal( _key );
+		if ( refusal != "" ) Hint( _body, "Others here don't see it: " + refusal ).AddClass( "warning" );
+	}
+
+	static void SubHeading( PicassoPropertySection section, string title )
+	{
+		section.Content.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "section-subheading" );
+	}
+
+	// The header's more menu: what the page does less often
+	void FillMore( PicassoContextMenu menu )
+	{
+		System.Action openCode = OpenCode;
+		menu.Add( "code", "Edit as code", "", true, "", openCode );
+		var skin = _key == "" ? -1 : _system.ActiveSkin( _key );
+		System.Action skinCode = () => Open( "code" );
+		menu.Add( "code", "Skin code and sharing", "", skin >= 0, "The original has no code", skinCode );
 	}
 
 	bool Cosmetic => _key.EndsWith( ".clothing" ) || _key.Contains( "clothes" );
@@ -280,33 +348,145 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		weapons.Opened = Opened;
 	}
 
-	// ---- Presets strip
+	// ---- The looks grid: Original, your skins (a page of them), presets, All presets
 
-	void ShowStrip()
+	void ShowGrid()
 	{
-		if ( _stripBox is null || !_stripBox.IsValid() ) return;
-		_stripBox.DeleteChildren( true );
-		var shown = 0;
-		foreach ( var preset in _system.Presets.Matching( "", _query ) )
+		if ( _gridBox is null || !_gridBox.IsValid() ) return;
+		// A card under the mouse goes away with the grid: what it tried on comes off
+		if ( _previewing != "" )
 		{
-			if ( shown >= PresetStrip ) break;
-			StripCard( preset );
+			_previewing = "";
+			_system.StopTryOn();
+		}
+		_gridBox.DeleteChildren( true );
+		var active = _system.ActiveSkin( _key );
+		var matching = new List<int>();
+		for ( int i = 0; i < _system.SkinCount( _key ); i++ )
+			if ( _query == "" || _system.SkinName( _key, i ).ToLowerInvariant().Contains( _query ) ) matching.Add( i );
+
+		var pages = (matching.Count + SkinsPerPage - 1) / SkinsPerPage;
+		_skinPage = Math.Clamp( _skinPage, 0, Math.Max( 0, pages - 1 ) );
+		if ( _query == "" ) PicassoUiMemory.SetNumber( "weapons/skins/" + _key, _skinPage );
+		_skinPager?.Set( _skinPage, pages );
+
+		var shown = 0;
+		if ( _query == "" || "original".Contains( _query ) )
+		{
+			OriginalCard( active == -1 );
 			shown++;
 		}
-		if ( shown == 0 ) Hint( _stripBox, "No presets match \u201c" + _query + "\u201d." );
+		var end = Math.Min( matching.Count, (_skinPage + 1) * SkinsPerPage );
+		for ( int at = _skinPage * SkinsPerPage; at < end; at++ )
+		{
+			SkinCard( matching[at], _system.SkinName( _key, matching[at] ), active == matching[at] );
+			shown++;
+		}
+		var presets = 0;
+		foreach ( var preset in _system.Presets.Matching( "", _query ) )
+		{
+			if ( presets >= PresetStrip ) break;
+			PresetCard( preset );
+			presets++;
+		}
+		shown += presets;
+		if ( _query == "" || "all presets".Contains( _query ) || presets > 0 )
+		{
+			AllPresetsCard();
+			shown++;
+		}
+		if ( shown == 0 ) Hint( _gridBox, "Nothing matches \u201c" + _query + "\u201d." ).AddClass( "grid-hint" );
 	}
 
-	void StripCard( PicassoItemPreset preset )
+	// A card of the grid: a swatch over a name; the picked one is full white with a line under its name
+	Sandbox.UI.Panel Card( string name, bool on )
+	{
+		var card = _gridBox.AddChild<Sandbox.UI.Panel>( "look-card" );
+		card.SetClass( "selected", on );
+		card.AddChild<Sandbox.UI.Panel>( "look-swatch" );
+		if ( name != "" ) card.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "look-name" );
+		return card;
+	}
+
+	static Sandbox.UI.Panel SwatchOf( Sandbox.UI.Panel card ) => card.Children.FirstOrDefault();
+
+	// The original: the plain model's own picture, always first; its menu has only Switch to original
+	void OriginalCard( bool on )
+	{
+		var card = Card( "Original", on );
+		card.AddClass( "original" );
+		SwatchOf( card ).Style.SetBackgroundImage( PicassoWeaponOriginal.Picture( _key ) );
+		card.Tooltip = (Cosmetic ? "The item" : "The weapon") + " as it comes: no skin, effects or paint.";
+		card.TooltipClass = "picasso-tooltip";
+		System.Action use = () =>
+		{
+			_system.UseSkin( _key, -1 );
+			Rebuild();
+		};
+		card.AddEventListener( "onclick", use );
+		System.Action originalMenu = () => OriginalMenu();
+		card.AddEventListener( "onrightclick", originalMenu );
+	}
+
+	void SkinCard( int index, string name, bool on )
+	{
+		var renaming = index == _renaming;
+		var card = Card( renaming ? "" : name, on );
+		var swatch = SwatchOf( card );
+		var look = _system.SkinLook( _key, index );
+		swatch.Style.BackgroundColor = ColourOf( MainColour( look ) );
+		if ( look is not null && look.Whole.Motion != "" ) swatch.AddClass( "moving" );
+
+		if ( renaming )
+		{
+			var entry = card.AddChild( new Sandbox.UI.TextEntry() );
+			entry.AddClass( "picasso-field" );
+			entry.AddClass( "look-rename" );
+			entry.Text = name;
+			System.Action<Sandbox.UI.PanelEvent> done = e =>
+			{
+				if ( _renaming != index ) return;
+				_renaming = -1;
+				_system.RenameSkin( _key, index, entry.Text );
+				ShowGrid();
+			};
+			entry.AddEventListener( "onsubmit", done );
+			entry.AddEventListener( "onblur", done );
+			entry.Focus();
+			return;
+		}
+
+		card.Tooltip = on ? "In use: double-click to rename, right-click for more" : "Click to use, double-click to rename, right-click for more";
+		card.TooltipClass = "picasso-tooltip";
+		System.Action use = () =>
+		{
+			_system.UseSkin( _key, index );
+			Rebuild();
+		};
+		card.AddEventListener( "onclick", use );
+		System.Action rename = () =>
+		{
+			_renaming = index;
+			ShowGrid();
+		};
+		card.AddEventListener( "ondoubleclick", rename );
+		System.Action menu = () => SkinMenu( index );
+		card.AddEventListener( "onrightclick", menu );
+		var more = card.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) );
+		more.AddClass( "card-more" );
+	}
+
+	void PresetCard( PicassoItemPreset preset )
 	{
 		var name = preset.Name;
-		var card = _stripBox.AddChild<Sandbox.UI.Panel>( "strip-card" );
-		card.Tooltip = name + "\n" + preset.About + "\nClick to use, right-click for more";
+		var card = Card( name, false );
+		card.AddClass( "preset" );
+		card.Tooltip = preset.About + "\nPreset: hover to try it on, click to use, right-click for more";
 		card.TooltipClass = "picasso-tooltip";
-		var swatch = card.AddChild<Sandbox.UI.Panel>( "strip-swatch" );
+		var swatch = SwatchOf( card );
 		var look = _system.LookFor( _system.PresetSkinSource( name ) );
 		swatch.Style.BackgroundColor = ColourOf( MainColour( look ) );
 		if ( preset.Animated ) swatch.AddClass( "moving" );
-		card.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "strip-name" );
 
 		System.Action enter = () =>
 		{
@@ -327,6 +507,18 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		card.AddEventListener( "onrightclick", menu );
 	}
 
+	// The gallery of every preset, as the grid's last card
+	void AllPresetsCard()
+	{
+		var card = Card( "All presets", false );
+		card.AddClass( "all" );
+		PicassoIcons.Add( SwatchOf( card ), "grid" );
+		card.Tooltip = "Every preset, by kind";
+		card.TooltipClass = "picasso-tooltip";
+		System.Action gallery = () => Open( "presets" );
+		card.AddEventListener( "onclick", gallery );
+	}
+
 	void PresetMenu( string name )
 	{
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
@@ -344,10 +536,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 				Open( "code" );
 			}
 		};
-		System.Action gallery = () => Open( "presets" );
 		menu.Add( "check", "Use", "Click", true, "", use );
 		menu.Add( "code", "Edit code", "", true, "", fork );
-		menu.Add( "preview", "All presets", "", true, "", gallery );
 	}
 
 	// Puts a preset on the item, with an Undo that puts back what was in use
@@ -377,91 +567,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		Rebuild();
 	}
 
-	// ---- Skins
-
-	void ShowSkins()
-	{
-		if ( _skinsBox is null || !_skinsBox.IsValid() ) return;
-		_skinsBox.DeleteChildren( true );
-		_skinRows.Clear();
-		_skinNames.Clear();
-		var active = _system.ActiveSkin( _key );
-		var matching = new List<int>();
-		for ( int i = 0; i < _system.SkinCount( _key ); i++ )
-			if ( _query == "" || _system.SkinName( _key, i ).ToLowerInvariant().Contains( _query ) ) matching.Add( i );
-
-		var pages = (matching.Count + SkinsPerPage - 1) / SkinsPerPage;
-		_skinPage = Math.Clamp( _skinPage, 0, Math.Max( 0, pages - 1 ) );
-		if ( _query == "" ) PicassoUiMemory.SetNumber( "weapons/skins/" + _key, _skinPage );
-		_skinPager.Set( _skinPage, pages );
-
-		if ( _query == "" || "original".Contains( _query ) || "as made".Contains( _query ) ) SkinRow( -1, "Original", active == -1 );
-		var end = Math.Min( matching.Count, (_skinPage + 1) * SkinsPerPage );
-		for ( int at = _skinPage * SkinsPerPage; at < end; at++ ) SkinRow( matching[at], _system.SkinName( _key, matching[at] ), active == matching[at] );
-		if ( _system.SkinCount( _key ) == 0 && _query == "" ) Hint( _skinsBox, "No skins yet: pick a preset, change a colour below, or make a new one." );
-		else if ( matching.Count == 0 && _query != "" ) Hint( _skinsBox, "No skins match \u201c" + _query + "\u201d." );
-		_skinsSection?.SetClass( "has-match", matching.Count > 0 );
-	}
-
-	void SkinRow( int index, string name, bool on )
-	{
-		var row = _skinsBox.AddChild<Sandbox.UI.Panel>( "list-row" );
-		row.SetClass( "selected", on );
-		var check = row.AddChild<Sandbox.UI.Panel>( "row-mark" );
-		if ( on ) PicassoIcons.Add( check, "check" );
-		// The original: the plain model's own picture, always first; its menu has only Use original
-		if ( index < 0 )
-		{
-			row.AddClass( "original" );
-			row.AddChild<Sandbox.UI.Panel>( "original-picture" ).Style.SetBackgroundImage( PicassoWeaponOriginal.Picture( _key ) );
-			row.Tooltip = "The " + (Cosmetic ? "cosmetic" : "weapon") + " as made: no skin, effects or paint. Your skins are kept.";
-			row.TooltipClass = "picasso-tooltip";
-			System.Action originalMenu = () => OriginalMenu();
-			row.AddEventListener( "onrightclick", originalMenu );
-		}
-
-		if ( index >= 0 && index == _renaming )
-		{
-			var entry = row.AddChild( new Sandbox.UI.TextEntry() );
-			entry.AddClass( "picasso-field" );
-			entry.Text = name;
-			System.Action<Sandbox.UI.PanelEvent> done = e =>
-			{
-				if ( _renaming != index ) return;
-				_renaming = -1;
-				_system.RenameSkin( _key, index, entry.Text );
-				ShowSkins();
-			};
-			entry.AddEventListener( "onsubmit", done );
-			entry.AddEventListener( "onblur", done );
-			entry.Focus();
-			return;
-		}
-
-		row.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "row-text" );
-		if ( on ) row.AddChild( new Sandbox.UI.Label( "In use" ) ).AddClass( "row-value" );
-		System.Action use = () =>
-		{
-			_system.UseSkin( _key, index );
-			Rebuild();
-		};
-		row.AddEventListener( "onclick", use );
-		if ( index < 0 ) return;
-
-		System.Action rename = () =>
-		{
-			_renaming = index;
-			ShowSkins();
-		};
-		row.AddEventListener( "ondoubleclick", rename );
-		System.Action menu = () => SkinMenu( index );
-		row.AddEventListener( "onrightclick", menu );
-		var more = row.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) );
-		more.AddClass( "row-more" );
-		_skinRows.Add( row );
-		_skinNames.Add( name );
-	}
-
 	void NewSkin()
 	{
 		var index = _system.CreateSkin( _key, "Skin " + (_system.SkinCount( _key ) + 1) );
@@ -489,7 +594,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action rename = () =>
 		{
 			_renaming = index;
-			ShowSkins();
+			ShowGrid();
+		};
+		System.Action edit = () =>
+		{
+			_system.UseSkin( key, index );
+			SetTab( "edit" );
+			Rebuild();
 		};
 		System.Action duplicate = () =>
 		{
@@ -517,7 +628,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			Rebuild();
 		};
 		menu.Add( "check", "Use", "Click", true, "", use );
-		menu.Add( "restore", "Use original", "", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
+		menu.Add( "colour", "Edit", "", true, "", edit );
+		menu.Add( "restore", "Switch to original", "", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
 		menu.Add( "edit", "Rename", "Double-click", true, "", rename );
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		menu.Add( "copy", "Copy paint", "", true, "", copyPaint );
@@ -543,7 +655,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			PicassoWeaponOriginal.Use( _system, key, this );
 			Rebuild();
 		};
-		menu.Add( "restore", "Use original", "Click", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
+		menu.Add( "restore", "Switch to original", "Click", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
 	}
 
 	// Deletes a skin at once, with an Undo that puts it back where it was
@@ -613,14 +725,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	void BuildPart()
 	{
 		_frame.Title = _part;
-		Hint( _body, "Painted over the whole " + (Cosmetic ? "item" : "weapon") + ": what you leave unset follows it." );
 		var paint = _look.Part( _part );
 		if ( paint is null )
 		{
 			Hint( _body, "This skin paints " + PicassoItemLook.MaxParts + " parts already." );
 			return;
 		}
-		_editor = _body.AddChild( new PicassoWeaponPaintEditor( paint, _system.FinishNames(), _system.PatternNames(), _system.MotionNames() ) );
+		_editor = _body.AddChild( new PicassoWeaponPaintEditor( paint, _system.FinishNames(), _system.PatternNames(), _system.MotionNames(), null ) );
 		Hook( _editor, _part );
 		System.Action reset = () =>
 		{
@@ -682,7 +793,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	void ShowEffects()
 	{
-		var section = _effectsSection;
+		var section = _advancedSection;
 		var skin = _system.ActiveSkin( _key );
 		var library = _system.LibraryEffects();
 		if ( library.Count == 0 )
@@ -721,7 +832,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	void ShowFinishes()
 	{
-		var section = _finishesSection;
+		var section = _advancedSection;
 		if ( _system.FinishCount == 0 ) Hint( section.Content, "None yet: make a finish of your own (like gold), use it on any part, publish it." );
 		for ( int i = 0; i < _system.FinishCount; i++ )
 		{
@@ -803,7 +914,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			return;
 		}
 		_frame.Title = finish.Name;
-		Hint( _body, "Your finish: every skin naming it, on any item, shows each change at once." );
 		var editor = _body.AddChild( new PicassoWeaponFinishEditor( _system, _finishPick ) );
 		System.Action renamed = () => _frame.Title = _system.FinishName( _finishPick );
 		editor.Renamed = renamed;
@@ -884,7 +994,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( skin < 0 )
 		{
 			_frame.Title = "Code";
-			Empty( "code", "As made has no code", "Use or make a skin first: its code shows here." );
+			Empty( "code", "The original has no code", "Use or make a skin first: its code shows here." );
 			return;
 		}
 		_frame.Title = _system.SkinName( _key, skin );
@@ -930,7 +1040,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		menu.Add( "reset", "Reset", "Double-click", row.IsChanged, "It is at its default", reset );
 	}
 
-	// The look edited, written as the skin's code; a first change on "As made" starts a new skin
+	// The look edited, written as the skin's code; a first change on the original starts a new skin
 	void Commit()
 	{
 		var skin = EnsureSkin();
@@ -939,7 +1049,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _view == "main" && _partsBox is not null ) ShowParts();
 	}
 
-	// The skin in use, made (and used) when the item is as made; -1 when it has no room
+	// The skin in use, made (and used) when the original is in use; -1 when it has no room
 	int EnsureSkin()
 	{
 		var skin = _system.ActiveSkin( _key );
@@ -951,7 +1061,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			return -1;
 		}
 		_system.UseSkin( _key, skin );
-		ShowSkins();
+		ShowGrid();
+		ShowHelp();
 		return skin;
 	}
 
@@ -992,14 +1103,22 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_editor?.Filter( _query );
 			return;
 		}
-		ShowStrip();
-		ShowSkins();
+		ShowGrid();
 		for ( int i = 0; i < _listRows.Count; i++ ) _listRows[i].SetClass( "hidden", _query != "" && !_listNames[i].ToLowerInvariant().Contains( _query ) );
+		var finishShown = false;
+		for ( int i = 0; i < _system.FinishCount; i++ )
+			if ( _query == "" || _system.FinishName( i ).ToLowerInvariant().Contains( _query ) ) finishShown = true;
 		_editor?.Filter( _query );
+		if ( _advancedSection is not null )
+		{
+			_advancedSection.Filter( _query );
+			// Its finish rows aren't property rows: one that matches keeps the section showing
+			if ( finishShown ) _advancedSection.SetClass( "hidden", false );
+		}
 		if ( _query != "" )
 		{
 			_partsSection?.SetOpen( true );
-			_finishesSection?.SetOpen( true );
+			_advancedSection?.SetOpen( true );
 		}
 	}
 
@@ -1057,7 +1176,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		{
 			// Skins changed elsewhere (the 3D menu, the workshop, the code): show them again
 			_changesShown = _system.Changes;
-			ShowSkins();
+			ShowGrid();
 		}
 
 		if ( _view == "main" && _partsShown == 0 && _system.PartsReady( _key ) && _system.PartCount( _key ) > 0 ) ShowParts();

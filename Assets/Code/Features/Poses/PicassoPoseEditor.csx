@@ -1,47 +1,54 @@
 /// <summary>
-/// The pose editor in the world, on your character (the Poses page's Edit pose): a small ring on every joint you can
-/// turn and a diamond on each hand and foot (gold when pinned). A left click on a ring picks that joint and shows the
-/// Dresser's turning gizmo on it (rings about the character's forward, left and up, and a white ring about the view;
-/// R turns with the mouse, X/Y/Z keep it to an axis); dragging a hand or foot diamond moves it with the full-body IK
-/// (pinned ends stay put); Look at mode aims the head at the point you click on the character's front. Ctrl snaps,
-/// Shift is finer. Every change is one undo step (Ctrl+Z / Ctrl+Y) and shows at once on your character.
+/// The pose editor in the world, on your character (the Poses page's Edit pose): a dot on every joint you can bend, and
+/// a larger dot on each hand and foot (gold when pinned). Drag a joint's dot and the bone above it turns about its own
+/// joint so the dot follows the mouse (the elbow's dot swings the upper arm from the shoulder; the dot over the head
+/// nods the head; the pelvis's moves the whole body); a faint line shows which bone moves. Drag a hand or foot and the
+/// body bends to reach it (full-body IK; pinned ends stay put); click one to pin it. Look at mode aims the head at the
+/// point you click. Every change is one undo step (Ctrl+Z / Ctrl+Y), Escape gives up a drag, and it shows at once on
+/// your character (on the body a worn model follows, see <see cref="PicassoPoseSystem.Driven"/>).
 /// </summary>
 public sealed class PicassoPoseEditor
 {
 	const float ClickPixels = 5f;
-	const float JointPixels = 10f;
-	// The joints offered as rings (citizen names; other rigs through their roles)
+	const float JointPixels = 12f;
+	// The joints with a dot (citizen names; other rigs through their roles). Hips and the lowest spine bone have none:
+	// what turns them (the pelvis) would swing the whole body. Hands and feet are IK ends where the rig has IK.
 	string[] Joints = new string[]
 	{
-		"pelvis", "spine_0", "spine_1", "spine_2", "neck_0", "head",
-		"clavicle_L", "arm_upper_L", "arm_lower_L", "hand_L", "clavicle_R", "arm_upper_R", "arm_lower_R", "hand_R",
-		"leg_upper_L", "leg_lower_L", "ankle_L", "ball_L", "leg_upper_R", "leg_lower_R", "ankle_R", "ball_R",
+		"pelvis", "spine_1", "spine_2", "neck_0", "head",
+		"arm_upper_L", "arm_lower_L", "hand_L", "arm_upper_R", "arm_lower_R", "hand_R",
+		"leg_lower_L", "ankle_L", "ball_L", "leg_lower_R", "ankle_R", "ball_R",
 	};
+	// The dot over the head (it nods the head itself), told apart from bone indices
+	const int HeadTip = 100000;
+	// How far over the head bone its dot sits, along the neck (inches)
+	const float HeadTipReach = 7f;
 
 	Scene _scene;
 	PicassoPoseSystem _poses;
 	PicassoPoseEditing _editing;
 	PicassoPoseBody _rig;
 	SkinnedModelRenderer _body;
-	PicassoTransformGizmo _gizmo = new PicassoTransformGizmo();
-	PicassoGizmoFrame _frame = new PicassoGizmoFrame();
 	PicassoLines _lines = new PicassoLines( "Picasso pose gizmo", PicassoLines.StudioTag );
-	PicassoGizmoOperation _operation;
 	PicassoUndoHistory _history = new PicassoUndoHistory();
 	List<int> _jointBones = new List<int>();
 	List<PicassoPoseMorph> _face = new List<PicassoPoseMorph>();
-	int _hovered;
-	// The joint under the mouse when nothing is grabbed, -1 for none; an IK end is -2 - end
+	// The dot under the mouse when nothing is dragged: a bone index (or HeadTip), -2 - end for a hand or foot, -1 none
 	int _hoveredJoint = -1;
 	int _dragEnd = -1;
 	Vector3 _dragFrom;
+	// A joint's dot being dragged (a bone index or HeadTip; -1 none), the bone it turns (-1: the pelvis, moved), and
+	// where the dot started (model space)
+	int _dragJoint = -1;
+	int _dragPivot = -1;
+	Vector3 _dotFrom;
 	bool _picking;
 	Vector2 _pressedAt;
 	string _before = "";
-	Color _ring = new Color( 0.97f, 0.92f, 0.83f, 0.85f );
+	Color _dot = new Color( 0.97f, 0.95f, 0.9f, 0.9f );
+	Color _edge = new Color( 0f, 0f, 0f, 0.55f );
 	Color _gold = new Color( 0.98f, 0.69f, 0.01f );
-	Color _blue = new Color( 0.16f, 0.37f, 0.77f );
-
+	Color _blue = new Color( 0.2f, 0.45f, 0.95f );
 	public PicassoPoseEditor( Scene scene, PicassoPoseSystem poses )
 	{
 		_scene = scene;
@@ -56,7 +63,7 @@ public sealed class PicassoPoseEditor
 	{
 		get
 		{
-			var body = _poses.Body;
+			var body = PicassoPoseSystem.Driven( _poses.Body );
 			if ( body is null || !body.IsValid() || body.Model is null ) return "Your character isn't here yet.";
 			var rig = _poses.RigOf( body.Model );
 			if ( rig is null || !rig.TakesPoses ) return "This model's bones can't be posed.";
@@ -74,7 +81,7 @@ public sealed class PicassoPoseEditor
 	public string Status { get; private set; } = "";
 
 	/// <summary>Whether an operation is under way (the page's right click is then cancel).</summary>
-	public bool Busy => _operation is not null || _dragEnd >= 0;
+	public bool Busy => _dragJoint >= 0 || _dragEnd >= 0;
 
 	/// <summary>Bumped on every change (the panel redraws its labels).</summary>
 	public int Version { get; private set; }
@@ -102,7 +109,7 @@ public sealed class PicassoPoseEditor
 	public bool Open( PicassoPoseFile start )
 	{
 		if ( WhyNot != "" ) return false;
-		_body = _poses.Body;
+		_body = PicassoPoseSystem.Driven( _poses.Body );
 		_rig = _poses.RigOf( _body.Model );
 		_editing = new PicassoPoseEditing( _rig.Skeleton, _rig.BoneForRole );
 		_jointBones.Clear();
@@ -110,7 +117,8 @@ public sealed class PicassoPoseEditor
 		{
 			var mapped = _rig.BoneForRole.Invoke( joint );
 			var at = mapped == "" ? -1 : _rig.Skeleton.IndexOf( mapped );
-			if ( at >= 0 && !_jointBones.Contains( at ) ) _jointBones.Add( at );
+			if ( at < 0 || _jointBones.Contains( at ) || IsEnd( at ) ) continue;
+			_jointBones.Add( at );
 		}
 		_face.Clear();
 		if ( start is not null )
@@ -138,7 +146,8 @@ public sealed class PicassoPoseEditor
 	/// <summary>Stops editing: the gizmo goes; the pose stays held as it is until you leave or change it.</summary>
 	public void Close()
 	{
-		if ( _operation is not null ) Cancel();
+		_dragJoint = -1;
+		_dragEnd = -1;
 		_editing = null;
 		_body = null;
 		Picked = -1;
@@ -273,25 +282,16 @@ public sealed class PicassoPoseEditor
 	{
 		if ( _editing is null ) return;
 		var camera = _scene.Camera;
-		if ( _body is null || !_body.IsValid() || _body != _poses.Body || camera is null || !camera.IsValid() )
+		if ( _body is null || !_body.IsValid() || _body != PicassoPoseSystem.Driven( _poses.Body ) || camera is null || !camera.IsValid() )
 		{
 			// Your body changed under the editor (a model switch): it can't go on
 			Close();
 			return;
 		}
 		var mouse = Mouse.Position;
-		if ( _operation is not null )
-		{
-			var pose = _gizmo.Apply( _operation, _frame, camera, mouse, Input.Keyboard.Down( "ctrl" ), Input.Keyboard.Down( "shift" ) );
-			ApplyTurn( pose );
-			Status = _gizmo.Describe( _operation, pose );
-		}
+		if ( _dragJoint >= 0 ) DragJoint( camera, mouse );
 		else if ( _dragEnd >= 0 ) DragEnd( camera, mouse );
-		else
-		{
-			_hovered = Picked >= 0 && FramePicked() ? _gizmo.HandleAt( _frame, camera, mouse ) : PicassoTransformGizmo.None;
-			_hoveredJoint = _hovered == PicassoTransformGizmo.None ? JointAt( camera, mouse ) : -1;
-		}
+		else _hoveredJoint = JointAt( camera, mouse );
 		Draw( camera );
 	}
 
@@ -299,24 +299,30 @@ public sealed class PicassoPoseEditor
 	public void Pressed( string button )
 	{
 		if ( _editing is null ) return;
-		if ( _operation is not null )
+		// Another button during a drag gives it up
+		if ( _dragJoint >= 0 || _dragEnd >= 0 )
 		{
-			if ( button == "left" ) Confirm();
-			else Cancel();
+			if ( button != "left" ) CancelDrag();
 			return;
 		}
 		if ( button != "left" ) return;
-		if ( _hovered != PicassoTransformGizmo.None && FramePicked() )
-		{
-			Begin( _gizmo.Grab( _hovered, Mouse.Position, new PicassoGizmoPose() ) );
-			return;
-		}
 		if ( _hoveredJoint <= -2 && _editing.HasIk )
 		{
 			_dragEnd = -2 - _hoveredJoint;
 			_dragFrom = _editing.Positions[_editing.EndBone( _dragEnd )];
 			_before = Snapshot();
 			_pressedAt = Mouse.Position;
+			return;
+		}
+		if ( _hoveredJoint >= 0 && !LookMode )
+		{
+			_dragJoint = _hoveredJoint;
+			_dragPivot = PivotOf( _dragJoint );
+			_dotFrom = DotAt( _dragJoint );
+			_before = Snapshot();
+			_pressedAt = Mouse.Position;
+			Picked = _dragJoint == HeadTip ? _editing.Head : _dragJoint;
+			Version++;
 			return;
 		}
 		_picking = true;
@@ -327,13 +333,26 @@ public sealed class PicassoPoseEditor
 	public void Released( string button )
 	{
 		if ( _editing is null || button != "left" ) return;
-		if ( _operation is not null && _operation.FromHandle ) Confirm();
+		if ( _dragJoint >= 0 )
+		{
+			var joint = _dragJoint;
+			_dragJoint = -1;
+			Status = "";
+			// A click without a drag changes nothing
+			if ( (Mouse.Position - _pressedAt).Length <= ClickPixels )
+			{
+				Restore( _before );
+				return;
+			}
+			Record( "Bend " + DotName( joint ), _before );
+			return;
+		}
 		if ( _dragEnd >= 0 )
 		{
 			var end = _dragEnd;
 			_dragEnd = -1;
 			Status = "";
-			// A click on a diamond without a drag pins or unpins it
+			// A click on a hand or foot without a drag pins or unpins it
 			if ( (Mouse.Position - _pressedAt).Length <= ClickPixels )
 			{
 				_editing.Restore( _before.Substring( 0, _before.IndexOf( '\n' ) ) );
@@ -352,44 +371,20 @@ public sealed class PicassoPoseEditor
 			LookAtMouse();
 			return;
 		}
-		Picked = _hoveredJoint >= 0 ? _hoveredJoint : -1;
+		Picked = -1;
 		Version++;
 	}
 
-	/// <summary>A key over the menu; true when used (R turns the picked joint, X/Y/Z an axis, Escape cancels).</summary>
+	/// <summary>A key over the menu; true when used (Ctrl+Z / Ctrl+Y, M mirrors, Escape gives up a drag or the pick).</summary>
 	public bool Key( PicassoKey key )
 	{
 		if ( _editing is null ) return false;
 		var name = key.Button;
 		if ( key.Ctrl && name == "z" ) return Undo() || true;
 		if ( key.Ctrl && name == "y" ) return Redo() || true;
-		if ( _operation is not null )
+		if ( name == "escape" && (_dragJoint >= 0 || _dragEnd >= 0) )
 		{
-			if ( name == "escape" )
-			{
-				Cancel();
-				return true;
-			}
-			if ( name == "enter" || name == "space" )
-			{
-				Confirm();
-				return true;
-			}
-			if ( name == "x" || name == "y" || name == "z" )
-			{
-				var axis = name == "x" ? 0 : name == "y" ? 1 : 2;
-				_operation.Axis = _operation.Axis == axis ? -1 : axis;
-				return true;
-			}
-			return _gizmo.Type( _operation, name );
-		}
-		if ( name == "r" && Picked >= 0 && FramePicked() )
-		{
-			var operation = new PicassoGizmoOperation();
-			operation.Kind = PicassoTransformGizmo.Rotate;
-			operation.StartMouse = Mouse.Position;
-			operation.Start = new PicassoGizmoPose();
-			Begin( operation );
+			CancelDrag();
 			return true;
 		}
 		if ( name == "m" && !key.Ctrl )
@@ -466,46 +461,73 @@ public sealed class PicassoPoseEditor
 		_editing.Set( turns, given, move );
 	}
 
-	void Begin( PicassoGizmoOperation operation )
+	// A drag given up: the pose as it was before it
+	void CancelDrag()
 	{
-		_operation = operation;
-		_before = Snapshot();
-		_hovered = PicassoTransformGizmo.None;
-	}
-
-	void Confirm()
-	{
-		var camera = _scene.Camera;
-		if ( camera is not null && FramePicked() ) ApplyTurn( _gizmo.Apply( _operation, _frame, camera, Mouse.Position, Input.Keyboard.Down( "ctrl" ), Input.Keyboard.Down( "shift" ) ) );
-		_operation = null;
-		Status = "";
-		Record( "Turn " + BoneName( Picked ), _before );
-	}
-
-	void Cancel()
-	{
-		_operation = null;
+		_dragJoint = -1;
+		_dragEnd = -1;
 		Status = "";
 		Restore( _before );
 	}
 
-	// The gizmo's turn, from the operation's start, onto the picked joint (axes are the character's)
-	void ApplyTurn( PicassoGizmoPose pose )
+	// Whether bone is a hand's or foot's IK end (it has its own dot)
+	bool IsEnd( int bone )
 	{
-		var cut = _before.IndexOf( '\n' );
-		_editing.Restore( _before.Substring( 0, cut ) );
-		_editing.TurnBone( Picked, pose.Turn );
-		_poses.Mine.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
+		if ( !_editing.HasIk ) return false;
+		for ( int end = 0; end < PicassoPoseEditing.EndCount; end++ )
+			if ( _editing.EndBone( end ) == bone ) return true;
+		return false;
 	}
 
-	bool FramePicked()
+	// Where a joint's dot is (model space): the bone's joint, or over the head along the neck for HeadTip
+	Vector3 DotAt( int dot )
 	{
-		if ( Picked < 0 || _body is null ) return false;
+		if ( dot != HeadTip ) return _editing.Positions[dot];
+		var head = _editing.Head;
+		var neck = _editing.Skeleton.Parents[head];
+		var up = neck >= 0 ? (_editing.Positions[head] - _editing.Positions[neck]).Normal : Vector3.Up;
+		return _editing.Positions[head] + up * HeadTipReach;
+	}
+
+	// The bone a dot's drag turns: the bone above its joint (the head itself for HeadTip); -1 for the root, moved
+	int PivotOf( int dot )
+	{
+		if ( dot == HeadTip ) return _editing.Head;
+		return dot == _editing.RootBone ? -1 : _editing.Skeleton.Parents[dot];
+	}
+
+	string DotName( int dot ) => dot == HeadTip ? "head" : BoneName( dot );
+
+	// A joint's dot follows the mouse in the plane facing the camera through where it started: the bone above it turns
+	// about its own joint towards the mouse, the pelvis moves the body
+	void DragJoint( CameraComponent camera, Vector2 mouse )
+	{
 		var world = _body.WorldTransform;
-		_frame.Pivot = world.PointToWorld( _editing.Positions[Picked] );
-		_frame.Axes = world.Rotation;
-		_frame.Scale = _body.WorldScale.x;
-		return true;
+		var from = world.PointToWorld( _dotFrom );
+		var ray = camera.ScreenPixelToRay( mouse );
+		var normal = camera.WorldRotation.Forward;
+		var denominator = Vector3.Dot( ray.Forward, normal );
+		if ( MathF.Abs( denominator ) < 0.0001f ) return;
+		var distance = Vector3.Dot( from - ray.Position, normal ) / denominator;
+		if ( distance <= 0f ) return;
+		var target = world.PointToLocal( ray.Position + ray.Forward * distance );
+		var cut = _before.IndexOf( '\n' );
+		_editing.Restore( _before.Substring( 0, cut ) );
+		if ( _dragPivot < 0 ) _editing.MoveRoot( target - _dotFrom );
+		else
+		{
+			var pivot = _editing.Positions[_dragPivot];
+			var was = _dotFrom - pivot;
+			var now = target - pivot;
+			var axis = Vector3.Cross( was, now );
+			if ( was.Length > 0.01f && now.Length > 0.01f && axis.Length > 0.0001f )
+			{
+				var degrees = MathF.Acos( Math.Clamp( Vector3.Dot( was.Normal, now.Normal ), -1f, 1f ) ) * 180f / MathF.PI;
+				_editing.TurnBone( _dragPivot, Rotation.FromAxis( axis.Normal, degrees ) );
+			}
+		}
+		_poses.Mine.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
+		Status = (_dragPivot < 0 ? "Move the body" : "Bend " + DotName( _dragJoint )) + ": let go to keep it, Escape to give up";
 	}
 
 	// An IK end follows the mouse in the plane facing the camera through where it started
@@ -543,20 +565,18 @@ public sealed class PicassoPoseEditor
 		Step( "Look at", () => _editing.LookAt( target ) );
 	}
 
-	// The joint ring or IK diamond nearest the mouse within reach: a bone index, -2 - end for a diamond, -1 for none
+	// The dot nearest the mouse within reach: a bone index (or HeadTip), -2 - end for a hand or foot, -1 for none
 	int JointAt( CameraComponent camera, Vector2 mouse )
 	{
 		var world = _body.WorldTransform;
 		var best = -1;
 		var bestPixels = JointPixels;
 		if ( _editing.HasIk )
-			for ( int end = 0; end < 4; end++ )
+			for ( int end = 0; end < PicassoPoseEditing.EndCount; end++ )
 			{
 				var bone = _editing.EndBone( end );
 				if ( bone < 0 ) continue;
-				var at = world.PointToWorld( _editing.Positions[bone] );
-				if ( Vector3.Dot( camera.WorldRotation.Forward, at - camera.WorldPosition ) <= 0f ) continue;
-				var pixels = (camera.PointToScreenPixels( at ) - mouse).Length - 4f;
+				var pixels = Pixels( camera, world.PointToWorld( _editing.Positions[bone] ), mouse ) - 4f;
 				if ( pixels < bestPixels )
 				{
 					bestPixels = pixels;
@@ -565,16 +585,26 @@ public sealed class PicassoPoseEditor
 			}
 		foreach ( var bone in _jointBones )
 		{
-			var at = world.PointToWorld( _editing.Positions[bone] );
-			if ( Vector3.Dot( camera.WorldRotation.Forward, at - camera.WorldPosition ) <= 0f ) continue;
-			var pixels = (camera.PointToScreenPixels( at ) - mouse).Length;
+			var pixels = Pixels( camera, world.PointToWorld( _editing.Positions[bone] ), mouse );
 			if ( pixels < bestPixels )
 			{
 				bestPixels = pixels;
 				best = bone;
 			}
 		}
+		if ( _editing.Head >= 0 )
+		{
+			var pixels = Pixels( camera, world.PointToWorld( DotAt( HeadTip ) ), mouse );
+			if ( pixels < bestPixels ) best = HeadTip;
+		}
 		return best;
+	}
+
+	// How far a point is from the mouse on screen (pixels); far away when it is behind the camera
+	static float Pixels( CameraComponent camera, Vector3 at, Vector2 mouse )
+	{
+		if ( Vector3.Dot( camera.WorldRotation.Forward, at - camera.WorldPosition ) <= 0f ) return 100000f;
+		return (camera.PointToScreenPixels( at ) - mouse).Length;
 	}
 
 	void Draw( CameraComponent camera )
@@ -582,26 +612,46 @@ public sealed class PicassoPoseEditor
 		var world = _body.WorldTransform;
 		_lines.Begin();
 		var facing = camera.WorldRotation.Forward;
+		// The bone the hovered or dragged dot turns: a faint line from its joint to the dot
+		var shown = _dragJoint >= 0 ? _dragJoint : _hoveredJoint;
+		if ( shown >= 0 )
+		{
+			var pivot = PivotOf( shown );
+			if ( pivot >= 0 )
+			{
+				var a = world.PointToWorld( _editing.Positions[pivot] );
+				var b = world.PointToWorld( DotAt( shown ) );
+				_lines.Line( a, b, new Color( 1f, 1f, 1f, 0.5f ), (b - camera.WorldPosition).Length * 0.0015f );
+			}
+		}
 		foreach ( var bone in _jointBones )
 		{
-			var at = world.PointToWorld( _editing.Positions[bone] );
-			var size = (at - camera.WorldPosition).Length * 0.012f;
-			var colour = bone == Picked ? _gold : bone == _hoveredJoint ? new Color( 1f, 1f, 1f ) : _ring;
-			_lines.Ring( at, facing, size, colour, size * 0.25f, 16 );
+			var colour = bone == _dragJoint || bone == Picked ? _gold : bone == _hoveredJoint ? new Color( 1f, 1f, 1f ) : _dot;
+			Dot( camera, world.PointToWorld( _editing.Positions[bone] ), facing, 0.006f, colour );
+		}
+		if ( _editing.Head >= 0 )
+		{
+			var colour = _dragJoint == HeadTip ? _gold : _hoveredJoint == HeadTip ? new Color( 1f, 1f, 1f ) : _dot;
+			Dot( camera, world.PointToWorld( DotAt( HeadTip ) ), facing, 0.006f, colour );
 		}
 		if ( _editing.HasIk )
-			for ( int end = 0; end < 4; end++ )
+			for ( int end = 0; end < PicassoPoseEditing.EndCount; end++ )
 			{
 				var bone = _editing.EndBone( end );
 				if ( bone < 0 ) continue;
-				var at = world.PointToWorld( _editing.Positions[bone] );
-				var size = (at - camera.WorldPosition).Length * 0.02f;
 				var colour = _editing.IsPinned( end ) ? _gold : _hoveredJoint == -2 - end || _dragEnd == end ? new Color( 1f, 1f, 1f ) : _blue;
-				// A diamond: a four-segment ring
-				_lines.Ring( at, facing, size, colour, size * 0.22f, 4 );
+				Dot( camera, world.PointToWorld( _editing.Positions[bone] ), facing, 0.009f, colour );
 			}
-		if ( Picked >= 0 && FramePicked() ) _gizmo.Draw( _lines, _frame, camera, _hovered, _operation );
 		_lines.End();
+	}
+
+	// A filled dot facing the camera, its size a share of its distance (so it looks the same at any zoom), on a dark
+	// edge so it shows over light clothing
+	void Dot( CameraComponent camera, Vector3 at, Vector3 facing, float share, Color colour )
+	{
+		var size = (at - camera.WorldPosition).Length * share;
+		_lines.Ring( at, facing, size * 1.1f, _edge, size * 0.35f, 16 );
+		_lines.Ring( at, facing, size * 0.5f, colour, size, 16 );
 	}
 
 	string BoneName( int bone ) => bone < 0 ? "" : PicassoPoseNames.Joint( _rig.RoleOf.Invoke( _editing.Skeleton.Names[bone] ), _editing.Skeleton.Names[bone] );

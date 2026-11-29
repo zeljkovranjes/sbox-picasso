@@ -10,6 +10,12 @@ public sealed class PicassoCosmetic
 	public string Item { get; set; } = "";
 
 	/// <summary>
+	/// The Workshop package that brings <see cref="Item"/> ("org.name"), "" for stock clothing and avatar items: whoever
+	/// shows it (you next time, other players) mounts it first, as its clothing isn't on disk until then.
+	/// </summary>
+	public string Package { get; set; } = "";
+
+	/// <summary>
 	/// Whether it is one of your s&box avatar's own items (the game dresses you in them before Picasso), adopted so it
 	/// is edited like the rest: taking it off notes it in <see cref="PicassoCosmetics.Removed"/> (see
 	/// <see cref="PicassoAvatarClothes"/>). Avatar items don't count against the cap.

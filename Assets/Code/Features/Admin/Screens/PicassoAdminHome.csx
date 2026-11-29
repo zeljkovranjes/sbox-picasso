@@ -1,9 +1,9 @@
 /// <summary>
-/// Overview, the Server window's landing, in two columns.
-/// - The host: on the left players here and reports waiting (each opens its tab), quick switches for the main rules
-///   and the effects budget; on the right what you see.
-/// - Everyone else: on the left what the host holds back from you here, and why (so you know why others don't see
-///   something of yours); on the right what you see.
+/// Overview, the host's landing in the Server window, one column:
+/// - The host: players here and reports waiting (each opens its tab), then "Quick switches (all in Rules)": the main
+///   rules and the effects budget, each switch's words in its tooltip.
+/// - Everyone else: what the host holds back from you here, and why (so you know why others don't see something of
+///   yours). What you see on your own screen is its own tab (<see cref="PicassoAdminMine"/>).
 /// </summary>
 public sealed class PicassoAdminHome : PicassoAdminScreen
 {
@@ -11,14 +11,11 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 	Sandbox.UI.Label _players;
 	Sandbox.UI.Label _reports;
 	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
-	Sandbox.UI.Panel _side;
-	Sandbox.UI.Panel _main;
 	// Parallel lists: iterating a Dictionary whose values are script objects is unavailable to scripts
 	List<string> _switchKeys = new List<string>();
 	List<PicassoAdminSwitch> _switches = new List<PicassoAdminSwitch>();
 	PicassoAdminSegments _budget;
 	Sandbox.UI.Panel _heldBack;
-	PicassoAdminSeeing _seeing;
 	float _countedAt = -100f;
 	PicassoAdminRows Kit;
 
@@ -30,25 +27,20 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-home" );
-		AddClass( "split" );
-		_side = AddChild<Sandbox.UI.Panel>( "server-side picasso-scroll" );
-		_main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
+		AddClass( "column" );
+		AddClass( "picasso-scroll" );
 		_host = Server.IsHost;
 		if ( _host ) BuildHost();
 		else BuildPlayer();
-
-		var seeing = Section( _main, "What you see", true );
-		_seeing = new PicassoAdminSeeing( Owner, seeing );
-		Kit.Note( _main, "Only on your screen, on every server." );
 	}
 
 	void BuildHost()
 	{
-		var stats = _side.AddChild<Sandbox.UI.Panel>( "admin-stats" );
-		_players = Stat( stats, "Players here", "players" );
-		_reports = Stat( stats, "Reports waiting", "workshop" );
+		var stats = AddChild<Sandbox.UI.Panel>( "admin-stats" );
+		_players = Stat( stats, "Players here", "players", "Open Players" );
+		_reports = Stat( stats, "Reports waiting", "reports", "Open Reports in History" );
 
-		var quick = Section( _side, "Quick switches", true );
+		var quick = Section( this, "Quick switches (all in Rules)", true );
 		Quick( quick, PicassoAdminCapability.Look );
 		Quick( quick, PicassoAdminCapability.Cosmetics );
 		Quick( quick, PicassoAdminCapability.Paint );
@@ -65,24 +57,24 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 		_budget.Add( PicassoAdminBudget.Custom, "Custom", "Set the numbers in Rules" );
 		System.Action<string> level = value => Server.Edits.SetBudget( value );
 		_budget.Changed = level;
-		Kit.Note( _side, "Everything else is in Rules, one player's controls in Players. Your own look always shows, and nothing here changes a player's own saves." );
+		PicassoAdminHelp.Add( this, "Your own look always shows.", "Everything else is in Rules, one player's controls in Players. Your own look always shows, and nothing here changes a player's own saves." );
 	}
 
 	void BuildPlayer()
 	{
-		var held = Section( _side, "Held back from you here", true );
+		var held = Section( this, "Held back from you here", true );
 		var row = held.Add( new PicassoPropertyRow( "By the host", "held" ) );
 		row.AddClass( "wide-row" );
 		_heldBack = row.AddChild<Sandbox.UI.Panel>( "admin-list" );
 	}
 
-	Sandbox.UI.Label Stat( Sandbox.UI.Panel stats, string title, string tab )
+	Sandbox.UI.Label Stat( Sandbox.UI.Panel stats, string title, string tab, string tip )
 	{
 		var tile = stats.AddChild<Sandbox.UI.Panel>( "admin-stat" );
 		var number = tile.AddChild( new Sandbox.UI.Label( "0" ) );
 		number.AddClass( "stat-number" );
 		tile.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "stat-title" );
-		tile.Tooltip = "Open " + title.ToLowerInvariant();
+		tile.Tooltip = tip;
 		System.Action open = () => Owner.Open( tab );
 		tile.AddEventListener( "onclick", open );
 		return number;
@@ -95,17 +87,18 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 		return section;
 	}
 
+	// A switch with its words in the tooltip only, so the list stays short
 	void Quick( PicassoPropertySection section, string what )
 	{
 		System.Action<bool> changed = on => Server.Edits.SetOn( what, on );
 		_switchKeys.Add( what );
-		_switches.Add( Kit.SwitchRow( section, PicassoAdminCapability.Title( what ), PicassoAdminCapability.Hint( what ), true, changed ) );
+		var toggle = Kit.SwitchRow( section, PicassoAdminCapability.Title( what ), "", true, changed );
+		if ( toggle.Parent is not null ) toggle.Parent.Tooltip = PicassoAdminCapability.Hint( what );
+		_switches.Add( toggle );
 	}
 
 	// Reports are counted from the workshop now and then
 	public override bool Polls => _host;
-
-	public override bool Turn( int pages ) => _seeing.Turn( pages );
 
 	public override void Refresh()
 	{
@@ -125,7 +118,6 @@ public sealed class PicassoAdminHome : PicassoAdminScreen
 			_budget.Set( rules.Budget );
 		}
 		else ShowHeldBack();
-		_seeing.Refresh();
 	}
 
 	// Each capability the host holds back from you, with the reason

@@ -1,28 +1,39 @@
 /// <summary>
-/// The sections in a column on the left side of the screen, centred top to bottom, with the menu's own tools under
-/// them (code, theme, settings). Clicking a section (or its number key) picks it and opens its page; clicking the
-/// picked one again folds it away. Nothing is picked when the menu opens. A 1px indicator slides beside the picked
-/// section from wherever it was.
+/// The sections in a column on the left side of the screen, centred top to bottom, in four captioned groups in the
+/// order a player works (Character: choose a body, shape it, dress it, paint it, add effects; Gear; Play; Share), with
+/// the menu's own tools under them (code, theme, settings). Clicking a section (or its number key) picks it and opens
+/// its page; clicking the picked one again folds it away. Nothing is picked when the menu opens. A 1px indicator slides
+/// beside the picked section from wherever it was. Until the first section is ever picked, a help line above the rail
+/// says where to start (remembered as <c>menu/started</c>).
 /// </summary>
 public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 {
 	// The sections, top to bottom; each icon is Assets/ui/badges/<section>.svg
-	string[] _sections = new string[] { "paint", "dresser", "customize", "effects", "weapons", "viewmodel", "workshop", "server", "loadouts", "models", "poses" };
-	string[] _titles = new string[] { "Paint", "Dresser", "Customize", "Effects", "Weapons", "View model", "Workshop", "Server", "Loadouts", "Models", "Poses" };
+	string[] _sections = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "loadouts", "workshop", "server" };
+	string[] _titles = new string[] { "Models", "Customize", "Dresser", "Paint", "Effects", "Weapons", "View model", "Poses", "Loadouts", "Workshop", "Server" };
+
+	// The groups' captions and the index of each group's first section
+	string[] _groups = new string[] { "Character", "Gear", "Play", "Share" };
+	int[] _groupStarts = new int[] { 0, 5, 7, 9 };
 
 	// A section row's height in px, as in PicassoMenu.scss (.picasso-button); the indicator steps by it
 	const float RowHeight = 48f;
+	// A group caption's height in px, as in PicassoMenu.scss (.toolbar-group-caption); one stands above each group
+	const float CaptionHeight = 32f;
+
+	const string StartedKey = "menu/started";
 
 	List<PicassoMenuButton> _buttons = new List<PicassoMenuButton>();
 	Sandbox.UI.Panel _column;
 	Sandbox.UI.Panel _marker;
+	Sandbox.UI.Label _help;
 	System.Action<string> _picked;
 	int _pick = -1;
 
 	/// <summary>The menu's own tools under the sections (code, theme, settings).</summary>
 	public Sandbox.UI.Panel Tools { get; private set; }
 
-	/// <param name="picked">Told the picked section's name , or "" when none is.</param>
+	/// <param name="picked">Told the picked section's name, or "" when none is.</param>
 	public PicassoMenuToolbar( System.Action<string> picked )
 	{
 		_picked = picked;
@@ -30,13 +41,30 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 
 		_column = AddChild<Sandbox.UI.Panel>( "toolbar-sections" );
 		_marker = _column.AddChild<Sandbox.UI.Panel>( "toolbar-marker" );
-		for ( int i = 0; i < _sections.Length; i++ )
+		if ( !PicassoUiMemory.GetFlag( StartedKey, false ) )
 		{
-			var index = i;
-			var button = _column.AddChild( new PicassoMenuButton( _sections[i], _titles[i], KeyOf( i ) ) );
-			System.Action click = () => Pick( index == _pick ? -1 : index );
-			button.AddEventListener( "onclick", click );
-			_buttons.Add( button );
+			_help = _column.AddChild( new Sandbox.UI.Label( "Pick a section, or click your character" ) );
+			_help.AddClass( "toolbar-help" );
+		}
+
+		for ( int g = 0; g < _groups.Length; g++ )
+		{
+			var group = _column.AddChild<Sandbox.UI.Panel>( "toolbar-group" );
+			var caption = group.AddChild<Sandbox.UI.Panel>( "toolbar-group-caption" );
+			caption.AddChild( new Sandbox.UI.Label( _groups[g] ) ).AddClass( "toolbar-group-name" );
+			caption.AddChild<Sandbox.UI.Panel>( "toolbar-group-line" );
+
+			var end = g + 1 < _groups.Length ? _groupStarts[g + 1] : _sections.Length;
+			for ( int i = _groupStarts[g]; i < end; i++ )
+			{
+				var index = i;
+				var button = group.AddChild( new PicassoMenuButton( _sections[i], _titles[i], KeyOf( i ) ) );
+				// Past the tenth there is no number key: say where else to find it
+				if ( KeyOf( i ) == "" ) button.Tooltip = _titles[i] + " (no number key, Ctrl+K finds it)";
+				System.Action click = () => Pick( index == _pick ? -1 : index );
+				button.AddEventListener( "onclick", click );
+				_buttons.Add( button );
+			}
 		}
 		Tools = AddChild<Sandbox.UI.Panel>( "toolbar-tools" );
 	}
@@ -52,6 +80,12 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 
 	/// <summary>How many sections there are (number keys 1 to this).</summary>
 	public int Count => _sections.Length;
+
+	/// <summary>The name of the section at <paramref name="index"/>, in rail order.</summary>
+	public string SectionAt( int index ) => _sections[index];
+
+	/// <summary>The title of the section at <paramref name="index"/>, in rail order.</summary>
+	public string TitleAt( int index ) => _titles[index];
 
 	/// <summary>Folds the picked section away.</summary>
 	public void Unpick()
@@ -75,12 +109,27 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 		Pick( index == _pick ? -1 : index );
 	}
 
+	// The group holding the section at index
+	int GroupOf( int index )
+	{
+		var group = 0;
+		for ( int g = 1; g < _groupStarts.Length; g++ ) if ( index >= _groupStarts[g] ) group = g;
+		return group;
+	}
+
 	void Pick( int index )
 	{
 		_pick = index;
 		for ( int i = 0; i < _buttons.Count; i++ ) _buttons[i].SetClass( "selected", i == index );
 		_marker.SetClass( "shown", index >= 0 );
-		if ( index >= 0 ) _marker.Style.Top = Sandbox.UI.Length.Pixels( index * RowHeight );
+		if ( index >= 0 ) _marker.Style.Top = Sandbox.UI.Length.Pixels( index * RowHeight + (GroupOf( index ) + 1) * CaptionHeight );
+		// The first section ever picked: the player has found the way in, the help line goes for good
+		if ( index >= 0 && _help is not null )
+		{
+			PicassoUiMemory.SetFlag( StartedKey, true );
+			_help.Delete();
+			_help = null;
+		}
 		_picked( index < 0 ? "" : _sections[index] );
 	}
 }

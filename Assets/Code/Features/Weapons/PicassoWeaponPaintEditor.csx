@@ -1,8 +1,10 @@
 /// <summary>
 /// Edits one paint (a whole item's or a part's, see <see cref="PicassoItemPaint"/>): its colour and finish first (the
-/// basics); its pattern (second colour, scroll) and its motion (speed, bands, palette) in sections folded away until
-/// used. Every change goes straight into the paint and tells <see cref="Changed"/>, so it shows live; right-clicking a
-/// row asks the page for its menu (<see cref="RowMenu"/>); a gold dot marks values off their default.
+/// basics, in the editor itself); its pattern (second colour, scroll) and its motion (speed, bands, palette) in an
+/// Advanced section, flat under two sub-headings: the page's own (which it fills on after them) or, when given none,
+/// one of the editor's own, folded. Every change goes straight into the paint and tells <see cref="Changed"/>, so it
+/// shows live; right-clicking a row asks the page for its menu (<see cref="RowMenu"/>); a dot marks values off their
+/// default.
 /// </summary>
 public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 {
@@ -16,9 +18,10 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 	PicassoSlider _scroll;
 	PicassoSlider _speed;
 	PicassoSlider _bands;
-	// The basics' rows (the sections filter their own)
+	// The basics' rows (the Advanced section filters its own)
 	List<PicassoPropertyRow> _rows = new List<PicassoPropertyRow>();
-	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
+	// The Advanced section when the editor made it (the page filters one it passed in)
+	PicassoPropertySection _ownAdvanced;
 
 	List<string> _paletteNames = new List<string> { "Own", "Clan tags", "Fire", "Ice", "Neon", "Picasso" };
 	List<string> _paletteColours = new List<string> { "", "#ff3333 #00ff00 #ffff00 #0000ff #00ffff", "#ffdd00 #ff7a00 #e11103 #5a0a00", "#ffffff #a8e6ff #3fa9f5 #1d3fbf", "#39ff88 #ff2fd0 #2fe0ff #fff12f", "#fab103 #e11103 #295fc4 #f8ebd4" };
@@ -32,7 +35,8 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 	/// <summary>Called when a row is right-clicked (the page shows Copy, Paste, Reset).</summary>
 	public System.Action<PicassoPropertyRow> RowMenu { get; set; }
 
-	public PicassoWeaponPaintEditor( PicassoItemPaint paint, List<string> finishes, List<string> patterns, List<string> motions )
+	/// <param name="advanced">The section the pattern and motion rows go in; null makes the editor's own, folded.</param>
+	public PicassoWeaponPaintEditor( PicassoItemPaint paint, List<string> finishes, List<string> patterns, List<string> motions, PicassoPropertySection advanced )
 	{
 		_paint = paint;
 		AddClass( "picasso-weapon-paint" );
@@ -55,7 +59,13 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		};
 		_finish.Changed = finishChanged;
 
-		var patternSection = Section( "Pattern", paint.Pattern != "" );
+		if ( advanced is null )
+		{
+			_ownAdvanced = AddChild( new PicassoPropertySection( "Advanced", paint.Pattern != "" || paint.Motion != "" ) );
+			advanced = _ownAdvanced;
+		}
+		var patternSection = advanced;
+		Heading( patternSection, "Pattern" );
 		_pattern = Dropdown( patternSection, "Pattern", patterns, "Drawn over the finish in the second colour" );
 		System.Action<string> patternChanged = value =>
 		{
@@ -80,7 +90,8 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		};
 		_scroll.Changed = scrollChanged;
 
-		var motionSection = Section( "Motion", paint.Motion != "" );
+		var motionSection = advanced;
+		Heading( motionSection, "Motion" );
 		_motion = Dropdown( motionSection, "Motion", motions, "Colours running along it, in step for everyone" );
 		System.Action<string> motionChanged = value =>
 		{
@@ -144,7 +155,7 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 			row.SetClass( "hidden", !matches );
 			if ( matches ) shown++;
 		}
-		foreach ( var section in _sections ) shown += section.Filter( query );
+		if ( _ownAdvanced is not null ) shown += _ownAdvanced.Filter( query );
 		return shown;
 	}
 
@@ -157,11 +168,10 @@ public sealed class PicassoWeaponPaintEditor : Sandbox.UI.Panel
 		_palette.Close();
 	}
 
-	PicassoPropertySection Section( string title, bool open )
+	// A sub-heading inside the Advanced section (a label, not a section of its own)
+	static void Heading( PicassoPropertySection section, string title )
 	{
-		var section = AddChild( new PicassoPropertySection( title, open ) );
-		_sections.Add( section );
-		return section;
+		section.Content.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "section-subheading" );
 	}
 
 	PicassoPropertyRow Row( Sandbox.UI.Panel parent, string title, string kind, string hint )

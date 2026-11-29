@@ -105,7 +105,7 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 			{
 				var state = _main.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
 				state.AddChild( new Sandbox.UI.Label( "Pick a player" ) ).AddClass( "empty-title" );
-				state.AddChild( new Sandbox.UI.Label( "Their controls show here: set their character, turn off what they show or do, block what they wear. Right-click a player for the common actions." ) ).AddClass( "empty-text" );
+				state.AddChild( new Sandbox.UI.Label( "Their controls show here: set their character, turn off what they show or do, block what they wear." ) ).AddClass( "empty-text" );
 			}
 			else _detail = _main.AddChild( new PicassoAdminPlayerDetail( Owner, player, Owner.PlayerName ) );
 		}

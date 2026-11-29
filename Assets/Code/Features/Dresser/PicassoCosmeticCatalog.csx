@@ -79,6 +79,122 @@ public sealed class PicassoCosmeticCatalog
 		return item;
 	}
 
+	// Workshop items this session: package → clothing path, clothing path (lowercase) → package, and each package's
+	// fetch: "loading", "ready", or why it failed (script tasks give no results, so they are kept here)
+	Dictionary<string, string> _packagePaths = new Dictionary<string, string>();
+	Dictionary<string, string> _pathPackages = new Dictionary<string, string>();
+	Dictionary<string, string> _fetches = new Dictionary<string, string>();
+	// The largest clothing package fetched (MB), as the Models window's largest model
+	const float MostMegabytes = 200f;
+	public const string Loading = "loading";
+	public const string Ready = "ready";
+
+	/// <summary>
+	/// Starts fetching Workshop clothing package <paramref name="ident"/> ("org.name"), once a session: fetched,
+	/// mounted and its clothing loaded, it joins its shelf. <see cref="FetchState"/> says how it went.
+	/// </summary>
+	public void Fetch( string ident )
+	{
+		if ( !PicassoModelChoice.IsPackageIdent( ident ) ) return;
+		var key = ident.ToLowerInvariant();
+		if ( _fetches.ContainsKey( key ) ) return;
+		_fetches[key] = Loading;
+		// Kept in a local, as everywhere else in Picasso: a task discarded with "_ =" never ran here
+		var task = FetchAsync( key );
+	}
+
+	/// <summary>Where <paramref name="ident"/>'s fetch is: "" not asked, <see cref="Loading"/>, <see cref="Ready"/>, or why it failed.</summary>
+	public string FetchState( string ident )
+	{
+		var key = (ident ?? "").ToLowerInvariant();
+		return _fetches.ContainsKey( key ) ? _fetches[key] : "";
+	}
+
+	// The Models window's way: the package, checked to be clothing and not too big, mounted, its clothing loaded
+	async Task FetchAsync( string key )
+	{
+		var package = await Package.FetchAsync( key, false );
+		if ( package is null || package.TypeName != "clothing" )
+		{
+			_fetches[key] = "It isn't clothing on sbox.game";
+			return;
+		}
+		if ( package.FileSize > MostMegabytes )
+		{
+			_fetches[key] = "It is over " + (int)MostMegabytes + " MB";
+			return;
+		}
+		await package.MountAsync( false );
+		var path = package.PrimaryAsset ?? "";
+		if ( !path.ToLowerInvariant().EndsWith( ".clothing" ) )
+		{
+			_fetches[key] = "Its package has no clothing";
+			return;
+		}
+		_packagePaths[key] = path;
+		_pathPackages[path.ToLowerInvariant()] = key;
+		_missing.Remove( path );
+		_fetches[key] = Resolve( path ) is not null ? Ready : "Its clothing didn't load";
+	}
+
+	/// <summary>Starts fetching <paramref name="ident"/> for a worn item that doesn't load yet (once a session).</summary>
+	public void Want( string ident ) => Fetch( ident );
+
+	// Workshop clothing pages asked this session, by "search|page": the packages found and how many match in all (-1
+	// while asked). Kept here (a plain class's task comes back; a panel's never did) and read by the Dresser's picker
+	Dictionary<string, List<Package>> _workshopPages = new Dictionary<string, List<Package>>();
+	Dictionary<string, int> _workshopTotals = new Dictionary<string, int>();
+
+	/// <summary>Bumped when a Workshop page comes in (the picker shows it then).</summary>
+	public int WorkshopVersion { get; private set; }
+
+	/// <summary>Asks sbox.game for a page of clothing matching <paramref name="search"/> (once each; see <see cref="WorkshopTotal"/>).</summary>
+	public void AskWorkshop( string search, int page, int perPage )
+	{
+		var key = search + "|" + page;
+		if ( _workshopTotals.ContainsKey( key ) ) return;
+		_workshopTotals[key] = -1;
+		_workshopPages[key] = new List<Package>();
+		var task = AskWorkshopAsync( key, search, page, perPage );
+	}
+
+	async Task AskWorkshopAsync( string key, string search, int page, int perPage )
+	{
+		var query = "type:clothing sort:popular" + (search == "" ? "" : " " + search);
+		var result = await Package.FindAsync( query, perPage, page * perPage );
+		_workshopPages[key] = result is null || result.Packages is null ? new List<Package>() : new List<Package>( result.Packages );
+		_workshopTotals[key] = result is null ? 0 : result.TotalCount;
+		WorkshopVersion++;
+	}
+
+	/// <summary>The packages on a Workshop page asked for (none while asked).</summary>
+	public List<Package> WorkshopPage( string search, int page )
+	{
+		var key = search + "|" + page;
+		return _workshopPages.ContainsKey( key ) ? _workshopPages[key] : new List<Package>();
+	}
+
+	/// <summary>How many clothing packages match a search asked for: -1 while asked (or not asked).</summary>
+	public int WorkshopTotal( string search, int page )
+	{
+		var key = search + "|" + page;
+		return _workshopTotals.ContainsKey( key ) ? _workshopTotals[key] : -1;
+	}
+
+	/// <summary>The Workshop package that brought <paramref name="path"/> ("" for stock clothing and avatar items).</summary>
+	public string PackageOf( string path )
+	{
+		var key = (path ?? "").ToLowerInvariant();
+		return _pathPackages.ContainsKey( key ) ? _pathPackages[key] : "";
+	}
+
+	/// <summary>The clothing path Workshop package <paramref name="ident"/> brought ("" before it is mounted).</summary>
+	public string PathOfPackage( string ident )
+	{
+		var key = (ident ?? "").ToLowerInvariant();
+		return _packagePaths.ContainsKey( key ) ? _packagePaths[key] : "";
+	}
+
 	/// <summary>The item one of whose models (its own, or one made for the human body) is <paramref name="model"/>, or null.</summary>
 	public PicassoCosmeticItem WithModel( string model )
 	{

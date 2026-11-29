@@ -6,8 +6,9 @@
 /// - above it (the Torso and below: upright beside it, on its label's side), its paint (<see cref="PicassoPaint"/>):
 ///   the Player Model Selector's finishes as swatches (the skin itself first), two colour strips, a hue and how
 ///   strongly it tints, each with a round handle in the part's current colour, and after a thin divider, the line icon
-///   of each other painted part: a click matches it (the body takes the head's finish and colour). No words; the
-///   marks name themselves on hover.
+///   of each other painted part: a click matches it (the body takes the head's finish and colour). Short mono captions
+///   name the groups (FINISH, MATCH, COLOUR) and the look under the next arrow (LOOK 2 OF 5); the marks name themselves
+///   on hover.
 /// Built from the player's current model (see <see cref="PicassoPartOptions"/>). <see cref="PicassoCallouts"/> places it
 /// round the part in 3D every frame (<see cref="Place"/>). Every change shows at once and is written to your look.
 /// </summary>
@@ -36,6 +37,10 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 	Sandbox.UI.Panel _previousAt;
 	Sandbox.UI.Panel _nextAt;
 	Sandbox.UI.Panel _look;
+	// The mono caption under the next arrow: which look of how many
+	Sandbox.UI.Label _step;
+	// The two colour strips, under their caption
+	Sandbox.UI.Panel _stripRow;
 	List<Sandbox.UI.Panel> _swatches = new List<Sandbox.UI.Panel>();
 	List<string> _swatchFinishes = new List<string>();
 	PicassoSlider _hue;
@@ -74,6 +79,9 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		_next.TooltipClass = "picasso-tooltip";
 		System.Action forward = () => Step( 1 );
 		_next.AddEventListener( "onclick", forward );
+		_step = _nextAt.AddChild( new Sandbox.UI.Label( "" ) );
+		_step.AddClass( "step-caption" );
+		ShowStep();
 
 		SetClass( "no-steps", Steps < 2 );
 
@@ -114,6 +122,8 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 
 	int Steps => _group != "" ? _choices.Count : _skins.Count;
 
+	void ShowStep() => _step.Text = $"Look {_at + 1} of {Steps}";
+
 	/// <summary>How wide its paint stands on screen, in screen pixels.</summary>
 	public float PaintWidth => _look.Box.Rect.Width;
 
@@ -121,6 +131,7 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 	void BuildPaint( PicassoCalloutPart part, PicassoCalloutParts parts )
 	{
 		var swatches = _look.AddChild<Sandbox.UI.Panel>( "swatches" );
+		swatches.AddChild( new Sandbox.UI.Label( "Finish" ) ).AddClass( "paint-caption" );
 		Swatch( swatches, "", SkinName );
 		foreach ( var finish in _finishes.All ) Swatch( swatches, finish.Name, finish.Name );
 
@@ -136,7 +147,11 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		{
 			if ( other.Paint == "" || other.Paint == part.Paint || matched.Contains( other.Paint ) ) continue;
 
-			if ( matched.Count == 0 ) swatches.AddChild<Sandbox.UI.Panel>( "divider" );
+			if ( matched.Count == 0 )
+			{
+				swatches.AddChild<Sandbox.UI.Panel>( "divider" );
+				swatches.AddChild( new Sandbox.UI.Label( "Match" ) ).AddClass( "paint-caption" );
+			}
 			matched.Add( other.Paint );
 			var match = swatches.AddChild<Sandbox.UI.Panel>( "match" );
 			match.Style.SetBackgroundImage( $"/ui/callouts/part-{other.Name.ToLowerInvariant()}.svg" );
@@ -146,6 +161,9 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 			match.AddEventListener( "onclick", copy );
 		}
 
+		var strips = _look.AddChild<Sandbox.UI.Panel>( "strips" );
+		strips.AddChild( new Sandbox.UI.Label( "Colour" ) ).AddClass( "paint-caption" );
+		_stripRow = strips.AddChild<Sandbox.UI.Panel>( "strip-row" );
 		_hue = Strip( "hue", 0.6f, _paint.Hue );
 		System.Action<float> hue = value =>
 		{
@@ -216,7 +234,7 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 
 	PicassoSlider Strip( string kind, float start, float value )
 	{
-		var strip = _look.AddChild( new PicassoSlider() );
+		var strip = _stripRow.AddChild( new PicassoSlider() );
 		strip.AddClass( kind );
 		if ( _beside ) strip.MakeVertical();
 		strip.Default = start;
@@ -276,6 +294,7 @@ public sealed class PicassoPartCycler : Sandbox.UI.Panel
 		_at = (_at + by + steps) % steps;
 		if ( _group != "" ) _looks.Look.SetBodyGroup( _group, _choices[_at] );
 		else _looks.Look.Skin = _skins[_at];
+		ShowStep();
 		Changed();
 	}
 

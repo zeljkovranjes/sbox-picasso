@@ -13,6 +13,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	const string TabMemory = "poses/tab";
 	const string PageMemory = "poses/page";
 	const int PerPage = 12;
+	const string ListHelp = "Click an emote or pose to play it, or make your own with New pose.";
 
 	Scene _scene;
 	PicassoPoseSystem _poses;
@@ -22,6 +23,8 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	PicassoPoseThumbs _thumbs = new PicassoPoseThumbs();
 	PicassoPoseEditor _editor;
 	PicassoPoseEditorPanel _editorPanel;
+	PicassoIconButton _undo;
+	PicassoIconButton _redo;
 	List<Sandbox.UI.Panel> _waiting = new List<Sandbox.UI.Panel>();
 	List<string> _waitingKeys = new List<string>();
 	List<PicassoEmote> _waitingEmotes = new List<PicassoEmote>();
@@ -48,9 +51,10 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		System.Action photo = () => PicassoPhotoMode.Open( _scene );
 		_frame.Tools.AddChild( new PicassoIconButton( "camera", "Photo mode", PicassoMenuKeyName.Label( _poses.Prefs.PhotoKey ), photo ) );
 		System.Action undo = () => Undo();
-		_frame.Tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
+		_undo = _frame.Tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = () => Redo();
-		_frame.Tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+		_redo = _frame.Tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+		_frame.SetHelp( ListHelp );
 		System.Action<string> searched = query =>
 		{
 			_query = (query ?? "").Trim().ToLowerInvariant();
@@ -105,6 +109,10 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		_body.DeleteChildren( true );
 		_frame.Footer.DeleteChildren( true );
 		_frame.Title = "Edit pose";
+		// The editor has its own undo and redo beside its tools, and its own status line
+		_undo.AddClass( "hidden" );
+		_redo.AddClass( "hidden" );
+		_frame.SetHelp( "" );
 		System.Action done = CloseEditor;
 		_editorPanel = _body.AddChild( new PicassoPoseEditorPanel( _scene, _poses, _editor, _thumbs, _frame.Footer, start, savedIndex, done ) );
 	}
@@ -150,6 +158,9 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		_editor.Close();
 		_editorPanel = null;
 		_frame.Title = "Poses";
+		_undo.RemoveClass( "hidden" );
+		_redo.RemoveClass( "hidden" );
+		_frame.SetHelp( ListHelp );
 		Rebuild();
 	}
 

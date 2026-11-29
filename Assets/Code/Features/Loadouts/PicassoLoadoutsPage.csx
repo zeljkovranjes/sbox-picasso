@@ -35,8 +35,7 @@ public sealed class PicassoLoadoutsPage : Sandbox.UI.Panel
 		_body = _frame.Body;
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_frame.AddClose( fold );
-		System.Action import = OpenImport;
-		_frame.Tools.AddChild( new PicassoIconButton( "import", "Import from code", "", import ) );
+		_frame.SetHelp( "Everything you wear, kept as one: click to put it on, or press its number." );
 		System.Action<string> searched = query =>
 		{
 			_query = (query ?? "").Trim().ToLowerInvariant();
@@ -102,7 +101,6 @@ public sealed class PicassoLoadoutsPage : Sandbox.UI.Panel
 		_applyingShown = _system.Applying;
 
 		var loadouts = _system.Loadouts;
-		Hint( _body, "Everything you wear, kept as one: click to put it on, or press its number." );
 
 		var shown = new List<PicassoLoadout>();
 		foreach ( var loadout in loadouts )

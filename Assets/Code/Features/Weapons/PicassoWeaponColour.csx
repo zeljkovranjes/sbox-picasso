@@ -31,14 +31,14 @@ public sealed class PicassoWeaponColour : Sandbox.UI.Panel
 		_text = AddChild( new Sandbox.UI.TextEntry() );
 		_text.AddClass( "picasso-field" );
 		_text.AddClass( "colour-text" );
-		_text.Placeholder = allowNone ? "As made" : "#ffffff";
+		_text.Placeholder = allowNone ? "Original colour" : "#ffffff";
 		_text.Tooltip = "Type a colour: #FF5A47, red or rgb( 255, 90, 71 )";
 		_text.TooltipClass = "picasso-tooltip";
 
 		if ( allowNone )
 		{
 			System.Action clear = () => Pick( "" );
-			_clear = AddChild( new PicassoIconButton( "reset", "Back to as made", "", clear ) );
+			_clear = AddChild( new PicassoIconButton( "reset", "Back to its original colour", "", clear ) );
 		}
 		Mark();
 	}
@@ -110,9 +110,9 @@ public sealed class PicassoWeaponColour : Sandbox.UI.Panel
 	{
 		_text.SetClass( "invalid", false );
 		_swatch.Show( Value );
-		if ( Value == "" ) _swatch.Tooltip = "As made: no colour of its own. Click to pick one";
+		if ( Value == "" ) _swatch.Tooltip = "Original colour: none of its own. Click to pick one";
 		SetClass( "unset", Value == "" );
-		_clear?.SetEnabled( Value != "", "It is as made already" );
+		_clear?.SetEnabled( Value != "", "It shows its original colour already" );
 	}
 
 	void Tell()

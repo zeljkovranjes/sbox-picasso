@@ -1,10 +1,11 @@
 /// <summary>
-/// The Effects page's "Plays" picker for the open effect, in two sections: "Plays" (open: when it plays, always or on
-/// an event; once, for some seconds or until the next time; on which part getting hit or which key) and "Advanced"
-/// (folded: a skin part's colour change for a while or for good, its colour with a live swatch). No code needed, yet
-/// the code is the truth: a change writes the matching block into the effect's script (<see cref="PicassoFxTrigger"/>;
-/// the code editor shows it), and the picker follows the script while its block is still the picker's own ("Set in
-/// the code" otherwise). Changes are written 0.4 s after the last one.
+/// The Effects page's "When it plays" picker for the open effect, flat inside the page's folded "Advanced" section
+/// (its rows join that section's, so its reset and search cover them): when it plays, always or on an event; once, for
+/// some seconds or until the next time; on which part getting hit or which key; then, under "Skin colour", a skin
+/// part's colour change for a while or for good, its colour with a live swatch. No code needed, yet the code is the
+/// truth: a change writes the matching block into the effect's script (<see cref="PicassoFxTrigger"/>; the code editor
+/// shows it), and the picker follows the script while its block is still the picker's own ("Set in the code"
+/// otherwise). Changes are written 0.4 s after the last one.
 /// </summary>
 public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 {
@@ -31,7 +32,8 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 	PicassoPropertyRow _skinRow;
 	PicassoPropertyRow _colourRow;
 	PicassoPropertyRow _forGoodRow;
-	PicassoPropertySection _advanced;
+	PicassoPropertySection _section;
+	Sandbox.UI.Panel _skin;
 
 	string _id = "";
 	string _shownSource;
@@ -41,20 +43,21 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 	bool _pending;
 	float _changedAt;
 
-	public PicassoEffectsPlays( PicassoEffectsSystem effects, PicassoCodeEditor editor )
+	public PicassoEffectsPlays( PicassoEffectsSystem effects, PicassoCodeEditor editor, PicassoPropertySection section )
 	{
 		_effects = effects;
 		_editor = editor;
 		AddClass( "plays" );
 
-		var plays = AddChild( new PicassoPropertySection( "Plays", true ) );
-		var head = plays.Add( new PicassoPropertyRow( "When", "plays-event" ) );
+		_section = section;
+		AddChild( new Sandbox.UI.Label( "When it plays" ) ).AddClass( "fx-subhead" );
+		var head = Row( this, new PicassoPropertyRow( "When", "plays-event" ) );
 		head.SetHint( "Always, or each time something happens" );
 		_event = head.AddDropdown();
 		for ( int i = 0; i < _trigger.Events.Count; i++ ) _event.Add( _trigger.Events[i], _trigger.Words[i] );
 		_event.Changed = value => Changed();
 
-		_modeRow = plays.Add( new PicassoPropertyRow( "How long", "plays-mode" ) );
+		_modeRow = Row( this, new PicassoPropertyRow( "How long", "plays-mode" ) );
 		_mode = new PicassoSegmented();
 		_modeRow.AddControl( _mode );
 		_mode.Add( PicassoFxTrigger.Once, "Once", "", "Plays once each time" );
@@ -62,7 +65,7 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		_mode.Add( PicassoFxTrigger.Toggle, "Till next", "", "Shows until the next time, then hides" );
 		_mode.Changed = value => Changed();
 
-		_secondsRow = plays.Add( new PicassoPropertyRow( "Seconds", "plays-seconds" ) );
+		_secondsRow = Row( this, new PicassoPropertyRow( "Seconds", "plays-seconds" ) );
 		_seconds = _secondsRow.AddSlider();
 		_seconds.Min = 0.1f;
 		_seconds.Max = 10f;
@@ -72,32 +75,33 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		_seconds.Unit = " s";
 		_seconds.Changed = value => Changed();
 
-		_partRow = plays.Add( new PicassoPropertyRow( "Part hit", "plays-part" ) );
+		_partRow = Row( this, new PicassoPropertyRow( "Part hit", "plays-part" ) );
 		_part = _partRow.AddDropdown();
 		_part.Add( "", "Any part" );
 		foreach ( var part in _trigger.Parts ) _part.Add( part, Title( part ) );
 		_part.Changed = value => Changed();
 
-		_keyRow = plays.Add( new PicassoPropertyRow( "Key", "plays-key" ) );
+		_keyRow = Row( this, new PicassoPropertyRow( "Key", "plays-key" ) );
 		_keyRow.SetHint( "One letter or number; plays while the menu is closed" );
 		_key = Field( _keyRow, "a letter or number" );
 
-		_advanced = AddChild( new PicassoPropertySection( "Advanced", false ) );
-		_skinRow = _advanced.Add( new PicassoPropertyRow( "Skin", "plays-skin" ) );
+		_skin = AddChild<Sandbox.UI.Panel>( "plays" );
+		_skin.AddChild( new Sandbox.UI.Label( "Skin colour" ) ).AddClass( "fx-subhead" );
+		_skinRow = Row( _skin, new PicassoPropertyRow( "Skin", "plays-skin" ) );
 		_skinRow.SetHint( "Colour a part of you as it plays" );
 		_skinPart = _skinRow.AddDropdown();
 		_skinPart.Add( "", "No change" );
 		foreach ( var part in _trigger.Parts ) _skinPart.Add( part, "Colour the " + part );
 		_skinPart.Changed = value => Changed();
 
-		_colourRow = _advanced.Add( new PicassoPropertyRow( "Colour", "plays-colour" ) );
+		_colourRow = Row( _skin, new PicassoPropertyRow( "Colour", "plays-colour" ) );
 		_colour = Field( _colourRow, "#ff3030" );
 		_swatch = _colour.Parent.AddChild( new PicassoColourSwatch() );
 		_swatch.Watch( _colour );
 		System.Action pick = PickColour;
 		_swatch.Clicked = pick;
 
-		_forGoodRow = _advanced.Add( new PicassoPropertyRow( "Keep it", "plays-good" ) );
+		_forGoodRow = Row( _skin, new PicassoPropertyRow( "Keep it", "plays-good" ) );
 		_forGood = new PicassoSegmented();
 		_forGoodRow.AddControl( _forGood );
 		_forGood.Add( "moment", "A moment", "", "The colour goes back after the effect has played" );
@@ -107,6 +111,14 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		_note = AddChild( new Sandbox.UI.Label( "" ) );
 		_note.AddClass( "plays-note" );
 		Note( "" );
+	}
+
+	// A row in its place under a sub-heading, counted among the Advanced section's rows (reset, search)
+	PicassoPropertyRow Row( Sandbox.UI.Panel place, PicassoPropertyRow row )
+	{
+		place.AddChild( row );
+		_section.Rows.Add( row );
+		return row;
 	}
 
 	// A note under the picker, hidden while it says nothing
@@ -193,7 +205,7 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		_shownKey = _key.Text ?? "";
 		_shownColour = _colour.Text ?? "";
 		_filling = false;
-		Note( own ? "" : "Set in the code: its Plays block was changed by hand. Pick here to write it again." );
+		Note( own ? "" : "Set in the code: its When it plays block was changed by hand. Pick here to write it again." );
 		Rows();
 	}
 
@@ -214,7 +226,7 @@ public sealed class PicassoEffectsPlays : Sandbox.UI.Panel
 		_secondsRow.SetClass( "hidden", always || _mode.Value != PicassoFxTrigger.For );
 		_partRow.SetClass( "hidden", happens != "hurt" );
 		_keyRow.SetClass( "hidden", happens != "key" );
-		_advanced.SetClass( "hidden", always );
+		_skin.SetClass( "hidden", always );
 		_colourRow.SetClass( "hidden", always || _skinPart.Value == "" );
 		_forGoodRow.SetClass( "hidden", always || _skinPart.Value == "" );
 	}

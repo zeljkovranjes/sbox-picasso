@@ -74,7 +74,7 @@ public sealed class PicassoLoadoutWeaponsPart : PicassoLoadoutPart
 		var skinned = 0;
 		foreach ( var weapon in Read( text ) )
 			if ( !weapon.Original ) skinned++;
-		return skinned == 0 ? "Weapons as made" : skinned == 1 ? "1 weapon skin" : $"{skinned} weapon skins";
+		return skinned == 0 ? "Original weapons" : skinned == 1 ? "1 weapon skin" : $"{skinned} weapon skins";
 	}
 
 	static List<PicassoLoadoutWeapon> Read( string text )

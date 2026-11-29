@@ -1,20 +1,22 @@
 /// <summary>
 /// The Dresser, over your character:
 /// - in 3D space, a world label on each part of the body (head, face, torso, arms, hands, legs, feet, and accessories
-///   at the neck), in two columns either side as Customize's are; clicking one opens the picker beside it: that
-///   part's items as cards (picture and name, 24 to a page with a pager), a search field that filters them as you
-///   type, and a "This part / All parts" switch; a worn item is framed white and carries a mark with how many you wear. Click one to
-///   put it on (two hats are fine);
+///   at the neck), in two columns either side as Customize's are; clicking one opens the picker beside it: one tab row
+///   (Stock | Workshop), a search field, and the cards (picture and name, 24 to a page with a pager). An empty search
+///   shows that part's items; typing searches every part, each card naming its part, with "Showing all parts" and an
+///   "Only <part>" chip to narrow. A worn item is framed white and carries a mark with how many you wear. Click one
+///   to put it on (two hats are fine);
 /// - on your character, a click picks a cosmetic (outlined) and the Player Model Selector's gizmo moves, turns and
-///   sizes it (see <see cref="PicassoCosmeticEditor"/>), within the part it sits on, kept out of the body by auto-fit;
-///   its colour panel opens beside it (<see cref="PicassoCosmeticPainter"/>);
-/// - along the bottom, the worn bar: a slot per cosmetic you can add (8, the cap), the picked one framed white, with
-///   its name and Take off; the pose, stepped with ‹ ›; over it, what the gizmo is doing and its keys. Above it, while
-///   you have any, the avatar bar: your s&box avatar's own items, worn ones picked and edited like the rest, taken-off
-///   ones dimmed (click to put back).
+///   sizes it (see <see cref="PicassoCosmeticEditor"/>), within the part it sits on, kept out of the body while it
+///   fits to the body;
+/// - along the bottom, one Worn row: your s&box avatar's own items (marked with the person icon), then yours, then a
+///   free slot for each you can still add (8, the cap), the picked one framed white; an "n off" chip while avatar
+///   items are taken off (click to put one back) and the ... menu (pose, code). Over it, only while an item is picked,
+///   its strip: name, Colour (opens its colour panel, <see cref="PicassoCosmeticPainter"/>), Fit to body, Take off and
+///   ... (its other actions). Over that, what the gizmo is doing and its keys.
 /// Your character holds the picked pose (the default at first), the weapon put away, until the Dresser closes. Every
 /// change shows at once and is saved half a second after the last. Go back (or Escape) closes the picker first, then
-/// lets the picked cosmetic go.
+/// the colour panel, then lets the picked cosmetic go.
 /// </summary>
 public sealed class PicassoDresserPage : Sandbox.UI.Panel
 {
@@ -28,8 +30,8 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	const int CardsPerPage = 24;
 	// The worn bar and the keys line over it reach this high from the bottom (UI units)
 	const float BarClear = 160f;
-	// … and this high with the avatar bar over it
-	const float AvatarBarClear = 216f;
+	// … and this high with the picked item's strip over it
+	const float PickedClear = 212f;
 	// Thumbnails judged (drawn or the engine's error model) at most this often, one per look
 	const float PictureCheckSeconds = 0.1f;
 	const int PictureSamples = 6;
@@ -43,20 +45,36 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 
 	Sandbox.UI.Panel _menu;
 	Sandbox.UI.Label _menuTitle;
-	PicassoSegmented _scope;
 	Sandbox.UI.TextEntry _search;
 	Sandbox.UI.Label _found;
 	Sandbox.UI.Panel _menuItems;
 	PicassoPager _pager;
-	// The part whose picker is open (-1 for none), whether it searches every shelf, and the search it shows
+	// The part whose picker is open (-1 for none), the search it shows, and whether a search was narrowed to that part
 	int _shelf = -1;
-	bool _allParts;
 	string _searched = "";
-	// The cards' 3D previews, kept across rebuilds by item, and the cards still waiting for a new one (made one a frame:
-	// see TurnNext)
+	bool _onlyPart;
+	// Over the cards while something is searched: what they are and the chip that narrows (or widens) them
+	Sandbox.UI.Label _scopeText;
+	Sandbox.UI.Panel _scopeChip;
+	Sandbox.UI.Label _scopeChipText;
+	// Where the picker looks: the stock clothing on disk, or the Workshop's (sbox.game, 24 a page, every part)
+	PicassoSegmented _source;
+	bool _workshop;
+	// The catalogue's Workshop version the Workshop page was built at; a search typed is asked once typing rests; the
+	// package being fetched to wear ("" for none)
+	int _workshopShown = -1;
+	string _typed = "";
+	float _typedAt;
+	const float TypingRestSeconds = 0.5f;
+	string _fetching = "";
+	// The cards' 3D previews, kept across rebuilds by item, the hovered cards still waiting for a new one (made one a
+	// frame: see TurnNext), and the cards showing one, oldest first (at most MostLive)
 	PicassoTurntableShelf _turntables = new PicassoTurntableShelf();
 	List<Sandbox.UI.Panel> _toTurn = new List<Sandbox.UI.Panel>();
 	List<PicassoCosmeticItem> _toTurnItems = new List<PicassoCosmeticItem>();
+	List<Sandbox.UI.Panel> _livePictures = new List<Sandbox.UI.Panel>();
+	List<PicassoCosmeticItem> _liveItems = new List<PicassoCosmeticItem>();
+	const int MostLive = 6;
 	int _page;
 	// Cards whose thumbnail isn't judged yet, and their items
 	PicassoCosmeticPicture _pictures = new PicassoCosmeticPicture();
@@ -67,24 +85,22 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	Sandbox.UI.Panel _bar;
 	Sandbox.UI.Label _status;
 	Sandbox.UI.Label _count;
+	// The Worn row's slots (made as needed) and which worn entry each shows (-1 for a free slot)
+	Sandbox.UI.Panel _slotRow;
 	List<Sandbox.UI.Panel> _slots = new List<Sandbox.UI.Panel>();
-	Sandbox.UI.Label _wornName;
-	// Under the bar (outside it), at its left: how to take something off (shown while anything is worn)
-	Sandbox.UI.Label _hint;
-	PicassoIconButton _takeOff;
-	Sandbox.UI.Label _poseName;
-	// How the picked cosmetic is placed: by auto-fit, or freely (pinned items only; hidden for clothes)
-	Sandbox.UI.Panel _fitGroup;
-	PicassoSegmented _fitChoice;
-	// The avatar bar: its slots and how many of your avatar's items are on; which worn entry each slot of both bars
-	// shows (worn bar: -1 for an empty slot; avatar bar: -1 - n for the nth taken-off item)
-	Sandbox.UI.Panel _avatarBar;
-	Sandbox.UI.Panel _avatarRow;
-	Sandbox.UI.Label _avatarCount;
-	List<Sandbox.UI.Panel> _avatarSlots = new List<Sandbox.UI.Panel>();
 	List<int> _slotIndex = new List<int>();
-	List<int> _avatarIndex = new List<int>();
-	// The Dresser's Changes count the bars last showed: avatar items adopted or worn elsewhere show at once
+	// "n off": your avatar's items taken off; a click lists them to put back
+	Sandbox.UI.Panel _offChip;
+	Sandbox.UI.Label _offText;
+	// Under the bar (outside it), at its left: what to do
+	Sandbox.UI.Label _hint;
+	// The picked item's strip over the bar: its name, Colour, Fit to body (pinned items only; hidden for clothes)
+	Sandbox.UI.Panel _strip;
+	Sandbox.UI.Label _wornName;
+	Sandbox.UI.Panel _colourChip;
+	Sandbox.UI.Panel _fitGroup;
+	PicassoToggle _fitToggle;
+	// The Dresser's Changes count the bar last showed: avatar items adopted or worn elsewhere show at once
 	int _shownChanges = -1;
 
 	int _pose;
@@ -150,12 +166,17 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	/// <summary>The mouse over any of its panels (the picker, the colour panel, the bar, the labels) is theirs; elsewhere it is the world's.</summary>
 	public Sandbox.UI.Panel MouseOwner => this;
 
-	/// <summary>Go back: closes the picker, else lets the picked cosmetic go; false when there was neither.</summary>
+	/// <summary>Go back: closes the picker, else the colour panel, else lets the picked cosmetic go; false when there was none.</summary>
 	public bool Back()
 	{
 		if ( _shelf >= 0 )
 		{
 			CloseShelf();
+			return true;
+		}
+		if ( _painter.IsOpen )
+		{
+			_painter.SetOpen( false );
 			return true;
 		}
 		if ( _editor.Picked >= 0 )
@@ -175,7 +196,7 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		if ( colour ) _painter.PickColour();
 	}
 
-	// The picker: the part's name, This part / All parts, the search, how many are found, the cards and the pager
+	// The picker: the part's name, Stock | Workshop, the search, what it shows and how many, the cards and the pager
 	void BuildMenu()
 	{
 		_menu = AddChild<Sandbox.UI.Panel>( "shelf-menu" );
@@ -187,18 +208,19 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		System.Action closeShelf = CloseShelf;
 		_menu.AddChild( new PicassoIconButton( "close", "Close", "Esc", closeShelf ) ).AddClass( "menu-close" );
 
-		_scope = _menu.AddChild( new PicassoSegmented() );
-		_scope.Add( "part", "This part", "", "" );
-		_scope.Add( "all", "All parts", "", "Search every shelf at once" );
-		_scope.Set( "part", false );
-		System.Action<string> scope = value =>
+		_source = _menu.AddChild( new PicassoSegmented() );
+		_source.Add( "stock", "Stock", "", "The clothing that comes with s&box" );
+		_source.Add( "workshop", "Workshop", "", "Clothing players made, on sbox.game" );
+		_workshop = PicassoUiMemory.Get( "dresser/source", "stock" ) == "workshop";
+		_source.Set( _workshop ? "workshop" : "stock", false );
+		System.Action<string> source = value =>
 		{
-			_allParts = value == "all";
-			PicassoUiMemory.Set( "dresser/scope", _allParts ? "all" : "part" );
-			_page = KeptPage();
+			_workshop = value == "workshop";
+			PicassoUiMemory.Set( "dresser/source", value );
+			_page = 0;
 			ShowItems();
 		};
-		_scope.Changed = scope;
+		_source.Changed = source;
 
 		var field = _menu.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
 		PicassoIcons.Add( field, "search" );
@@ -213,8 +235,24 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		};
 		_search.AddEventListener( "onescape", escape );
 
-		_found = _menu.AddChild( new Sandbox.UI.Label( "" ) );
+		// What the cards are (while something is searched, with the chip to narrow or widen) and how many
+		var info = _menu.AddChild<Sandbox.UI.Panel>( "picker-info" );
+		_scopeText = info.AddChild( new Sandbox.UI.Label( "" ) );
+		_scopeText.AddClass( "scope-text" );
+		_scopeChip = info.AddChild<Sandbox.UI.Panel>( "scope-chip" );
+		_scopeChipText = _scopeChip.AddChild( new Sandbox.UI.Label( "" ) );
+		_scopeChipText.AddClass( "scope-chip-text" );
+		_scopeChip.TooltipClass = "picasso-tooltip";
+		System.Action narrow = () =>
+		{
+			_onlyPart = !_onlyPart;
+			_page = 0;
+			ShowItems();
+		};
+		_scopeChip.AddEventListener( "onclick", narrow );
+		_found = info.AddChild( new Sandbox.UI.Label( "" ) );
 		_found.AddClass( "found" );
+
 		_menuItems = _menu.AddChild<Sandbox.UI.Panel>( "menu-items picasso-scroll" );
 		_pager = _menu.AddChild( new PicassoPager() );
 		System.Action<int> turn = page =>
@@ -243,8 +281,7 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		}
 
 		_shelf = index;
-		_allParts = PicassoUiMemory.Get( "dresser/scope", "part" ) == "all";
-		_scope.Set( _allParts ? "all" : "part", false );
+		_onlyPart = false;
 		_page = KeptPage();
 		_search.Text = "";
 		_searched = "";
@@ -253,33 +290,50 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_search.Focus();
 	}
 
-	// The picker's page you left, per part (or for all parts); kept only while nothing is searched
-	string PageKey() => "dresser/page/" + (_allParts || _shelf < 0 ? "all" : _parts.All[_shelf].Name);
+	// The picker's page you left, per part; kept only while nothing is searched
+	string PageKey() => "dresser/page/" + (_shelf < 0 ? "all" : _parts.All[_shelf].Name);
 
 	int KeptPage() => PicassoUiMemory.GetNumber( PageKey(), 0 );
 
-	// The items the picker shows now: the part's (or every shelf's), those whose name has the search in it, a page
-	// of them at a time
+	// The items the picker shows now: with nothing searched, the part's; with a search, every part's whose name has it
+	// in it (or only the part's, narrowed with the chip); a page of them at a time
 	void ShowItems()
 	{
 		if ( _shelf < 0 ) return;
+		if ( _workshop )
+		{
+			ShowScope( false, false, "" );
+			_menuItems.SetClass( "all-parts", false );
+			ShowWorkshop();
+			return;
+		}
 
 		var shelf = _parts.All[_shelf].Name;
 		var searched = _search.Text ?? "";
-		if ( searched != _searched ) _page = 0;
+		if ( searched != _searched )
+		{
+			// Back to the part's own list: the page you left there; a new search starts at its first page
+			_page = searched == "" ? KeptPage() : 0;
+			if ( searched == "" ) _onlyPart = false;
+		}
 		_searched = searched;
-		_menuTitle.Text = _allParts ? "All parts" : shelf;
-		_search.Placeholder = _allParts ? "Search every part" : "Search " + shelf.ToLowerInvariant();
+		var wide = _searched != "" && !_onlyPart;
+		_menuTitle.Text = shelf;
+		_search.Placeholder = "Search every part";
+		ShowScope( _searched != "", wide, shelf );
 
 		// The cards' 3D previews step out before the cards go (the same items keep theirs)
 		_turntables.Hold();
 		_menuItems.DeleteChildren( true );
+		_menuItems.SetClass( "all-parts", wide );
 		_waiting.Clear();
 		_waitingItems.Clear();
 		_toTurn.Clear();
 		_toTurnItems.Clear();
+		_livePictures.Clear();
+		_liveItems.Clear();
 		var matches = new List<PicassoCosmeticItem>();
-		var items = _allParts ? _dresser.Catalog.Items : _dresser.Catalog.On( shelf );
+		var items = wide ? _dresser.Catalog.Items : _dresser.Catalog.On( shelf );
 		foreach ( var item in items )
 		{
 			if ( _searched != "" && item.Title.IndexOf( _searched, System.StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
@@ -292,27 +346,143 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_pager.Set( _page, pages );
 		var from = _page * CardsPerPage;
 		var to = Math.Min( matches.Count, from + CardsPerPage );
-		for ( int i = from; i < to; i++ ) Card( matches[i] );
+		for ( int i = from; i < to; i++ ) Card( matches[i], wide );
 
 		if ( matches.Count == 0 )
 		{
 			var empty = _menuItems.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
 			empty.AddChild( new Sandbox.UI.Label( _searched != "" ? "No matches for \"" + _searched + "\"" : "Nothing for this part yet" ) ).AddClass( "empty-title" );
-			empty.AddChild( new Sandbox.UI.Label( _searched != "" ? "Try another word, or search all parts." : "Try All parts to see every shelf." ) ).AddClass( "empty-text" );
+			var tip = _searched == "" ? "Type a name to search every part." : wide ? "Try another word." : "Try another word, or search all parts.";
+			empty.AddChild( new Sandbox.UI.Label( tip ) ).AddClass( "empty-text" );
 		}
 		_found.Text = matches.Count == 1 ? "1 item" : matches.Count + " items";
 		PicassoMotion.Stagger( _menuItems );
 		_turntables.Sweep();
 	}
 
-	void Card( PicassoCosmeticItem item )
+	// Over the cards while something is searched: every part's ("Showing all parts", the chip narrows to the part) or
+	// only the part's (the chip widens again); nothing while the part's own list shows
+	void ShowScope( bool shown, bool wide, string shelf )
+	{
+		_scopeText.SetClass( "hidden", !shown );
+		_scopeChip.SetClass( "hidden", !shown );
+		if ( !shown ) return;
+		_scopeText.Text = wide ? "Showing all parts" : "Showing " + shelf;
+		_scopeChipText.Text = wide ? "Only " + shelf : "All parts";
+		_scopeChip.Tooltip = wide ? "Show only " + shelf.ToLowerInvariant() + " items" : "Search every part again";
+	}
+
+	// The Workshop's clothing: a page of sbox.game's clothing packages (every part; the search narrows it), asked when
+	// the page or search changes, each package's picture as its card; a click fetches it and puts it on
+	void ShowWorkshop()
+	{
+		var searched = _search.Text ?? "";
+		if ( searched != _searched ) _page = 0;
+		_searched = searched;
+		_menuTitle.Text = "Workshop";
+		_search.Placeholder = "Search the Workshop";
+
+		_turntables.Hold();
+		_menuItems.DeleteChildren( true );
+		_waiting.Clear();
+		_waitingItems.Clear();
+		_toTurn.Clear();
+		_toTurnItems.Clear();
+		_livePictures.Clear();
+		_liveItems.Clear();
+		var search = searched.Trim();
+		var catalog = _dresser.Catalog;
+		catalog.AskWorkshop( search, _page, CardsPerPage );
+		_workshopShown = catalog.WorkshopVersion;
+		var total = catalog.WorkshopTotal( search, _page );
+		foreach ( var package in catalog.WorkshopPage( search, _page ) ) WorkshopCard( package );
+		if ( total == 0 )
+		{
+			var empty = _menuItems.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
+			empty.AddChild( new Sandbox.UI.Label( searched != "" ? "Nothing on the Workshop for \"" + searched + "\"" : "The Workshop didn't answer" ) ).AddClass( "empty-title" );
+			empty.AddChild( new Sandbox.UI.Label( searched != "" ? "Try another word." : "Try again in a moment." ) ).AddClass( "empty-text" );
+		}
+		_found.Text = total < 0 ? "Looking on sbox.game" : total == 1 ? "1 item" : total + " items";
+		var pages = total < 0 ? _page + 1 : Math.Max( 1, (total + CardsPerPage - 1) / CardsPerPage );
+		_pager.Set( _page, pages );
+		PicassoMotion.Stagger( _menuItems );
+		_turntables.Sweep();
+	}
+
+	void WorkshopCard( Package package )
+	{
+		var ident = (package.FullIdent ?? "").ToLowerInvariant();
+		var title = string.IsNullOrEmpty( package.Title ) ? ident : package.Title;
+		var tile = _menuItems.AddChild<Sandbox.UI.Panel>( "item" );
+		tile.Tooltip = title;
+		tile.TooltipClass = "picasso-tooltip";
+		var picture = tile.AddChild<Sandbox.UI.Panel>( "picture" );
+		if ( !string.IsNullOrEmpty( package.Thumb ) ) picture.Style.SetBackgroundImage( package.Thumb );
+		tile.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "item-name" );
+
+		var path = _dresser.Catalog.PathOfPackage( ident );
+		var worn = path == "" ? 0 : Wearing( path );
+		if ( worn > 0 )
+		{
+			tile.AddClass( "worn" );
+			var mark = tile.AddChild<Sandbox.UI.Panel>( "worn-mark" );
+			if ( worn > 1 ) mark.AddChild( new Sandbox.UI.Label( "×" + worn ) );
+			else PicassoIcons.Add( mark, "check" );
+		}
+		tile.SetClass( "fetching", _fetching == ident );
+		System.Action wear = () => WearPackage( ident );
+		tile.AddEventListener( "onclick", wear );
+	}
+
+	// A Workshop card clicked: fetched first (one at a time), put on by FollowFetch once it is ready
+	void WearPackage( string ident )
+	{
+		if ( _fetching != "" ) return;
+		var state = _dresser.Catalog.FetchState( ident );
+		if ( state == PicassoCosmeticCatalog.Ready )
+		{
+			WearFetched( ident );
+			return;
+		}
+		if ( state != "" && state != PicassoCosmeticCatalog.Loading )
+		{
+			PicassoToasts.Show( this, state, "error", "", null );
+			return;
+		}
+		_fetching = ident;
+		_dresser.Catalog.Fetch( ident );
+		ShowWorkshop();
+	}
+
+	void FollowFetch()
+	{
+		if ( _fetching == "" ) return;
+		var state = _dresser.Catalog.FetchState( _fetching );
+		if ( state == PicassoCosmeticCatalog.Loading ) return;
+		var ident = _fetching;
+		_fetching = "";
+		if ( state == PicassoCosmeticCatalog.Ready ) WearFetched( ident );
+		else PicassoToasts.Show( this, state, "error", "", null );
+		if ( _shelf >= 0 && _workshop ) ShowWorkshop();
+	}
+
+	void WearFetched( string ident )
+	{
+		var item = _dresser.Catalog.Resolve( _dresser.Catalog.PathOfPackage( ident ) );
+		if ( item is not null ) Wear( item );
+	}
+
+	// A stock card; <paramref name="withPart"/> also names its part (a search over every part)
+	void Card( PicassoCosmeticItem item, bool withPart )
 	{
 		var wearing = item;
 		var tile = _menuItems.AddChild<Sandbox.UI.Panel>( "item" );
 		tile.Tooltip = item.Title;
 		tile.TooltipClass = "picasso-tooltip";
-		ShowPicture( tile.AddChild<Sandbox.UI.Panel>( "picture" ), item );
+		var picture = tile.AddChild<Sandbox.UI.Panel>( "picture" );
+		ShowPicture( picture, item );
 		tile.AddChild( new Sandbox.UI.Label( item.Title ) ).AddClass( "item-name" );
+		if ( withPart ) tile.AddChild( new Sandbox.UI.Label( item.Shelf ) ).AddClass( "item-part" );
 
 		var worn = Wearing( item.Path );
 		if ( worn > 0 )
@@ -325,36 +495,50 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 
 		System.Action wear = () => Wear( wearing );
 		tile.AddEventListener( "onclick", wear );
+		System.Action hover = () => Hovered( picture, wearing );
+		tile.AddEventListener( "onmouseover", hover );
 	}
 
-	// A card's picture: the item itself slowly turning in 3D (PicassoTurntable: at most 6 turn at once, the rest stay
-	// still; kept across rebuilds), else its thumbnail, or, when that came out as the engine's error model, the item's
-	// initials and its part's badge on a tile. A preview kept from before shows at once; a new one is made later, one a
-	// frame (TurnNext). A thumbnail not judged yet is looked at once it has drawn (CheckPictures).
+	// A card's picture: its thumbnail, or, when that came out as the engine's error model, the item's initials and its
+	// part's badge on a tile; a card you hover gets the item itself slowly turning in 3D over it (PicassoTurntable),
+	// made later, one a frame (TurnNext), at most MostLive at once, kept across rebuilds. A picker of 24 live previews
+	// made 24 scenes every time you flipped to another part. A thumbnail not judged yet is looked at once it has drawn
+	// (CheckPictures).
 	void ShowPicture( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
 	{
-		var model = item.Model ?? "";
-		if ( _turntables.Has( item.Path, model ) )
-		{
-			var kept = _turntables.Take( item.Path, model );
-			if ( kept is not null ) Turn( picture, kept );
-			else ShowStill( picture, item );
-			return;
-		}
-		if ( model != "" )
-		{
-			_toTurn.Add( picture );
-			_toTurnItems.Add( item );
-			return;
-		}
 		ShowStill( picture, item );
+		var model = item.Model ?? "";
+		if ( model == "" || !_turntables.Has( item.Path, model ) ) return;
+		var kept = _turntables.Take( item.Path, model );
+		if ( kept is not null ) Turn( picture, item, kept );
 	}
 
-	void Turn( Sandbox.UI.Panel picture, PicassoTurntable turntable )
+	// A hovered card's preview goes in the queue (once)
+	void Hovered( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
+	{
+		if ( string.IsNullOrEmpty( item.Model ) || !picture.IsValid() || picture.HasClass( "has-turntable" ) || _toTurn.Contains( picture ) ) return;
+		_toTurn.Add( picture );
+		_toTurnItems.Add( item );
+	}
+
+	void Turn( Sandbox.UI.Panel picture, PicassoCosmeticItem item, PicassoTurntable turntable )
 	{
 		picture.Style.Set( "position", "relative" );
 		picture.AddClass( "has-turntable" );
 		picture.AddChild( turntable );
+		_livePictures.Add( picture );
+		_liveItems.Add( item );
+		if ( _livePictures.Count <= MostLive ) return;
+
+		// The oldest goes back to its picture
+		var oldest = _livePictures[0];
+		var oldItem = _liveItems[0];
+		_livePictures.RemoveAt( 0 );
+		_liveItems.RemoveAt( 0 );
+		var old = _turntables.Take( oldItem.Path, oldItem.Model ?? "" );
+		if ( old is not null && old.IsValid() ) old.Parent = null;
+		if ( oldest.IsValid() ) oldest.RemoveClass( "has-turntable" );
+		_turntables.Sweep();
 	}
 
 	void ShowStill( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
@@ -370,10 +554,10 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_waitingItems.Add( item );
 	}
 
-	// Makes the next waiting card's 3D preview, one new one a frame (kept ones cost nothing). Each is a scene of its own,
-	// and making a scene runs every game system's constructor inside the caller's script budget: a picker's 24 at once
-	// ran past it ("Instruction limit exceeded" when a part's label was clicked, PicassoWorkshopSystem's constructor
-	// the last straw)
+	// Makes the next hovered card's 3D preview, one new one a frame (kept ones cost nothing). Each is a scene of its
+	// own, and making a scene runs every game system's constructor inside the caller's script budget: a picker's 24 at
+	// once ran past it ("Instruction limit exceeded" when a part's label was clicked, PicassoWorkshopSystem's
+	// constructor the last straw)
 	void TurnNext()
 	{
 		while ( _toTurn.Count > 0 )
@@ -382,13 +566,12 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 			var item = _toTurnItems[0];
 			_toTurn.RemoveAt( 0 );
 			_toTurnItems.RemoveAt( 0 );
-			if ( !picture.IsValid() ) continue;
+			if ( !picture.IsValid() || picture.HasClass( "has-turntable" ) ) continue;
 
 			var model = item.Model ?? "";
 			var made = !_turntables.Has( item.Path, model );
 			var turntable = _turntables.Take( item.Path, model );
-			if ( turntable is not null ) Turn( picture, turntable );
-			else ShowStill( picture, item );
+			if ( turntable is not null ) Turn( picture, item, turntable );
 			if ( made ) return;
 		}
 	}
@@ -494,116 +677,152 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		PicassoToasts.Show( this, (back ? "Put back " : "Put on ") + item.Title, "ok", "Undo", undo );
 	}
 
-	// The bottom bar: what the gizmo is doing, how many are worn, a slot for each of the cap, the picked one's name and
-	// Take off, the pose
+	// Along the bottom: the picked item's strip (only while one is picked), the Worn row and the hint under it; over
+	// them, what the gizmo is doing
 	void BuildBar()
 	{
 		_status = AddChild( new Sandbox.UI.Label( "" ) );
 		_status.AddClass( "status" );
 
-		// The bars and, under them, the hint stand together along the bottom
 		var dock = AddChild<Sandbox.UI.Panel>( "worn-dock" );
-		_avatarBar = dock.AddChild<Sandbox.UI.Panel>( "worn-bar" );
-		_avatarBar.AddClass( "avatar-bar" );
-		var avatar = _avatarBar.AddChild<Sandbox.UI.Panel>( "bar-group" );
-		avatar.AddChild( new Sandbox.UI.Label( "Avatar" ) ).AddClass( "bar-type" );
-		_avatarCount = avatar.AddChild( new Sandbox.UI.Label( "" ) );
-		_avatarCount.AddClass( "count" );
-		_avatarRow = _avatarBar.AddChild<Sandbox.UI.Panel>( "slots" );
+		BuildStrip( dock );
+
 		_bar = dock.AddChild<Sandbox.UI.Panel>( "worn-bar" );
-		_hint = dock.AddChild( new Sandbox.UI.Label( "Right-click something you wear to remove it" ) );
-		_hint.AddClass( "bar-hint" );
 		var worn = _bar.AddChild<Sandbox.UI.Panel>( "bar-group" );
 		worn.AddChild( new Sandbox.UI.Label( "Worn" ) ).AddClass( "bar-type" );
 		_count = worn.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "count" );
+		_count.Tooltip = "Yours, of the most you can add (your avatar's items aside)";
+		_count.TooltipClass = "picasso-tooltip";
+		_slotRow = _bar.AddChild<Sandbox.UI.Panel>( "slots" );
 
-		var slots = _bar.AddChild<Sandbox.UI.Panel>( "slots" );
-		for ( int i = 0; i < _dresser.Rules.Cap; i++ )
-		{
-			var number = i;
-			var slot = slots.AddChild<Sandbox.UI.Panel>( "slot" );
-			slot.TooltipClass = "picasso-tooltip";
-			System.Action pick = () => PickSlot( _slotIndex[number] );
-			slot.AddEventListener( "onclick", pick );
-			System.Action menu = () => SlotMenu( _slotIndex[number] );
-			slot.AddEventListener( "onrightclick", menu );
-			_slots.Add( slot );
-			_slotIndex.Add( -1 );
-		}
+		_offChip = _bar.AddChild<Sandbox.UI.Panel>( "off-chip" );
+		_offText = _offChip.AddChild( new Sandbox.UI.Label( "" ) );
+		_offText.AddClass( "off-chip-text" );
+		_offChip.Tooltip = "Your avatar's items you took off: click to put one back";
+		_offChip.TooltipClass = "picasso-tooltip";
+		System.Action off = OffMenu;
+		_offChip.AddEventListener( "onclick", off );
 
-		var picked = _bar.AddChild<Sandbox.UI.Panel>( "bar-picked" );
-		_wornName = picked.AddChild( new Sandbox.UI.Label( "" ) );
-		_wornName.AddClass( "worn-name" );
-		System.Action off = () => _editor.TakeOff();
-		_takeOff = picked.AddChild( new PicassoIconButton( "take-off", "Take off", "Del", off ) );
-		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "cosmetics" );
-		picked.AddChild( new PicassoIconButton( "code", "Edit your cosmetics as code", "", code ) ).AddClass( "code-button" );
+		System.Action more = BarMenu;
+		_bar.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "bar-more" );
 
-		_fitGroup = _bar.AddChild<Sandbox.UI.Panel>( "bar-group" );
-		_fitGroup.AddClass( "fit-group" );
-		_fitGroup.AddChild( new Sandbox.UI.Label( "Placement" ) ).AddClass( "bar-type" );
-		_fitChoice = _fitGroup.AddChild( new PicassoSegmented() );
-		_fitChoice.AddClass( "fit-choice" );
-		_fitChoice.Add( "auto", "Auto-fit", "", "Auto-fit: fitted to your body and kept out of the skin, your move, turn and size on top (F)" );
-		_fitChoice.Add( "free", "Free", "", "Free: placed exactly where you put it; auto-fit no longer moves it (F)" );
-		System.Action<string> placement = value => _editor.SetFree( value == "free" );
-		_fitChoice.Changed = placement;
-
-		var pose = _bar.AddChild<Sandbox.UI.Panel>( "pose" );
-		pose.AddChild( new Sandbox.UI.Label( "Pose" ) ).AddClass( "bar-type" );
-		var stepper = pose.AddChild<Sandbox.UI.Panel>( "pose-stepper" );
-		System.Action previous = () => StepPose( -1 );
-		stepper.AddChild( new PicassoIconButton( "chevron-left", "Previous pose", "", previous ) );
-		_poseName = stepper.AddChild( new Sandbox.UI.Label( "" ) );
-		_poseName.AddClass( "pose-name" );
-		System.Action next = () => StepPose( 1 );
-		_poseName.AddEventListener( "onclick", next );
-		stepper.AddChild( new PicassoIconButton( "chevron-right", "Next pose", "", next ) );
-		_poseName.Text = _dresser.Pose.Name;
+		_hint = dock.AddChild( new Sandbox.UI.Label( "Click a part to add clothes. Click something you wear to change it." ) );
+		_hint.AddClass( "bar-hint" );
 		_pose = Math.Max( 0, _dresser.Poses.All.IndexOf( _dresser.Pose ) );
 	}
 
-	// One pose on, or back, wrapping round
-	void StepPose( int by )
+	// The picked item's strip: its name, Colour, Fit to body, Take off and the ... menu of its other actions
+	void BuildStrip( Sandbox.UI.Panel dock )
+	{
+		_strip = dock.AddChild<Sandbox.UI.Panel>( "picked-strip" );
+		_wornName = _strip.AddChild( new Sandbox.UI.Label( "" ) );
+		_wornName.AddClass( "worn-name" );
+
+		_colourChip = _strip.AddChild<Sandbox.UI.Panel>( "strip-chip" );
+		_colourChip.AddChild( new Sandbox.UI.Label( "Colour" ) ).AddClass( "strip-chip-text" );
+		_colourChip.Tooltip = "Its colour and skins";
+		_colourChip.TooltipClass = "picasso-tooltip";
+		System.Action colour = () =>
+		{
+			var open = !_painter.IsOpen;
+			// The picker covers the colour panel's place: it steps aside
+			if ( open ) CloseShelf();
+			_painter.SetOpen( open );
+		};
+		_colourChip.AddEventListener( "onclick", colour );
+
+		// Fit to body: on, auto-fit fits it and keeps it out of the skin; off, it stays exactly where you put it
+		_fitGroup = _strip.AddChild<Sandbox.UI.Panel>( "strip-fit" );
+		_fitGroup.AddChild( new Sandbox.UI.Label( "Fit to body" ) ).AddClass( "strip-chip-text" );
+		_fitToggle = _fitGroup.AddChild( new PicassoToggle() );
+		System.Action<bool> fit = on => _editor.SetFree( !on );
+		_fitToggle.Changed = fit;
+		System.Action flip = () => _fitToggle.Flip();
+		_fitGroup.AddEventListener( "onclick", flip );
+		_fitGroup.Tooltip = "On: fitted to your body and kept out of the skin, your move, turn and size on top. Off: stays exactly where you put it (F)";
+		_fitGroup.TooltipClass = "picasso-tooltip";
+
+		System.Action takeOff = () => _editor.TakeOff();
+		_strip.AddChild( new PicassoIconButton( "take-off", "Take off", "Del", takeOff ) );
+		System.Action more = PickedMenu;
+		_strip.AddChild( new PicassoIconButton( "more", "More", "", more ) );
+		_strip.SetClass( "hidden", true );
+	}
+
+	// The bar's ... menu: the pose your character holds, and every cosmetic as code
+	void BarMenu()
+	{
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		System.Action<PicassoContextMenu> poses = FillPoses;
+		menu.AddSubmenu( "", "Pose: " + _dresser.Pose.Name, poses );
+		menu.AddSeparator();
+		System.Action code = OpenCode;
+		menu.Add( "code", "Edit your cosmetics as code", "", true, "", code );
+	}
+
+	void FillPoses( PicassoContextMenu menu )
+	{
+		List<PicassoPose> poses = _dresser.Poses.All;
+		for ( int i = 0; i < poses.Count; i++ )
+		{
+			var number = i;
+			System.Action pick = () => SetPose( number );
+			menu.Add( i == _pose ? "check" : "", poses[i].Name, "", true, "", pick );
+		}
+	}
+
+	void SetPose( int at )
 	{
 		var poses = _dresser.Poses.All;
-		_pose = (_pose + by + poses.Count) % poses.Count;
+		if ( at < 0 || at >= poses.Count ) return;
+		_pose = at;
 		_dresser.Pose = poses[_pose];
-		_poseName.Text = _dresser.Pose.Name;
 		PicassoUiMemory.Set( "dresser/pose", _dresser.Pose.Name );
+	}
+
+	void OpenCode()
+	{
+		Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "cosmetics" );
+	}
+
+	// The strip's ... menu: the picked item's actions the strip doesn't show, and the code
+	void PickedMenu()
+	{
+		var index = _editor.Picked;
+		var worn = _dresser.Cosmetics.Worn;
+		if ( index < 0 || index >= worn.Count ) return;
+		var item = _dresser.Catalog.Resolve( worn[index].Item );
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		menu.AddHeading( item is not null ? item.Title : "Cosmetic" );
+		System.Action move = () => EditCosmetic( index, false );
+		menu.Add( "edit", "Move, turn, size", "G", true, "", move );
+		AddItemExtras( menu, index );
+		menu.AddSeparator();
+		System.Action code = OpenCode;
+		menu.Add( "code", "Edit your cosmetics as code", "", true, "", code );
+	}
+
+	// "n off" clicked: your avatar's taken-off items, each put back with a click
+	void OffMenu()
+	{
+		var removed = _dresser.AvatarRemoved;
+		if ( removed.Count == 0 ) return;
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		menu.AddHeading( "Put back" );
+		for ( int i = 0; i < removed.Count; i++ )
+		{
+			var at = i;
+			var item = _dresser.Catalog.Resolve( removed[i] );
+			System.Action back = () => PutBack( at );
+			menu.Add( "add", item is not null ? item.Title : "Avatar item", "", item is not null, "Not loaded here", back );
+		}
 	}
 
 	void PickSlot( int index )
 	{
 		if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count ) return;
 		_editor.Pick( index == _editor.Picked ? -1 : index );
-	}
-
-	// A slot of the avatar bar: a worn avatar item is picked; a taken-off one goes back on
-	void PickAvatarSlot( int number )
-	{
-		var index = _avatarIndex[number];
-		if ( index >= 0 ) PickSlot( index );
-		else PutBack( -1 - index );
-	}
-
-	void AvatarSlotMenu( int number )
-	{
-		var index = _avatarIndex[number];
-		if ( index >= 0 )
-		{
-			SlotMenu( index );
-			return;
-		}
-		var removed = _dresser.AvatarRemoved;
-		var at = -1 - index;
-		if ( at >= removed.Count ) return;
-		var item = _dresser.Catalog.Resolve( removed[at] );
-		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
-		menu.AddHeading( item is not null ? item.Title : "Avatar item" );
-		System.Action back = () => PutBack( at );
-		menu.Add( "add", "Put back", "", item is not null, "Not loaded here", back );
 	}
 
 	// Puts the nth taken-off avatar item back on, with an Undo toast that takes it off again
@@ -637,11 +856,18 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 			_editor.SetFree( !free );
 			ShowWorn();
 		};
-		menu.Add( free ? "pin" : "unlock", free ? "Auto-fit" : "Free placement", "F", _dresser.CanPlaceFreely( index ), "Clothes that bend with the body have no auto-fit to turn off", placement );
+		menu.Add( free ? "pin" : "unlock", free ? "Fit to body" : "Stop fitting to body", "F", _dresser.CanPlaceFreely( index ), "Clothes that bend with the body always fit it", placement );
 		System.Action colour = () => EditCosmetic( index, true );
-		menu.Add( "colour", "Colour and skins…", "", true, "", colour );
+		menu.Add( "colour", "Colour and skins", "", true, "", colour );
+		AddItemExtras( menu, index );
+	}
+
+	// Duplicate, and back to original: what the slot's menu and the strip's ... menu both end with
+	void AddItemExtras( PicassoContextMenu menu, int index )
+	{
 		System.Action duplicate = () =>
 		{
+			if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count ) return;
 			var copy = Json.Deserialize<PicassoCosmetic>( Json.Serialize( _dresser.Cosmetics.Worn[index] ) );
 			copy.Avatar = false;
 			_dresser.Cosmetics.Worn.Add( copy );
@@ -655,7 +881,7 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 			PicassoOriginals.ResetCosmetic( Game.ActiveScene, index, this );
 			ShowWorn();
 		};
-		menu.Add( "restore", "Reset to original", "", PicassoOriginals.CosmeticChanged( Game.ActiveScene, index ), "It is as made already", original );
+		menu.Add( "restore", "Back to original", "", PicassoOriginals.CosmeticChanged( Game.ActiveScene, index ), "It is original already", original );
 	}
 
 	// Takes off the cosmetic in slot index (picked or not), with an Undo toast that puts it back in its place
@@ -676,8 +902,8 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		PicassoToasts.Show( this, "Taken off", "info", "Undo", undo );
 	}
 
-	// The bars: the avatar's items (worn, then taken off, dimmed) and yours (then the free slots), each slot its item's
-	// picture, the picked one ringed; the picked one's name and Take off
+	// The Worn row: your avatar's items (marked), then yours, then the free slots up to the cap, each slot its item's
+	// picture, the picked one ringed; "n off" while avatar items are taken off; the picked one's strip
 	void ShowWorn()
 	{
 		_shownChanges = _dresser.Changes;
@@ -685,71 +911,64 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		var removed = _dresser.AvatarRemoved;
 		var picked = _editor.Picked;
 
-		var slot = 0;
-		for ( int i = 0; i < worn.Count && slot < _slots.Count; i++ )
-			if ( !worn[i].Avatar ) _slotIndex[slot++] = i;
-		while ( slot < _slots.Count ) _slotIndex[slot++] = -1;
-		for ( int i = 0; i < _slots.Count; i++ ) ShowSlot( _slots[i], _slotIndex[i], picked, "" );
-
-		_avatarIndex.Clear();
+		_slotIndex.Clear();
 		for ( int i = 0; i < worn.Count; i++ )
-			if ( worn[i].Avatar ) _avatarIndex.Add( i );
-		var on = _avatarIndex.Count;
-		for ( int i = 0; i < removed.Count; i++ ) _avatarIndex.Add( -1 - i );
-		while ( _avatarSlots.Count < _avatarIndex.Count ) AddAvatarSlot();
-		for ( int i = 0; i < _avatarSlots.Count; i++ )
+			if ( worn[i].Avatar ) _slotIndex.Add( i );
+		for ( int i = 0; i < worn.Count; i++ )
+			if ( !worn[i].Avatar ) _slotIndex.Add( i );
+		var own = PicassoAvatarClothes.OwnCount( worn );
+		for ( int i = own; i < _dresser.Rules.Cap; i++ ) _slotIndex.Add( -1 );
+		while ( _slots.Count < _slotIndex.Count ) AddSlot();
+		for ( int i = 0; i < _slots.Count; i++ )
 		{
-			var shown = i < _avatarIndex.Count;
-			_avatarSlots[i].SetClass( "hidden", !shown );
-			if ( !shown ) continue;
-			var index = _avatarIndex[i];
-			ShowSlot( _avatarSlots[i], index, picked, index >= 0 ? "" : removed[-1 - index] );
+			var shown = i < _slotIndex.Count;
+			_slots[i].SetClass( "hidden", !shown );
+			if ( shown ) ShowSlot( _slots[i], _slotIndex[i], picked );
 		}
-		var hasAvatar = _avatarIndex.Count > 0;
-		_avatarBar.SetClass( "hidden", !hasAvatar );
-		SetClass( "has-avatar", hasAvatar );
-		_callouts.BottomClear = hasAvatar ? AvatarBarClear : BarClear;
-		_avatarCount.Text = on + " / " + _avatarIndex.Count;
 
-		var pickedItem = picked >= 0 && picked < worn.Count ? _dresser.Catalog.Resolve( worn[picked].Item ) : null;
-		_wornName.Text = pickedItem is not null ? pickedItem.Title : "";
-		_hint.SetClass( "hidden", worn.Count == 0 );
-		_wornName.SetClass( "empty", pickedItem is null );
-		_takeOff.SetClass( "hidden", pickedItem is null );
-		_count.Text = PicassoAvatarClothes.OwnCount( worn ) + " / " + _dresser.Rules.Cap;
+		_offChip.SetClass( "hidden", removed.Count == 0 );
+		_offText.Text = removed.Count + " off";
+
+		var hasPicked = picked >= 0 && picked < worn.Count;
+		var pickedItem = hasPicked ? _dresser.Catalog.Resolve( worn[picked].Item ) : null;
+		_wornName.Text = pickedItem is not null ? pickedItem.Title : "Cosmetic";
+		_strip.SetClass( "hidden", !hasPicked );
+		SetClass( "has-picked", hasPicked );
+		_callouts.BottomClear = hasPicked ? PickedClear : BarClear;
+		_count.Text = own + " / " + _dresser.Rules.Cap;
 		_count.SetClass( "full", false );
 		_painter.Show( picked );
 		if ( _shelf >= 0 ) ShowItems();
 	}
 
-	// One slot: worn entry <paramref name="index"/> (-1 for none), or the taken-off avatar item <paramref name="removed"/>
-	void ShowSlot( Sandbox.UI.Panel slot, int index, int picked, string removed )
+	// One slot: worn entry <paramref name="index"/> (-1 for a free one); your avatar's items carry the person mark
+	void ShowSlot( Sandbox.UI.Panel slot, int index, int picked )
 	{
 		var worn = _dresser.Cosmetics.Worn;
-		var path = index >= 0 && index < worn.Count ? worn[index].Item : removed;
-		var item = path != "" ? _dresser.Catalog.Resolve( path ) : null;
 		var filled = index >= 0 && index < worn.Count;
+		var item = filled ? _dresser.Catalog.Resolve( worn[index].Item ) : null;
+		var avatar = filled && worn[index].Avatar;
 		slot.SetClass( "filled", filled );
-		slot.SetClass( "removed", !filled && removed != "" );
+		slot.SetClass( "avatar", avatar );
 		slot.SetClass( "picked", filled && index == picked );
-		var title = item is not null ? item.Title : "Avatar item";
-		if ( removed != "" ) slot.Tooltip = "Put back " + title;
-		else if ( filled && worn[index].Avatar ) slot.Tooltip = title + " (your avatar's)";
-		else slot.Tooltip = filled ? title : "An empty slot: pick a part's label to put something on";
+		var title = item is not null ? item.Title : avatar ? "Avatar item" : "Cosmetic";
+		if ( avatar ) slot.Tooltip = title + " (your avatar's)";
+		else slot.Tooltip = filled ? title : "A free slot: click a part's label to put something on";
 		if ( item is not null ) slot.Style.SetBackgroundImage( item.Picture == PicassoCosmeticPicture.Failed ? PartBadge( item.Shelf ) : item.Icon );
 		else slot.Style.BackgroundImage = null;
 	}
 
-	void AddAvatarSlot()
+	void AddSlot()
 	{
-		var number = _avatarSlots.Count;
-		var slot = _avatarRow.AddChild<Sandbox.UI.Panel>( "slot" );
+		var number = _slots.Count;
+		var slot = _slotRow.AddChild<Sandbox.UI.Panel>( "slot" );
 		slot.TooltipClass = "picasso-tooltip";
-		System.Action pick = () => PickAvatarSlot( number );
+		PicassoIcons.Add( slot, "person" ).AddClass( "avatar-mark" );
+		System.Action pick = () => PickSlot( number < _slotIndex.Count ? _slotIndex[number] : -1 );
 		slot.AddEventListener( "onclick", pick );
-		System.Action menu = () => AvatarSlotMenu( number );
+		System.Action menu = () => SlotMenu( number < _slotIndex.Count ? _slotIndex[number] : -1 );
 		slot.AddEventListener( "onrightclick", menu );
-		_avatarSlots.Add( slot );
+		_slots.Add( slot );
 	}
 
 	void Changed()
@@ -761,7 +980,17 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 	public override void Tick()
 	{
 		base.Tick();
-		if ( _shelf >= 0 && (_search.Text ?? "") != _searched ) ShowItems();
+		var text = _search.Text ?? "";
+		if ( text != _typed )
+		{
+			_typed = text;
+			_typedAt = RealTime.Now;
+		}
+		// The stock shelves filter at once; the Workshop is asked once typing rests
+		if ( _shelf >= 0 && text != _searched && (!_workshop || RealTime.Now - _typedAt > TypingRestSeconds) ) ShowItems();
+		FollowFetch();
+		// A Workshop page came in
+		if ( _shelf >= 0 && _workshop && _dresser.Catalog.WorkshopVersion != _workshopShown ) ShowWorkshop();
 		TurnNext();
 		CheckPictures();
 		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout): the bars follow
@@ -774,10 +1003,12 @@ public sealed class PicassoDresserPage : Sandbox.UI.Panel
 		_editor.Tick();
 		var status = _editor.Status;
 		var picked = _editor.Picked;
-		var canFree = picked >= 0 && _dresser.CanPlaceFreely( picked );
+		var worn = _dresser.Cosmetics.Worn;
+		var canFree = picked >= 0 && picked < worn.Count && _dresser.CanPlaceFreely( picked );
 		_fitGroup.SetClass( "hidden", !canFree );
-		if ( canFree ) _fitChoice.Set( _dresser.Cosmetics.Worn[picked].Free ? "free" : "auto", false );
-		if ( status == "" && picked >= 0 ) status = canFree ? "G to move, R to turn, S to size, F to switch placement, Ctrl+Z to undo" : "G to move, R to turn, S to size, Ctrl+Z to undo";
+		if ( canFree ) _fitToggle.Set( !worn[picked].Free, false );
+		_colourChip.SetClass( "on", _painter.IsOpen );
+		if ( status == "" && picked >= 0 ) status = canFree ? "G to move, R to turn, S to size, F for Fit to body, Ctrl+Z to undo" : "G to move, R to turn, S to size, Ctrl+Z to undo";
 		_status.Text = status;
 		_status.SetClass( "hidden", _status.Text == "" );
 		if ( _unsaved && RealTime.Now - _changedAt > SaveDelaySeconds ) SaveNow();

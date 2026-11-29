@@ -2,22 +2,25 @@
 /// The Effects section: your effect library and the presets gallery in the page frame on the right
 /// (<see cref="PicassoPageFrame"/>), and the code editor (<see cref="PicassoCodeEditor"/>), a floating window with its
 /// reference as a pane inside, when you open one.
+/// - "Presets" (first): the stock effects (<see cref="PicassoEffectPresets"/>), filtered by family (Body, Elements,
+///   Shapes, Motion, World) and a category inside it, or searched by words across every family; picking one shows it
+///   on your character at once (the live preview), "Use" copies it into your library and wears it (the copy already
+///   there when it is), "Edit code" copies it and opens it in the editor.
 /// - "Mine": every effect (shared by all your characters), searched by name and filtered by the body part it is on;
-///   each row has a switch that wears it or takes it off; clicking a row opens its page (wear, rename, the actions,
-///   while worn the "Settings" of the knobs its script declares (<see cref="PicassoEffectParams"/>), "Plays" and,
-///   folded, "Advanced", then "Shaders": a shader for each sprite and trail layer, <see cref="PicassoEffectsShaders"/>);
-///   right-clicking a row offers its menu. Deleting can be undone from the toast.
-/// - "Presets": the stock effects (<see cref="PicassoEffectPresets"/>), searched by words and filtered by category;
-///   picking one shows it on your character at once (the live preview), "Use" copies it into your library and wears
-///   it (the copy already there when it is), "Edit code" copies it and opens it in the editor.
-/// Long lists page (30 rows a page). Back (or Escape) closes the reference, then the code editor, then an effect's
-/// page, then a preset's preview.
+///   each row has a switch that wears it or takes it off; clicking a row opens its page (wear, rename, duplicate and
+///   delete, while worn the "Settings" of the knobs its script declares (<see cref="PicassoEffectParams"/>), then one
+///   folded "Advanced" with "When it plays" (<see cref="PicassoEffectsPlays"/>) and "Shaders"
+///   (<see cref="PicassoEffectsShaders"/>)); right-clicking a row offers its menu. Deleting can be undone from the toast.
+/// The first visit and an empty library open on Presets, else the tab you left. New effect, the script reference and
+/// your look as code sit in the header's more menu. A help line under the title says what to do next. Long lists page
+/// (15 rows a page). Back (or Escape) closes the reference, then the code editor, then an effect's page, then a
+/// preset's preview.
 /// </summary>
 public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/Effects/PicassoEffectsPage.scss";
 	// Rows a page of a list shows
-	const int PageRows = 30;
+	const int PageRows = 15;
 	// Seconds after the last key before a new name is saved
 	const float RenameAfter = 0.5f;
 
@@ -55,6 +58,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 
 	PicassoPageFrame _frame;
 	PicassoSegmented _tabs;
+	PicassoSegmented _families;
+	Sandbox.UI.Panel _filterLine;
 	PicassoDropdown _filter;
 	Sandbox.UI.Label _rules;
 	Sandbox.UI.Label _found;
@@ -70,19 +75,23 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 	PicassoEffectParams _params;
 	PicassoEffectsPlays _plays;
 	PicassoEffectsShaders _shaders;
+	PicassoPropertySection _advanced;
 
 	// The footers' contents
 	Sandbox.UI.Panel _mineFoot;
 	Sandbox.UI.Label _count;
+	PicassoButton _create;
+	PicassoButton _browse;
 	Sandbox.UI.Panel _presetFoot;
 	PicassoButton _use;
 	PicassoButton _editPreset;
 	Sandbox.UI.Panel _detailFoot;
 
-	// Which tab shows; the part (or preset category) filtered by ("" for all); the open effect's id (its page) or the
-	// picked preset's name; the search words; the page of the list
+	// Which tab shows; the part (or preset family and category) filtered by ("" for all); the open effect's id (its
+	// page) or the picked preset's name; the search words; the page of the list
 	bool _showPresets;
 	string _partFilter = "";
+	string _family = "body";
 	string _category = "";
 	string _open = "";
 	string _pickedPreset = "";
@@ -113,34 +122,45 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_frame.AddClose( fold );
 		System.Action<string> searched = Searched;
 		_frame.SearchChanged = searched;
-		System.Action create = Create;
-		_frame.Tools.AddChild( new PicassoIconButton( "add", "New effect", "", create ) );
-		System.Action code = OpenAppearanceCode;
-		_frame.Tools.AddChild( new PicassoIconButton( "code", "Your look as code", "", code ) );
-		System.Action reference = OpenReference;
-		_frame.Tools.AddChild( new PicassoIconButton( "help", "Everything a script can use, with examples", "F1", reference ) );
+		System.Action<PicassoContextMenu> more = FillMore;
+		_frame.AddMore( more );
 
 		var body = _frame.Body;
 		_tabs = body.AddChild( new PicassoSegmented() );
 		_tabs.AddClass( "tabs" );
-		_tabs.Add( "mine", "Mine", "effects", "Your effects: wear them, change them, write your own" );
 		_tabs.Add( "presets", "Presets", "preview", "Ready-made effects: try one on, then use it or change its code" );
-		// The tab, filter and list page you left
-		_showPresets = PicassoUiMemory.Get( "effects/tab", "mine" ) == "presets";
+		_tabs.Add( "mine", "Mine", "effects", "Your effects: wear them, change them, write your own" );
+		// The tab, filters and list page you left; the first visit and an empty library start on the presets
+		var tab = PicassoUiMemory.Get( "effects/tab", "" );
+		_showPresets = tab != "mine" || _effects.Library.Effects.Count == 0;
 		_partFilter = PicassoUiMemory.Get( "effects/part", "" );
+		_family = PicassoUiMemory.Get( "effects/family", "body" );
+		if ( !_presets.Families().Contains( _family ) ) _family = "body";
 		_category = PicassoUiMemory.Get( "effects/category", "" );
 		_page = PicassoUiMemory.GetNumber( "effects/page", 0 );
 		_tabs.Set( _showPresets ? "presets" : "mine", false );
 		_tabs.Changed = value => ShowTab( value == "presets" );
 
-		_filter = body.AddChild( new PicassoDropdown() );
+		_families = body.AddChild( new PicassoSegmented() );
+		_families.AddClass( "fx-families" );
+		foreach ( var family in _presets.Families() )
+		{
+			var words = PicassoEffectPresets.FamilyWords( family );
+			_families.Add( family, words, "", string.Join( ", ", _presets.CategoriesIn( family ) ) );
+		}
+		_families.Set( _family, false );
+		_families.Changed = value => PickFamily( value );
+
+		_filterLine = body.AddChild<Sandbox.UI.Panel>( "fx-filter-line" );
+		_filter = _filterLine.AddChild( new PicassoDropdown() );
 		_filter.AddClass( "fx-filter" );
 		_filter.Changed = value => PickFilter( value );
+		_found = _filterLine.AddChild( new Sandbox.UI.Label( "" ) );
+		_found.AddClass( "fx-found" );
 
 		_rules = body.AddChild( new Sandbox.UI.Label( "" ) );
 		_rules.AddClass( "fx-rules" );
-		_found = body.AddChild( new Sandbox.UI.Label( "" ) );
-		_found.AddClass( "fx-found" );
+
 		_list = body.AddChild<Sandbox.UI.Panel>( "fx-list" );
 		_pager = body.AddChild( new PicassoPager() );
 		_pager.Changed = page =>
@@ -228,9 +248,8 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_wearRow.AddToggle().Changed = on => SetWorn( _open, on );
 		_wearRow.SetHint( $"Up to {PicassoEffectLibrary.MaxWorn} at once, on every character" );
 
+		// Edit code is the footer's primary action (and Enter); the row keeps the rest
 		var actions = _detail.AddChild<Sandbox.UI.Panel>( "detail-actions" );
-		System.Action code = () => OpenCode( _open );
-		actions.AddChild( new PicassoIconButton( "code", "Edit code", "Enter", code ) );
 		System.Action duplicate = () => Duplicate( _open );
 		actions.AddChild( new PicassoIconButton( "duplicate", "Duplicate", "", duplicate ) );
 		System.Action remove = () => Delete( _open );
@@ -238,9 +257,12 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 
 		_params = _detail.AddChild( new PicassoEffectParams( _effects ) );
 		_params.Use( "" );
-		_plays = _detail.AddChild( new PicassoEffectsPlays( _effects, _editor ) );
+		// Rarely used: when it plays and the shaders, in one fold
+		_advanced = _detail.AddChild( new PicassoPropertySection( "Advanced", false ) );
+		_advanced.AddClass( "fx-advanced" );
+		_plays = _advanced.Content.AddChild( new PicassoEffectsPlays( _effects, _editor, _advanced ) );
 		_plays.Use( "" );
-		_shaders = _detail.AddChild( new PicassoEffectsShaders( _effects, _editor ) );
+		_shaders = _advanced.Content.AddChild( new PicassoEffectsShaders( _effects, _editor, _advanced ) );
 		_shaders.Use( "" );
 		_detail.SetClass( "hidden", true );
 	}
@@ -251,8 +273,11 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_mineFoot = footer.AddChild<Sandbox.UI.Panel>( "fx-foot" );
 		_count = _mineFoot.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "fx-count" );
+		_mineFoot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
 		System.Action create = Create;
-		_mineFoot.AddChild( new PicassoButton( "New effect", "primary", create ) );
+		_create = _mineFoot.AddChild( new PicassoButton( "New effect", "secondary", create ) );
+		System.Action browse = () => _tabs.Set( "presets", true );
+		_browse = _mineFoot.AddChild( new PicassoButton( "Browse presets", "primary", browse ) );
 
 		_presetFoot = footer.AddChild<Sandbox.UI.Panel>( "fx-foot" );
 		_presetFoot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
@@ -267,14 +292,16 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_detailFoot.AddChild( new PicassoButton( "Edit code", "primary", code ) );
 	}
 
-	// The filter: body parts for your effects, categories for the presets
+	// The filter: body parts for your effects, the family's categories for the presets
 	void BuildFilter()
 	{
 		_filter.ClearChoices();
 		if ( _showPresets )
 		{
+			var categories = _presets.CategoriesIn( _family );
+			if ( !categories.Contains( _category ) ) _category = "";
 			_filter.Add( "", "Every category" );
-			foreach ( var category in _presets.Categories() ) _filter.Add( category, category );
+			foreach ( var category in categories ) _filter.Add( category, category );
 			_filter.Set( _category, false );
 		}
 		else
@@ -305,13 +332,14 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		if ( !detail ) _open = _showPresets ? _open : "";
 		_detail.SetClass( "hidden", !detail );
 		_tabs.SetClass( "hidden", detail );
-		_filter.SetClass( "hidden", detail );
-		_found.SetClass( "hidden", detail );
+		_families.SetClass( "hidden", detail || !_showPresets );
+		_filterLine.SetClass( "hidden", detail );
 		_list.SetClass( "hidden", detail );
 		_mineFoot.SetClass( "hidden", _showPresets || detail );
 		_presetFoot.SetClass( "hidden", !_showPresets );
 		_detailFoot.SetClass( "hidden", !detail );
 		ShowRules();
+		ShowHelp( detail );
 
 		if ( detail )
 		{
@@ -341,19 +369,38 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		for ( int k = first; k < Math.Min( matching.Count, first + PageRows ); k++ ) MineRow( library.Effects[matching[k]], library.IsWorn( matching[k] ) );
 
 		_found.Text = matching.Count == library.Effects.Count ? $"{matching.Count} effects" : $"{matching.Count} of {library.Effects.Count} effects";
-		System.Action browse = () => _tabs.Set( "presets", true );
 		System.Action clear = ClearFilters;
-		if ( library.Effects.Count == 0 ) Empty( "No effects yet", "Try one of the presets, or write your own.", "Browse presets", browse );
+		var empty = library.Effects.Count == 0;
+		if ( empty ) Empty( "No effects yet", "Try one of the presets, or write your own (More, then New effect).", "", null );
 		else if ( matching.Count == 0 ) Empty( NoMatch(), "Try another word or body part.", "Clear search", clear );
-		_count.Text = $"{library.Worn.Count} / {PicassoEffectLibrary.MaxWorn} worn";
+		_count.Text = $"{library.Worn.Count} of {PicassoEffectLibrary.MaxWorn} worn";
+		_count.SetClass( "hidden", empty );
+		_create.SetClass( "hidden", empty );
+		_browse.SetClass( "hidden", !empty );
+	}
+
+	// The help line: what to do next on the view that shows
+	void ShowHelp( bool detail )
+	{
+		if ( detail ) _frame.SetHelp( "Wear it and change its settings. When it plays and its shaders are under Advanced." );
+		else if ( _showPresets ) _frame.SetHelp( "Pick an effect to try it on. Use keeps it and wears it." );
+		else if ( _effects.Library.Effects.Count == 0 ) _frame.SetHelp( "Your effects show here. Start from a preset." );
+		else _frame.SetHelp( "Switch an effect on or off, or open it to change it." );
 	}
 
 	void ShowPresets()
 	{
-		var found = _presets.Search( _query, _category );
+		// Words search every family; without words the family and its category filter
+		var searching = _query != "";
+		var family = searching ? "" : _family;
+		var found = _presets.SearchIn( _query, family, searching ? "" : _category );
 		var first = Paged( found.Count );
 		for ( int k = first; k < Math.Min( found.Count, first + PageRows ); k++ ) PresetRow( found[k] );
-		_found.Text = found.Count == _presets.All.Count ? $"{found.Count} presets" : $"{found.Count} of {_presets.All.Count} presets";
+		var total = searching ? _presets.All.Count : _presets.SearchIn( "", family, "" ).Count;
+		var place = searching ? " in every family" : "";
+		_found.Text = (found.Count == total ? $"{found.Count} presets" : $"{found.Count} of {total} presets") + place;
+		_families.SetClass( "searching", searching );
+		_filter.SetClass( "searching", searching );
 		if ( found.Count == 0 ) Empty( NoMatch(), "Try another word or category.", "Clear search", ClearFilters );
 
 		var picked = Preset( _pickedPreset );
@@ -381,7 +428,7 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		badge.Style.SetBackgroundImage( PicassoIcons.Badge( "effects" ) );
 		empty.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "empty-title" );
 		empty.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "empty-text" );
-		empty.AddChild( new PicassoButton( action, "secondary", act ) );
+		if ( action != "" ) empty.AddChild( new PicassoButton( action, "secondary", act ) );
 	}
 
 	void ClearFilters()
@@ -550,13 +597,36 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 		_version++;
 	}
 
+	void PickFamily( string family )
+	{
+		if ( family == _family ) return;
+		_family = family;
+		_category = "";
+		_page = 0;
+		Keep();
+		BuildFilter();
+		_version++;
+	}
+
 	// What the page remembers for next time: the tab, the filters, the list page
 	void Keep()
 	{
 		PicassoUiMemory.Set( "effects/tab", _showPresets ? "presets" : "mine" );
 		PicassoUiMemory.Set( "effects/part", _partFilter );
+		PicassoUiMemory.Set( "effects/family", _family );
 		PicassoUiMemory.Set( "effects/category", _category );
 		PicassoUiMemory.SetNumber( "effects/page", _page );
+	}
+
+	// The header's more menu: what is used less than the list
+	void FillMore( PicassoContextMenu menu )
+	{
+		System.Action create = Create;
+		System.Action reference = OpenReference;
+		System.Action code = OpenAppearanceCode;
+		menu.Add( "add", "New effect", "", true, "", create );
+		menu.Add( "help", "Script reference", "F1", true, "", reference );
+		menu.Add( "code", "Your look as code", "", true, "", code );
 	}
 
 	void OpenDetail( string id )

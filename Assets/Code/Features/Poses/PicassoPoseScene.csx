@@ -91,6 +91,15 @@ public sealed class PicassoPoseScene : Sandbox.UI.Panel
 			else Cancel();
 			return true;
 		}
+		// Right-click a prop: its menu (Remove first)
+		if ( button == "right" )
+		{
+			var under = PropAt();
+			if ( under < 0 ) return false;
+			Pick( under );
+			RowMenu( under );
+			return true;
+		}
 		if ( button != "left" ) return false;
 		if ( _hovered != PicassoTransformGizmo.None && Frame() )
 		{
@@ -189,10 +198,17 @@ public sealed class PicassoPoseScene : Sandbox.UI.Panel
 		row.AddChild( new Sandbox.UI.Label( AnchorName( prop.Bone ) ) ).AddClass( "pose-prop-anchor" );
 		var go = index < _shown.Objects.Count ? _shown.Objects[index] : null;
 		if ( go is null ) row.AddChild( new Sandbox.UI.Label( "Loading" ) ).AddClass( "pose-prop-anchor" );
-		System.Action pick = () => Pick( index );
+		// A click on the row picks the prop; one on its ... button only opens the menu (the row would pick it and
+		// build its list again under the menu)
+		System.Action<Sandbox.UI.PanelEvent> pick = e =>
+		{
+			for ( var p = e.Target; p is not null && p != row; p = p.Parent )
+				if ( p.HasClass( "pose-prop-more" ) ) return;
+			Pick( index );
+		};
 		row.AddEventListener( "onclick", pick );
 		System.Action more = () => RowMenu( index );
-		row.AddChild( new PicassoIconButton( "more", "More", "", more ) );
+		row.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "pose-prop-more" );
 		System.Action<Sandbox.UI.PanelEvent> right = e => RowMenu( index );
 		row.AddEventListener( "onrightclick", right );
 	}
@@ -214,6 +230,16 @@ public sealed class PicassoPoseScene : Sandbox.UI.Panel
 				sub.Add( "prop", AnchorNames[a], "", _props[index].Bone != anchor, "It is there", put );
 			}
 		};
+		// Remove and Duplicate first: the submenus after them open beside their row as the mouse passes over it
+		System.Action remove = () => Remove( index );
+		menu.Add( "delete", "Remove", "Delete", true, "", remove );
+		System.Action duplicate = () => Change( "Duplicate prop", () =>
+		{
+			var copy = Copy( _props[index] );
+			copy.Place( copy.At() + new Vector3( 0f, 8f, 0f ), copy.Turn() );
+			_props.Insert( index + 1, copy );
+		} );
+		menu.Add( "duplicate", "Duplicate", "", _props.Count < PicassoPoseLimits.MostProps, "A scene holds at most " + PicassoPoseLimits.MostProps + " props", duplicate );
 		menu.AddSubmenu( "prop", "Attach to", attach );
 		var go = index < _shown.Objects.Count ? _shown.Objects[index] : null;
 		var skinned = go is not null && go.IsValid() ? go.GetComponent<SkinnedModelRenderer>() : null;
@@ -245,15 +271,6 @@ public sealed class PicassoPoseScene : Sandbox.UI.Panel
 					menu.Add( "pause", "Hold at " + (f * 25) + "%", "", true, "", frame );
 				}
 		}
-		System.Action duplicate = () => Change( "Duplicate prop", () =>
-		{
-			var copy = Copy( _props[index] );
-			copy.Place( copy.At() + new Vector3( 0f, 8f, 0f ), copy.Turn() );
-			_props.Insert( index + 1, copy );
-		} );
-		menu.Add( "duplicate", "Duplicate", "", _props.Count < PicassoPoseLimits.MostProps, "A scene holds at most " + PicassoPoseLimits.MostProps + " props", duplicate );
-		System.Action remove = () => Remove( index );
-		menu.Add( "delete", "Remove", "Delete", true, "", remove );
 	}
 
 	void AddProp( PicassoPoseProp prop )

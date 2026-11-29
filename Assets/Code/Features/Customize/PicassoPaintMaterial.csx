@@ -34,6 +34,15 @@ public sealed class PicassoPaintMaterial
 	/// <summary>How many times it has been made: goes up whenever <see cref="Made"/> is a new material.</summary>
 	public int Version { get; private set; }
 
+	/// <summary>Made for a whole model (one with no skin material): a finish keeps no bumps of one of its materials.</summary>
+	public bool Whole { get; set; }
+
+	/// <summary>Whether the paint has a finish (else it is the piece's own material, tinted).</summary>
+	public bool HasFinish { get; private set; }
+
+	/// <summary>The colour set last (white before any): what a whole model with no finish is tinted.</summary>
+	public Color Tint { get; private set; } = Color.White;
+
 	/// <summary>Whether it must be made again: nothing made yet, or the head choice, skin or finish changed since.</summary>
 	public bool Stale( PicassoPaint paint, int choice, string group )
 	{
@@ -54,7 +63,8 @@ public sealed class PicassoPaintMaterial
 		}
 
 		var finish = finishes.Find( paint.Finish );
-		_made = worn is null ? null : finish is null ? worn.CreateCopy() : Finished( finish, worn );
+		HasFinish = finish is not null;
+		_made = worn is null ? null : finish is null ? worn.CreateCopy() : Finished( finish, worn, Whole );
 		Version++;
 	}
 
@@ -71,7 +81,8 @@ public sealed class PicassoPaintMaterial
 
 		_hueShown = paint.Hue;
 		_tintShown = paint.Tint;
-		_made.Set( TintAttribute, colours.Of( finishes.Find( paint.Finish ), paint.Hue, paint.Tint ) );
+		Tint = colours.Of( finishes.Find( paint.Finish ), paint.Hue, paint.Tint );
+		_made.Set( TintAttribute, Tint );
 	}
 
 	// The motion's colour now, over the paint's own colour
@@ -95,7 +106,8 @@ public sealed class PicassoPaintMaterial
 		var speed = Math.Clamp( paint.Speed, 0f, PicassoSkinAnimator.MaxSpeed );
 		_animator.ColourAt( paint.Motion, speed, now, 0, 1, 0.5, own.r, own.g, own.b, _frame );
 		var f = _frame;
-		_made.Set( TintAttribute, new Color( f.ColourR + f.GlowR * GlowLift, f.ColourG + f.GlowG * GlowLift, f.ColourB + f.GlowB * GlowLift, 1f ) );
+		Tint = new Color( f.ColourR + f.GlowR * GlowLift, f.ColourG + f.GlowG * GlowLift, f.ColourB + f.GlowB * GlowLift, 1f );
+		_made.Set( TintAttribute, Tint );
 	}
 
 	/// <summary>Lets it go: the next paint is made fresh.</summary>
@@ -105,13 +117,15 @@ public sealed class PicassoPaintMaterial
 		_choice = -2;
 	}
 
-	// The engine material, copied, made metal or not, keeping the piece's own bumps
-	static Material Finished( PicassoFinish finish, Material worn )
+	// The engine material, copied, made metal or not, keeping the piece's own bumps (none over a whole model: a model's
+	// bumps belong to one of its materials each)
+	static Material Finished( PicassoFinish finish, Material worn, bool whole )
 	{
 		var made = Material.Load( finish.Material )?.CreateCopy();
 		if ( made is null ) return null;
 
 		made.Set( "g_flMetalness", finish.Metalness );
+		if ( whole ) return made;
 		var normal = worn.GetTexture( "g_tNormal" );
 		if ( normal is not null && normal.IsValid ) made.Set( "g_tNormal", normal );
 		return made;

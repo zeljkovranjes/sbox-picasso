@@ -38,7 +38,7 @@ public sealed class PicassoWorkshopApply
 			_finishCode.Read( finish, payload.Source );
 			lines.Add( "Made from: " + finish.Base );
 			lines.Add( "Colour: " + finish.Colour );
-			lines.Add( "Metal: " + Percent( finish.Metalness ) + "   Rough: " + (finish.Roughness < 0f ? "as made" : Percent( finish.Roughness )) );
+			lines.Add( "Metal: " + Percent( finish.Metalness ) + "   Rough: " + (finish.Roughness < 0f ? "original" : Percent( finish.Roughness )) );
 			if ( finish.Glow > 0f ) lines.Add( "Glow: " + Percent( finish.Glow ) );
 			return lines;
 		}
@@ -49,7 +49,7 @@ public sealed class PicassoWorkshopApply
 		foreach ( var part in look.Parts )
 			if ( !part.IsEmpty ) lines.Add( part.Name + ": " + Describe( part ) );
 		foreach ( var effect in look.Effects ) lines.Add( "Effect: " + effect );
-		if ( lines.Count <= 1 ) lines.Add( "As made" );
+		if ( lines.Count <= 1 ) lines.Add( "Original" );
 		return lines;
 	}
 
@@ -116,7 +116,7 @@ public sealed class PicassoWorkshopApply
 		if ( payload is null || payload.Weapon == "" ) return "This one can't be read.";
 		var weapons = Weapons;
 		weapons.UseSkin( payload.Weapon, -1 );
-		return "Your " + TargetName( payload.Weapon ) + " is as made again; the skin stays in your skins.";
+		return "Your " + TargetName( payload.Weapon ) + " is the original again; the skin stays in your skins.";
 	}
 
 	// ---- Weapons

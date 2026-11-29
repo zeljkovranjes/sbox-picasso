@@ -71,7 +71,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		System.Action<string> level = value => Server.Edits.SetBudget( value );
 		_budget.Changed = level;
 		_table = budgetRow.AddChild<Sandbox.UI.Panel>( "budget-table" );
-		budgetRow.AddChild( new Sandbox.UI.Label( "Effects: how much of everyone's effects players see. Past it, a player's last layers and lights wait and their sprites thin out. The level also scales every other effect limit (script time, sprites moved, traces, decals, models, lights): Low by half, High double, Custom by its sprites, never past double. Flashing and reach limits never change. Nothing is taken from their look; players can see less on their own screen, never more." ) ).AddClass( "row-hint" );
+		PicassoAdminHelp.Add( budgetRow, "How much of everyone's effects each player shows.", "Effects: how much of everyone's effects players see. Past it, a player's last layers and lights wait and their sprites thin out. The level also scales every other effect limit (script time, sprites moved, traces, decals, models, lights): Low by half, High double, Custom by its sprites, never past double. Flashing and reach limits never change. Nothing is taken from their look; players can see less on their own screen, never more." );
 
 		System.Action<string> custom = value => SetCustom();
 		_layers = Kit.DropdownRow( section, "Custom layers", "Layers each player shows (up to 32).", Numbers( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 } ), Words( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 }, "" ), PicassoAdminBudget.NormalLayers.ToString(), custom );
@@ -81,14 +81,15 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		Kit.MoreRow( section );
 		Kit.Advanced( Capability( section, PicassoAdminCapability.Scripts ) );
 		System.Action<string> script = value => Server.Edits.SetScriptKb( int.Parse( value ) );
-		_scriptKb = Kit.DropdownRow( section, "Longest script that runs", "A longer one shows what it built when saved, with nothing of it running. Scripts never run on the host for others.", Numbers( new List<int> { 2, 4, 8, 12, 16 } ), Words( new List<int> { 2, 4, 8, 12, 16 }, " KB" ), PicassoServerRules.MostScriptKb.ToString(), script );
+		_scriptKb = Kit.DropdownRow( section, "Longest script that runs", "", Numbers( new List<int> { 2, 4, 8, 12, 16 } ), Words( new List<int> { 2, 4, 8, 12, 16 }, " KB" ), PicassoServerRules.MostScriptKb.ToString(), script );
+		PicassoAdminHelp.Add( _scriptKb.Parent, "A longer script shows what it built without running.", "A longer one shows what it built when saved, with nothing of it running. Scripts never run on the host for others." );
 		Kit.Advanced( _scriptKb );
 		Kit.Advanced( Capability( section, PicassoAdminCapability.WorkshopEffects ) );
 	}
 
 	void BuildWeapons()
 	{
-		var section = Section( _left, "Weapons and skins", true );
+		var section = Section( _left, "Weapons and skins", false );
 		Capability( section, PicassoAdminCapability.WeaponSkins );
 		Capability( section, PicassoAdminCapability.Finishes );
 		Capability( section, PicassoAdminCapability.WeaponEffects );
@@ -125,6 +126,8 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	{
 		var row = section.Add( new PicassoPropertyRow( "Cloud workshop", "cloud" ) );
 		row.AddClass( "wide-row" );
+		// Rarely changed: waits behind the section's "More settings" like the other workshop numbers
+		row.AddClass( "advanced" );
 		_cloudUrl = row.AddChild( new Sandbox.UI.TextEntry() );
 		_cloudUrl.AddClass( "picasso-field" );
 		_cloudUrl.MaxLength = PicassoServerRules.MostCloudUrl;
@@ -149,7 +152,7 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		buttons.AddChild( new PicassoButton( "Picasso's workshop", "ghost", reset ) );
 		_cloudStatus = row.AddChild( new Sandbox.UI.Label( "" ) );
 		_cloudStatus.AddClass( "row-hint" );
-		row.AddChild( new Sandbox.UI.Label( "Picasso's shared workshop works out of the box. Set another address to use your own workshop server, or clear it so this server keeps its workshop itself." ) ).AddClass( "row-hint" );
+		PicassoAdminHelp.Add( row, "Picasso's shared workshop works out of the box.", "Picasso's shared workshop works out of the box. Set another address to use your own workshop server, or clear it so this server keeps its workshop itself." );
 
 		System.Action<string> most = value => Server.Edits.SetWorkshopMost( int.Parse( value ) );
 		var kept = new List<int> { 500, 1000, 2000, 5000, 10000 };

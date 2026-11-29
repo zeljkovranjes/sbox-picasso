@@ -71,6 +71,8 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	PicassoPartCycler _cycler;
 	// A sculpting part (the Face) opens this instead: the face itself to shape, and a drawn head beside it
 	PicassoFaceSculpt _sculpt;
+	// Customize's help line (none on the Dresser's shelves)
+	Sandbox.UI.Label _help;
 	PicassoFaceHandles _faceHandles = new PicassoFaceHandles();
 	System.Action<bool> _hideCosmetics;
 	// Picking instead of opening (the Dresser's shelves): told the clicked part's index; null opens the part
@@ -117,9 +119,12 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			_callouts.Add( callout );
 		}
 
-		// Customize (not the Dresser's shelves): your character back as its model was made, body paint off, with Undo
+		// Customize (not the Dresser's shelves): the first step in words, and your character back as its model was
+		// made, body paint off, with Undo
 		if ( _picked is null )
 		{
+			_help = AddChild( new Sandbox.UI.Label( "Click a part to change it. Drag the face to shape it." ) );
+			_help.AddClass( "customize-help" );
 			System.Action reset = () => PicassoOriginals.ResetCharacter( _scene, this );
 			AddChild( new PicassoButton( "Reset to original", "ghost", reset ) ).AddClass( "reset-original" );
 		}
@@ -327,6 +332,8 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		base.Tick();
 		// Another overlay (a colour picker, a context menu) is open: the labels step back
 		SetClass( "dimmed", PicassoLayer.AnyOpen( PicassoLayer.Host( this ) ) );
+		// The help line steps aside while a part is open
+		if ( _help is not null ) _help.SetClass( "hidden", HasOpenPart );
 
 		var camera = _scene.Camera;
 		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;

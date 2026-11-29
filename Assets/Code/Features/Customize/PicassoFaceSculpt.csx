@@ -68,6 +68,8 @@ public sealed class PicassoFaceSculpt : Sandbox.UI.Panel
 			_dots.Add( holder.AddChild<Sandbox.UI.Panel>( "dot" ) );
 		}
 		_sketch = AddChild( new PicassoFaceSketch( this, part ) );
+		// One line under the drawing: how the pieces move (the rest icon sits in its header)
+		_sketch.AddChild( new Sandbox.UI.Label( "Drag a feature. Ctrl moves one side." ) ).AddClass( "face-hint" );
 	}
 
 	public int Count => _handles.Count;

@@ -1,9 +1,10 @@
 /// <summary>
-/// The pose editor's side panel on the Poses page: what to do (or what a drag is doing), the tools (Undo, Redo, Mirror,
-/// Reset, Look at, a pin per hand and foot), Start from (a saved pose), Blend towards another pose, the face (Basic:
-/// the common expressions; Advanced, folded: every morph your model has, 10 a page), Props in the scene, and the name.
-/// The tools row starts with the back arrow to the poses list. Footer: Use (holds it on your character), Save (keeps it for this character with a picture). A slider's
-/// moves become one undo step once it rests.
+/// The pose editor's side panel on the Poses page: what to do (or what a drag is doing), the tools (back to the poses
+/// list, Undo, Redo, Mirror, Stand straight, Look at, and Pins: a popover with a labelled toggle per hand and foot),
+/// the name, Shape (open: Start from a saved pose, Blend towards another), Face (folded: the common expressions),
+/// All expressions (folded: every morph your model has, 10 a page), and Props in the scene. Footer: Use (holds it on
+/// your character), Save (keeps it for this character with a picture). A slider's moves become one undo step once it
+/// rests.
 /// </summary>
 public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 {
@@ -24,9 +25,11 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 	PicassoIconButton _undo;
 	PicassoIconButton _redo;
 	PicassoIconButton _look;
-	List<PicassoIconButton> _pins = new List<PicassoIconButton>();
+	PicassoIconButton _pinsButton;
+	List<PicassoToggle> _pins = new List<PicassoToggle>();
+	PicassoPopover _pinsPopover;
 	Sandbox.UI.TextEntry _name;
-	Sandbox.UI.Panel _advanced;
+	PicassoPropertySection _advanced;
 	PicassoPoseScene _props;
 	int _morphPage;
 	int _versionShown = -1;
@@ -64,8 +67,7 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		if ( !_editor.IsOpen ) return;
 		var status = _editor.Status != "" ? _editor.Status
 			: _editor.LookMode ? "Click where the head should look."
-			: _editor.Picked >= 0 ? "Drag a ring to turn the joint, or press R. X, Y, Z keep to an axis; Ctrl snaps, Shift is finer."
-			: "Click a joint ring to turn it. Drag a hand or foot diamond to move it; click one to pin it (gold stays put).";
+			: "Drag a dot to bend that joint. Drag a hand or foot to move it; click one to pin it (gold stays put).";
 		if ( _status.Text != status ) _status.Text = status;
 		if ( _sliderLabel != "" && RealTime.Now - _sliderAt > SliderRestSeconds && !Input.Down( "attack1" ) ) FlushSlider();
 		if ( _editor.Version != _versionShown )
@@ -74,7 +76,7 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 			_undo.SetEnabled( _editor.History.CanUndo, "Nothing to undo" );
 			_redo.SetEnabled( _editor.History.CanRedo, "Nothing to redo" );
 			_look.Active = _editor.LookMode;
-			for ( int i = 0; i < _pins.Count; i++ ) _pins[i].Active = _editor.Editing is not null && _editor.Editing.IsPinned( i );
+			ShowPins();
 		}
 		if ( _saving is not null && _thumbs.PictureReady() ) FinishSave();
 	}
@@ -102,13 +104,16 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 			_look.Active = _editor.LookMode;
 		};
 		_look = tools.AddChild( new PicassoIconButton( "look", "Look at: click a point", "", look ) );
-		string[] ends = new string[] { "Pin left hand", "Pin right hand", "Pin left foot", "Pin right foot" };
-		for ( int i = 0; i < 4; i++ )
-		{
-			var end = i;
-			System.Action pin = () => _editor.SetPinned( end, !_editor.Editing.IsPinned( end ) );
-			_pins.Add( tools.AddChild( new PicassoIconButton( "pin", ends[i], "", pin ) ) );
-		}
+		System.Action pins = OpenPins;
+		_pinsButton = tools.AddChild( new PicassoIconButton( "pin", "Pins: hands and feet that stay put", "", pins ) );
+
+		// The name, first: Save needs it
+		var naming = AddChild<Sandbox.UI.Panel>( "pose-name-field" );
+		_name = naming.AddChild( new Sandbox.UI.TextEntry() );
+		_name.AddClass( "picasso-field" );
+		_name.MaxLength = PicassoPoseLimits.MostName;
+		_name.Placeholder = "Name this pose";
+		_name.Text = _start is not null ? _start.Name : "";
 
 		// Start from and blend: your saved poses
 		var library = _poses.Library;
@@ -160,27 +165,18 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 
 		// The face
 		var names = _editor.MorphNames;
-		var face = AddChild( new PicassoPropertySection( "Face", true ) );
+		var face = AddChild( new PicassoPropertySection( "Face", false ) );
 		if ( names.Count == 0 ) face.Content.AddChild( new Sandbox.UI.Label( "This model's face has no expressions." ) ).AddClass( "picasso-hint" );
 		foreach ( var basic in BasicMorphs )
 			if ( names.Contains( basic ) ) MorphRow( face, basic );
 		if ( names.Count > 0 )
 		{
-			var all = AddChild( new PicassoPropertySection( "Face, every expression", false ) );
-			_advanced = all.Content;
+			_advanced = AddChild( new PicassoPropertySection( "All expressions", false ) );
 			FillAdvanced();
 		}
 
 		// Props in the scene
 		_props = AddChild( new PicassoPoseScene( _scene, _poses, _start ) );
-
-		// The name
-		var naming = AddChild( new PicassoPropertySection( "Name", true ) );
-		_name = naming.Content.AddChild( new Sandbox.UI.TextEntry() );
-		_name.AddClass( "picasso-field" );
-		_name.MaxLength = PicassoPoseLimits.MostName;
-		_name.Placeholder = "Name this pose";
-		_name.Text = _start is not null ? _start.Name : "";
 
 		_footer.DeleteChildren( true );
 		System.Action use = () =>
@@ -217,15 +213,15 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 
 	void FillAdvanced()
 	{
-		_advanced.DeleteChildren( true );
+		_advanced.Content.DeleteChildren( true );
+		_advanced.Rows.Clear();
 		var names = _editor.MorphNames;
 		names.Sort( string.CompareOrdinal );
 		var pages = Math.Max( 1, (names.Count + MorphsPerPage - 1) / MorphsPerPage );
 		_morphPage = Math.Clamp( _morphPage, 0, pages - 1 );
-		var holder = _advanced.AddChild( new PicassoPropertySection( "", true ) );
-		for ( int i = _morphPage * MorphsPerPage; i < Math.Min( names.Count, (_morphPage + 1) * MorphsPerPage ); i++ ) MorphRow( holder, names[i] );
+		for ( int i = _morphPage * MorphsPerPage; i < Math.Min( names.Count, (_morphPage + 1) * MorphsPerPage ); i++ ) MorphRow( _advanced, names[i] );
 		if ( pages <= 1 ) return;
-		var pager = _advanced.AddChild( new PicassoPager() );
+		var pager = _advanced.Content.AddChild( new PicassoPager() );
 		pager.Set( _morphPage, pages );
 		System.Action<int> turned = page =>
 		{
@@ -233,6 +229,50 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 			FillAdvanced();
 		};
 		pager.Changed = turned;
+	}
+
+	// The Pins popover: a labelled toggle per hand and foot; a pinned one stays put while you drag the rest
+	void OpenPins()
+	{
+		if ( _pinsPopover is not null && _pinsPopover.IsOpen )
+		{
+			_pinsPopover.Close();
+			return;
+		}
+		_pinsPopover = PicassoPopover.Below( _pinsButton );
+		_pinsPopover.StyleSheet.Load( "/Code/Features/Poses/PicassoPoses.scss" );
+		_pinsPopover.AddClass( "pose-pins" );
+		_pinsPopover.AddChild( new Sandbox.UI.Label( "Pins" ) ).AddClass( "popover-title" );
+		_pins.Clear();
+		string[] ends = new string[] { "Left hand", "Right hand", "Left foot", "Right foot" };
+		for ( int i = 0; i < ends.Length; i++ )
+		{
+			var end = i;
+			var row = _pinsPopover.AddChild( new PicassoPropertyRow( ends[i], "toggle" ) );
+			var toggle = row.AddToggle();
+			System.Action<bool> pinned = on =>
+			{
+				if ( _editor.Editing is not null ) _editor.SetPinned( end, on );
+			};
+			toggle.Changed = pinned;
+			_pins.Add( toggle );
+		}
+		_pinsPopover.AddChild( new Sandbox.UI.Label( "A pinned hand or foot stays put while you drag the rest." ) ).AddClass( "picasso-hint" );
+		ShowPins();
+	}
+
+	// The pins as they are: the toggles (when open) and the Pins icon lit while any is pinned
+	void ShowPins()
+	{
+		var editing = _editor.Editing;
+		var any = false;
+		for ( int i = 0; i < 4; i++ )
+		{
+			var on = editing is not null && editing.IsPinned( i );
+			any = any || on;
+			if ( i < _pins.Count && _pins[i].IsValid() && _pins[i].Value != on ) _pins[i].Set( on, false );
+		}
+		_pinsButton.Active = any;
 	}
 
 	// "mouthSmileLeft" reads "Mouth smile left"

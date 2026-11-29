@@ -87,6 +87,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 
 		var cosmetic = new PicassoCosmetic();
 		cosmetic.Item = item.Path;
+		cosmetic.Package = Catalog.PackageOf( item.Path );
 		cosmetic.Avatar = IsAvatarRemoved( item.Path );
 		Cosmetics.Worn.Add( cosmetic );
 		Save();
