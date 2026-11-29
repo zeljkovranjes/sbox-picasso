@@ -126,15 +126,14 @@ public sealed class PicassoMenuSandboxEntry
 		return null;
 	}
 
-	// The key beside each row: "P" (nothing when unbound) on Open Picasso, "P" or "Unbound" on Rebind key…
+	// The key beside Open Picasso ("P")
 	void ShowKey()
 	{
 		if ( !IsAttached ) return;
 		var key = PicassoMenuKeyBinding.Key();
 		if ( key == _keyShown ) return;
 		_keyShown = key;
-		_openRow.Shortcut = key == "" ? "" : PicassoMenuKeyName.Label( key );
-		_rebindRow.Shortcut = PicassoMenuKeyName.Label( key );
+		_openRow.Shortcut = PicassoMenuKeyName.Label( key );
 	}
 
 	void OpenPicasso()

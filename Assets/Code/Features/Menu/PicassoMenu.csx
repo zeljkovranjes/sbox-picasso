@@ -696,8 +696,7 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		grid.Changed = setGrid;
 
-		// The key that opens and closes the menu (picasso/ui.json): Change waits for a key, Unbind leaves the menu to
-		// Sandbox's C menu
+		// The key that opens and closes the menu (picasso/ui.json): Change waits for a key; there is always one
 		var keyRow = popover.AddChild( new PicassoPropertyRow( "Menu key", "menu-key" ) );
 		keyRow.AddClass( "stacked" );
 		keyRow.AddControl( new PicassoMenuKeyControls( keyRow ) );
@@ -1199,7 +1198,7 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		Command( commands, "Menu", _preferences.ReduceMotion ? "Full motion" : "Reduce motion", "", "", motion );
 		System.Action close = Close;
-		Command( commands, "Menu", "Close the menu", PicassoMenuKeyBinding.IsBound() ? PicassoMenuKeyBinding.Label() : "", "", close );
+		Command( commands, "Menu", "Close the menu", PicassoMenuKeyBinding.Label(), "", close );
 		return commands;
 	}
 

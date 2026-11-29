@@ -1,8 +1,8 @@
 /// <summary>
-/// The menu key's field: shows the key ("P", "Unbound"); clicked or <see cref="Begin"/>, it waits for one ("Press a
-/// key…"): Escape gives up, Backspace or Delete unbinds, any other key becomes the menu key. A text field, so the key
-/// pressed goes to it and never to the game, and Sandbox's menu stays up while it waits (Sandbox pins its menu while
-/// a text field has the keys).
+/// The menu key's field: shows the key ("P"); clicked or <see cref="Begin"/>, it waits for one ("Press a key…"):
+/// Escape, Backspace or Delete gives up (there is always a menu key), any other key becomes the menu key. A text
+/// field, so the key pressed goes to it and never to the game, and Sandbox's menu stays up while it waits (Sandbox
+/// pins its menu while a text field has the keys).
 /// </summary>
 public sealed class PicassoMenuKeyField : Sandbox.UI.TextEntry
 {
@@ -11,13 +11,13 @@ public sealed class PicassoMenuKeyField : Sandbox.UI.TextEntry
 	bool _waiting;
 	string _shown = "";
 
-	/// <summary>Called after the key changed (bound or unbound), not when waiting was given up.</summary>
+	/// <summary>Called after the key changed, not when waiting was given up.</summary>
 	public System.Action KeyChanged { get; set; }
 
 	public PicassoMenuKeyField()
 	{
 		AddClass( "picasso-key-field" );
-		Tooltip = "Click, then press a key. Escape cancels; Backspace unbinds.";
+		Tooltip = "Click, then press a key. Escape cancels.";
 		ShowKey();
 	}
 
@@ -53,12 +53,12 @@ public sealed class PicassoMenuKeyField : Sandbox.UI.TextEntry
 		if ( !_waiting ) return;
 
 		var button = e.Button;
-		if ( PicassoMenuKeyName.Cancels( button ) )
+		if ( PicassoMenuKeyName.Cancels( button ) || PicassoMenuKeyName.Unbinds( button ) )
 		{
 			Blur();
 			return;
 		}
-		PicassoMenuKeyBinding.Set( PicassoMenuKeyName.Unbinds( button ) ? "" : button );
+		PicassoMenuKeyBinding.Set( button );
 		Blur();
 		_waiting = false;
 		SetClass( "waiting", false );

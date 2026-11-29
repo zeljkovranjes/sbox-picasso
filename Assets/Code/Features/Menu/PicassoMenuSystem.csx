@@ -1,5 +1,5 @@
 /// <summary>
-/// Opens the Picasso menu with its key (P unless changed in Menu settings or Sandbox's C menu; none when unbound, see
+/// Opens the Picasso menu with its key (P unless changed in Menu settings; there is always one, see
 /// <see cref="PicassoMenuKeyBinding"/>). The menu is a screen of this client's own, made the first time it opens.
 /// While it is open it has the keyboard, so it closes itself on the key (see <see cref="PicassoMenuViewport"/>); this
 /// toggles only as a fallback for when it has lost the keyboard. Owns Picasso's entry in Sandbox's C menu

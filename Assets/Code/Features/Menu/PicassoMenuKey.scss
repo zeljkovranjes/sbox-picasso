@@ -1,6 +1,6 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Menu settings' "Menu key" row (PicassoMenuKeyControls): the key over a line, Change, Unbind; the hint under the
+// Menu settings' "Menu key" row (PicassoMenuKeyControls): the key over a line and Change; the hint under the
 // name. Waiting for a key, the line goes white and the key reads "Press a key…".
 
 @mixin picasso-theme

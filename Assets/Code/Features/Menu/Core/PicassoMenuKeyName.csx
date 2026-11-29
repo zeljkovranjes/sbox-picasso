@@ -17,7 +17,7 @@ public static class PicassoMenuKeyName
 	/// <summary>Escape gives up waiting for a key and keeps the one there was.</summary>
 	public static bool Cancels( string button ) => Normalize( button ) == "escape";
 
-	/// <summary>Backspace or Delete leaves the menu with no key (Unbound).</summary>
+	/// <summary>Backspace or Delete leaves a key that may be unbound (the loadouts' quick switch, the emote wheel) with none; the menu key's field gives up instead.</summary>
 	public static bool Unbinds( string button )
 	{
 		var name = Normalize( button );
