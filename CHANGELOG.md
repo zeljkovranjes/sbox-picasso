@@ -24,6 +24,8 @@ Dresser picker - opening a part's picker (or turning its page) no longer runs pa
 s&box's staging branch - Picasso loads there again: Sandbox removed its UIModal window, which the C menu's key window used, and staging refuses a script type's static initializers, which the Models scan's folder rules had
 Eyes in emotes - in emotes and poses that play the character's own animation (Flex, Dab, Show off, the stances), the eyes stay in the head; before, they floated beside it
 Emotes on worn models - emotes and poses now play on a model worn from Models (or another player-model selector): the hidden citizen it follows plays them and the model moves with it, yours and other players'; before, it stood still in its idle
+New pose - opening the pose editor for a character with no saved poses yet no longer fails ("Cannot access a member on null"): a character without a pose file now starts with an empty list
+Games in Models - a game that is installed but not mounted yet (Garry's Mod) is mounted when you open it, so its models list; before, it was taken as mounted and said "Nothing to list: the game isn't installed"
 
 ## 2026-11-27
 Title: First Canvas

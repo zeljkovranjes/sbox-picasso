@@ -38,7 +38,7 @@ public static class PicassoPoseStore
 		if ( !string.IsNullOrEmpty( character ) )
 		{
 			var text = PicassoCharacterFiles.Read( character, LibraryName );
-			if ( text != "" && text.Length <= MostLibrary )
+			if ( !string.IsNullOrEmpty( text ) && text.Length <= MostLibrary )
 			{
 				try
 				{

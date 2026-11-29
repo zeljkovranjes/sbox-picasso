@@ -107,8 +107,9 @@ public sealed class PicassoModelsCatalog
 				AddGame( found.Ident, found.Title, found.Mounted );
 			}
 		}
-		// Every other game the game knows: installed here (the game's own check, ScriptedEntity.IsMountAvailable) and not
-		// in that list means mounted already; a game that isn't installed isn't listed at all
+		// Every other game the game knows that is installed here (the game's own check, ScriptedEntity.IsMountAvailable):
+		// available is not mounted (Garry's Mod is in neither list until something mounts it), so the lister mounts it
+		// first, which does nothing for one already mounted; a game that isn't installed isn't listed at all
 		var probe = new ScriptedEntity();
 		foreach ( var ident in PicassoModelsMounts.Known() )
 		{
@@ -118,7 +119,7 @@ public sealed class PicassoModelsCatalog
 			var title = MountedPrefabs.GameTitle( "mount://" + ident + "/models/x.vmdl" );
 			if ( title is null || title == "" ) continue;
 			seen.Add( ident );
-			AddGame( ident, title, true );
+			AddGame( ident, title, false );
 		}
 		Rebuild();
 	}
