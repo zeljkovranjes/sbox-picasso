@@ -41,10 +41,12 @@ public sealed class PicassoGridFit
 		if ( width == _width && count == _count && first == _first )
 		{
 			// Once laid out: a card's borders sit outside its width, so the width set is trimmed until the card's
-			// outer width is the column's
+			// outer width fits the column. Only ever narrower: the drawn width is whole screen pixels, so at a UI scale
+			// like 1.51 it never equals the column, and trimming both ways flipped a card across the wrap point every
+			// few frames (the grid jumping between 6 and 5 columns)
 			if ( first is null || !first.HasClass( cardClass ) ) return;
 			var outer = first.Box.Rect.Width * scale;
-			if ( outer <= 0f || MathF.Abs( outer - width ) < 0.5f ) return;
+			if ( outer <= 0f || outer <= width + 0.5f ) return;
 			_set -= outer - width;
 		}
 		else

@@ -26,6 +26,7 @@ Eyes in emotes - in emotes and poses that play the character's own animation (Fl
 Emotes on worn models - emotes and poses now play on a model worn from Models (or another player-model selector): the hidden citizen it follows plays them and the model moves with it, yours and other players'; before, it stood still in its idle
 New pose - opening the pose editor for a character with no saved poses yet no longer fails ("Cannot access a member on null"): a character without a pose file now starts with an empty list
 Games in Models - a game that is installed but not mounted yet (Garry's Mod) is mounted when you open it, so its models list; before, it was taken as mounted and said "Nothing to list: the game isn't installed"
+Models window flashing - the grid no longer jumps between 6 and 5 columns over and over at some UI scales: a card's width was trimmed both ways towards a column width it could never hit exactly, and now only narrows until it fits
 
 ## 2026-11-27
 Title: First Canvas
