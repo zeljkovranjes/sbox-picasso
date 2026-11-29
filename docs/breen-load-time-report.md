@@ -78,6 +78,8 @@ This also removes a per-call O(functions) scan at run time (`Script.InvokeInstan
 
 - **Rewriting 759 `foreach` loops as indexed `for` loops** (to drop their exception regions) made the load slower: 70.5-71.2 s against 55.0-58.2 s, measured back to back. Each converted loop adds more instructions than its region costs.
 - **Removing comments**, **merging files** and **removing the `[Sync]`/`[Rpc]` attributes** (2 s of codegen) don't change the 66 s.
+- **Turning 2,892 auto-properties into plain fields** (about 5,800 fewer accessor functions): 56.2-67.0 s against 59.3 s, within run-to-run noise.
+- **Data in code** (help tables, word lists, emote tracks) is 3.8% of the statements, so moving it to data files would save about 4 s at most.
 - **Loading the scripts in smaller batches** doesn't help either, because every batch prepares the whole module again.
 
 ## How to reproduce
