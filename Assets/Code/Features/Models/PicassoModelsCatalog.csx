@@ -94,6 +94,7 @@ public sealed class PicassoModelsCatalog
 		if ( GamesFound ) return;
 		GamesFound = true;
 		Games.Clear();
+		_unsure.Clear();
 		var seen = new List<string>();
 		// Installed, not mounted yet: the game's own list of them (by its prefab tags, so all three are asked)
 		foreach ( var tag in new string[] { "npc", "weapon", "item" } )
@@ -107,9 +108,11 @@ public sealed class PicassoModelsCatalog
 				AddGame( found.Ident, found.Title, found.Mounted );
 			}
 		}
-		// Every other game the game knows that is installed here (the game's own check, ScriptedEntity.IsMountAvailable):
-		// available is not mounted (Garry's Mod is in neither list until something mounts it), so the lister mounts it
-		// first, which does nothing for one already mounted; a game that isn't installed isn't listed at all
+		// Every other game the game knows that is installed here (the game's own check, ScriptedEntity.IsMountAvailable).
+		// Sandbox's list above leaves out a game already mounted, and one it has seen mounted without prefabs of these
+		// tags (Garry's Mod), so whether one of these is mounted can't be told: it isn't called "Not mounted" (see
+		// _unsure), and the lister mounts it first, which does nothing for one already mounted; a game that isn't
+		// installed isn't listed at all
 		var probe = new ScriptedEntity();
 		foreach ( var ident in PicassoModelsMounts.Known() )
 		{
@@ -119,6 +122,7 @@ public sealed class PicassoModelsCatalog
 			var title = MountedPrefabs.GameTitle( "mount://" + ident + "/models/x.vmdl" );
 			if ( title is null || title == "" ) continue;
 			seen.Add( ident );
+			_unsure.Add( ident );
 			AddGame( ident, title, false );
 		}
 		Rebuild();
@@ -234,6 +238,10 @@ public sealed class PicassoModelsCatalog
 	/// <summary>A game card's kind of entry: <see cref="PicassoModelEntry.Source"/> of the Mounts grid's cards.</summary>
 	public const string GameCard = "game";
 	public const string NotMounted = "Not mounted";
+	const string Installed = "Installed";
+
+	// Games found installed whose mounting can't be told (see FindGames)
+	List<string> _unsure = new List<string>();
 
 	// The games as cards: logo, name, and how many bodies were found in them (kept on this machine)
 	void GameCards( PicassoModelsSource source )
@@ -250,7 +258,8 @@ public sealed class PicassoModelsCatalog
 			var header = PicassoModelsMounts.HeaderOf( game.Game );
 			entry.Thumb = header != "" ? header : game.Picture;
 			var count = Math.Max( game.Paths.Count, kept.BodiesOf( game.Game ) );
-			entry.Author = !game.Mounted ? NotMounted : count > 0 ? count + (count == 1 ? " model" : " models") : "Mounted";
+			var known = count > 0 ? count + (count == 1 ? " model" : " models") : "Mounted";
+			entry.Author = game.Mounted ? known : !_unsure.Contains( game.Game ) ? NotMounted : count > 0 ? known : Installed;
 			if ( entry.Matches( source.Search ) ) source.Entries.Add( entry );
 		}
 		source.Total = source.Entries.Count;

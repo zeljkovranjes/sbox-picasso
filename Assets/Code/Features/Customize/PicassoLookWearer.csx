@@ -28,6 +28,14 @@ public sealed class PicassoLookWearer
 	List<PicassoPiecePaint> _pieces = new List<PicassoPiecePaint>();
 	string _headGroup = "";
 	string _headGroupFor = null;
+	// A model with no head or face material of its own (the Garry's Mod skeleton: one material for all of it): the
+	// head's paint goes on as a piece instead (see PicassoPiecePaint), so a finish covers the model rather than
+	// nothing. Whether the model has one, kept for the model, skin and head choice it was found for
+	PicassoPiecePaint _headPiece;
+	string _faceFor = null;
+	string _faceForSkin = "";
+	int _faceForChoice = -2;
+	bool _faceMissing;
 
 	/// <summary>Whose look this is: another player's connection id; "" for your own.</summary>
 	public string Id { get; set; } = "";
@@ -123,6 +131,7 @@ public sealed class PicassoLookWearer
 		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( null, FaceTarget );
 		_facePaint.Forget();
 		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Release();
+		_headPiece.Release();
 		_avatarBodyGroups.Clear();
 		_avatarSkin = null;
 		_capturedBody = null;
@@ -136,6 +145,7 @@ public sealed class PicassoLookWearer
 		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( null, FaceTarget );
 		_facePaint.Forget();
 		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Release();
+		_headPiece.Release();
 	}
 
 	// After another system's rewrite: where the body now shows something else than the look asks, that is the avatar's
@@ -153,6 +163,7 @@ public sealed class PicassoLookWearer
 
 		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( _facePaint.Made, FaceTarget );
 		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Rewritten();
+		_headPiece.Rewritten();
 	}
 
 	// Re-makes a paint only when what is under it changed: the head choice, the skin, the finish
@@ -170,7 +181,16 @@ public sealed class PicassoLookWearer
 		var choice = _headGroup != "" ? body.GetBodyGroup( _headGroup ) : -1;
 
 		var face = look.FindPaint( FaceTarget );
-		if ( face is null || !face.IsSet() )
+		var faceSet = face is not null && face.IsSet();
+		if ( faceSet && (_faceFor != path || _faceForSkin != group || _faceForChoice != choice) )
+		{
+			_faceFor = path;
+			_faceForSkin = group;
+			_faceForChoice = choice;
+			_faceMissing = FaceMaterial( model, group, choice ) is null;
+		}
+
+		if ( !faceSet || _faceMissing )
 		{
 			if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( null, FaceTarget );
 			_facePaint.Forget();
@@ -185,6 +205,15 @@ public sealed class PicassoLookWearer
 				_facePaintedOn = body;
 			}
 			_facePaint.Colour( face, _finishes, _colours );
+		}
+
+		if ( !faceSet || !_faceMissing ) _headPiece.Release();
+		else
+		{
+			_headPiece.Follow( body );
+			if ( _headPiece.Stale( face, group ) ) _headPiece.Make( face, group, SkinMaterial( model, group ), _finishes );
+			_headPiece.Wear();
+			_headPiece.Colour( face, _finishes, _colours );
 		}
 
 		for ( int i = 0; i < _pieces.Count; i++ )
@@ -205,13 +234,13 @@ public sealed class PicassoLookWearer
 	}
 
 	// One piece paint for each body piece the parts paint ("chest", "legs", "hands", "feet"), named by its key and the
-	// part's body groups, found by the part's bones
+	// part's body groups, found by the part's bones; and the head's, used only on a model without a head material
 	void Pieces()
 	{
 		var keys = new List<string>();
 		foreach ( var part in new PicassoCalloutParts().All )
 		{
-			if ( part.Paint == "" || part.Paint == FaceTarget || keys.Contains( part.Paint ) ) continue;
+			if ( part.Paint == "" || keys.Contains( part.Paint ) ) continue;
 			keys.Add( part.Paint );
 
 			var groups = new List<string>();
@@ -220,7 +249,9 @@ public sealed class PicassoLookWearer
 			var bones = new List<string>();
 			bones.AddRange( part.Points );
 			bones.AddRange( part.MirrorPoints );
-			_pieces.Add( new PicassoPiecePaint( part.Paint, groups, bones ) );
+			var piece = new PicassoPiecePaint( part.Paint, groups, bones );
+			if ( part.Paint == FaceTarget ) _headPiece = piece;
+			else _pieces.Add( piece );
 		}
 	}
 

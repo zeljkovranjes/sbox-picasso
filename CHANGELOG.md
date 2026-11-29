@@ -46,6 +46,8 @@ Dresser previews - picker cards show still pictures and turn in 3D only while yo
 Toasts - the grain of a toast stays inside it; before, it spread over the whole screen
 Prop browser in Poses - the window is styled like the rest of the menu again
 Props in poses - right-click a prop in the scene for its menu; the row's ... button no longer picks the row; the menu reads Remove, Duplicate, then Attach to
+Garry's Mod in Models - a game that is already mounted no longer says "Not mounted": a game Sandbox doesn't list (Garry's Mod) reads "Installed", or its model count once opened
+Finish on the head - the Head's finish or colour now shows on models with no head material of their own (the Garry's Mod skeleton, which is one material): like the other parts on such a model, it covers the whole model
 
 ## 2026-11-27
 Title: First Canvas
