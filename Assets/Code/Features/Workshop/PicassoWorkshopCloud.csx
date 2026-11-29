@@ -37,6 +37,15 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	// Saying hello: 0 not yet, 1 asking, 2 known, 3 this device waits for approval, -1 refused or missed
 	int _hello;
 	double _helloRetryAt;
+	// One hello at a time, whatever asks for it (a page's refresh, coming back online, the offline checks): whether one
+	// is queued or on its way, when the next may go, and hellos in a row that got nothing (each doubles the gap, 5 s up
+	// to 5 minutes). A player whose requests all fail sends one signed hello a while, not one a frame
+	bool _helloOut;
+	double _helloNextAt = -1000.0;
+	double _helloSentAt = -1000.0;
+	int _helloFails;
+	const double HelloGap = 5.0;
+	const double MostHelloGap = 300.0;
 	// Whether the server answers; an upload stopped by going offline, cancelled once it answers again
 	PicassoCloudReach _reach = new PicassoCloudReach();
 	string _stoppedUpload = "";
@@ -186,7 +195,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		if ( !_reach.Online )
 		{
 			// Offline: one hello at a time, backed off (30 s, 1, 2, 5 min, then every 5 min)
-			if ( _reach.Due( now ) && Me != "" )
+			if ( _reach.Due( now ) && Me != "" && MayHello( now ) )
 			{
 				_reach.Checked( now );
 				_system.Changed();
@@ -195,7 +204,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 			return;
 		}
 		if ( _laterAt.Count > 0 && _hello == 2 ) RunLater();
-		if ( _hello == 0 || (_hello == -1 || _hello == 3) && now >= _helloRetryAt ) Hello( now );
+		if ( (_hello == 0 || (_hello == -1 || _hello == 3) && now >= _helloRetryAt) && MayHello( now ) ) Hello( now );
 		if ( _hello != 2 ) return;
 		if ( _publishStage > 0 ) PublishStep();
 		if ( now - _unreadAt >= UnreadSeconds ) InboxRefresh();
@@ -270,10 +279,17 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 
 	string Me => _system.Me;
 
+	// Whether a hello may go now: none queued or on its way (one never answered is let go after 90 s: the link answers
+	// every request within its 15 s timeout, so that is only a lost one), and the gap since the last one passed
+	bool MayHello( double now ) => (!_helloOut || now - _helloSentAt > 90.0) && now >= _helloNextAt;
+
 	void Hello( double now )
 	{
 		LoadIdentity();
-		if ( Me == "" ) return;
+		if ( Me == "" || !MayHello( now ) ) return;
+		_helloOut = true;
+		_helloSentAt = now;
+		_helloNextAt = now + Math.Min( MostHelloGap, HelloGap * Math.Pow( 2.0, Math.Min( _helloFails, 6 ) ) );
 		_hello = 1;
 		_helloRetryAt = now + 60.0;
 		var registered = _identity.Registered.Contains( _canonical );
@@ -288,6 +304,9 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	void HeardHello( string text, bool registered )
 	{
 		var reply = Read( text );
+		_helloOut = false;
+		if ( reply is null ) _helloFails++;
+		else _helloFails = 0;
 		if ( reply is null )
 		{
 			_hello = -1;

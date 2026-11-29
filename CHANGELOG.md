@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29
+### Fixed
+Workshop can't be reached - when the Picasso workshop server can't be reached from your network, Picasso no longer asks it again many times a second (thousands of "HttpRequestException when downloading .../v1/hello" lines and the game dropping to a few frames a second): one request at a time, at least 5 seconds apart, waiting twice as long after each one that fails (up to 5 minutes)
+
 ## 2026-11-28
 ### Changed
 Server window - a floating window you drag by its title, like Moderation, with Host or Player in its title bar and a close button: Overview, Players (the list beside the picked player's controls: their avatar, the model they wear with its picture, Set character, Edit as code, Give character back, Reset look and Give everything back one click away), Models, Rules (two columns), Workshop, Blocked and Log tabs; players, models, packages, games, organisations, tags, cosmetics, weapons and props are found by typing, with live suggestions and their pictures (Up, Down, Enter); models show the pictures their Models cards show; nothing is written into a player's data, the host's own always shows, and changes apply at once
