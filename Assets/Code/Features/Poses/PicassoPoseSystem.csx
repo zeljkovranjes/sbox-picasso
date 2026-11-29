@@ -112,6 +112,13 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	/// <summary>Your body now, or null.</summary>
 	public SkinnedModelRenderer Body => Scene.GetSystem<PicassoCharacterWatch>().Body;
 
+	/// <summary>
+	/// The renderer a pose drives for <paramref name="shown"/>: a worn model bone-merged onto the hidden citizen (Models,
+	/// another player-model selector) takes its bones from that citizen every frame, overriding any of its own, so the
+	/// citizen plays the pose and the model follows it as it follows walking; any other body itself.
+	/// </summary>
+	public static SkinnedModelRenderer Driven( SkinnedModelRenderer shown ) => shown.IsValid() && shown.BoneMergeTarget.IsValid() ? shown.BoneMergeTarget : shown;
+
 	/// <summary>Your character's model path ("" while there is none).</summary>
 	public string Character
 	{
@@ -152,7 +159,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	/// <summary>Why <paramref name="emote"/> can't play on your body ("" when it can).</summary>
 	public string WhyNot( PicassoEmote emote )
 	{
-		var body = Body;
+		var body = Driven( Body );
 		if ( !body.IsValid() || body.Model is null ) return "No character yet.";
 		if ( emote.Track != "" )
 		{
@@ -482,7 +489,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 		if ( pose is null ) return "That pose can't be read.";
 		var missing = PicassoPoseMounts.Missing( pose );
 		if ( missing.Count > 0 ) return PicassoPoseMounts.Needs( missing );
-		var body = Body;
+		var body = Driven( Body );
 		if ( !body.IsValid() ) return "No character yet.";
 		var rig = RigOf( body.Model );
 		if ( rig is null || !rig.Skeleton.IsValid ) return "This model has no bones to pose.";
@@ -621,14 +628,17 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 			ThirdPerson( player, false );
 			return;
 		}
-		var rig = RigOf( body.Model );
+		// The bones posed are the followed body's; props go on the body you see
+		var driven = Driven( body );
+		var drivenRig = RigOf( driven.Model );
 		var ok = false;
-		if ( _state.Pose is not null ) ok = _mine.HoldPose( body, rig, _state.Pose );
+		if ( _state.Pose is not null ) ok = _mine.HoldPose( driven, drivenRig, _state.Pose );
 		else
 		{
 			var emote = _catalog.Find( _state.Emote );
-			ok = emote is not null && _mine.PlayEmote( body, rig, emote, TrackOf( emote.Track ), _state.Frame );
+			ok = emote is not null && _mine.PlayEmote( driven, drivenRig, emote, TrackOf( emote.Track ), _state.Frame );
 		}
+		var rig = RigOf( body.Model );
 		var props = _state.Pose is not null ? _state.Pose.Props : null;
 		_props.Show( body, rig, props, props is null ? "" : Json.Serialize( props ) );
 		ThirdPerson( player, ok );
@@ -868,7 +878,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 			var remote = _remotes[(_nextRemote + n) % count];
 			// Their body now (a respawn or a switched model lets the old one go)
 			var body = remote.Net is null ? remote.Body : remote.Player.IsValid() ? PicassoCharacterWatch.ShownBodyOf( remote.Player.Renderer ) : null;
-			if ( body != remote.Body || (body.IsValid() && remote.Pose.Active && remote.Pose.Body != body) )
+			if ( body != remote.Body || (body.IsValid() && remote.Pose.Active && remote.Pose.Body != Driven( body )) )
 			{
 				remote.Let();
 				remote.Body = body;
@@ -908,14 +918,16 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 			remote.Props.Clear();
 			return;
 		}
-		var rig = RigOf( body.Model );
-		if ( state.Pose is not null ) remote.Pose.HoldPose( body, rig, state.Pose );
+		var driven = Driven( body );
+		var drivenRig = RigOf( driven.Model );
+		if ( state.Pose is not null ) remote.Pose.HoldPose( driven, drivenRig, state.Pose );
 		else
 		{
 			// A body without the sequence (another model) simply doesn't play it
 			var emote = _catalog.Find( state.Emote );
-			if ( emote is not null ) remote.Pose.PlayEmote( body, rig, emote, TrackOf( emote.Track ), state.Frame );
+			if ( emote is not null ) remote.Pose.PlayEmote( driven, drivenRig, emote, TrackOf( emote.Track ), state.Frame );
 		}
+		var rig = RigOf( body.Model );
 		var props = state.Pose is not null ? state.Pose.Props : null;
 		remote.Props.Show( body, rig, props, props is null ? "" : Json.Serialize( props ) );
 	}

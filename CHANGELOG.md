@@ -23,6 +23,7 @@ Paint on the face and on other bodies - paint now shows on a face that has a Cus
 Dresser picker - opening a part's picker (or turning its page) no longer runs past the script limit ("Instruction limit exceeded" on the click): the cards' turning 3D previews are made one a frame, each card filling in as its preview arrives; fitting cosmetics to a dense body (the tiger and other animals) also reads its skin a share a frame
 s&box's staging branch - Picasso loads there again: Sandbox removed its UIModal window, which the C menu's key window used, and staging refuses a script type's static initializers, which the Models scan's folder rules had
 Eyes in emotes - in emotes and poses that play the character's own animation (Flex, Dab, Show off, the stances), the eyes stay in the head; before, they floated beside it
+Emotes on worn models - emotes and poses now play on a model worn from Models (or another player-model selector): the hidden citizen it follows plays them and the model moves with it, yours and other players'; before, it stood still in its idle
 
 ## 2026-11-27
 Title: First Canvas
