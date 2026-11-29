@@ -19,12 +19,6 @@ public static class PicassoModelsAssetConventions
 	/// <summary>Most sample paths <see cref="Detect"/> looks at (spread over the list).</summary>
 	public const int MostSamples = 256;
 
-	// The generic rules, kept once for Rank (read only; GenericRow hands out copies).
-	static readonly string[] GenericCharacterFolders = GenericCharacters();
-	static readonly string[] GenericSkipFolders = GenericSkip();
-	static readonly string[] GenericCharacterNameList = GenericCharacterNames();
-	static readonly string[] GenericSkipNameList = GenericSkipNames();
-
 	/// <summary>Character folders of the Player Model Selector (any engine).</summary>
 	static string[] GenericCharacters() => new string[] {
 		"/player/", "/players/", "/humans/", "/characters/", "/character/", "/npc", "/heroes", "/hero/", "/agents/",
@@ -433,19 +427,20 @@ public static class PicassoModelsAssetConventions
 	}
 
 	/// <summary>
-	/// Scanning order of a model path under <paramref name="row"/> and the generic rules: <see cref="CharacterFolder"/>
-	/// (0), <see cref="CharacterName"/> (1), <see cref="Unknown"/> (2) or <see cref="Skipped"/> (-1: a skip folder or a
-	/// skip name, unless it is in a character folder, which wins: models/player/w_x stays). Case-insensitive.
+	/// Scanning order of a model path under <paramref name="row"/> and the generic rules (<paramref name="generic"/>,
+	/// a <see cref="GenericRow"/> the caller keeps for the scan): <see cref="CharacterFolder"/> (0),
+	/// <see cref="CharacterName"/> (1), <see cref="Unknown"/> (2) or <see cref="Skipped"/> (-1: a skip folder or a skip
+	/// name, unless it is in a character folder, which wins: models/player/w_x stays). Case-insensitive.
 	/// </summary>
-	public static int Rank( PicassoModelsEngineConventions row, string path )
+	public static int Rank( PicassoModelsEngineConventions generic, PicassoModelsEngineConventions row, string path )
 	{
 		var p = Normalize( path );
 		var name = p.Substring( p.LastIndexOf( '/' ) + 1 );
 		var own = row is not null && row.Engine != "generic";
-		if ( AnyPiece( p, GenericCharacterFolders ) || (own && AnyPiece( p, row.Characters )) ) return CharacterFolder;
-		if ( AnyPiece( p, GenericSkipFolders ) || (own && AnyPiece( p, row.Skip )) ) return Skipped;
-		if ( AnyName( name, GenericSkipNameList ) || (own && AnyName( name, row.SkipNames )) ) return Skipped;
-		if ( AnyName( name, GenericCharacterNameList ) || (own && AnyName( name, row.CharacterNames )) ) return CharacterName;
+		if ( AnyPiece( p, generic.Characters ) || (own && AnyPiece( p, row.Characters )) ) return CharacterFolder;
+		if ( AnyPiece( p, generic.Skip ) || (own && AnyPiece( p, row.Skip )) ) return Skipped;
+		if ( AnyName( name, generic.SkipNames ) || (own && AnyName( name, row.SkipNames )) ) return Skipped;
+		if ( AnyName( name, generic.CharacterNames ) || (own && AnyName( name, row.CharacterNames )) ) return CharacterName;
 		return Unknown;
 	}
 

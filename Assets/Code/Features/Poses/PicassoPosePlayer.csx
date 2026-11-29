@@ -2,7 +2,9 @@
 /// Plays emotes and holds poses on one body (yours, another player's, a stand-in): the animation graph steps aside and
 /// either the body's own sequence plays (looping, once, or held on a frame), or Picasso drives every bone itself from a
 /// recording or a pose (model-space bone overrides, by bone name or through the armature's citizen roles). The face's
-/// morphs of a pose too. <see cref="Release"/> gives the body back to its graph exactly as it was.
+/// morphs of a pose too. A sequence leaves the eyes to the graph (the citizen's raw sequences put them inches off the
+/// head), so while one plays each eye bone is kept where it sits on the head in the bind pose. <see cref="Release"/>
+/// gives the body back to its graph exactly as it was.
 /// </summary>
 public sealed class PicassoPosePlayer
 {
@@ -33,6 +35,11 @@ public sealed class PicassoPosePlayer
 	int _rootBone = -1;
 	int[] _trackBones = new int[0];
 	Rotation[] _trackTurns = new Rotation[0];
+	// The eye bones (named "eye", children of the head) and each one's bind place on the head, for sequences
+	int _head = -1;
+	List<int> _eyes = new List<int>();
+	List<Transform> _eyesOnHead = new List<Transform>();
+	Model _eyesOf;
 
 	public SkinnedModelRenderer Body => _body;
 	public PicassoPoseBody Rig => _rig;
@@ -101,6 +108,8 @@ public sealed class PicassoPosePlayer
 		_body.Sequence.PlaybackRate = held ? 0f : emote.Speed;
 		_body.Sequence.TimeNormalized = held ? at : 0f;
 		if ( emote.ArmsLevel ) LevelArms();
+		FindEyes();
+		KeepEyes();
 		return true;
 	}
 
@@ -197,6 +206,7 @@ public sealed class PicassoPosePlayer
 			if ( !_frozen ) StepTrack( delta * _emote.Speed );
 			return;
 		}
+		if ( _mode == Sequence ) KeepEyes();
 		if ( _mode == Sequence && !_frozen && _emote.Kind == PicassoEmoteKind.Once && (_body.Sequence.IsFinished || _body.Sequence.TimeNormalized >= 0.999f) ) _done = true;
 	}
 
@@ -307,6 +317,36 @@ public sealed class PicassoPosePlayer
 		if ( model is null ) return;
 		_rig.Skeleton.Pose( _turns, _given, _root, _rootBone, _positions, _rotations, _used );
 		for ( int i = 0; i < _positions.Length; i++ ) model.SetBoneOverride( i, new Transform( _positions[i], _rotations[i] ) );
+	}
+
+	// The model's eye bones and their bind places on the head (read once per model)
+	void FindEyes()
+	{
+		var model = _body.Model;
+		if ( _eyesOf == model ) return;
+		_eyesOf = model;
+		_head = -1;
+		_eyes.Clear();
+		_eyesOnHead.Clear();
+		if ( model is null ) return;
+		foreach ( var bone in model.Bones.AllBones )
+		{
+			var parent = bone.Parent;
+			if ( parent is null || parent.Name.ToLowerInvariant() != "head" || !bone.Name.ToLowerInvariant().Contains( "eye" ) ) continue;
+			_head = parent.Index;
+			_eyes.Add( bone.Index );
+			_eyesOnHead.Add( model.GetBoneTransform( parent.Index ).ToLocal( model.GetBoneTransform( bone.Index ) ) );
+		}
+	}
+
+	// Each eye bone where it sits on the head as the sequence has the head now (model-space overrides)
+	void KeepEyes()
+	{
+		var model = _body.SceneModel;
+		if ( model is null || _head < 0 ) return;
+		var world = _body.WorldTransform;
+		var head = model.GetBoneWorldTransform( _head );
+		for ( int i = 0; i < _eyes.Count; i++ ) model.SetBoneOverride( _eyes[i], world.ToLocal( head.ToWorld( _eyesOnHead[i] ) ) );
 	}
 
 	// The T-pose: the upper arms turned from the bind pose's A to level, the rest of each arm following

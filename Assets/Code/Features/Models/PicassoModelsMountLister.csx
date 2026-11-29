@@ -66,6 +66,8 @@ public sealed class PicassoModelsMountLister : Sandbox.UI.Panel
 	PicassoModelsMountScans _scans;
 	PicassoModelsMountScan _scan;
 	PicassoModelsEngineConventions _row;
+	// The generic rules every path is ranked by (with _row's own), made once
+	PicassoModelsEngineConventions _generic = PicassoModelsAssetConventions.GenericRow();
 	List<string> _listed = new List<string>();
 	int _ranked;
 	List<string> _queue = new List<string>();
@@ -425,7 +427,7 @@ public sealed class PicassoModelsMountLister : Sandbox.UI.Panel
 				_scan.Inherited++;
 				continue;
 			}
-			var rank = PicassoModelsMounts.MayBeBody( path ) ? PicassoModelsAssetConventions.Rank( _row, path ) : PicassoModelsAssetConventions.Skipped;
+			var rank = PicassoModelsMounts.MayBeBody( path ) ? PicassoModelsAssetConventions.Rank( _generic, _row, path ) : PicassoModelsAssetConventions.Skipped;
 			if ( rank == PicassoModelsAssetConventions.Skipped ) _scan.Skipped++;
 			else if ( _done.Contains( path ) ) continue;
 			else if ( rank == PicassoModelsAssetConventions.CharacterFolder ) _queue.Add( path );

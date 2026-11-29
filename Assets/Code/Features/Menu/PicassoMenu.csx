@@ -65,6 +65,9 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoAppearanceCodePanel _code;
 	PicassoWorldInput _codeInput;
 	bool _codeWanted;
+	// Menu settings asked for by Sandbox's C menu (Rebind key…), opened on the next update: the menu may only now
+	// be opening, its tree not built (or about to be built again)
+	bool _settingsWanted;
 	PicassoOutfit _codeOutfit;
 	string _codeFocus = "";
 	bool _darkShown;
@@ -208,6 +211,7 @@ public sealed class PicassoMenu : PanelComponent
 		// The menu opens on just your character next time; unsaved code goes back
 		if ( CodeOpen ) _code.GoBack();
 		_codeWanted = false;
+		_settingsWanted = false;
 		_toolbar?.Unpick();
 		_modelsRoom = 0f;
 		CloseLayers();
@@ -295,6 +299,7 @@ public sealed class PicassoMenu : PanelComponent
 
 		// Code asked for before the tree was built (the menu was just made)
 		if ( _codeWanted && _viewport is not null ) ShowCode();
+		if ( _settingsWanted && _toolbar is not null && _toolbar.IsValid() ) ShowSettings();
 		var codeOpen = CodeOpen;
 		if ( _codeWasOpen && !codeOpen ) _viewport?.Focus();
 		_codeWasOpen = codeOpen;
@@ -635,6 +640,15 @@ public sealed class PicassoMenu : PanelComponent
 		_preferences.Theme = theme ?? "";
 		_preferences.Save();
 		ApplyTheme( true );
+	}
+
+	/// <summary>Opens Menu settings (theme, motion, the menu key, sound) on the menu's next update.</summary>
+	public void OpenMenuSettings() => _settingsWanted = true;
+
+	void ShowSettings()
+	{
+		_settingsWanted = false;
+		OpenSettings();
 	}
 
 	// The menu's settings: theme (dark, light), reduce motion, the studio's grid, the menu key, sound

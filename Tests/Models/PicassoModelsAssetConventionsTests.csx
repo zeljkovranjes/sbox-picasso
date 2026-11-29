@@ -154,7 +154,7 @@ public static class PicassoModelsAssetConventionsTests
 		return f;
 	}
 
-	static int Rank( PicassoModelsEngineConventions row, string path ) => PicassoModelsAssetConventions.Rank( row, path );
+	static int Rank( PicassoModelsEngineConventions row, string path ) => PicassoModelsAssetConventions.Rank( PicassoModelsAssetConventions.GenericRow(), row, path );
 
 	static string Detect( string ident, List<string> samples ) => PicassoModelsAssetConventions.Detect( ident, samples ).Engine;
 

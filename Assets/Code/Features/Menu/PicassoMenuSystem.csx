@@ -15,7 +15,12 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
 		System.Action open = () => { OpenMenu(); };
-		_sandboxEntry = new PicassoMenuSandboxEntry( open );
+		System.Action settings = () =>
+		{
+			var menu = OpenMenu();
+			if ( menu is not null ) menu.OpenMenuSettings();
+		};
+		_sandboxEntry = new PicassoMenuSandboxEntry( open, settings );
 		Listen( GameObjectSystem.Stage.StartUpdate, 0, Update, "PicassoMenu" );
 	}
 

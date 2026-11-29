@@ -1,8 +1,10 @@
 /// <summary>
 /// Picasso in Sandbox's C menu: a PICASSO heading in the bar along its top (the strip Sandbox fills from
 /// <c>IMenuBarEvent</c>, a <see cref="Sandbox.UI.MenuBar"/>), dropping down Open Picasso and Rebind key…, which opens
-/// a Sandbox window: "Menu key: P", Change, Unbind, Back. Only where Sandbox's spawn menu is (a
-/// <c>SpawnMenuHost</c> in the scene, its inspect mode built); anywhere else nothing is added.
+/// the Picasso menu on its Menu settings (the menu key's row is there). Only where Sandbox's spawn menu is (a
+/// <c>SpawnMenuHost</c> in the scene, its inspect mode built); anywhere else nothing is added. Names no Sandbox widget
+/// beyond the host: Sandbox's own windows (UIModal) are gone on s&box's staging branch, and a script naming a missing
+/// type takes the whole menu down with it.
 ///
 /// Added to the bar Sandbox already built, not through <c>IMenuBarEvent</c>: Sandbox builds the bar once, often before
 /// our scripts are up, and never again, so a listener would miss it; and the bar's own rebuilds (a Sandbox reload)
@@ -13,13 +15,12 @@
 public sealed class PicassoMenuSandboxEntry
 {
 	const string EntryClass = "picasso-entry";
-	const string ModalClass = "picasso-key-modal";
-	const string StyleSheetPath = "/Code/Features/Menu/PicassoMenuSandbox.scss";
 	// Seconds between looks for Sandbox's menu while there is none, and between checks while the C menu is up
 	const float FindEvery = 2f;
 	const float CheckEvery = 0.5f;
 
 	System.Action _openPicasso;
+	System.Action _openSettings;
 	string _tag;
 	SpawnMenuHost _host;
 	Sandbox.UI.Menu _heading;
@@ -30,18 +31,12 @@ public sealed class PicassoMenuSandboxEntry
 	float _lookedAt = -100f;
 	float _checkedAt = -100f;
 
-	// The key window while it is up
-	UIModal _modal;
-	PicassoMenuKeyField _field;
-	Sandbox.UI.Label _keyLine;
-	Sandbox.UI.Label _message;
-	UIButton _unbind;
-	bool _waitingShown;
-
 	/// <param name="openPicasso">Opens the Picasso menu.</param>
-	public PicassoMenuSandboxEntry( System.Action openPicasso )
+	/// <param name="openSettings">Opens the Picasso menu on its Menu settings.</param>
+	public PicassoMenuSandboxEntry( System.Action openPicasso, System.Action openSettings )
 	{
 		_openPicasso = openPicasso;
+		_openSettings = openSettings;
 		// Marks this version's heading: one left by an earlier version (a reload) has another and is replaced
 		_tag = "picasso-entry-" + System.Guid.NewGuid().ToString( "N" ).Substring( 0, 8 );
 	}
@@ -64,21 +59,15 @@ public sealed class PicassoMenuSandboxEntry
 		var opened = open && !_wasOpen;
 		_wasOpen = open;
 		if ( !open ) return;
-		if ( !opened && RealTime.Now - _checkedAt < CheckEvery )
-		{
-			FollowModal();
-			return;
-		}
+		if ( !opened && RealTime.Now - _checkedAt < CheckEvery ) return;
 		_checkedAt = RealTime.Now;
 		Attach();
 		ShowKey();
-		FollowModal();
 	}
 
-	/// <summary>Takes the heading (and the key window) out of Sandbox's menu.</summary>
+	/// <summary>Takes the heading out of Sandbox's menu.</summary>
 	public void Remove()
 	{
-		CloseModal();
 		if ( _heading.IsValid() )
 		{
 			_heading.Close();
@@ -115,7 +104,7 @@ public sealed class PicassoMenuSandboxEntry
 		_heading.AddOption( _openRow );
 
 		_rebindRow = new Sandbox.UI.Menu( "Rebind key…", null );
-		System.Action rebind = OpenKeyWindow;
+		System.Action rebind = OpenSettings;
 		_rebindRow.Clicked = rebind;
 		_heading.AddOption( _rebindRow );
 
@@ -150,105 +139,13 @@ public sealed class PicassoMenuSandboxEntry
 
 	void OpenPicasso()
 	{
-		CloseModal();
 		var open = _openPicasso;
 		if ( open is not null ) open();
 	}
 
-	// ------------------------------------------------------------------ the key window
-
-	// Sandbox's own window, over its menu: the key, what else it does, Change, Unbind, Back
-	void OpenKeyWindow()
+	void OpenSettings()
 	{
-		if ( !_host.IsValid() || !_host.Panel.IsValid() ) return;
-		CloseModal();
-
-		_modal = UIModal.Show( _host.Panel, "Picasso menu key", null );
-		if ( _modal is null ) return;
-		_modal.AddClass( ModalClass );
-		_modal.AddClass( "confirm" );
-		_modal.StyleSheet.Load( StyleSheetPath );
-		var body = _modal.Body;
-		body.DeleteChildren( true );
-
-		var line = body.AddChild<Sandbox.UI.Panel>( "key-line" );
-		_keyLine = line.AddChild( new Sandbox.UI.Label( "Menu key:" ) );
-		_keyLine.AddClass( "key-name" );
-		_field = line.AddChild( new PicassoMenuKeyField() );
-		_field.AddClass( "menu-control" );
-		System.Action changed = KeyChanged;
-		_field.KeyChanged = changed;
-
-		_message = body.AddChild( new Sandbox.UI.Label( "" ) );
-		_message.AddClass( "message" );
-		body.AddChild<UISeparator>();
-
-		var buttons = body.AddChild<Sandbox.UI.Panel>( "buttons" );
-		System.Action change = () => _field.Begin();
-		AddButton( buttons, "Change", change );
-		System.Action unbind = Unbind;
-		_unbind = AddButton( buttons, "Unbind", unbind );
-		System.Action goBack = CloseModal;
-		AddButton( buttons, "Back", goBack );
-
-		_waitingShown = false;
-		ShowModalState();
-	}
-
-	UIButton AddButton( Sandbox.UI.Panel row, string text, System.Action action )
-	{
-		var button = row.AddChild( new UIButton() );
-		button.Text = text;
-		button.AddEventListener( "onclick", action );
-		return button;
-	}
-
-	void Unbind()
-	{
-		PicassoMenuKeyBinding.Set( "" );
-		KeyChanged();
-	}
-
-	void KeyChanged()
-	{
-		if ( _field.IsValid() ) _field.Reread();
-		ShowKey();
-		ShowModalState();
-	}
-
-	void ShowModalState()
-	{
-		if ( !_modal.IsValid() ) return;
-		var bound = PicassoMenuKeyBinding.IsBound();
-		_unbind.Disabled = !bound;
-		if ( _field.IsWaiting )
-		{
-			_message.Text = "Press the key for Picasso's menu. Escape cancels, Backspace unbinds.";
-			return;
-		}
-		var conflicts = PicassoMenuKeyBinding.Conflicts( PicassoMenuKeyBinding.Key() );
-		_message.Text = conflicts != "" ? conflicts
-			: bound ? "Opens and closes Picasso's menu."
-			: "No key: open Picasso from this menu (Picasso, then Open Picasso).";
-		_message.SetClass( "warned", conflicts != "" );
-	}
-
-	// Waiting for a key or not: the line under the key says what to do
-	void FollowModal()
-	{
-		if ( !_modal.IsValid() || _modal.IsDeleting )
-		{
-			_modal = null;
-			return;
-		}
-		if ( _field.IsWaiting == _waitingShown ) return;
-		_waitingShown = _field.IsWaiting;
-		ShowModalState();
-	}
-
-	void CloseModal()
-	{
-		if ( _modal.IsValid() ) _modal.Close();
-		_modal = null;
+		var open = _openSettings;
+		if ( open is not null ) open();
 	}
 }
