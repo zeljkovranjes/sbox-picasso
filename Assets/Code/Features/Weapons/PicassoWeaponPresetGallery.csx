@@ -24,7 +24,7 @@ public sealed class PicassoWeaponPresetGallery : Sandbox.UI.Panel
 	/// <summary>Called when the picked preset changes (the page's footer follows it).</summary>
 	public System.Action PickChanged { get; set; }
 
-	/// <summary>Called with the new skin's index when a skin preset is forked (the page opens its code).</summary>
+	/// <summary>Called with the new skin's index when a skin preset is forked (the page opens it in the code window).</summary>
 	public System.Action<int> SkinForked { get; set; }
 
 	/// <summary>Called with the new finish's index when a finish preset is forked (the page opens the finish).</summary>

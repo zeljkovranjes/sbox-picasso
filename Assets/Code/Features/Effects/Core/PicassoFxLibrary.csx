@@ -65,6 +65,10 @@ public sealed class PicassoFxLibrary
 	public const int FaceSet = 115;
 	public const int FaceGet = 116;
 	public const int FaceReset = 117;
+	/// <summary><c>Part( "Front" )</c>: a part of the held weapon to change the look of (the skin part "weapon/front").</summary>
+	public const int WeaponPart = 118;
+	/// <summary><c>Skin.Color = …</c>: the whole held weapon (the skin part "weapon"); no name of its own, the compiler emits it.</summary>
+	public const int WeaponWhole = 119;
 	// Stock shapes: StockShape + their place in StockNames
 	public const int StockShape = 50;
 
@@ -372,6 +376,9 @@ public sealed class PicassoFxLibrary
 		Function( "Tracer", Tracer, 2, 4 );
 		Function( "Skin.Part", SkinPart, 1, 1 );
 		Function( "Skin.Revert", SkinRevert, 0, 1 );
+		Function( "Part", WeaponPart, 1, 1 );
+		FewestArguments[WeaponWhole] = 0;
+		MostArguments[WeaponWhole] = 0;
 		Function( "Joint.Of", JointOf, 1, 1 );
 		Function( "Stickers.Flash", StickersFlash, 1, 2 );
 		Function( "Stickers.Glow", StickersGlow, 1, 2 );

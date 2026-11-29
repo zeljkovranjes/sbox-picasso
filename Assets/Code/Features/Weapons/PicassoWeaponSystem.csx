@@ -39,7 +39,7 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 		_hands = new PicassoWeaponHands( scene, _store, _shapes, NewDresser(), NewDresser() );
 		_presetUse = new PicassoWeaponPresetUse( _presets, _skins, _finishes );
 		_sharing = new PicassoWeaponSharing( scene, _store, _skins, new PicassoWeaponRemotes( scene, _shapes, _patterns, _surfaces, _presets, _canvases ) );
-		_effectsLink = new PicassoWeaponEffectsLink( scene );
+		_effectsLink = new PicassoWeaponEffectsLink( scene, _skins );
 		// Only in a game's scene: a reload in the editor can't carry a script listener across, and the editor scene's
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
@@ -102,6 +102,9 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>The weapon effects handed to the effects last (for checks).</summary>
 	public List<string> WeaponEffectsShown => _effectsLink.Shown;
 
+	/// <summary>The held skin's script handed to the effects last, "" for none (for checks).</summary>
+	public string WeaponScriptShown => _effectsLink.Script;
+
 	void Update()
 	{
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
@@ -116,13 +119,15 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	{
 		_hands.Find();
 		var held = _hands.Held;
-		var source = _tryOns.Held != "" ? _tryOns.Held : ShownSource( held );
+		// The held weapon's own code (a try-on's or its skin in use's) runs its script; what shows adds the overlay
+		var own = _tryOns.Held != "" ? _tryOns.Held : _tryOns.Own( held, ActiveSource( held ) );
+		var source = _tryOns.Held != "" ? own : _tryOns.Shown( held, held, own );
 		var look = LookFor( source );
 		_hands.World.Show( _hands.WorldRenderer, look, source, FinishesVersion );
 		// A one-piece first-person model takes the world model's part names
 		_hands.View.MatchShape = _hands.World.Shape;
 		_hands.View.Show( _hands.ViewRenderer, look, source, FinishesVersion );
-		_effectsLink.Show( held, source, look );
+		_effectsLink.Show( held, own );
 		if ( _sharing.Remotes.Show( _skins ) ) _finishes.Bump();
 		_surfaces.Tick( RealTime.Now );
 		_shapes.Step();
@@ -155,15 +160,17 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	public void UseSkin( string key, int index ) => _skins.Use( key, index );
 
 	/// <summary>
-	/// Skin <paramref name="index"/> as JSON <c>{"Name","Weapon","Source","Effects"}</c> (the effects it attaches, name
-	/// and script each); "" if there is none or it is longer than <see cref="MaxShareLength"/>.
+	/// Skin <paramref name="index"/> as JSON <c>{"Name","Weapon","Source","Effects","Designs"}</c> (the effects it
+	/// attaches, name and script each, and your own sticker designs its stickers name, name and code each); "" if there
+	/// is none or it is longer than <see cref="MaxShareLength"/>.
 	/// </summary>
 	public string ExportSkin( string key, int index ) => _skins.Export( key, index, MaxShareLength );
 
 	/// <summary>
-	/// Adds an exported skin to its item's skins, and the effects it carries to your effects library (no duplicates);
-	/// its index, or the index of the skin already there with the same code (whatever its name); -1 when the JSON is
-	/// invalid or too big, or the item has no room.
+	/// Adds an exported skin to its item's skins, the effects it carries to your effects library and the sticker designs
+	/// it carries to yours (no duplicates; the skin's code names them as they are kept); its index, or the index of the
+	/// skin already there with the same code (whatever its name); -1 when the JSON is invalid or too big, or the item
+	/// has no room.
 	/// </summary>
 	public int ImportSkin( string json ) => _skins.Import( json, MaxShareLength );
 
@@ -192,8 +199,34 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>What skin <paramref name="index"/>'s code has that can't be read ("Line 2: …"), empty when it is all fine.</summary>
 	public List<string> SkinErrors( string key, int index ) => _skins.Errors( key, index );
 
-	/// <summary>Writes <paramref name="look"/> as skin <paramref name="index"/>'s code (what the page's edits do).</summary>
+	/// <summary>Writes <paramref name="look"/> as skin <paramref name="index"/>'s look (what the page's edits do), its script and comments kept.</summary>
 	public void SetSkinLook( string key, int index, PicassoItemLook look ) => _skins.SetLook( key, index, look );
+
+	/// <summary>
+	/// The skin in use on <paramref name="key"/> for an edit, making one named <paramref name="name"/> (and using it) when
+	/// the original is in use; its index, -1 when the item has no room.
+	/// </summary>
+	public int SkinForEdit( string key, string name ) => _skins.ForEdit( key, name );
+
+	/// <summary>Copies of skin <paramref name="index"/>'s stickers (Target weapon, Key <paramref name="key"/>); empty for none.</summary>
+	public List<PicassoStickerPlacement> SkinStickers( string key, int index ) => _skins.Stickers( key, index );
+
+	/// <summary>
+	/// Sets skin <paramref name="index"/>'s stickers (at most <see cref="PicassoItemLook.MaxStickers"/>, held to the
+	/// limits), rewriting its code with its script kept, and saves; it shows at once where it is in use.
+	/// </summary>
+	public void SetSkinStickers( string key, int index, List<PicassoStickerPlacement> stickers ) => _skins.SetStickers( key, index, stickers );
+
+	/// <summary>
+	/// The code of the sticker design called <paramref name="name"/> carried with a skin: <paramref name="player"/> null
+	/// for your try-on (a workshop or preset share tried on, <see cref="TryOnShare"/>), else the design
+	/// <paramref name="player"/>'s payload carries; "" when unknown.
+	/// </summary>
+	public string StickerDesignCode( GameObject player, string name )
+	{
+		if ( player is null ) return _tryOns.DesignCode( name );
+		return player.IsValid() ? _sharing.Remotes.DesignOf( player, name ) : "";
+	}
 
 	/// <summary>The code of the skin in use on <paramref name="key"/>, "" for none.</summary>
 	public string ActiveSource( string key ) => _skins.ActiveSource( key );
@@ -272,7 +305,36 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>Shows <paramref name="source"/> (skin code) on item <paramref name="key"/> until <see cref="StopTryOn"/>, unsaved: the workshop's try-on.</summary>
 	public void TryOn( string key, string source ) => _tryOns.TryOn( key, source );
 
-	/// <summary>Ends every try-on: skins and the finishes registered by <see cref="TryOnFinish"/>.</summary>
+	/// <summary>
+	/// Tries on a skin share (<see cref="ExportSkin"/>'s JSON) on its item until <see cref="StopTryOn"/>, unsaved: its
+	/// look and stickers show, its script runs while the item is the held weapon, and the sticker designs it carries
+	/// resolve (<see cref="StickerDesignCode"/> with no player). The item's key, or "" when the JSON is invalid or too big.
+	/// </summary>
+	public string TryOnShare( string json )
+	{
+		var share = _skins.ReadShare( json, MaxShareLength );
+		if ( share is null || string.IsNullOrEmpty( share.Weapon ) ) return "";
+		var source = share.Source ?? "";
+		if ( source.Length > PicassoItemCode.MaxSource ) return "";
+		if ( share.Designs is not null )
+		{
+			var count = 0;
+			foreach ( var design in share.Designs )
+			{
+				if ( count >= PicassoItemLook.MaxStickers ) break;
+				if ( !PicassoWeaponSkins.DesignFits( design ) ) continue;
+				count++;
+				_tryOns.TryOnDesign( design.Name, design.Code );
+			}
+		}
+		_tryOns.TryOn( share.Weapon, source );
+		return share.Weapon;
+	}
+
+	/// <summary>
+	/// Ends every try-on: skins (their scripts stop with them), the sticker designs a tried-on share carried, and the
+	/// finishes registered by <see cref="TryOnFinish"/>.
+	/// </summary>
 	public void StopTryOn()
 	{
 		_tryOns.Stop();

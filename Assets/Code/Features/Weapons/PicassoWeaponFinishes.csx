@@ -135,7 +135,7 @@ public sealed class PicassoWeaponFinishes
 					part.Finish = finish.Name;
 					used = true;
 				}
-				if ( used ) skin.Source = _skinCode.Write( look );
+				if ( used ) skin.Source = _skinCode.Rewrite( skin.Source, look );
 			}
 		}
 		Version++;

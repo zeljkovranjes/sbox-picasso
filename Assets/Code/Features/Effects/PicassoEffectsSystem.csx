@@ -36,6 +36,12 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	const int TryOnRole = 2;
 	// The id try-on runs carry
 	const string TryOnId = "tryon";
+	// The id of the held weapon's skin script run (WeaponRole), and what goes before its script: a skin's layers start
+	// at the muzzle (on the first line, so the script's line numbers stay; its own Effect.Joint comes later and wins)
+	const string SkinScriptId = "weapon-skin";
+	const string SkinScriptJoint = "Effect.Joint = Joint.Muzzle; ";
+	// The least time between two skin changes reaching item skins (ShowSkin): 10 a second per player
+	const float SkinItemsGap = 0.1f;
 	/// <summary>How long another player's effects are kept after the network lets them go (a death, a leave), so a respawn carries on with them.</summary>
 	public const float KeepSeconds = 30f;
 	/// <summary>The most effect events (keys, clicks) sent a second, and heard a second from one player.</summary>
@@ -70,6 +76,12 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	bool _ownScripts = true;
 	// The library ids of the held weapon's shown skin effects (ShowWeaponEffects): run while held, never saved or worn
 	List<string> _weaponIds = new List<string>();
+	// The held weapon's skin script as it runs (SkinScriptJoint first), "" for none; its run has the id SkinScriptId
+	string _weaponScript = "";
+	string _weaponScriptName = "";
+	// When the item skins last took your effects' skin changes (ShowSkin), and the changes waiting for their turn
+	float _skinItemsAt = -1f;
+	List<PicassoFxSkinPart> _skinItemsWaiting;
 	// An outfit's effects tried on (TryOnOutfit) in place of the worn ones, their overrides (one each), and its JSON;
 	// null while not trying one on
 	List<string> _tryOnSources;
@@ -334,32 +346,47 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// ---- Weapon effects
 
 	/// <summary>
-	/// The held weapon's shown skin effects, by library name (unknown names are skipped; at most <see cref="WeaponCap"/>;
-	/// empty or null: none). They run on your character while held, placed by their own script's <c>Effect.Joint</c>
-	/// (<c>Joint.Weapon</c>, <c>Joint.Muzzle</c> …), are never saved nor listed as worn (one you also wear runs once), and
-	/// go to other players with your worn effects, marked as the weapon's. Call it when the held weapon, its shown skin
-	/// or a try-on changes, not every frame.
+	/// The held weapon's shown skin effects, by library name (unknown names are skipped; empty or null: none), and its
+	/// skin's script (<paramref name="script"/>, <see cref="PicassoItemLook.Script"/>; "" or null: none). They run on your
+	/// character while held, placed by their own script's <c>Effect.Joint</c> (<c>Joint.Weapon</c>, <c>Joint.Muzzle</c>
+	/// …; the skin's script starts at the muzzle), are never saved nor listed as worn (one you also wear runs once), and
+	/// go to other players with your worn effects, marked as the weapon's (the script named
+	/// <see cref="WeaponScriptName"/>). At most <see cref="WeaponCap"/> together, the script among them; a script longer
+	/// than a script may be doesn't run. Call it when the held weapon, its shown skin or a try-on changes, not every
+	/// frame: an unchanged script keeps running.
 	/// </summary>
-	public void ShowWeaponEffects( List<string> names )
+	public void ShowWeaponEffects( List<string> names, string script )
 	{
+		var run = script is null || script.Trim() == "" ? "" : SkinScriptJoint + script;
+		if ( run.Length > PicassoFxCompiler.MaxSourceLength ) run = "";
+		var name = run == "" ? "" : PicassoEffectLibrary.CleanName( WeaponScriptName == "" ? "Skin" : WeaponScriptName );
+		var most = run == "" ? WeaponCap : WeaponCap - 1;
 		var ids = new List<string>();
 		if ( names is not null )
 		{
-			foreach ( var name in names )
+			foreach ( var effect in names )
 			{
-				if ( ids.Count >= WeaponCap ) break;
-				var index = IndexOfName( name );
+				if ( ids.Count >= most ) break;
+				var index = IndexOfName( effect );
 				if ( index < 0 ) continue;
 				var id = Library.Effects[index].Id;
 				if ( !ids.Contains( id ) ) ids.Add( id );
 			}
 		}
 
-		if ( SameIds( ids, _weaponIds ) ) return;
+		if ( SameIds( ids, _weaponIds ) && run == _weaponScript && name == _weaponScriptName ) return;
 		_weaponIds = ids;
+		_weaponScript = run;
+		_weaponScriptName = name;
 		// The network sends the effects section again
 		Changes++;
 	}
+
+	/// <summary>What the held weapon's skin script is called when it goes to other players (the skin's name); set before <see cref="ShowWeaponEffects"/>.</summary>
+	public string WeaponScriptName { get; set; } = "";
+
+	/// <summary>The held weapon's skin script as it runs now (<see cref="ShowWeaponEffects"/>), "" for none: for checks.</summary>
+	public string WeaponScript => _weaponScript;
 
 	/// <summary>The names of the weapon effects shown now (<see cref="ShowWeaponEffects"/>), for checks.</summary>
 	public List<string> WeaponEffectNames()
@@ -575,8 +602,8 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			heavy = StepArms( heavy, camera, dt );
 		}
 
-		_skinStamp = ShowSkin( "", player is null ? null : player.GameObject, _runs, null, Preview, _skinStamp );
-		SendStickerCalls( "", _runs );
+		_skinStamp = ShowSkin( "", player is null ? null : player.GameObject, _runs, null, Preview, _skinStamp, null );
+		SendStickerCalls( "", _runs, false );
 		_me.Clear();
 		_me.ClickShot = null;
 
@@ -658,9 +685,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return longest;
 	}
 
-	// ---- Sticker calls (Stickers.Flash …): handed to the stickers feature, player id "" for you
+	// ---- Sticker calls (Stickers.Flash …): handed to the stickers feature, player id "" for you; a weapon effect's
+	// (weapon: every run of runs is one; else the runs with WeaponRole) reach the held skin's stickers
 
-	void SendStickerCalls( string id, List<PicassoEffectRun> runs )
+	void SendStickerCalls( string id, List<PicassoEffectRun> runs, bool weapon )
 	{
 		PicassoStickerSystem stickers = null;
 		for ( int i = 0; i < runs.Count; i++ )
@@ -670,7 +698,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			if ( stickers is null ) stickers = Scene.GetSystem<PicassoStickerSystem>();
 			if ( stickers is not null )
 			{
-				for ( int k = 0; k < calls.Count; k++ ) stickers.ScriptCall( id, calls[k] );
+				for ( int k = 0; k < calls.Count; k++ )
+				{
+					calls[k].Weapon = weapon || runs[i].Role == WeaponRole;
+					stickers.ScriptCall( id, calls[k] );
+				}
 			}
 			calls.Clear();
 		}
@@ -679,16 +711,22 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// ---- Skin changes
 
 	// Puts what a player's runs change on their skin (Skin.Part) on them, when it changed (a stamp of the runs and their
-	// skins' versions): body parts as paints over their look, other parts to the item skins. Returns the new stamp.
-	// more (another list of runs) and preview may be null.
-	int ShowSkin( string id, GameObject player, List<PicassoEffectRun> runs, List<PicassoEffectRun> more, PicassoEffectRun preview, int shown )
+	// skins' versions): body parts as paints over their look at once, other parts to the item skins at most every
+	// SkinItemsGap (the latest wait their turn, see QueueItems). Returns the new stamp. more (another list of runs),
+	// preview and remote (null: yours) may be null.
+	int ShowSkin( string id, GameObject player, List<PicassoEffectRun> runs, List<PicassoEffectRun> more, PicassoEffectRun preview, int shown, PicassoEffectsRemote remote )
 	{
 		var stamp = 17;
 		for ( int i = 0; i < runs.Count; i++ ) stamp = stamp * 31 + runs[i].Effect.Skin.Version + 1;
 		if ( more is not null )
 			for ( int i = 0; i < more.Count; i++ ) stamp = stamp * 31 + more[i].Effect.Skin.Version + 3;
 		if ( preview is not null ) stamp = stamp * 31 + preview.Effect.Skin.Version + 7;
-		if ( stamp == shown ) return shown;
+		if ( stamp == shown )
+		{
+			var waiting = remote is null ? _skinItemsWaiting : remote.SkinItemsWaiting;
+			if ( waiting is not null ) QueueItems( id, player, waiting, remote );
+			return shown;
+		}
 
 		var paints = new List<PicassoPaint>();
 		var items = new List<PicassoFxSkinPart>();
@@ -699,8 +737,28 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 		var looks = Scene.GetSystem<PicassoLookSystem>();
 		if ( looks is not null ) looks.SetEffectPaints( id, paints );
-		_skinHook.ShowItems( Scene, id, player, items );
+		QueueItems( id, player, items, remote );
 		return stamp;
+	}
+
+	// Hands items to the item skins when SkinItemsGap has passed since they last took some (yours: remote null), else
+	// keeps them waiting (in place of any waiting before) for a later frame
+	void QueueItems( string id, GameObject player, List<PicassoFxSkinPart> items, PicassoEffectsRemote remote )
+	{
+		var now = RealTime.Now;
+		var at = remote is null ? _skinItemsAt : remote.SkinItemsAt;
+		var due = at < 0f || now - at >= SkinItemsGap || now < at;
+		if ( remote is null )
+		{
+			_skinItemsWaiting = due ? null : items;
+			if ( due ) _skinItemsAt = now;
+		}
+		else
+		{
+			remote.SkinItemsWaiting = due ? null : items;
+			if ( due ) remote.SkinItemsAt = now;
+		}
+		if ( due ) _skinHook.ShowItems( Scene, id, player, items );
 	}
 
 	// A skin's changed parts: body parts as paints (a later effect's over an earlier's), the rest for the item skins
@@ -893,9 +951,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			TickRemote( remote.WeaponRuns, remote, heavy, network, camera, dt );
 
 			var player = remote.Player.IsValid() ? remote.Player.GameObject : null;
-			remote.SkinStamp = ShowSkin( remote.Id, player, remote.Runs, remote.WeaponRuns, null, remote.SkinStamp );
-			SendStickerCalls( remote.Id, remote.Runs );
-			SendStickerCalls( remote.Id, remote.WeaponRuns );
+			remote.SkinStamp = ShowSkin( remote.Id, player, remote.Runs, remote.WeaponRuns, null, remote.SkinStamp, remote );
+			SendStickerCalls( remote.Id, remote.Runs, false );
+			SendStickerCalls( remote.Id, remote.WeaponRuns, true );
 		}
 
 		actor.Clear();
@@ -1107,9 +1165,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return kept;
 	}
 
-	// The runs follow what is worn (or the outfit tried on in its place) and the held weapon's effects: new ones start
-	// (compiled now, one a frame), changed or gone ones (another script, other overrides) stop. The effect being edited
-	// steps aside for its preview.
+	// The runs follow what is worn (or the outfit tried on in its place), the held weapon's effects and its skin's
+	// script: new ones start (compiled now, one a frame), changed or gone ones (another script, other overrides) stop.
+	// The effect being edited steps aside for its preview.
 	void Sync()
 	{
 		var trying = _tryOnSources is not null;
@@ -1119,6 +1177,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			if ( run.Role == TryOnRole )
 			{
 				if ( trying && TriedOn( run.Source, run.ParamOverrides ) ) continue;
+			}
+			else if ( run.Role == WeaponRole && run.Id == SkinScriptId )
+			{
+				if ( _weaponScript != "" && run.Source == _weaponScript ) continue;
 			}
 			else
 			{
@@ -1141,7 +1203,8 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			}
 		}
 		else if ( StartNext( Library.Worn, WornRole ) ) return;
-		StartNext( _weaponIds, WeaponRole );
+		if ( StartNext( _weaponIds, WeaponRole ) ) return;
+		if ( _weaponScript != "" && !Running( WeaponRole, SkinScriptId, _weaponScript, "" ) ) Start( SkinScriptId, _weaponScript, "", WeaponRole );
 	}
 
 	// Whether the outfit tried on has source with these overrides
@@ -1209,9 +1272,10 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	/// <summary>
 	/// What other players get of your effects (<see cref="PicassoAppearanceEffects"/>): the first <see cref="RemoteCap"/>
-	/// you wear (never an outfit tried on) and the held weapon's shown effects not among them (<see cref="WeaponCap"/>);
-	/// "" for none. An effect that blends two of your saved effects (<c>Effect.Blend</c>) carries their scripts after
-	/// its own (<see cref="PicassoFxGearBlendText.Share"/>), so other players blend the same two.
+	/// you wear (never an outfit tried on), then the held weapon's shown effects not among them and its skin's script
+	/// (named after the skin; <see cref="WeaponCap"/> together); "" for none. An effect that blends two of your saved
+	/// effects (<c>Effect.Blend</c>) carries their scripts after its own (<see cref="PicassoFxGearBlendText.Share"/>), so
+	/// other players blend the same two.
 	/// </summary>
 	public string ExportShown()
 	{
@@ -1232,6 +1296,17 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			var index = Library.IndexOf( id );
 			if ( index < 0 || sent.Contains( id ) ) continue;
 			shown.Weapon.Add( Carried( Share( Library.Effects[index] ) ) );
+		}
+
+		if ( _weaponScript != "" && shown.Weapon.Count < WeaponCap )
+		{
+			var skin = new PicassoEffectShare();
+			skin.Name = _weaponScriptName;
+			skin.Source = _weaponScript;
+			var carried = Carried( skin );
+			// A blend's scripts may not make it longer than a script may be: then without them
+			if ( carried.Source.Length > PicassoFxCompiler.MaxSourceLength ) carried.Source = _weaponScript;
+			shown.Weapon.Add( carried );
 		}
 
 		if ( shown.Effects.Count == 0 && shown.Weapon.Count == 0 ) return "";

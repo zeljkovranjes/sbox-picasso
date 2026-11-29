@@ -1,12 +1,12 @@
 /// <summary>
 /// The Weapons page in the menu's page frame (<see cref="PicassoPageFrame"/>: title, help line, search, scrolling
-/// body, footer with the primary action bottom right). The header has the more menu (the appearance code, this skin's
-/// code and sharing) and close. Two tabs, remembered (<c>weapons/tab</c>):
+/// body, footer with the primary action bottom right). The header has the more menu (the skin in use as code, in the
+/// effects IDE over the 3D view, and sharing it as text) and close. Two tabs, remembered (<c>weapons/tab</c>):
 /// - Looks (the first): the item (the weapon in your hands first, then your others and any you have skins for; a
 ///   cosmetic opened from elsewhere), then one grid of looks to pick: Original (the item as it comes), your skins
-///   (click to use; double-click to rename; the more icon or right-click for Rename, Duplicate, Share and code, Delete
-///   with Undo; a pager past 8), six presets (hover tries one on, click uses it with Undo, right-click for more) and
-///   All presets for the gallery. "New skin" is the footer's primary action.
+///   (click to use; double-click to rename; the more icon or right-click for Rename, Duplicate, Edit code (the IDE),
+///   Share as text, Delete with Undo; a pager past 8), six presets (hover tries one on, click uses it with Undo,
+///   right-click for more) and All presets for the gallery. "New skin" is the footer's primary action.
 /// - Edit: Basic (the whole item's colour and finish), Parts (each by name: click to paint it on its own, right-click
 ///   for Copy, Paste, Reset) and Advanced, folded and flat under sub-headings: Pattern, Motion, Effects (your effects
 ///   library to attach, at most four a skin) and Your finishes (each opening its editor, and sharing as text). "Done"
@@ -174,10 +174,17 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	// The page of this item's skins you were on last
 	int KeptSkinPage() => PicassoUiMemory.GetNumber( "weapons/skins/" + _key, 0 );
 
-	void OpenCode()
+	// The IDE on skin index of the item (used first), or (-1) on the skin in use: a new one when the original is. The
+	// page goes back to Looks under it, so what the code changed shows once it closes
+	void OpenSkinCode( int index )
 	{
-		var code = _scene.GetSystem<PicassoAppearanceCodeSystem>();
-		if ( code is not null ) code.Open( "weapons" );
+		var code = _scene.GetSystem<PicassoSkinCodeSystem>();
+		if ( code is null || _key == "" ) return;
+		if ( index >= 0 ) _system.UseSkin( _key, index );
+		SetTab( "looks" );
+		Open( "main" );
+		if ( index >= 0 ) code.Open( _key, index );
+		else if ( !code.OpenInUse( _key ) ) PicassoToasts.Show( this, "No room for another skin on this item (32 at most)", "error", "", null );
 	}
 
 	// ---- Building
@@ -226,7 +233,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _view == "part" ) help = "Painted over the whole " + thing + ": what you leave unset follows it.";
 		else if ( _view == "presets" ) help = "Pick a preset, then press Use.";
 		else if ( _view == "finish" ) help = "Every skin using this finish, on any item, shows each change at once.";
-		else if ( _view == "code" ) help = "";
+		else if ( _view == "code" ) help = "Copy the skin out to share it, or paste one in.";
 		else if ( _tab == "edit" )
 		{
 			var skin = _system.ActiveSkin( _key );
@@ -318,11 +325,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	// The header's more menu: what the page does less often
 	void FillMore( PicassoContextMenu menu )
 	{
-		System.Action openCode = OpenCode;
-		menu.Add( "code", "Edit as code", "", true, "", openCode );
+		System.Action skinCode = () => OpenSkinCode( -1 );
+		menu.Add( "code", "Edit skin code", "", _key != "", "Pick a weapon first", skinCode );
 		var skin = _key == "" ? -1 : _system.ActiveSkin( _key );
-		System.Action skinCode = () => Open( "code" );
-		menu.Add( "code", "Skin code and sharing", "", skin >= 0, "The original has no code", skinCode );
+		System.Action share = () => Open( "code" );
+		menu.Add( "copy", "Share as text", "", skin >= 0, "The original has nothing to share", share );
 	}
 
 	bool Cosmetic => _key.EndsWith( ".clothing" ) || _key.Contains( "clothes" );
@@ -530,11 +537,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			var index = _system.ForkPreset( _key, name );
 			if ( index < 0 || preset is null ) return;
 			if ( preset.Kind == PicassoItemPreset.FinishKind ) OpenFinishIndex( index );
-			else
-			{
-				_system.UseSkin( _key, index );
-				Open( "code" );
-			}
+			else OpenSkinCode( index );
 		};
 		menu.Add( "check", "Use", "Click", true, "", use );
 		menu.Add( "code", "Edit code", "", true, "", fork );
@@ -608,7 +611,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			if ( copy < 0 ) PicassoToasts.Show( this, "No room for another skin on this item (32 at most)", "error", "", null );
 			Rebuild();
 		};
-		System.Action code = () =>
+		System.Action code = () => OpenSkinCode( index );
+		System.Action share = () =>
 		{
 			_system.UseSkin( key, index );
 			Open( "code" );
@@ -634,7 +638,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		menu.Add( "copy", "Copy paint", "", true, "", copyPaint );
 		menu.Add( "paste", "Paste paint", "", _copied is not null, "Copy a paint first", pastePaint );
-		menu.Add( "code", "Code and sharing", "", true, "", code );
+		menu.Add( "code", "Edit code", "", true, "", code );
+		menu.Add( "copy", "Share as text", "", true, "", share );
 		var choice = key + "|" + index;
 		var kind = Cosmetic ? "cosmetic-skin" : "skin";
 		System.Action publish = () => Publish( kind, choice );
@@ -963,11 +968,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			Open( "main" );
 		};
 		_gallery.Used = used;
-		System.Action<int> skinForked = index =>
-		{
-			_system.UseSkin( _key, index );
-			Open( "code" );
-		};
+		System.Action<int> skinForked = OpenSkinCode;
 		_gallery.SkinForked = skinForked;
 		System.Action<int> finishForked = OpenFinishIndex;
 		_gallery.FinishForked = finishForked;
@@ -988,24 +989,22 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_galleryFork?.SetEnabled( picked, "Pick a preset first" );
 	}
 
+	// Sharing the skin in use as text (its code is edited in the IDE: Edit code)
 	void BuildCode()
 	{
 		var skin = _system.ActiveSkin( _key );
 		if ( skin < 0 )
 		{
-			_frame.Title = "Code";
-			Empty( "code", "The original has no code", "Use or make a skin first: its code shows here." );
+			_frame.Title = "Share";
+			Empty( "code", "The original has nothing to share", "Use or make a skin first: it can be shared here." );
 			return;
 		}
 		_frame.Title = _system.SkinName( _key, skin );
 		_codeView = _body.AddChild( new PicassoWeaponCodeView( _system, _key, skin ) );
 		System.Action changed = () => _look = _system.SkinLook( _key, _system.ActiveSkin( _key ) );
 		_codeView.Changed = changed;
-		System.Action apply = () =>
-		{
-			if ( _codeView is not null ) _codeView.Apply();
-		};
-		_frame.Footer.AddChild( new PicassoButton( "Apply code", "primary", apply ) );
+		System.Action edit = () => OpenSkinCode( skin );
+		_frame.Footer.AddChild( new PicassoButton( "Edit code", "primary", edit ) );
 	}
 
 	// ---- Editing

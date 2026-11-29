@@ -1,12 +1,14 @@
 /// <summary>
 /// What shows on your items besides the skin in use: skin code tried on without saving (the held weapon's, from the
-/// preset gallery; any item's, from the workshop) and the skin statements your effects lay over items
+/// preset gallery; any item's, from the workshop or the skin's code window), the sticker designs a tried-on share
+/// carries (<see cref="PicassoWeaponSystem.TryOnShare"/>), and the skin statements your effects lay over items
 /// (<see cref="PicassoItemSkinOverlay"/>).
 /// </summary>
 public sealed class PicassoWeaponTryOns
 {
 	string _held = "";
 	Dictionary<string, string> _items = new Dictionary<string, string>();
+	Dictionary<string, string> _designs = new Dictionary<string, string>();
 	PicassoItemSkinOverlay _overlay = new PicassoItemSkinOverlay();
 
 	/// <summary>The skin code tried on the held weapon, "" for none.</summary>
@@ -20,18 +22,28 @@ public sealed class PicassoWeaponTryOns
 		_items[key] = source ?? "";
 	}
 
+	/// <summary>Keeps a tried-on share's sticker design (name and sticker code) until <see cref="Stop"/>.</summary>
+	public void TryOnDesign( string name, string code )
+	{
+		if ( string.IsNullOrEmpty( name ) || string.IsNullOrEmpty( code ) ) return;
+		_designs[name] = code;
+	}
+
+	/// <summary>The code of a tried-on share's sticker design called <paramref name="name"/>, "" for none.</summary>
+	public string DesignCode( string name ) => !string.IsNullOrEmpty( name ) && _designs.ContainsKey( name ) ? _designs[name] : "";
+
 	public void Stop()
 	{
 		_held = "";
 		_items.Clear();
+		_designs.Clear();
 	}
 
+	/// <summary>The code of <paramref name="key"/>'s own: a try-on's, else <paramref name="active"/>; without the effects' overlay.</summary>
+	public string Own( string key, string active ) => !string.IsNullOrEmpty( key ) && _items.ContainsKey( key ) ? _items[key] : active ?? "";
+
 	/// <summary>The code shown on <paramref name="key"/>: a try-on's, else <paramref name="active"/>, with the effects' overlay after it.</summary>
-	public string Shown( string key, string heldKey, string active )
-	{
-		var own = !string.IsNullOrEmpty( key ) && _items.ContainsKey( key ) ? _items[key] : active;
-		return _overlay.Apply( key, heldKey, own );
-	}
+	public string Shown( string key, string heldKey, string active ) => _overlay.Apply( key, heldKey, Own( key, active ) );
 
 	/// <summary>Your effects' statements over your items; true when they changed.</summary>
 	public bool Overlay( List<string> lines ) => _overlay.Set( lines );

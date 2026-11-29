@@ -1,14 +1,20 @@
 /// <summary>
 /// What an effect changes on its wearer's skin (<c>Skin.Part( "head" ).Color = Color.Blue;</c>): a colour and/or a finish
-/// per part, until <c>Skin.Revert( seconds )</c> takes them off (none: they stay while the effect is worn). Parts are
-/// the body's ("head", "face", "torso", "arms", "hands", "legs", "feet"); any other name is a cosmetic's or the
-/// weapon's part, handed to the item skins when they can take it. <see cref="Version"/> goes up with every change, so
+/// per part (and for items every field of a skin, see <see cref="PicassoFxSkinPart"/>), until <c>Skin.Revert( seconds )</c>
+/// takes them off (none: they stay while the effect is worn). Parts are the body's ("head", "face", "torso", "arms",
+/// "hands", "legs", "feet"); any other name is a cosmetic's or the weapon's part, handed to the item skins when they can
+/// take it: <c>Skin.Color</c> is the part <see cref="WholeWeapon"/> (the whole held weapon) and <c>Part( "Front" )</c> the
+/// part <see cref="WeaponPrefix"/> + "front" (that part of the held weapon). <see cref="Version"/> goes up with every change, so
 /// the engine puts it on the body only when something changed.
 /// </summary>
 public sealed class PicassoFxSkin
 {
 	public const int MaxParts = 8;
 	public const int MaxNameLength = 32;
+	/// <summary>The part name of the whole held weapon (<c>Skin.Color = …</c>).</summary>
+	public const string WholeWeapon = "weapon";
+	/// <summary>What a held weapon's part's name starts with (<c>Part( "Front" )</c> is "weapon/front").</summary>
+	public const string WeaponPrefix = "weapon/";
 
 	public List<PicassoFxSkinPart> Parts { get; set; } = new List<PicassoFxSkinPart>();
 

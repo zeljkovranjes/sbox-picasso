@@ -344,39 +344,6 @@
 			gap: 12px;
 		}
 
-		.code-text
-		{
-			flex-shrink: 0;
-			min-height: 240px;
-			padding: 8px;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			line-height: 18px;
-			color: $text;
-			white-space: pre;
-			border: 1px solid $line;
-			caret-color: $accent;
-
-			&:focus { border-color: $line-strong; }
-		}
-
-		.code-errors
-		{
-			flex-shrink: 0;
-			padding: 8px 0;
-			font-family: $font-ui;
-			font-size: 13px;
-			line-height: 20px;
-			color: $text-2;
-
-			&.bad
-			{
-				padding: 4px 12px;
-				border-left: 1px solid $red;
-				color: $red-text;
-			}
-		}
-
 		// The whole share text in a box that scrolls: the field's one 40px line cut it to two clipped lines
 		.share-text
 		{

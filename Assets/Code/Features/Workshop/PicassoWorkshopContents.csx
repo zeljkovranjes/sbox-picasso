@@ -248,10 +248,14 @@ public sealed class PicassoWorkshopContents
 		lines.Add( "Paint: " + (string.IsNullOrEmpty( outfit.Paint ) ? "no" : "yes") );
 	}
 
-	/// <summary><paramref name="share"/>'s code, to read: an effect's or skin's script; an outfit's effects', one after another.</summary>
+	/// <summary>
+	/// <paramref name="share"/>'s code, to read: an effect's script; a skin's code (look and script), then the effects
+	/// and sticker designs it carries; an outfit's effects', one after another.
+	/// </summary>
 	public string Code( PicassoShare share, string item )
 	{
 		if ( share.Kind == PicassoShareRules.StickerKind ) return item ?? "";
+		if ( _rules.IsSkin( share.Kind ) ) return SkinCode( item );
 		if ( share.Kind != PicassoShareRules.OutfitKind )
 		{
 			var payload = ReadPayload( item );
@@ -264,6 +268,30 @@ public sealed class PicassoWorkshopContents
 		var code = "";
 		foreach ( var effect in effects.Effects )
 			if ( effect is not null ) code += "// " + effect.Name + "\n" + effect.Source + "\n\n";
+		return code;
+	}
+
+	// A skin's code, then each carried effect's and sticker design's under a comment naming it
+	static string SkinCode( string item )
+	{
+		if ( string.IsNullOrWhiteSpace( item ) ) return "";
+		PicassoItemSkinShare skin = null;
+		try
+		{
+			skin = Json.Deserialize<PicassoItemSkinShare>( item );
+		}
+		catch ( Exception )
+		{
+			return "";
+		}
+		if ( skin is null ) return "";
+		var code = skin.Source ?? "";
+		if ( skin.Effects is not null )
+			foreach ( var effect in skin.Effects )
+				if ( effect is not null && !string.IsNullOrWhiteSpace( effect.Source ) ) code += "\n\n// Effect: " + effect.Name + "\n" + effect.Source;
+		if ( skin.Designs is not null )
+			foreach ( var design in skin.Designs )
+				if ( design is not null && !string.IsNullOrWhiteSpace( design.Code ) ) code += "\n\n// Sticker design: " + design.Name + "\n" + design.Code;
 		return code;
 	}
 

@@ -1,7 +1,14 @@
 # Changelog
 
 ## 2026-11-29
+### Added
+Weapon skin code - Edit skin code (in the Weapons header's ... menu, a skin's right-click menu, and Edit code on presets) opens the skin in the same code window as effects: colours, completion, help on hover, the reference (F1, Weapon skins) with examples to try on, the skin changing on your weapon as you type, Save to keep it and Escape to put it back
+Skins are written in the effects language - the plain lines at the top are the look (whole weapon and each part); anything else is a script that runs while the weapon is held, for you and other players: lights, sprites, afterimages and every effect event (OnShoot, OnReload, OnUpdate...), and Skin.Color = ... or Part( "Front" ).Glow = ... from the script change the weapon live
+More of the look - Metalness, Roughness and Glow over any finish, PatternScale (bigger or smaller tiles), and Hidden to leave a part out, for the whole weapon or one part
+Stickers in skins - Sticker( "name" ).At( ... ).Size( ... ) lines carry stickers with the skin; the Sticker tool on the weapon in your hands puts its stickers in the skin in use (or a new "Stickers" skin), with undo; your own sticker designs travel with the skin when you share it
+Workshop skins - publishing, trying on, wearing and forking a skin keep its script, stickers and sticker designs; cards show Script and Stickers chips; Fork opens the skin's code; links and bad words are refused inside the script and sticker designs too
 ### Fixed
+Stickers don't show - stickers on your body, cosmetics and weapons now draw: their placement and picture never reached the sticker shader, so every sticker was clear
 Workshop can't be reached - when the Picasso workshop server can't be reached from your network, Picasso no longer asks it again many times a second (thousands of "HttpRequestException when downloading .../v1/hello" lines and the game dropping to a few frames a second): one request at a time, at least 5 seconds apart, waiting twice as long after each one that fails (up to 5 minutes)
 
 ## 2026-11-28

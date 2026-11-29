@@ -1273,6 +1273,13 @@ public sealed class PicassoFxCompiler
 			return;
 		}
 
+		// Skin.Color = …: Skin is also the held weapon's whole skin when the name after it isn't one of Skin's own (Part, Revert)
+		if ( token.Value == "Skin" && IsSymbol( Peek, "." ) && PeekNext.Kind == PicassoFxToken.Name && !_library.Functions.ContainsKey( "Skin." + PeekNext.Value ) )
+		{
+			_code.Emit( PicassoFxOps.Native, PicassoFxLibrary.WeaponWhole, 0, token.Line );
+			return;
+		}
+
 		if ( _library.Namespaces.Contains( token.Value ) && IsSymbol( Peek, "." ) )
 		{
 			Library( token );

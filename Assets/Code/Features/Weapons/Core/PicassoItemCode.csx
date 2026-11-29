@@ -3,13 +3,17 @@
 /// literals, <c>//</c> and <c>/* */</c> comments). A statement is one of:
 /// <code>
 /// Target.Field = value;            // Skin.Finish = "Gold";  Finish.Metalness = 0.8;
-/// Part( "name" ).Field = value;    // Part( "Barrel" ).Color = Color.Parse( "#e11103" );
+/// Part( "name" ).Field = value;    // Part( "Barrel" ).Color = Color.Parse( "#e11103" );  (Skin.Part( "name" ) too)
 /// Target.Call( value );            // Effects.Add( "Halo" );
 /// </code>
 /// Values are text (<c>"Gold"</c>), colours (<c>Color.Parse( "#rrggbb" )</c>, <c>"#rrggbb"</c> or
 /// <c>new Color( r, g, b )</c> with 0 to 1 channels) and numbers (<c>0.25</c>). Reading is tolerant: a statement it
 /// can't read is skipped and reported in <see cref="Errors"/> ("Line 3: …"), the rest still count. A missing
-/// semicolon at the end of a line is forgiven.
+/// semicolon at the end of a line is forgiven. A statement runs to its <c>;</c> outside braces, so a function's body
+/// or <c>new[] { … }</c> is part of one statement, and each records where it lies in the code
+/// (<see cref="PicassoItemCodeStatement.Start"/>, <see cref="PicassoItemCodeStatement.End"/>). With
+/// <see cref="Scripts"/> on (a skin, whose code may be an effect script too), a statement that isn't one of the above
+/// is kept as script instead of being reported.
 /// </summary>
 public sealed class PicassoItemCode
 {
@@ -18,6 +22,12 @@ public sealed class PicassoItemCode
 
 	/// <summary>What the last <see cref="Read"/> couldn't make sense of, one line each.</summary>
 	public List<string> Errors { get; private set; } = new List<string>();
+
+	/// <summary>
+	/// Whether a statement that isn't item code (a variable, a function, an <c>if</c>, a call on anything) is kept as a
+	/// <see cref="PicassoItemCodeStatement.IsScript"/> statement instead of being reported in <see cref="Errors"/>.
+	/// </summary>
+	public bool Scripts { get; set; }
 
 	/// <summary>The statements of <paramref name="source"/>, in order.</summary>
 	public List<PicassoItemCodeStatement> Read( string source )
@@ -34,24 +44,32 @@ public sealed class PicassoItemCode
 		var text = new System.Text.StringBuilder();
 		var line = 1;
 		var startLine = 1;
-		var depth = 0;
+		var start = 0;
+		var last = 0;
+		var parens = 0;
+		var braces = 0;
 		var inString = false;
+		var inChar = false;
 		var i = 0;
 		while ( i < source.Length )
 		{
 			var c = source[i];
-			if ( inString )
+			if ( inString || inChar )
 			{
 				text.Append( c );
 				if ( c == '\\' && i + 1 < source.Length )
 				{
 					text.Append( source[i + 1] );
+					if ( source[i + 1] == '\n' ) line++;
 					i += 2;
+					last = i;
 					continue;
 				}
-				if ( c == '"' ) inString = false;
+				if ( c == '"' && inString ) inString = false;
+				else if ( c == '\'' && inChar ) inChar = false;
 				if ( c == '\n' ) line++;
 				i++;
+				last = i;
 				continue;
 			}
 
@@ -72,63 +90,176 @@ public sealed class PicassoItemCode
 				continue;
 			}
 
-			var ends = c == ';' || (c == '\n' && depth == 0);
+			var ends = (c == ';' && braces == 0) || (c == '\n' && parens == 0 && braces == 0 && !Continues( source, i + 1, text, last ));
 			if ( ends )
 			{
-				Take( text.ToString(), startLine, statements );
+				Take( text.ToString(), startLine, start, c == ';' ? i + 1 : last, statements );
 				text.Clear();
 				if ( c == '\n' ) line++;
 				startLine = line;
-				depth = 0;
+				parens = 0;
 				i++;
 				continue;
 			}
 
 			if ( c == '\n' ) line++;
 			if ( c == '"' ) inString = true;
-			if ( c == '(' ) depth++;
-			if ( c == ')' && depth > 0 ) depth--;
+			else if ( c == '\'' ) inChar = true;
+			else if ( c == '(' || c == '[' ) parens++;
+			else if ( (c == ')' || c == ']') && parens > 0 ) parens--;
+			else if ( c == '{' ) braces++;
+
+			var closes = c == '}' && braces > 0;
+			if ( closes ) braces--;
 			if ( text.Length == 0 && char.IsWhiteSpace( c ) ) startLine = line;
-			else text.Append( c );
+			else
+			{
+				if ( text.Length == 0 ) start = i;
+				text.Append( c );
+				if ( !char.IsWhiteSpace( c ) ) last = i + 1;
+			}
 			i++;
+
+			// A block closed at the top level ends its statement, unless the statement goes on after it (else, ';', …)
+			if ( closes && braces == 0 && parens == 0 && !GoesOn( source, i ) )
+			{
+				Take( text.ToString(), startLine, start, i, statements );
+				text.Clear();
+				startLine = line;
+			}
 		}
-		Take( text.ToString(), startLine, statements );
+		Take( text.ToString(), startLine, start, last, statements );
 		return statements;
 	}
 
-	// One statement's text, taken apart
-	void Take( string text, int line, List<PicassoItemCodeStatement> statements )
+	// Whether the statement in text goes on past the line break before at: its next line starts with '{', '.', an
+	// operator or else, its line ends with an operator, or it is an if, for, while, … still waiting for its body
+	bool Continues( string source, int at, System.Text.StringBuilder text, int last )
+	{
+		if ( text.Length == 0 ) return false;
+		var next = Next( source, at );
+		if ( next < source.Length )
+		{
+			if ( "{.?:=+-*/%&|,<>".IndexOf( source[next] ) >= 0 ) return true;
+			if ( Word( source, next, "else" ) ) return true;
+		}
+		if ( last > 0 && "=+-*/%&|,<>?:.(".IndexOf( source[last - 1] ) >= 0 ) return true;
+		var first = Identifier( text.ToString(), 0 );
+		return first == "if" || first == "else" || first == "for" || first == "foreach" || first == "while" || first == "do"
+			|| first == "switch" || first == "using" || first == "try" || first == "catch" || first == "finally";
+	}
+
+	// Whether a statement whose block closed just before at goes on: ';', ',', ')', '.', an operator, else, catch or finally next
+	bool GoesOn( string source, int at )
+	{
+		var next = Next( source, at );
+		if ( next >= source.Length ) return false;
+		if ( ";,)].?:=+-*/%&|<>".IndexOf( source[next] ) >= 0 ) return true;
+		return Word( source, next, "else" ) || Word( source, next, "catch" ) || Word( source, next, "finally" );
+	}
+
+	// The index of the first character at or after at that isn't a space or in a comment; source's length for none
+	static int Next( string source, int at )
+	{
+		while ( at < source.Length )
+		{
+			var c = source[at];
+			if ( char.IsWhiteSpace( c ) )
+			{
+				at++;
+				continue;
+			}
+			if ( c == '/' && at + 1 < source.Length && source[at + 1] == '/' )
+			{
+				while ( at < source.Length && source[at] != '\n' ) at++;
+				continue;
+			}
+			if ( c == '/' && at + 1 < source.Length && source[at + 1] == '*' )
+			{
+				at += 2;
+				while ( at < source.Length && !(source[at] == '*' && at + 1 < source.Length && source[at + 1] == '/') ) at++;
+				at += 2;
+				continue;
+			}
+			return at;
+		}
+		return source.Length;
+	}
+
+	// Whether the word word stands at at in source (not the start of a longer name)
+	static bool Word( string source, int at, string word )
+	{
+		if ( at + word.Length > source.Length ) return false;
+		for ( int i = 0; i < word.Length; i++ )
+			if ( source[at + i] != word[i] ) return false;
+		var end = at + word.Length;
+		return end >= source.Length || !(char.IsLetterOrDigit( source[end] ) || source[end] == '_');
+	}
+
+	// One statement's text, taken apart; start and end are where it lies in the code
+	void Take( string text, int line, int start, int end, List<PicassoItemCodeStatement> statements )
 	{
 		var s = text.Trim();
 		if ( s == "" ) return;
 
 		var statement = new PicassoItemCodeStatement();
 		statement.Line = line;
+		statement.Start = start;
+		statement.End = Math.Max( start, end );
+		statement.Text = s;
 		var at = 0;
 		var target = Identifier( s, at );
 		if ( target == "" )
 		{
-			Fail( line, "expected a name like Skin, Part( \"…\" ) or Effects, found \"" + Short( s ) + "\"" );
+			Reject( statement, "expected a name like Skin, Part( \"…\" ) or Effects, found \"" + Short( s ) + "\"", statements );
 			return;
 		}
 		at = Skip( s, at + target.Length );
 		statement.Target = target;
 
+		// A sticker's chain of calls is read whole by the skin
+		if ( Scripts && target == "Sticker" )
+		{
+			statements.Add( statement );
+			return;
+		}
+
+		// Skin.Part( "x" ) is Part( "x" )
+		if ( target == "Skin" && at < s.Length && s[at] == '.' )
+		{
+			var inner = Skip( s, at + 1 );
+			if ( Identifier( s, inner ) == "Part" )
+			{
+				var open = Skip( s, inner + 4 );
+				if ( open < s.Length && s[open] == '(' )
+				{
+					target = "Part";
+					statement.Target = target;
+					at = open;
+				}
+			}
+		}
+
 		if ( target == "Part" )
 		{
 			if ( at >= s.Length || s[at] != '(' )
 			{
-				Fail( line, "expected Part( \"name\" )" );
+				Reject( statement, "expected Part( \"name\" )", statements );
 				return;
 			}
 			var close = Closing( s, at );
 			if ( close < 0 )
 			{
-				Fail( line, "Part( … ) isn't closed" );
+				Reject( statement, "Part( … ) isn't closed", statements );
 				return;
 			}
 			var name = Text( s.Substring( at + 1, close - at - 1 ) );
-			if ( name is null || name == "" )
+			if ( name is null )
+			{
+				Reject( statement, "Part( … ) needs the part's name in quotes", statements );
+				return;
+			}
+			if ( name == "" )
 			{
 				Fail( line, "Part( … ) needs the part's name in quotes" );
 				return;
@@ -139,14 +270,14 @@ public sealed class PicassoItemCode
 
 		if ( at >= s.Length || s[at] != '.' )
 		{
-			Fail( line, "expected '.' after " + target );
+			Reject( statement, "expected '.' after " + target, statements );
 			return;
 		}
 		at = Skip( s, at + 1 );
 		var field = Identifier( s, at );
 		if ( field == "" )
 		{
-			Fail( line, "expected a name after '" + target + ".'" );
+			Reject( statement, "expected a name after '" + target + ".'", statements );
 			return;
 		}
 		statement.Field = field;
@@ -157,7 +288,13 @@ public sealed class PicassoItemCode
 			var close = Closing( s, at );
 			if ( close < 0 )
 			{
-				Fail( line, target + "." + field + "( … ) isn't closed" );
+				Reject( statement, target + "." + field + "( … ) isn't closed", statements );
+				return;
+			}
+			// In a script, a call with more after it (a chain, an operator) is script
+			if ( Scripts && Skip( s, close + 1 ) < s.Length )
+			{
+				Reject( statement, "", statements );
 				return;
 			}
 			statement.IsCall = true;
@@ -166,18 +303,62 @@ public sealed class PicassoItemCode
 			return;
 		}
 
-		if ( at >= s.Length || s[at] != '=' )
+		if ( at >= s.Length || s[at] != '=' || (at + 1 < s.Length && s[at + 1] == '=') )
 		{
-			Fail( line, "expected '=' after " + target + "." + field );
+			Reject( statement, "expected '=' after " + target + "." + field, statements );
 			return;
 		}
 		statement.Value = s.Substring( at + 1 ).Trim();
 		if ( statement.Value == "" )
 		{
-			Fail( line, target + "." + field + " = needs a value" );
+			Reject( statement, target + "." + field + " = needs a value", statements );
 			return;
 		}
 		statements.Add( statement );
+	}
+
+	// A statement that isn't item code: kept as script when reading scripts, else reported
+	void Reject( PicassoItemCodeStatement statement, string message, List<PicassoItemCodeStatement> statements )
+	{
+		if ( !Scripts )
+		{
+			Fail( statement.Line, message );
+			return;
+		}
+		statement.IsScript = true;
+		statements.Add( statement );
+	}
+
+	/// <summary>
+	/// The calls of a chain like <c>Sticker( "Holo" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 )</c>, in order: each a statement
+	/// whose <see cref="PicassoItemCodeStatement.Field"/> is the call's name and <see cref="PicassoItemCodeStatement.Value"/>
+	/// its arguments; null when <paramref name="text"/> isn't such a chain.
+	/// </summary>
+	public List<PicassoItemCodeStatement> Calls( string text )
+	{
+		var calls = new List<PicassoItemCodeStatement>();
+		var s = (text ?? "").Trim();
+		var at = 0;
+		while ( at < s.Length )
+		{
+			var name = Identifier( s, at );
+			if ( name == "" ) return null;
+			at = Skip( s, at + name.Length );
+			if ( at >= s.Length || s[at] != '(' ) return null;
+			var close = Closing( s, at );
+			if ( close < 0 ) return null;
+
+			var call = new PicassoItemCodeStatement();
+			call.Field = name;
+			call.IsCall = true;
+			call.Value = s.Substring( at + 1, close - at - 1 ).Trim();
+			calls.Add( call );
+			at = Skip( s, close + 1 );
+			if ( at >= s.Length ) return calls;
+			if ( s[at] != '.' ) return null;
+			at = Skip( s, at + 1 );
+		}
+		return null;
 	}
 
 	/// <summary>Notes a statement that couldn't be used (for readers of the statements).</summary>
@@ -277,6 +458,25 @@ public sealed class PicassoItemCode
 
 		var number = (float)(whole + fraction);
 		return negative ? -number : number;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="value"/> is a plain value as written: text in quotes, a number, <c>true</c>, <c>false</c>,
+	/// <c>Color.Parse( "…" )</c> or <c>new Color( r, g, b )</c> with numbers (whether it is a good one aside).
+	/// </summary>
+	public bool Plain( string value )
+	{
+		var v = (value ?? "").Trim();
+		if ( v == "true" || v == "false" || Text( v ) is not null || !float.IsNaN( Number( v ) ) ) return true;
+		var parse = Call( v, "Color.Parse" );
+		if ( parse is not null ) return Text( parse ) is not null;
+		var made = Call( v, "new Color" );
+		if ( made is null ) return false;
+		var channels = Arguments( made );
+		if ( channels.Count < 3 || channels.Count > 4 ) return false;
+		foreach ( var channel in channels )
+			if ( float.IsNaN( Number( channel ) ) ) return false;
+		return true;
 	}
 
 	// The inside of name( … ) when value is exactly that call, else null

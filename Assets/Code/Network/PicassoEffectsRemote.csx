@@ -34,4 +34,7 @@ public sealed class PicassoEffectsRemote
 	public float HeardSince { get; set; }
 	/// <summary>The skin changes their effects asked for last (see <see cref="PicassoEffectsSystem"/>).</summary>
 	public int SkinStamp { get; set; }
+	/// <summary>When their item skins last took their effects' changes (-1: never), and the changes waiting for their turn (null: none).</summary>
+	public float SkinItemsAt { get; set; } = -1f;
+	public List<PicassoFxSkinPart> SkinItemsWaiting { get; set; }
 }

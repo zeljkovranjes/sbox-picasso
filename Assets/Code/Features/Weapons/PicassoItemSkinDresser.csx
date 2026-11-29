@@ -13,6 +13,8 @@
 ///   both are children of the item, so they take its transform (a view model's depth squash too) and render pass.
 /// - Anything else takes the whole item's paint: <c>Tint</c> for a colour, <c>MaterialOverride</c> for a finish,
 ///   pattern or motion.
+/// A part whose paint says <c>Hidden</c> isn't drawn in the per-part modes (its renderer or piece is off, its meshes in no
+/// copy); the whole-item modes ignore it.
 /// Animated surfaces are reported seen each frame (with the camera's distance) so <see cref="PicassoItemSurfaces.Tick"/>
 /// moves them. The skin's brush strokes show over all of it (<see cref="PicassoItemPaintOverlay"/>). Taking the look off
 /// puts back the renderer's tint, material override and shadow mode as they were.
@@ -286,7 +288,14 @@ public sealed class PicassoItemSkinDresser
 		var partGroup = new List<int>();
 		for ( int i = 0; i < parts.Names.Count; i++ )
 		{
-			_merged.Merge( look.FindLike( parts.Names[i] ), look.Whole );
+			// A hidden part is in no copy: the item itself draws nothing, so its meshes don't show
+			var own = look.FindLike( parts.Names[i] );
+			if ( own is not null && own.Hidden )
+			{
+				partGroup.Add( -1 );
+				continue;
+			}
+			_merged.Merge( own, look.Whole );
 			var key = _merged.Key();
 			var group = _groupKeys.IndexOf( key );
 			if ( group < 0 )
@@ -429,7 +438,15 @@ public sealed class PicassoItemSkinDresser
 			var drawn = _pieces[i];
 			if ( drawn is null || !drawn.IsValid() ) continue;
 			var part = parts[i];
-			_merged.Merge( look.Find( part.Name ), look.Whole );
+			var own = look.Find( part.Name );
+			var hidden = own is not null && own.Hidden;
+			if ( drawn.Enabled == hidden ) drawn.Enabled = !hidden;
+			if ( hidden )
+			{
+				Swap( i, null );
+				continue;
+			}
+			_merged.Merge( own, look.Whole );
 			if ( _merged.NeedsMaterial )
 			{
 				drawn.MaterialOverride = Surface( i, "piece " + part.Name, part.Material, (i + 0.5) / _pieces.Count );
@@ -481,9 +498,16 @@ public sealed class PicassoItemSkinDresser
 			var drawn = _parts[i];
 			if ( drawn is null || !drawn.IsValid() ) continue;
 			var part = _shape.Parts[i];
-			drawn.Enabled = part.ShowsWith( groups );
+			var own = look.Find( part.Name );
+			var hidden = own is not null && own.Hidden;
+			drawn.Enabled = part.ShowsWith( groups ) && !hidden;
+			if ( hidden )
+			{
+				Swap( i, null );
+				continue;
+			}
 
-			_merged.Merge( look.Find( part.Name ), look.Whole );
+			_merged.Merge( own, look.Whole );
 			if ( _merged.NeedsMaterial )
 			{
 				// The part's place along the item (back to front) is its band in a motion

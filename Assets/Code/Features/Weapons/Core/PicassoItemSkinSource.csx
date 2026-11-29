@@ -13,10 +13,19 @@
 /// Skin.Speed = 2;                                 // 1 is the clan tags' pace, at most 10
 /// Skin.Bands = 8;                                 // bands along the item, 2 to 32
 /// Skin.Palette = "#ff3333 #00ff00 #ffff00";       // up to 8 colours the motion goes through
+/// Skin.Metalness = 0.8;                           // over the finish's own, 0 to 1: Roughness and Glow too
+/// Skin.PatternScale = 2;                          // the pattern's tiles drawn bigger, 0.25 to 8
+/// Part( "Magazine" ).Hidden = true;               // a part not drawn (parts only)
 /// Effects.Add( "Ember hands" );                   // an effect from your effects library
 /// Part( "Front" ).Paint( Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  // a brush stroke
 /// Part( "Grip" ).Paint( Brush.Fill, Color.Parse( "#295fc4" ) );                         // the whole part filled
+/// Sticker( "Picasso holo" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 ).Mirror().Material( "Gold" ).Seed( 7 );
 /// </code>
+/// These are the look: statements at the top level (never inside braces) with plain values (text, numbers, colours,
+/// true or false). Everything else, a <c>Skin.</c> or <c>Part( … ).</c> set to anything but a plain value included,
+/// is the skin's script (<see cref="PicassoItemLook.Script"/>): effect code run while the item is held, never reported
+/// here. A sticker (a design's name, then where on the item's model in its own space: a point and the outward normal,
+/// and how wide in inches; maybe turned, worn, mirrored, printed on a material and seeded) needs At and Size.
 /// <c>Skin.Tint</c> is read as <c>Skin.Color</c>. A brush stroke (painted in the Paint section) names its tool
 /// (<c>Brush.Brush</c>, <c>Airbrush</c>, <c>Spray</c>, <c>Marker</c>, <c>Glow</c>, <c>Eraser</c>, <c>Fill</c>), its colour, its edge's
 /// softness (0 to 1), the seed of its spray dots and its points (<see cref="PicassoItemPaintPoints"/>); strokes lie
@@ -27,29 +36,158 @@ public sealed class PicassoItemSkinSource
 {
 	PicassoItemCode _code = new PicassoItemCode();
 
-	/// <summary>What the last <see cref="Read"/> couldn't use.</summary>
+	/// <summary>What the last <see cref="Read"/> (or any other reading of code here) couldn't use: look statements only.</summary>
 	public List<string> Errors => _code.Errors;
 
 	public PicassoItemCode Code => _code;
 
-	/// <summary>The look <paramref name="source"/> describes; statements it can't read are skipped (see <see cref="Errors"/>).</summary>
+	/// <summary>
+	/// The look <paramref name="source"/> describes, its stickers and its script included; look statements it can't
+	/// read are skipped (see <see cref="Errors"/>).
+	/// </summary>
 	public PicassoItemLook Read( string source )
 	{
 		var look = new PicassoItemLook();
-		foreach ( var statement in _code.Read( source ) ) Use( look, statement );
+		var statements = Statements( source );
+		foreach ( var statement in statements )
+			if ( IsLook( statement ) ) Use( look, statement );
 		look.Tidy();
+		look.Script = Script( source ?? "", statements );
 		return look;
+	}
+
+	/// <summary>
+	/// <paramref name="source"/>'s script: the code with every look statement taken out, line breaks kept so each line
+	/// is where it was; "" when nothing but comments and spaces is left.
+	/// </summary>
+	public string ScriptOf( string source ) => Script( source ?? "", Statements( source ) );
+
+	/// <summary><paramref name="source"/> with its script taken out: its look statements alone (the code as it was when it has no script).</summary>
+	public string WithoutScript( string source )
+	{
+		var text = source ?? "";
+		var statements = Statements( text );
+		if ( !HasScript( statements ) ) return text;
+
+		var code = new System.Text.StringBuilder();
+		foreach ( var statement in statements )
+		{
+			if ( !IsLook( statement ) ) continue;
+			var start = Math.Clamp( statement.Start, 0, text.Length );
+			var end = Math.Clamp( statement.End, start, text.Length );
+			var written = text.Substring( start, end - start ).Trim();
+			code.Append( written.EndsWith( ";" ) ? written : written + ";" );
+			code.Append( "\n" );
+		}
+		return code.ToString();
+	}
+
+	/// <summary>
+	/// <paramref name="source"/> rewritten to show <paramref name="look"/>: the look's statements (<see cref="Write"/>)
+	/// first, then the rest of the old code with its look statements taken out (script and comments as they were, in
+	/// order). Every change to a skin's look goes through here, so its script is never lost.
+	/// </summary>
+	public string Rewrite( string source, PicassoItemLook look )
+	{
+		var head = Write( look );
+		var rest = Rest( source ?? "" );
+		if ( rest == "" ) return head;
+		return head == "" ? rest + "\n" : head + "\n" + rest + "\n";
+	}
+
+	// The statements of source, script kept
+	List<PicassoItemCodeStatement> Statements( string source )
+	{
+		_code.Scripts = true;
+		return _code.Read( source ?? "" );
+	}
+
+	// Whether a top-level statement is the look's (read here) rather than the script's (run as an effect)
+	bool IsLook( PicassoItemCodeStatement statement )
+	{
+		if ( statement.IsScript ) return false;
+		var target = statement.Target;
+		if ( target == "Sticker" ) return true;
+		if ( target == "Effects" ) return statement.IsCall && statement.Field == "Add";
+		if ( target != "Skin" && target != "Part" ) return false;
+		if ( statement.IsCall ) return statement.Field == "Paint";
+		return _code.Plain( statement.Value );
+	}
+
+	bool HasScript( List<PicassoItemCodeStatement> statements )
+	{
+		foreach ( var statement in statements )
+			if ( !IsLook( statement ) ) return true;
+		return false;
+	}
+
+	// source's script (its look statements cut out, line breaks kept); "" when it has none
+	string Script( string source, List<PicassoItemCodeStatement> statements ) => HasScript( statements ) ? Cut( source, statements ) : "";
+
+	// source with its look statements cut out, the line breaks inside them kept
+	string Cut( string source, List<PicassoItemCodeStatement> statements )
+	{
+		var kept = new System.Text.StringBuilder();
+		var at = 0;
+		foreach ( var statement in statements )
+		{
+			if ( !IsLook( statement ) ) continue;
+			var start = Math.Clamp( statement.Start, at, source.Length );
+			var end = Math.Clamp( statement.End, start, source.Length );
+			kept.Append( source.Substring( at, start - at ) );
+			for ( int i = start; i < end; i++ )
+				if ( source[i] == '\n' ) kept.Append( "\n" );
+			at = end;
+		}
+		kept.Append( source.Substring( at ) );
+		return kept.ToString();
+	}
+
+	// source's script and comments: its look statements cut out, with the lines that leaves empty, and the blank lines
+	// at either end; "" for none
+	string Rest( string source )
+	{
+		if ( source.Trim() == "" || source.Length > PicassoItemCode.MaxSource ) return "";
+		var before = source.Split( '\n' );
+		var after = Cut( source, Statements( source ) ).Split( '\n' );
+		var lines = new List<string>();
+		for ( int i = 0; i < after.Length; i++ )
+		{
+			var line = after[i];
+			if ( i < before.Length && line != before[i] )
+			{
+				if ( line.Trim() == "" ) continue;
+				line = Indent( before[i] ) + line.Trim();
+			}
+			lines.Add( line );
+		}
+		while ( lines.Count > 0 && lines[0].Trim() == "" ) lines.RemoveAt( 0 );
+		while ( lines.Count > 0 && lines[lines.Count - 1].Trim() == "" ) lines.RemoveAt( lines.Count - 1 );
+		return string.Join( "\n", lines );
+	}
+
+	// The spaces a line starts with
+	static string Indent( string line )
+	{
+		var n = 0;
+		while ( n < line.Length && (line[n] == ' ' || line[n] == '\t') ) n++;
+		return line.Substring( 0, n );
 	}
 
 	void Use( PicassoItemLook look, PicassoItemCodeStatement statement )
 	{
 		var line = statement.Line;
+		if ( statement.Target == "Sticker" )
+		{
+			UseSticker( look, statement );
+			return;
+		}
 		if ( statement.Target == "Effects" )
 		{
 			var name = _code.Text( statement.Value );
 			if ( statement.Field != "Add" || !statement.IsCall || name is null )
 			{
-				_code.Fail( line, "write an effect as Effects.Add( \"name\" )" );
+				_code.Fail( line, "write plain values here: Effects.Add( \"name\" )" );
 				return;
 			}
 			if ( look.Effects.Count >= PicassoItemLook.MaxEffects )
@@ -79,6 +217,13 @@ public sealed class PicassoItemSkinSource
 			if ( statement.Target != "Part" || !statement.IsCall )
 			{
 				_code.Fail( line, "paint lands on a part: Part( \"Body\" ).Paint( Brush.Spray, Color.Parse( \"#e11103\" ), 0.5, 1, \"…\" )" );
+				return;
+			}
+			var args = _code.Arguments( statement.Value );
+			for ( int i = 1; i < args.Count; i++ )
+			{
+				if ( _code.Plain( args[i] ) ) continue;
+				_code.Fail( line, "write plain values here: Part( \"Grip\" ).Paint( Brush.Fill, Color.Parse( \"#295fc4\" ) )" );
 				return;
 			}
 			var stroke = Stroke( statement.Value, line );
@@ -137,7 +282,24 @@ public sealed class PicassoItemSkinSource
 			return;
 		}
 
-		if ( field == "Speed" || field == "Bands" || field == "PatternScroll" )
+		if ( field == "Hidden" )
+		{
+			var value = statement.Value.Trim();
+			if ( statement.Target != "Part" )
+			{
+				_code.Fail( line, "only a part hides: Part( \"Magazine\" ).Hidden = true" );
+				return;
+			}
+			if ( value != "true" && value != "false" )
+			{
+				_code.Fail( line, "Hidden takes true or false" );
+				return;
+			}
+			paint.Hidden = value == "true";
+			return;
+		}
+
+		if ( field == "Speed" || field == "Bands" || field == "PatternScroll" || field == "PatternScale" || field == "Metalness" || field == "Roughness" || field == "Glow" )
 		{
 			var number = _code.Number( statement.Value );
 			if ( float.IsNaN( number ) )
@@ -147,14 +309,168 @@ public sealed class PicassoItemSkinSource
 			}
 			if ( field == "Speed" ) paint.Speed = Math.Clamp( number, 0.01f, PicassoSkinAnimator.MaxSpeed );
 			else if ( field == "Bands" ) paint.Bands = Math.Clamp( (int)MathF.Round( number ), PicassoSkinAnimator.MinBands, PicassoSkinAnimator.MaxBands );
-			else paint.PatternScroll = Math.Clamp( number, -MaxScroll, MaxScroll );
+			else if ( field == "PatternScroll" ) paint.PatternScroll = Math.Clamp( number, -MaxScroll, MaxScroll );
+			else if ( field == "PatternScale" ) paint.PatternScale = Math.Clamp( number, MinScale, MaxScale );
+			else if ( field == "Metalness" ) paint.Metalness = Math.Clamp( number, 0f, 1f );
+			else if ( field == "Roughness" ) paint.Roughness = Math.Clamp( number, 0f, 1f );
+			else paint.Glow = Math.Clamp( number, 0f, 1f );
 			return;
 		}
 
-		_code.Fail( line, "unknown field '" + field + "': use Color, Finish, Pattern, PatternColor, PatternScroll, Motion, Speed, Bands or Palette" );
+		_code.Fail( line, "unknown field '" + field + "': use " + Fields );
 	}
 
+	/// <summary>The fields a skin sets on the whole item or a part, as an error lists them.</summary>
+	public const string Fields = "Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette or Hidden (parts only)";
+
 	const float MaxScroll = 4f;
+	/// <summary>The smallest and largest a pattern's tiles are scaled.</summary>
+	public const float MinScale = 0.25f;
+	public const float MaxScale = 8f;
+
+	const string StickerExample = "Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 )";
+
+	// One sticker from Sticker( "name" ).At( … ).Size( … ) and its other calls
+	void UseSticker( PicassoItemLook look, PicassoItemCodeStatement statement )
+	{
+		var line = statement.Line;
+		var calls = _code.Calls( statement.Text );
+		if ( calls is null || calls.Count == 0 || calls[0].Field != "Sticker" )
+		{
+			_code.Fail( line, "write a sticker as " + StickerExample );
+			return;
+		}
+		var name = _code.Text( calls[0].Value );
+		if ( name is null || name.Trim() == "" )
+		{
+			_code.Fail( line, "write plain values here: Sticker( \"name\" ) takes the design's name in quotes" );
+			return;
+		}
+
+		var sticker = new PicassoStickerPlacement();
+		sticker.Sticker = name.Trim();
+		sticker.Target = PicassoStickerPlacement.TargetWeapon;
+		sticker.Key = "";
+		var placed = false;
+		var sized = false;
+		for ( int i = 1; i < calls.Count; i++ )
+		{
+			var call = calls[i].Field;
+			var args = _code.Arguments( calls[i].Value );
+			foreach ( var arg in args )
+			{
+				if ( _code.Plain( arg ) ) continue;
+				_code.Fail( line, "write plain values here: " + call + "( … ) takes numbers or a name in quotes" );
+				return;
+			}
+
+			if ( call == "Mirror" )
+			{
+				if ( args.Count != 0 )
+				{
+					_code.Fail( line, "Mirror() takes nothing" );
+					return;
+				}
+				sticker.Mirror = true;
+				continue;
+			}
+			if ( call == "Material" )
+			{
+				var material = args.Count == 1 ? _code.Text( args[0] ) : null;
+				var index = material is null ? -1 : PicassoStickerMaterials.Find( material );
+				if ( index < 0 )
+				{
+					_code.Fail( line, "Material( … ) takes one of \"" + PicassoStickerMaterials.Names.Replace( " ", "\", \"" ) + "\"" );
+					return;
+				}
+				sticker.Material = index;
+				continue;
+			}
+
+			var count = call == "At" ? 6 : 1;
+			if ( call != "At" && call != "Size" && call != "Turn" && call != "Wear" && call != "Seed" )
+			{
+				_code.Fail( line, "a sticker doesn't have '" + call + "': use At, Size, Turn, Wear, Mirror, Material or Seed" );
+				return;
+			}
+			if ( args.Count != count )
+			{
+				_code.Fail( line, call == "At" ? "At( … ) takes a point and its outward normal: At( x, y, z, nx, ny, nz )" : call + "( … ) takes one number" );
+				return;
+			}
+			var numbers = new List<float>();
+			foreach ( var arg in args )
+			{
+				var number = _code.Number( arg );
+				if ( float.IsNaN( number ) )
+				{
+					_code.Fail( line, call + "( … ) takes numbers" );
+					return;
+				}
+				numbers.Add( number );
+			}
+
+			if ( call == "At" )
+			{
+				sticker.Px = numbers[0];
+				sticker.Py = numbers[1];
+				sticker.Pz = numbers[2];
+				sticker.Nx = numbers[3];
+				sticker.Ny = numbers[4];
+				sticker.Nz = numbers[5];
+				placed = true;
+			}
+			else if ( call == "Size" )
+			{
+				sticker.Size = Math.Clamp( numbers[0], PicassoStickerPlacement.MinSize, PicassoStickerPlacement.MaxSize );
+				sized = true;
+			}
+			else if ( call == "Turn" ) sticker.Turn = numbers[0];
+			else if ( call == "Wear" ) sticker.Wear = Math.Clamp( numbers[0], 0f, 1f );
+			else
+			{
+				if ( numbers[0] != MathF.Floor( numbers[0] ) || MathF.Abs( numbers[0] ) > 1000000000f )
+				{
+					_code.Fail( line, "Seed( … ) takes a whole number" );
+					return;
+				}
+				sticker.Seed = (int)numbers[0];
+			}
+		}
+
+		if ( !placed || !sized )
+		{
+			_code.Fail( line, "a sticker needs .At( x, y, z, nx, ny, nz ) and .Size( inches ): " + StickerExample );
+			return;
+		}
+		var clean = sticker.Sanitized();
+		if ( clean is null )
+		{
+			_code.Fail( line, "a sticker's normal (the last three numbers of At) can't be 0, 0, 0" );
+			return;
+		}
+		if ( look.Stickers.Count >= PicassoItemLook.MaxStickers )
+		{
+			_code.Fail( line, "a skin carries at most " + PicassoItemLook.MaxStickers + " stickers" );
+			return;
+		}
+		look.Stickers.Add( clean );
+	}
+
+	/// <summary>One sticker as a statement, without its line end; "" for one that can't be written (a packed design).</summary>
+	public string WriteSticker( PicassoStickerPlacement sticker )
+	{
+		if ( sticker is null || sticker.Packed || string.IsNullOrEmpty( sticker.Sticker ) ) return "";
+		var code = "Sticker( " + _code.Quote( sticker.Sticker ) + " ).At( " + _code.Write( sticker.Px ) + ", " + _code.Write( sticker.Py ) + ", "
+			+ _code.Write( sticker.Pz ) + ", " + _code.Write( sticker.Nx ) + ", " + _code.Write( sticker.Ny ) + ", " + _code.Write( sticker.Nz )
+			+ " ).Size( " + _code.Write( sticker.Size ) + " )";
+		if ( sticker.Turn != 0f ) code += ".Turn( " + _code.Write( sticker.Turn ) + " )";
+		if ( sticker.Wear > 0f ) code += ".Wear( " + _code.Write( sticker.Wear ) + " )";
+		if ( sticker.Mirror ) code += ".Mirror()";
+		if ( sticker.Material >= 0 ) code += ".Material( " + _code.Quote( PicassoStickerMaterials.NameOf( sticker.Material ) ) + " )";
+		if ( sticker.Seed != 0 ) code += ".Seed( " + sticker.Seed + " )";
+		return code;
+	}
 
 	// The valid colours of a palette, normalised, at most eight
 	string Palette( string text, int line )
@@ -182,7 +498,7 @@ public sealed class PicassoItemSkinSource
 		if ( at < 0 ) return source;
 		if ( look.Effects.Contains( to ) ) look.Effects.RemoveAt( at );
 		else look.Effects[at] = to;
-		return Write( look );
+		return Rewrite( source, look );
 	}
 
 	PicassoPaintTools _tools = new PicassoPaintTools();
@@ -303,7 +619,10 @@ public sealed class PicassoItemSkinSource
 		return head + ", " + _code.Write( stroke.Softness ) + ", " + stroke.Seed + ", " + _code.Quote( stroke.Points ?? "" ) + edits + " )";
 	}
 
-	/// <summary><paramref name="look"/> as code: the whole item, then each part, then the effects; "" for a look that changes nothing.</summary>
+	/// <summary>
+	/// <paramref name="look"/>'s look statements: the whole item, then each part (its strokes after its fields), then the
+	/// stickers, then the effects; "" for a look that changes nothing. Its script isn't written (<see cref="Rewrite"/> keeps it).
+	/// </summary>
 	public string Write( PicassoItemLook look )
 	{
 		var code = new System.Text.StringBuilder();
@@ -316,6 +635,16 @@ public sealed class PicassoItemSkinSource
 			WritePaint( code, "Part( " + _code.Quote( part.Name ) + " )", part );
 		}
 
+		var gap = code.Length > 0;
+		foreach ( var sticker in look.Stickers )
+		{
+			var written = WriteSticker( sticker );
+			if ( written == "" ) continue;
+			if ( gap ) code.Append( "\n" );
+			gap = false;
+			code.Append( written + ";\n" );
+		}
+
 		if ( look.Effects.Count > 0 && code.Length > 0 ) code.Append( "\n" );
 		foreach ( var effect in look.Effects ) code.Append( "Effects.Add( " + _code.Quote( effect ) + " );\n" );
 		return code.ToString();
@@ -325,13 +654,18 @@ public sealed class PicassoItemSkinSource
 	{
 		if ( paint.Colour != "" ) code.Append( target + ".Color = " + _code.WriteColour( paint.Colour ) + ";\n" );
 		if ( paint.Finish != "" ) code.Append( target + ".Finish = " + _code.Quote( paint.Finish ) + ";\n" );
+		if ( paint.Metalness >= 0f ) code.Append( target + ".Metalness = " + _code.Write( paint.Metalness ) + ";\n" );
+		if ( paint.Roughness >= 0f ) code.Append( target + ".Roughness = " + _code.Write( paint.Roughness ) + ";\n" );
+		if ( paint.Glow >= 0f ) code.Append( target + ".Glow = " + _code.Write( paint.Glow ) + ";\n" );
 		if ( paint.Pattern != "" ) code.Append( target + ".Pattern = " + _code.Quote( paint.Pattern ) + ";\n" );
 		if ( paint.PatternColour != "" ) code.Append( target + ".PatternColor = " + _code.WriteColour( paint.PatternColour ) + ";\n" );
+		if ( paint.PatternScale != 0f ) code.Append( target + ".PatternScale = " + _code.Write( paint.PatternScale ) + ";\n" );
 		if ( paint.PatternScroll != 0f ) code.Append( target + ".PatternScroll = " + _code.Write( paint.PatternScroll ) + ";\n" );
 		if ( paint.Motion != "" ) code.Append( target + ".Motion = " + _code.Quote( paint.Motion ) + ";\n" );
 		if ( paint.Speed != 0f ) code.Append( target + ".Speed = " + _code.Write( paint.Speed ) + ";\n" );
 		if ( paint.Bands != 0 ) code.Append( target + ".Bands = " + paint.Bands + ";\n" );
 		if ( paint.Palette != "" ) code.Append( target + ".Palette = " + _code.Quote( paint.Palette ) + ";\n" );
+		if ( paint.Hidden ) code.Append( target + ".Hidden = true;\n" );
 		foreach ( var stroke in paint.Strokes ) code.Append( WriteStroke( target, stroke ) + ";\n" );
 	}
 }

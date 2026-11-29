@@ -1304,6 +1304,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		{
 			var key = _apply.ForkSkin( item );
 			if ( key == "" ) return "That skin can't be added: it's unreadable or that item has the most skins.";
+			// A weapon skin opens in its code window (look, stickers and script in one text); a cosmetic's in Dresser
+			if ( kind == PicassoShareRules.SkinKind && _apply.OpenSkinCode( key ) ) return "Forked “" + share.Name + "”: change anything in its code, then save.";
 			var editItem = EditItem;
 			if ( editItem is null ) return "Forked “" + share.Name + "” into your skins for the " + _apply.TargetName( key ) + ".";
 			editItem.Invoke( key );

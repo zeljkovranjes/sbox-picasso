@@ -60,9 +60,10 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoEffectsPage _effects;
 	PicassoCallouts _callouts;
 	PicassoWorldInput _weaponClick;
-	// Appearance code over everything else (its sheet on the right), and a request to open it waiting for the tree
+	// The code window over everything else (appearance code or a weapon skin), and a request to open it waiting for
+	// the tree
 	Sandbox.UI.Panel _codeHost;
-	PicassoAppearanceCodePanel _code;
+	PicassoCodeWindowPanel _code;
 	PicassoWorldInput _codeInput;
 	bool _codeWanted;
 	// Menu settings asked for by Sandbox's C menu (Rebind key…), opened on the next update: the menu may only now
@@ -70,6 +71,9 @@ public sealed class PicassoMenu : PanelComponent
 	bool _settingsWanted;
 	PicassoOutfit _codeOutfit;
 	string _codeFocus = "";
+	// A weapon skin asked for as code (its item, "" for appearance code, and the skin's index)
+	string _codeSkinKey = "";
+	int _codeSkin = -1;
 	bool _darkShown;
 	bool _themeKnown;
 	// The mood class on the root now (`mood-<name>`), and which side the key light's lit edges are on (1 left, 2 right)
@@ -479,9 +483,12 @@ public sealed class PicassoMenu : PanelComponent
 	public PicassoModerationMenu Staff => _staff;
 
 	/// <summary>The appearance code open now (probes), or null.</summary>
-	public PicassoAppearanceCodePanel Code => CodeOpen ? _code : null;
+	public PicassoAppearanceCodePanel Code => CodeOpen ? _code as PicassoAppearanceCodePanel : null;
 
-	// ------------------------------------------------------------------ appearance code
+	/// <summary>The weapon skin open as code now (probes), or null.</summary>
+	public PicassoSkinCodePanel SkinCode => CodeOpen ? _code as PicassoSkinCodePanel : null;
+
+	// ------------------------------------------------------------------ code windows
 
 	/// <summary>
 	/// Opens appearance code over the menu: <paramref name="outfit"/>'s, or (null) what you wear, at
@@ -494,6 +501,23 @@ public sealed class PicassoMenu : PanelComponent
 		_codeOutfit = outfit;
 		_codeFocus = focus ?? "";
 		_codeTarget = null;
+		_codeSkinKey = "";
+		_codeWanted = true;
+		if ( _viewport is not null ) ShowCode();
+	}
+
+	/// <summary>
+	/// Opens skin <paramref name="skin"/> of item <paramref name="key"/> as code over the menu (the effects IDE). Code
+	/// already open goes back first. Use <see cref="PicassoSkinCodeSystem"/> from outside the menu.
+	/// </summary>
+	public void OpenSkinCode( string key, int skin )
+	{
+		if ( Forced || string.IsNullOrEmpty( key ) || skin < 0 ) return;
+		_codeOutfit = null;
+		_codeFocus = "";
+		_codeTarget = null;
+		_codeSkinKey = key;
+		_codeSkin = skin;
 		_codeWanted = true;
 		if ( _viewport is not null ) ShowCode();
 	}
@@ -508,6 +532,7 @@ public sealed class PicassoMenu : PanelComponent
 		_codeOutfit = null;
 		_codeFocus = "";
 		_codeTarget = target;
+		_codeSkinKey = "";
 		_codeWanted = true;
 		if ( _viewport is not null ) ShowCode();
 	}
@@ -543,11 +568,20 @@ public sealed class PicassoMenu : PanelComponent
 		if ( CodeOpen ) _code.GoBack();
 		CloseLayers();
 
-		var session = new PicassoAppearanceCodeSession( Scene, _codeOutfit, _codeFocus );
-		if ( _codeTarget is not null ) session.ForPlayer( _codeTarget );
-		_codeTarget = null;
-		_codeOutfit = null;
-		_code = _codeHost.AddChild( new PicassoAppearanceCodePanel( session, Scene.GetSystem<PicassoEffectsSystem>() ) );
+		if ( _codeSkinKey != "" )
+		{
+			var key = _codeSkinKey;
+			_codeSkinKey = "";
+			_code = _codeHost.AddChild( new PicassoSkinCodePanel( Scene, key, _codeSkin ) );
+		}
+		else
+		{
+			var session = new PicassoAppearanceCodeSession( Scene, _codeOutfit, _codeFocus );
+			if ( _codeTarget is not null ) session.ForPlayer( _codeTarget );
+			_codeTarget = null;
+			_codeOutfit = null;
+			_code = _codeHost.AddChild( new PicassoAppearanceCodePanel( session, Scene.GetSystem<PicassoEffectsSystem>() ) );
+		}
 		System.Action finished = () =>
 		{
 			_code = null;

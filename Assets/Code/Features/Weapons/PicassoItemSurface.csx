@@ -1,9 +1,12 @@
 /// <summary>
-/// The material one painted part (or a whole item) is drawn with when its paint has a finish, a pattern or a motion,
-/// shared by every item wearing the same paint on the same part (see <see cref="PicassoItemSurfaces"/>):
+/// The material one painted part (or a whole item) is drawn with when its paint has a finish, a pattern, a motion or its
+/// own metalness, roughness or glow, shared by every item wearing the same paint on the same part (see
+/// <see cref="PicassoItemSurfaces"/>):
 /// - a finish: the Player Model Selector's recipe, a copy of the engine's shiny or plain material, coloured, as metal and
-///   as rough as the finish says, keeping the part's own bumps;
-/// - a pattern: drawn into the copy's colour texture in the paint's two colours, scrolling as the paint says;
+///   as rough as the finish says, keeping the part's own bumps; the paint's own metalness, roughness and glow (when set)
+///   win over the finish's, and with no finish they go on a plain copy keeping the part's own colour texture;
+/// - a pattern: drawn into the copy's colour texture in the paint's two colours, its repeats times the paint's
+///   <see cref="PicassoItemPaint.PatternScale"/>, scrolling as the paint says;
 /// - a motion: a copy of a self-lit material (the citizen's grey skin), keeping the part's own colour texture (its light
 ///   and dark show through), whose tint and glow <see cref="Animate"/> sets from <see cref="PicassoSkinAnimator"/>.
 /// Made once; colours and numbers are set on it in place.
@@ -79,21 +82,26 @@ public sealed class PicassoItemSurface
 	public Material Show( PicassoItemPaint paint, PicassoItemFinishCatalog finishes, PicassoItemPatterns patterns, PicassoSkinAnimator animator, Material original, double along )
 	{
 		var finish = finishes.Find( paint.Finish );
-		var glows = finish is not null && finish.Glow > 0f;
+		// The paint's own metalness, roughness and glow (set: 0 to 1) over the finish's; no finish: the part's own texture
+		// with those values
+		var glowAmount = paint.Glow >= 0f ? MathF.Min( paint.Glow, 1f ) : finish is not null ? finish.Glow : 0f;
+		var glows = glowAmount > 0f;
 		var basis = paint.IsAnimated || glows ? GlowBasis : finish is null ? PicassoItemFinish.Plain : finish.Base;
 		if ( _made is null || basis != _basis ) Make( basis, original );
 		if ( _made is null ) return null;
 
 		var colour = paint.Colour != "" ? paint.Colour : finish is not null ? finish.Colour : "#ffffff";
-		var glow = glows ? finish.Glow * GlowBrightness : 0f;
+		var glow = glows ? glowAmount * GlowBrightness : 0f;
 		_glowR = _code.Channel( colour, 0 ) * glow;
 		_glowG = _code.Channel( colour, 1 ) * glow;
 		_glowB = _code.Channel( colour, 2 ) * glow;
 		if ( basis == GlowBasis ) _made.Set( "g_vSelfIllumTint", new Color( _glowR, _glowG, _glowB ) );
 		var shiny = basis == PicassoItemFinish.Shiny;
-		_made.Set( "g_flMetalness", finish is null ? 0f : finish.Metalness );
+		var metalness = paint.Metalness >= 0f ? MathF.Min( paint.Metalness, 1f ) : finish is not null ? finish.Metalness : 0f;
+		_made.Set( "g_flMetalness", metalness );
+		var roughness = paint.Roughness >= 0f ? MathF.Min( paint.Roughness, 1f ) : finish is not null ? finish.Roughness : -1f;
 		var scale = shiny ? ShinyRoughnessScale : PlainRoughnessScale;
-		if ( finish is not null && finish.Roughness >= 0f ) scale = MathF.Max( finish.Roughness, 0.02f ) / (shiny ? ShinyRoughness : PlainRoughness);
+		if ( roughness >= 0f ) scale = MathF.Max( roughness, 0.02f ) / (shiny ? ShinyRoughness : PlainRoughness);
 		_made.Set( "g_flRoughnessScaleFactor", scale );
 
 		var tile = patterns.Tile( paint.Pattern );
@@ -101,7 +109,8 @@ public sealed class PicassoItemSurface
 		{
 			var patternColour = paint.PatternColour != "" ? paint.PatternColour : DarkPattern;
 			Draw( tile, ColourOf( colour ), ColourOf( patternColour ), 1f );
-			var repeats = patterns.RepeatsOf( paint.Pattern );
+			// PatternScale multiplies the pattern's own repeats (0: not set, as made)
+			var repeats = patterns.RepeatsOf( paint.Pattern ) * (paint.PatternScale > 0f ? paint.PatternScale : 1f);
 			_made.Set( "g_tColor", _texture );
 			_made.Set( "g_vTexCoordScale", new Vector2( repeats, repeats ) );
 			_made.Set( "g_vTexCoordScrollSpeed", new Vector2( paint.PatternScroll, 0f ) );

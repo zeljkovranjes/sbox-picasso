@@ -146,6 +146,7 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		thumb.AddClass( "large" );
 		PicassoWorkshopCard.AddTurntable( thumb, BigTurntable( share ) );
 		if ( share.Kind == PicassoShareRules.PoseKind ) PicassoWorkshopCard.SetPosePicture( thumb, item, share.Id );
+		if ( _rules.IsSkin( share.Kind ) && !string.IsNullOrEmpty( item ) ) PicassoWorkshopCard.AddSkinChips( thumb, _workshop.Apply.SkinMarks( share.Id, item ) );
 		var actions = _left.AddChild<Sandbox.UI.Panel>( "share-actions" );
 		System.Action tryOn = () => Do( PicassoWorkshopPage.PreviewAction );
 		System.Action wear = () => Do( PicassoWorkshopPage.AddAction );

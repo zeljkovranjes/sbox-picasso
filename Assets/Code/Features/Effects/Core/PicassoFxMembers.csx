@@ -625,6 +625,18 @@ public sealed class PicassoFxMembers
 			case PicassoFxLibrary.Name: m.SetObject( at, PicassoFxOps.KindText, p.Name ); return true;
 			case PicassoFxLibrary.ColorField: Colour( at, p.Colour ); return true;
 			case PicassoFxLibrary.Finish: m.SetObject( at, PicassoFxOps.KindText, p.Finish ); return true;
+			case PicassoFxExtraNames.Metalness: m.SetNumber( at, p.Metalness ); return true;
+			case PicassoFxExtraNames.Roughness: m.SetNumber( at, p.Roughness ); return true;
+			case PicassoFxExtraNames.Glow: m.SetNumber( at, p.Glow ); return true;
+			case PicassoFxExtraNames.Pattern: m.SetObject( at, PicassoFxOps.KindText, p.Pattern ); return true;
+			case PicassoFxExtraNames.PatternColor: Colour( at, p.PatternColour ); return true;
+			case PicassoFxExtraNames.PatternScale: m.SetNumber( at, p.PatternScale ); return true;
+			case PicassoFxExtraNames.PatternScroll: m.SetNumber( at, p.PatternScroll ); return true;
+			case PicassoFxExtraNames.Motion: m.SetObject( at, PicassoFxOps.KindText, p.Motion ); return true;
+			case PicassoFxLibrary.Speed: m.SetNumber( at, p.Speed ); return true;
+			case PicassoFxExtraNames.Bands: m.SetNumber( at, p.Bands ); return true;
+			case PicassoFxLibrary.Palette: m.SetObject( at, PicassoFxOps.KindText, p.Palette ); return true;
+			case PicassoFxLibrary.Hidden: m.SetBool( at, p.Hidden ); return true;
 		}
 
 		return NoSuch( at, member );
@@ -643,9 +655,71 @@ public sealed class PicassoFxMembers
 				if ( !m.IsKind( v, PicassoFxOps.KindText, "A part's Finish" ) ) return false;
 				p.SetFinish( (string)m.O[v] );
 				return true;
+			case PicassoFxExtraNames.Pattern:
+				if ( !m.IsKind( v, PicassoFxOps.KindText, "A part's Pattern" ) ) return false;
+				p.SetPattern( (string)m.O[v] );
+				return true;
+			case PicassoFxExtraNames.Motion:
+				if ( !m.IsKind( v, PicassoFxOps.KindText, "A part's Motion" ) ) return false;
+				p.SetMotion( (string)m.O[v] );
+				return true;
+			case PicassoFxExtraNames.PatternColor:
+				if ( !m.IsKind( v, PicassoFxOps.KindColour, "A part's PatternColor" ) ) return false;
+				p.SetPatternColour( PicassoFxLayer.CleanColour( ColourAt( v ) ) );
+				return true;
+			case PicassoFxLibrary.Hidden:
+				if ( !m.IsKind( v, PicassoFxOps.KindBool, "A part's Hidden" ) ) return false;
+				p.SetHidden( m.X[v] != 0 );
+				return true;
+			case PicassoFxLibrary.Palette:
+				return SetSkinPalette( p, v );
+			case PicassoFxExtraNames.Metalness:
+			case PicassoFxExtraNames.Roughness:
+			case PicassoFxExtraNames.Glow:
+			case PicassoFxExtraNames.PatternScale:
+			case PicassoFxExtraNames.PatternScroll:
+			case PicassoFxLibrary.Speed:
+			case PicassoFxExtraNames.Bands:
+			{
+				if ( !m.IsNumber( v, "That skin field" ) ) return false;
+				var x = (float)m.X[v];
+				if ( float.IsNaN( x ) || float.IsInfinity( x ) ) return m.Fail( "A skin field takes a finite number" );
+				if ( member == PicassoFxExtraNames.Metalness ) p.SetMetalness( x );
+				else if ( member == PicassoFxExtraNames.Roughness ) p.SetRoughness( x );
+				else if ( member == PicassoFxExtraNames.Glow ) p.SetGlow( x );
+				else if ( member == PicassoFxExtraNames.PatternScale ) p.SetPatternScale( x );
+				else if ( member == PicassoFxExtraNames.PatternScroll ) p.SetPatternScroll( x );
+				else if ( member == PicassoFxLibrary.Speed ) p.SetSpeed( x );
+				else p.SetBands( x );
+				return true;
+			}
 		}
 
-		return m.Fail( "A skin part's Color and Finish can be set" );
+		return m.Fail( "A skin part's Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette and Hidden can be set" );
+	}
+
+	// A skin part's palette: text ("#2bffb0 #19e6c8") or a list of colours
+	bool SetSkinPalette( PicassoFxSkinPart p, int v )
+	{
+		var m = _m;
+		if ( m.K[v] == PicassoFxOps.KindText )
+		{
+			p.SetPalette( (string)m.O[v] );
+			return true;
+		}
+		if ( !m.IsKind( v, PicassoFxOps.KindList, "A part's Palette (text like \"#2bffb0 #19e6c8\" or a list of colours)" ) ) return false;
+		var list = (PicassoFxList)m.O[v];
+		var text = "";
+		var count = 0;
+		for ( int i = 0; i < list.Count && count < PicassoFxSkinPart.MaxPalette; i++ )
+		{
+			if ( list.K[i] != PicassoFxOps.KindColour ) return m.Fail( "A part's Palette list holds colours" );
+			var colour = new Color( (float)list.X[i], (float)list.Y[i], (float)list.Z[i], 1f );
+			text += (count > 0 ? " " : "") + PicassoFxSkinPart.HexOf( colour );
+			count++;
+		}
+		p.SetPalette( text );
+		return true;
 	}
 
 	/// <summary>Calls method <paramref name="method"/> on the value at <paramref name="at"/> with the <paramref name="count"/> values after it; the result goes at <paramref name="at"/>.</summary>

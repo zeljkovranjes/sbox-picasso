@@ -3,7 +3,10 @@
 /// picture drawn when its page shows), placing by a click on your body, a cosmetic or your weapon, and editing the
 /// picked sticker: drag to move, R/Shift+R turn, [ ] size, M mirror, PageUp/PageDown layer, Delete, Ctrl+D, undo/redo,
 /// and its right-click menu (material, effects, layer, duplicate, remove). Everything goes through
-/// <see cref="PicassoStickerSystem"/>, so it is kept per character and sent to other players.
+/// <see cref="PicassoStickerSystem"/> (its <see cref="PicassoStickerSystem.Editable"/> list): body and cosmetic
+/// stickers are kept per character and sent to other players; one placed on the weapon in your hands goes into the
+/// skin in use on it (a "Stickers" skin when it wears none), and that skin's stickers are picked and edited the same
+/// way. Weapon stickers kept before skins carried them still edit where they are.
 /// </summary>
 public sealed class PicassoStickerTool : Sandbox.UI.Panel
 {
@@ -41,6 +44,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	public int Selected { get; private set; } = -1;
 
 	bool _dragging;
+	// The held weapon the selection was made on: another weapon's skin stickers are other stickers
+	string _editKey = "";
 
 	public PicassoStickerTool( Scene scene )
 	{
@@ -113,8 +118,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		var stepTaken = false;
 		System.Action<float> changed = v =>
 		{
-			if ( _stickers is null || Selected < 0 || Selected >= _stickers.Mine.Placements.Count ) return;
-			var p = _stickers.Mine.Placements[Selected].Copy();
+			if ( _stickers is null || Selected < 0 || Selected >= _stickers.Editable.Placements.Count ) return;
+			var p = _stickers.Editable.Placements[Selected].Copy();
 			apply( p );
 			// One undo step per slider grab: the first change of a run takes it
 			_stickers.Edit( Selected, p, !stepTaken );
@@ -133,8 +138,15 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		for ( int i = 0; i < _chipPanels.Count; i++ ) _chipPanels[i].SetClass( "active", i - 1 == _filter );
 		if ( _namesVersion != _stickers.Changes ) Refill();
 		DrawPictures();
-		if ( Selected >= _stickers.Mine.Placements.Count ) Selected = -1;
-		var shownKey = Selected < 0 ? -1 : Selected * 1000 + _stickers.Changes % 1000;
+		// Another weapon in your hands: a skin sticker picked on the last one is gone
+		if ( _editKey != _stickers.EditableKey )
+		{
+			_editKey = _stickers.EditableKey;
+			if ( Selected >= _stickers.SkinStart ) Selected = -1;
+		}
+
+		if ( Selected >= _stickers.Editable.Placements.Count ) Selected = -1;
+		var shownKey = Selected < 0 ? -1 : Selected * 1000 + _stickers.EditableVersion % 1000;
 		if ( shownKey != _selectedShown )
 		{
 			_selectedShown = shownKey;
@@ -198,10 +210,11 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		if ( name == "" ) return;
 		Chosen = name;
 		for ( int i = 0; i < PerPage; i++ ) _cells[i].SetClass( "chosen", _cellNames[i] == Chosen );
+		_selectedShown = -2;
 		// A picked placed sticker becomes this one
-		if ( Selected >= 0 && Selected < _stickers.Mine.Placements.Count )
+		if ( Selected >= 0 && Selected < _stickers.Editable.Placements.Count )
 		{
-			var p = _stickers.Mine.Placements[Selected].Copy();
+			var p = _stickers.Editable.Placements[Selected].Copy();
 			p.Sticker = name;
 			p.Packed = false;
 			_stickers.Edit( Selected, p, true );
@@ -214,16 +227,23 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		_editRow.SetClass( "hidden", !has );
 		if ( has )
 		{
-			var p = _stickers.Mine.Placements[Selected];
+			var p = _stickers.Editable.Placements[Selected];
 			_size.Set( p.Size, false );
 			_turn.Set( p.Turn, false );
 			_wear.Set( p.Wear, false );
 		}
 
-		var count = _stickers.Mine.Placements.Count;
-		_status.Text = has ? $"Sticker {Selected + 1} of {count}. Drag to move, R turns, M mirrors, Delete removes"
-			: Chosen == "" ? "Pick a sticker, then click your character, a cosmetic or your weapon"
-			: "Click to place " + Chosen + ". Click a placed sticker to edit it";
+		var keys = "Drag to move, R turns, M mirrors, Delete removes";
+		if ( !has )
+			_status.Text = Chosen == "" ? "Pick a sticker, then click your character, a cosmetic or your weapon"
+				: "Click to place " + Chosen + ". On your weapon it goes into the skin in use. Click a placed sticker to edit it";
+		else if ( _stickers.OnSkin( Selected ) )
+		{
+			var skin = _stickers.EditedSkinName();
+			var where = skin == "" ? "on your weapon's skin" : "on the skin " + skin;
+			_status.Text = $"Sticker {Selected - _stickers.SkinStart + 1} of {_stickers.SkinCount} {where}. {keys}";
+		}
+		else _status.Text = $"Sticker {Selected + 1} of {_stickers.SkinStart}. {keys}";
 	}
 
 	// ---- The world: clicks, drags and keys the paint page passes on while this tool is on
@@ -239,7 +259,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	public int PlacedAt( PicassoStickerHit hit )
 	{
 		if ( hit is null || _stickers is null ) return -1;
-		var list = _stickers.Mine.Placements;
+		var list = _stickers.Editable.Placements;
 		for ( int i = list.Count - 1; i >= 0; i-- )
 		{
 			var p = list[i];
@@ -266,7 +286,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		{
 			Selected = under;
 			_dragging = true;
-			_stickers.Step();
+			_stickers.StepFor( under );
 			return;
 		}
 
@@ -276,10 +296,14 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			return;
 		}
 
-		var placement = hit.Placement( Chosen, Selected >= 0 ? _stickers.Mine.Placements[Selected].Size : DefaultSize, 0f );
+		var size = Selected >= 0 && Selected < _stickers.Editable.Placements.Count ? _stickers.Editable.Placements[Selected].Size : DefaultSize;
+		var placement = hit.Placement( Chosen, size, 0f );
 		placement.Seed = Game.Random.Int( 0, 100000 );
+		var onSkin = _stickers.OnHeldWeapon( placement );
 		Selected = _stickers.Place( placement );
-		if ( Selected < 0 ) _status.Text = $"That's as many stickers as you can wear ({PicassoStickerSet.MostPlacements})";
+		if ( Selected >= 0 ) return;
+		_status.Text = onSkin ? $"A skin holds at most {PicassoItemLook.MaxStickers} stickers"
+			: $"That's as many stickers as you can wear ({PicassoStickerSet.MostPlacements})";
 	}
 
 	public void Released( string button )
@@ -290,11 +314,13 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	/// <summary>While dragging: the picked sticker follows the mouse over what it is on.</summary>
 	public void Drag()
 	{
-		if ( !_dragging || Selected < 0 || Selected >= _stickers.Mine.Placements.Count ) return;
+		if ( !_dragging || Selected < 0 || Selected >= _stickers.Editable.Placements.Count ) return;
 		var hit = HitAt( Mouse.Position );
 		if ( hit is null ) return;
-		var p = _stickers.Mine.Placements[Selected].Copy();
+		var p = _stickers.Editable.Placements[Selected].Copy();
 		hit.Into( p );
+		// A skin's sticker stays on the weapon wearing the skin
+		if ( _stickers.OnSkin( Selected ) && !_stickers.OnHeldWeapon( p ) ) return;
 		_stickers.Edit( Selected, p, false );
 	}
 
@@ -319,7 +345,12 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		}
 		if ( _pager.Key( key.Button ) ) return true;
 		if ( Selected < 0 ) return false;
-		if ( key.Ctrl && key.Button == "d" ) { Selected = _stickers.Duplicate( Selected ); return true; }
+		if ( key.Ctrl && key.Button == "d" )
+		{
+			var copy = _stickers.Duplicate( Selected );
+			if ( copy >= 0 ) Selected = copy;
+			return true;
+		}
 		if ( key.Ctrl || key.Alt ) return false;
 		if ( key.Button == "delete" || key.Button == "backspace" ) { Remove(); return true; }
 		if ( key.Button == "r" ) { Change( p => p.Turn = Wrap( p.Turn + ( key.Shift ? -TurnStep : TurnStep ) ) ); return true; }
@@ -340,8 +371,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 
 	void Change( System.Action<PicassoStickerPlacement> apply )
 	{
-		if ( Selected < 0 || Selected >= _stickers.Mine.Placements.Count ) return;
-		var p = _stickers.Mine.Placements[Selected].Copy();
+		if ( Selected < 0 || Selected >= _stickers.Editable.Placements.Count ) return;
+		var p = _stickers.Editable.Placements[Selected].Copy();
 		apply( p );
 		_stickers.Edit( Selected, p, true );
 	}
@@ -368,7 +399,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		}
 
 		Selected = under;
-		var p = _stickers.Mine.Placements[under];
+		var p = _stickers.Editable.Placements[under];
 		var design = _stickers.Designs.Of( p );
 		menu.AddHeading( design is null ? p.Sticker : design.Name );
 		System.Action<PicassoContextMenu> materials = sub =>
@@ -385,9 +416,10 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		menu.AddSubmenu( "effects", "Effects", effects );
 		menu.AddSeparator();
 		menu.Add( "mirror", p.Mirror ? "Unmirror" : "Mirror", "M", true, "", () => Change( x => x.Mirror = !x.Mirror ) );
-		menu.Add( "layer-up", "Bring forward", "PgUp", under < _stickers.Mine.Placements.Count - 1, "Already on top", () => { Selected = _stickers.Reorder( under, 1 ); } );
-		menu.Add( "layer-down", "Send backward", "PgDn", under > 0, "Already at the bottom", () => { Selected = _stickers.Reorder( under, -1 ); } );
-		menu.Add( "duplicate", "Duplicate", "Ctrl+D", _stickers.Mine.Placements.Count < PicassoStickerSet.MostPlacements, "That's as many as you can wear", () => { Selected = _stickers.Duplicate( under ); } );
+		menu.Add( "layer-up", "Bring forward", "PgUp", under < _stickers.LayerLast( under ), "Already on top", () => { Selected = _stickers.Reorder( under, 1 ); } );
+		menu.Add( "layer-down", "Send backward", "PgDn", under > _stickers.LayerFirst( under ), "Already at the bottom", () => { Selected = _stickers.Reorder( under, -1 ); } );
+		var full = _stickers.OnSkin( under ) ? $"A skin holds at most {PicassoItemLook.MaxStickers} stickers" : "That's as many as you can wear";
+		menu.Add( "duplicate", "Duplicate", "Ctrl+D", _stickers.CanDuplicate( under ), full, () => { var copy = _stickers.Duplicate( under ); if ( copy >= 0 ) Selected = copy; } );
 		menu.Add( "edit", "Edit design", "", true, "", () => OpenEditor( design is null ? "" : design.Name ) );
 		// Shared through the workshop (greyed while the Picasso workshop is offline)
 		var offline = PicassoWorkshopSystem.OfflineWhy();
@@ -407,7 +439,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			return;
 		}
 
-		var design = _stickers.Designs.Of( _stickers.Mine.Placements[index] );
+		var design = _stickers.Designs.Of( _stickers.Editable.Placements[index] );
 		if ( design is null ) return;
 		foreach ( var name in names )
 		{
@@ -420,7 +452,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 
 	void ToggleEffect( int index, string effect, bool border )
 	{
-		var p = _stickers.Mine.Placements[index].Copy();
+		var p = _stickers.Editable.Placements[index].Copy();
 		var design = _stickers.Designs.Of( p );
 		if ( design is null ) return;
 		var copy = design.Copy();

@@ -380,6 +380,20 @@ $share-left: 360px;
 		.card-kind { left: 8px; top: 8px; }
 		.card-tag { right: 8px; top: 8px; max-width: 120px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 		.card-state { left: 8px; bottom: 8px; color: $text; border-color: $line-strong; }
+		// What a skin holds beyond a plain look (Script, Stickers), under its kind
+		.card-chips { position: absolute; left: 8px; top: 34px; flex-direction: row; gap: 4px; }
+		.card-chip
+		{
+			height: 20px;
+			padding: 0 6px;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			border: 1px solid $line;
+		}
 
 		.corner
 		{

@@ -13,6 +13,10 @@ public sealed class PicassoStickerDesigns
 	PicassoStickerCode _code = new PicassoStickerCode();
 	PicassoShapePack _pack = new PicassoShapePack();
 	Dictionary<string, PicassoStickerDesign> _read = new Dictionary<string, PicassoStickerDesign>();
+	Dictionary<string, string> _packedCode = new Dictionary<string, string>();
+
+	/// <summary>The longest packed design a placement keeps (<see cref="PicassoStickerPlacement.Sanitized"/>).</summary>
+	public const int PackedMost = 8000;
 
 	/// <summary>The design named or packed in <paramref name="p"/> (null when there is none), its material set when the placement picks one.</summary>
 	public PicassoStickerDesign Of( PicassoStickerPlacement p )
@@ -57,6 +61,28 @@ public sealed class PicassoStickerDesigns
 		// A bounded cache: designs are small, but packed ones come from other players
 		if ( _read.Count > 256 ) _read.Clear();
 		_read[key] = design;
+	}
+
+	/// <summary>
+	/// A design written as sticker code (one a weapon skin carries) packed inline, as a placement shows it; "" when the
+	/// code doesn't read, draws nothing or packs too long for a placement.
+	/// </summary>
+	public string PackCode( string code )
+	{
+		if ( string.IsNullOrWhiteSpace( code ) || code.Length > PicassoStickerCode.MostLength ) return "";
+		if ( _packedCode.ContainsKey( code ) ) return _packedCode[code];
+		var reader = new PicassoStickerCode();
+		var design = reader.Read( code );
+		var packed = "";
+		if ( design is not null && reader.Errors.Count == 0 && design.Layers.Count > 0 )
+		{
+			packed = _pack.PackDesign( design.Sanitized() );
+			if ( packed.Length > PackedMost ) packed = "";
+		}
+
+		if ( _packedCode.Count > 64 ) _packedCode.Clear();
+		_packedCode[code] = packed;
+		return packed;
 	}
 
 	/// <summary>

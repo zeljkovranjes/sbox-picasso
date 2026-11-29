@@ -6,7 +6,10 @@
 /// - a weapon's skin shows when weapon skins, that weapon and that skin (by fingerprint) show; a cosmetic's (keyed by
 ///   its <c>.clothing</c> path) when cosmetic skins, that cosmetic and that skin show; otherwise the item is as made;
 /// - their own finishes resolve only while finishes show (a part naming one keeps its colour);
-/// - attached effects stay only while weapon effects show, each unless blocked (by the fingerprint of its name).
+/// - attached effects stay only while weapon effects show, each unless blocked (by the fingerprint of its name); the
+///   skin's script goes with them when weapon effects don't show;
+/// - brush strokes stay only while paint shows.
+/// Their sticker designs (as sent) resolve their skins' stickers (<see cref="DesignOf"/>).
 /// </summary>
 public sealed class PicassoWeaponRemotes
 {
@@ -38,6 +41,7 @@ public sealed class PicassoWeaponRemotes
 		var remote = Ensure( player );
 		remote.Sent.Clear();
 		remote.SentFinishes = new List<PicassoItemFinish>();
+		remote.Designs.Clear();
 		if ( payload is not null )
 		{
 			foreach ( var item in payload.Items )
@@ -52,6 +56,15 @@ public sealed class PicassoWeaponRemotes
 				finish.Name = share.Name;
 				_finishCode.Read( finish, share.Source ?? "" );
 				remote.SentFinishes.Add( finish );
+			}
+			if ( payload.Designs is not null )
+			{
+				foreach ( var design in payload.Designs )
+				{
+					if ( remote.Designs.Count >= PicassoWeaponSharing.MaxDesigns ) break;
+					if ( !PicassoWeaponSkins.DesignFits( design ) ) continue;
+					remote.Designs[design.Name] = design.Code;
+				}
 			}
 		}
 		Filter( remote, Rules() );
@@ -89,6 +102,14 @@ public sealed class PicassoWeaponRemotes
 	{
 		var remote = Of( player );
 		return remote is null ? null : remote.Finishes.Find( name );
+	}
+
+	/// <summary>The code of the sticker design called <paramref name="name"/> that <paramref name="player"/>'s payload carries, "" for none.</summary>
+	public string DesignOf( GameObject player, string name )
+	{
+		var remote = Of( player );
+		if ( remote is null || string.IsNullOrEmpty( name ) || !remote.Designs.ContainsKey( name ) ) return "";
+		return remote.Designs[name];
 	}
 
 	/// <summary>Lays <paramref name="lines"/> ("key\tstatement") over <paramref name="player"/>'s skins; true when that changed anything.</summary>
@@ -183,18 +204,21 @@ public sealed class PicassoWeaponRemotes
 			var source = remote.Sent[key];
 			if ( rules is not null && !Shows( rules, key, source, who ) ) continue;
 			var shown = rules is null ? source : WithoutHeldEffects( rules, source, effects, who );
+			// The skin's script runs as a weapon effect: held back with them
+			if ( !effects ) shown = _skinCode.WithoutScript( shown );
 			remote.Sources[key] = paint ? shown : WithoutPaint( shown );
 		}
 	}
 
-	// The skin's code without its brush strokes (the server hides this player's paint); the code as it is when it has none
+	// The skin's code without its brush strokes (the server hides this player's paint), its script kept; the code as it
+	// is when it has none
 	string WithoutPaint( string source )
 	{
 		if ( !source.Contains( ".Paint(" ) ) return source;
 		var look = _skinCode.Read( source );
 		foreach ( var part in look.Parts ) part.Strokes.Clear();
 		look.Tidy();
-		return _skinCode.Write( look );
+		return _skinCode.Rewrite( source, look );
 	}
 
 	static bool Shows( PicassoServerRulesSystem rules, string key, string source, Connection who )
@@ -211,7 +235,8 @@ public sealed class PicassoWeaponRemotes
 			&& rules.ShowsItem( PicassoAdminItemKind.WeaponSkin, fingerprint, who );
 	}
 
-	// The skin's code without the effects held back (all of them when effects don't show); the code as sent when none are
+	// The skin's code without the effects held back (all of them when effects don't show), its script kept; the code as
+	// sent when none are
 	string WithoutHeldEffects( PicassoServerRulesSystem rules, string source, bool effects, Connection who )
 	{
 		if ( !source.Contains( "Effects" ) ) return source;
@@ -223,7 +248,7 @@ public sealed class PicassoWeaponRemotes
 			look.Effects.RemoveAt( i );
 			removed = true;
 		}
-		return removed ? _skinCode.Write( look ) : source;
+		return removed ? _skinCode.Rewrite( source, look ) : source;
 	}
 
 	PicassoWeaponRemote Ensure( GameObject player )

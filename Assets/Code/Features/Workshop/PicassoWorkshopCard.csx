@@ -40,6 +40,12 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 			AddMountLogos( thumb, share );
 		}
 		if ( tag != "" ) thumb.AddChild( new Sandbox.UI.Label( tag ) ).AddClass( "card-tag" );
+		// A skin's Script and Stickers chips, once its item is here (cards never fetch a skin's item themselves)
+		if ( share.Kind == PicassoShareRules.SkinKind || share.Kind == PicassoShareRules.CosmeticSkinKind )
+		{
+			var item = workshop.Fetched( share.Id );
+			if ( !string.IsNullOrEmpty( item ) ) AddSkinChips( thumb, workshop.Apply.SkinMarks( share.Id, item ) );
+		}
 
 		var body = AddChild<Sandbox.UI.Panel>( "card-body" );
 		var name = body.AddChild( new Sandbox.UI.Label( share.Name ) );
@@ -88,6 +94,25 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		thumb.AddChild( turntable );
 		thumb.SetChildIndex( turntable, 1 );
 		thumb.AddClass( "has-turntable" );
+	}
+
+	/// <summary>
+	/// Chips on a skin's picture area <paramref name="thumb"/> for what it holds beyond a plain look
+	/// (<see cref="PicassoWorkshopApply.SkinMarks"/>): "Script", "Stickers"; nothing for 0.
+	/// </summary>
+	public static void AddSkinChips( Sandbox.UI.Panel thumb, int marks )
+	{
+		if ( marks == 0 ) return;
+		var row = thumb.AddChild<Sandbox.UI.Panel>( "card-chips" );
+		if ( (marks & PicassoWorkshopApply.ScriptMark) != 0 ) Chip( row, "Script", "It runs a script while it's held" );
+		if ( (marks & PicassoWorkshopApply.StickersMark) != 0 ) Chip( row, "Stickers", "It carries stickers" );
+	}
+
+	static void Chip( Sandbox.UI.Panel row, string text, string tip )
+	{
+		var chip = row.AddChild( new Sandbox.UI.Label( text ) );
+		chip.AddClass( "card-chip" );
+		chip.Tooltip = tip;
 	}
 
 	/// <summary>

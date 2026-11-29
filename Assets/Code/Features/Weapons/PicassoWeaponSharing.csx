@@ -1,13 +1,16 @@
 /// <summary>
 /// Your items' skins for other players and theirs for you: the payload you send (the skin in use on each item, the
-/// held weapon first, and your finishes they use, at most <see cref="MaxPayloadLength"/> characters), and each other
-/// player's received payload, dressed on the weapon in their hands (<see cref="PicassoWeaponRemotes"/>) under the
-/// server's rules. Weapon effects aren't in it: they travel with the effects (<see cref="PicassoEffectsSystem"/>).
+/// held weapon first, then your sticker designs their stickers name as room allows, and your finishes they use, at
+/// most <see cref="MaxPayloadLength"/> characters), and each other player's received payload, dressed on the weapon in
+/// their hands (<see cref="PicassoWeaponRemotes"/>) under the server's rules. Weapon effects (a skin's script too)
+/// aren't in it: they travel with the effects (<see cref="PicassoEffectsSystem"/>).
 /// </summary>
 public sealed class PicassoWeaponSharing
 {
 	/// <summary>The most characters a payload may be (items beyond it are left out).</summary>
 	public const int MaxPayloadLength = 48000;
+	/// <summary>The most sticker designs a payload carries (and a receiver keeps).</summary>
+	public const int MaxDesigns = 32;
 
 	Scene _scene;
 	PicassoWeaponStore _store;
@@ -29,10 +32,25 @@ public sealed class PicassoWeaponSharing
 	{
 		var payload = new PicassoItemSkinPayload();
 		var used = new List<string>();
+		var looks = new List<PicassoItemLook>();
 		_payloadLength = 0;
-		AddToPayload( payload, held, used );
+		AddToPayload( payload, held, used, looks );
 		foreach ( var set in _store.Library.Items )
-			if ( set.Item != held ) AddToPayload( payload, set.Item, used );
+			if ( set.Item != held ) AddToPayload( payload, set.Item, used, looks );
+
+		// Sticker designs of yours the sent skins name, the held weapon's first, while skins and designs fit in five
+		// eighths of the cap (the rest is for finishes and the JSON around them)
+		foreach ( var look in looks )
+		{
+			foreach ( var design in _skins.DesignsOf( look ) )
+			{
+				if ( payload.Designs.Count >= MaxDesigns || Carries( payload.Designs, design.Name ) || !PicassoWeaponSkins.DesignFits( design ) ) continue;
+				var cost = Json.Serialize( design ).Length + 1;
+				if ( _payloadLength + cost > MaxPayloadLength * 5 / 8 ) continue;
+				_payloadLength += cost;
+				payload.Designs.Add( design );
+			}
+		}
 
 		foreach ( var name in used )
 		{
@@ -46,8 +64,16 @@ public sealed class PicassoWeaponSharing
 		return Json.Serialize( payload );
 	}
 
-	// Adds the skin in use on key, while the payload has room (half the cap for skins, the rest for finishes and JSON)
-	void AddToPayload( PicassoItemSkinPayload payload, string key, List<string> used )
+	static bool Carries( List<PicassoItemStickerDesign> designs, string name )
+	{
+		foreach ( var design in designs )
+			if ( design.Name == name ) return true;
+		return false;
+	}
+
+	// Adds the skin in use on key, while the payload has room (half the cap for skins, the rest for designs, finishes
+	// and JSON); its look goes to looks when it has stickers
+	void AddToPayload( PicassoItemSkinPayload payload, string key, List<string> used, List<PicassoItemLook> looks )
 	{
 		var source = _skins.ActiveSource( key );
 		if ( source == "" ) return;
@@ -64,6 +90,7 @@ public sealed class PicassoWeaponSharing
 		if ( look.Whole.Finish != "" && !used.Contains( look.Whole.Finish ) ) used.Add( look.Whole.Finish );
 		foreach ( var part in look.Parts )
 			if ( part.Finish != "" && !used.Contains( part.Finish ) ) used.Add( part.Finish );
+		if ( look.Stickers is not null && look.Stickers.Count > 0 ) looks.Add( look );
 	}
 
 	public void ShowOn( GameObject player, string json )

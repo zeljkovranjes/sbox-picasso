@@ -164,6 +164,23 @@ public sealed class PicassoFxNatives
 				m.SetObject( first, PicassoFxOps.KindObject, part );
 				return true;
 			}
+			case PicassoFxLibrary.WeaponPart:
+			{
+				if ( !m.IsKind( first, PicassoFxOps.KindText, "Part's name" ) ) return false;
+				var name = ((string)m.O[first]).Trim();
+				if ( name == "" ) return m.Fail( "Part( … ) needs the part's name, like Part( \"Front\" )" );
+				var part = m.Effect.Skin.Part( PicassoFxSkin.WeaponPrefix + name );
+				if ( part is null ) return m.Fail( $"An effect changes at most {PicassoFxSkin.MaxParts} parts" );
+				m.SetObject( first, PicassoFxOps.KindObject, part );
+				return true;
+			}
+			case PicassoFxLibrary.WeaponWhole:
+			{
+				var part = m.Effect.Skin.Part( PicassoFxSkin.WholeWeapon );
+				if ( part is null ) return m.Fail( $"An effect changes at most {PicassoFxSkin.MaxParts} parts" );
+				m.SetObject( first, PicassoFxOps.KindObject, part );
+				return true;
+			}
 			case PicassoFxLibrary.SkinRevert:
 			{
 				if ( count > 0 && !m.IsNumber( first, "Skin.Revert's seconds" ) ) return false;

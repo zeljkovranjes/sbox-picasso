@@ -647,8 +647,9 @@ public sealed class PicassoAppearanceReader
 			into.Strokes.AddRange( part.Strokes );
 		}
 		if ( look.PaintLength() > PicassoItemLook.MostPaint ) Fail( at, $"A skin holds at most {PicassoItemLook.MostPaint} characters of paint" );
-		var made = _itemCode.Write( look );
-		if ( named && made == basis ) return;
+		var made = _itemCode.Rewrite( basis, look );
+		// Rewrite puts the look lines first: the named skin, written the same way, says whether anything changed
+		if ( named && PicassoFingerprint.Of( made ) == PicassoFingerprint.Of( _itemCode.Rewrite( basis, _itemCode.Read( basis ) ) ) ) return;
 		weapon.Source = made;
 	}
 

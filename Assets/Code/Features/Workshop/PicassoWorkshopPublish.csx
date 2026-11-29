@@ -443,7 +443,10 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		if ( !_workshop.Online ) return _workshop.OfflineReason + ": publish once it's back.";
 		if ( _workshop.PublishPaused ) return Paused();
 		var draft = Draft();
-		var why = draft is null ? "You have nothing of this kind to publish yet." : _rules.Refusal( draft );
+		// A skin's export is empty only when it is too big with what it carries (its effects' scripts, its sticker designs)
+		var why = draft is null ? "You have nothing of this kind to publish yet."
+			: _rules.IsSkin( draft.Kind ) && draft.Item == "" ? "It's too big to publish: its code, effects and sticker designs come to more than " + _apply.MostSkin + " characters."
+			: _rules.Refusal( draft );
 		if ( draft is not null && why == "" && draft.Name == "" ) why = "Give it a name.";
 		if ( why == "" && _nameCheck is not null && _nameCheck.Flagged ) why = _nameCheck.Why;
 		if ( why == "" && _descriptionCheck is not null && _descriptionCheck.Flagged ) why = _descriptionCheck.Why;

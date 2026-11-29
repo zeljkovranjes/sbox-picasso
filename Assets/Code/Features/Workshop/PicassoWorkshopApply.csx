@@ -3,13 +3,22 @@
 /// item key for weapons and cosmetics alike): the held weapon and worn cosmetics, your skins and finishes to publish,
 /// and wearing, forking or applying ones from the workshop. Every weapon or skin call lives in this file and nowhere
 /// else in the workshop. A skin is keyed by what it is for: a weapon's world model path, or a cosmetic's clothing path.
-/// Each method that does something returns what to tell the player.
+/// A skin travels as <c>ExportSkin</c>'s JSON: its code (the look, and the script that runs while it is held), the
+/// effects it attaches and the sticker designs of the author's own its stickers name; trying on, wearing and forking
+/// keep all of it. Each method that does something returns what to tell the player.
 /// </summary>
 public sealed class PicassoWorkshopApply
 {
+	/// <summary>A skin's mark in <see cref="SkinMarks"/>: it has a script.</summary>
+	public const int ScriptMark = 1;
+	/// <summary>A skin's mark in <see cref="SkinMarks"/>: it carries stickers.</summary>
+	public const int StickersMark = 2;
+
 	PicassoShareRules _rules = new PicassoShareRules();
 	PicassoItemSkinSource _skinCode = new PicassoItemSkinSource();
 	PicassoItemFinishSource _finishCode = new PicassoItemFinishSource();
+	// SkinMarks by share id (a share's item never changes)
+	Dictionary<string, int> _marks = new Dictionary<string, int>();
 
 	PicassoWeaponSystem Weapons => Game.ActiveScene.GetSystem<PicassoWeaponSystem>();
 
@@ -43,14 +52,73 @@ public sealed class PicassoWorkshopApply
 			return lines;
 		}
 
-		if ( payload.Weapon != "" ) lines.Add( (kind == PicassoShareRules.CosmeticSkinKind ? "Cosmetic: " : "Weapon: ") + TargetName( payload.Weapon ) );
-		var look = _skinCode.Read( payload.Source );
+		var skin = ReadSkin( json );
+		if ( skin is null ) return lines;
+		var weapon = skin.Weapon ?? "";
+		if ( weapon != "" ) lines.Add( (kind == PicassoShareRules.CosmeticSkinKind ? "Cosmetic: " : "Weapon: ") + TargetName( weapon ) );
+		var look = _skinCode.Read( skin.Source ?? "" );
 		if ( !look.Whole.IsEmpty ) lines.Add( "Whole: " + Describe( look.Whole ) );
 		foreach ( var part in look.Parts )
 			if ( !part.IsEmpty ) lines.Add( part.Name + ": " + Describe( part ) );
 		foreach ( var effect in look.Effects ) lines.Add( "Effect: " + effect );
+		var stickers = look.Stickers;
+		if ( stickers is not null && stickers.Count > 0 ) lines.Add( "Stickers: " + stickers.Count + " (" + StickerNames( stickers ) + ")" );
+		var designs = DesignNames( skin );
+		if ( designs != "" ) lines.Add( "Sticker designs: " + designs );
+		if ( look.HasScript ) lines.Add( "Script: " + ScriptLines( look.Script ) + (kind == PicassoShareRules.SkinKind ? " lines, runs while the weapon is held" : " lines") );
 		if ( lines.Count <= 1 ) lines.Add( "Original" );
 		return lines;
+	}
+
+	/// <summary>
+	/// What skin share <paramref name="id"/> (its item <paramref name="json"/>) has beyond a plain look, for its card's
+	/// chips: <see cref="ScriptMark"/> and <see cref="StickersMark"/>, 0 for neither. Read once a share.
+	/// </summary>
+	public int SkinMarks( string id, string json )
+	{
+		if ( _marks.ContainsKey( id ) ) return _marks[id];
+		var marks = 0;
+		var skin = ReadSkin( json );
+		if ( skin is not null )
+		{
+			var look = _skinCode.Read( skin.Source ?? "" );
+			if ( look.HasScript ) marks |= ScriptMark;
+			if ( look.Stickers is not null && look.Stickers.Count > 0 ) marks |= StickersMark;
+		}
+		if ( _marks.Count >= 256 ) _marks.Clear();
+		_marks[id] = marks;
+		return marks;
+	}
+
+	// The distinct design names the stickers show
+	static string StickerNames( List<PicassoStickerPlacement> stickers )
+	{
+		var names = new List<string>();
+		foreach ( var sticker in stickers )
+			if ( sticker is not null && sticker.Sticker != "" && !names.Contains( sticker.Sticker ) ) names.Add( sticker.Sticker );
+		return string.Join( ", ", names );
+	}
+
+	// The author's own designs the skin carries, by name
+	static string DesignNames( PicassoItemSkinShare skin )
+	{
+		var names = new List<string>();
+		if ( skin.Designs is null ) return "";
+		foreach ( var design in skin.Designs )
+			if ( design is not null && !string.IsNullOrEmpty( design.Name ) && !names.Contains( design.Name ) ) names.Add( design.Name );
+		return string.Join( ", ", names );
+	}
+
+	// The script's lines with something on them other than a comment
+	static int ScriptLines( string script )
+	{
+		var count = 0;
+		foreach ( var line in (script ?? "").Split( '\n' ) )
+		{
+			var text = line.Trim();
+			if ( text != "" && !text.StartsWith( "//" ) ) count++;
+		}
+		return count;
 	}
 
 	static string Percent( float value ) => (int)MathF.Round( value * 100f ) + "%";
@@ -58,11 +126,30 @@ public sealed class PicassoWorkshopApply
 	static string Describe( PicassoItemPaint paint )
 	{
 		var text = "";
-		if ( paint.Colour != "" ) text += paint.Colour;
+		if ( paint.Hidden ) text = "hidden";
+		if ( paint.Colour != "" ) text += (text == "" ? "" : ", ") + paint.Colour;
 		if ( paint.Finish != "" ) text += (text == "" ? "" : ", ") + paint.Finish;
+		if ( paint.Metalness >= 0f ) text += (text == "" ? "" : ", ") + "metal " + Percent( paint.Metalness );
+		if ( paint.Roughness >= 0f ) text += (text == "" ? "" : ", ") + "rough " + Percent( paint.Roughness );
+		if ( paint.Glow >= 0f ) text += (text == "" ? "" : ", ") + "glow " + Percent( paint.Glow );
 		if ( paint.Pattern != "" ) text += (text == "" ? "" : ", ") + paint.Pattern + " pattern";
 		if ( paint.Motion != "" ) text += (text == "" ? "" : ", ") + paint.Motion + " motion";
 		return text;
+	}
+
+	// A skin's JSON as it travels (code, effects, designs); null when it can't be read
+	static PicassoItemSkinShare ReadSkin( string json )
+	{
+		if ( string.IsNullOrWhiteSpace( json ) ) return null;
+		try
+		{
+			return Json.Deserialize<PicassoItemSkinShare>( json );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( $"Picasso workshop: couldn't read a skin ({json.Length} characters): {e.Message}" );
+			return null;
+		}
 	}
 
 	static PicassoSharePayload Read( string json )
@@ -79,7 +166,10 @@ public sealed class PicassoWorkshopApply
 		}
 	}
 
-	/// <summary>Shows a skin or finish (<paramref name="kind"/>) on you without keeping it, until <see cref="EndTryOn"/>.</summary>
+	/// <summary>
+	/// Shows a skin or finish (<paramref name="kind"/>) on you without keeping it, until <see cref="EndTryOn"/>: a skin
+	/// whole (<c>TryOnShare</c>: its look, stickers and the designs they need, and its script running while held).
+	/// </summary>
 	public string TryOn( string kind, string json )
 	{
 		var payload = Read( json );
@@ -96,16 +186,14 @@ public sealed class PicassoWorkshopApply
 		if ( kind == PicassoShareRules.CosmeticSkinKind )
 		{
 			if ( !WornCosmetics().Contains( payload.Weapon ) ) return "Wear the " + TargetName( payload.Weapon ) + " to try it on.";
-			weapons.TryOn( payload.Weapon, payload.Source );
-			return "";
+			return weapons.TryOnShare( json ) == "" ? "This skin can't be read." : "";
 		}
 		if ( weapons.Held == "" ) return "Hold a weapon to try it on.";
 		if ( payload.Weapon != weapons.Held ) return "Hold the " + TargetName( payload.Weapon ) + " to try it on.";
-		weapons.TryOn( payload.Weapon, payload.Source );
-		return "";
+		return weapons.TryOnShare( json ) == "" ? "This skin can't be read." : "";
 	}
 
-	/// <summary>Takes off what <see cref="TryOn"/> showed.</summary>
+	/// <summary>Takes off what <see cref="TryOn"/> showed: the look, its stickers' designs and its script.</summary>
 	public void EndTryOn() => Weapons.StopTryOn();
 
 	/// <summary>Takes off a skin <see cref="WearSkin"/> or <see cref="WearCosmeticSkin"/> put on (your copy stays in your skins).</summary>
@@ -181,8 +269,11 @@ public sealed class PicassoWorkshopApply
 	/// <summary>The name of your skin <paramref name="index"/> for weapon <paramref name="key"/>.</summary>
 	public string SkinName( string key, int index ) => Weapons.SkinName( key, index );
 
-	/// <summary>Your skin <paramref name="index"/> for weapon <paramref name="key"/> as JSON to publish; "" if none.</summary>
+	/// <summary>Your skin <paramref name="index"/> for weapon <paramref name="key"/> as JSON to publish (code, effects, sticker designs); "" if none or too big.</summary>
 	public string ExportSkin( string key, int index ) => Weapons.ExportSkin( key, index );
+
+	/// <summary>The most characters a skin's JSON (<see cref="ExportSkin"/>) may come to; beyond it the export is "".</summary>
+	public int MostSkin => PicassoWeaponSystem.MaxShareLength;
 
 	/// <summary>Adds a published weapon skin to its weapon's skins (or finds it there) and puts it on that weapon.</summary>
 	public string WearSkin( string json ) => Wear( json );
@@ -196,6 +287,17 @@ public sealed class PicassoWorkshopApply
 		if ( payload is null || index < 0 ) return "";
 		weapons.UseSkin( payload.Weapon, index );
 		return payload.Weapon;
+	}
+
+	/// <summary>Opens the skin code window on the skin in use on <paramref name="key"/> (a fork just picked); false when there is none, or no window here.</summary>
+	public bool OpenSkinCode( string key )
+	{
+		var weapons = Weapons;
+		var index = weapons is null || string.IsNullOrEmpty( key ) ? -1 : weapons.ActiveSkin( key );
+		var code = Game.ActiveScene.GetSystem<PicassoSkinCodeSystem>();
+		if ( index < 0 || code is null ) return false;
+		code.Open( key, index );
+		return true;
 	}
 
 	string Wear( string json )

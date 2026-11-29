@@ -1,6 +1,7 @@
 /// <summary>
 /// What a skin does to an item (a weapon, a cosmetic), read from its code (<see cref="PicassoItemSkinSource"/>): the
-/// whole item's paint, each part's own paint, and the effects attached (names in the effects library).
+/// whole item's paint, each part's own paint, the stickers on it, the effects attached (names in the effects library)
+/// and its script (the code that isn't the look, run as an effect while the item is held).
 /// </summary>
 public sealed class PicassoItemLook
 {
@@ -12,10 +13,24 @@ public sealed class PicassoItemLook
 	/// <see cref="PicassoItemCode.MaxSource"/> and other players' share of the network.
 	/// </summary>
 	public const int MostPaint = 12000;
+	/// <summary>The most stickers a skin carries.</summary>
+	public const int MaxStickers = 16;
 
 	public PicassoItemPaint Whole { get; set; } = new PicassoItemPaint();
 	public List<PicassoItemPaint> Parts { get; set; } = new List<PicassoItemPaint>();
 	public List<string> Effects { get; set; } = new List<string>();
+
+	/// <summary>The stickers on the item, bottom layer first (Target <see cref="PicassoStickerPlacement.TargetWeapon"/>, Key "").</summary>
+	public List<PicassoStickerPlacement> Stickers { get; set; } = new List<PicassoStickerPlacement>();
+
+	/// <summary>
+	/// The skin's code with every look statement taken out (line breaks kept, so its lines are the code's); "" when
+	/// only comments and spaces are left.
+	/// </summary>
+	public string Script { get; set; } = "";
+
+	/// <summary>Whether the skin has a script.</summary>
+	public bool HasScript => !string.IsNullOrEmpty( Script );
 
 	/// <summary>The part called <paramref name="name"/>'s own paint, or null when it has none.</summary>
 	public PicassoItemPaint Find( string name )
@@ -55,10 +70,18 @@ public sealed class PicassoItemLook
 		return text.Length == words.Length || text[words.Length] == ' ';
 	}
 
-	/// <summary>The part called <paramref name="name"/>'s own paint, made when it has none; null when the look is full.</summary>
+	/// <summary>
+	/// The part called <paramref name="name"/>'s own paint (any case, so an effect's "front" lands on the skin's "Front"),
+	/// made when it has none; null when the look is full.
+	/// </summary>
 	public PicassoItemPaint Part( string name )
 	{
 		var found = Find( name );
+		if ( found is null )
+		{
+			foreach ( var other in Parts )
+				if ( other.Name.Equals( name ?? "", System.StringComparison.OrdinalIgnoreCase ) ) found = other;
+		}
 		if ( found is not null || Parts.Count >= MaxParts ) return found;
 
 		var part = new PicassoItemPaint();
@@ -67,7 +90,7 @@ public sealed class PicassoItemLook
 		return part;
 	}
 
-	/// <summary>Drops parts with nothing set, and repeated effects.</summary>
+	/// <summary>Drops parts with nothing set, repeated effects, and stickers past <see cref="MaxStickers"/>.</summary>
 	public void Tidy()
 	{
 		for ( int i = Parts.Count - 1; i >= 0; i-- )
@@ -75,9 +98,11 @@ public sealed class PicassoItemLook
 
 		for ( int i = Effects.Count - 1; i >= 0; i-- )
 			if ( Effects[i] == "" || Effects.IndexOf( Effects[i] ) < i ) Effects.RemoveAt( i );
+
+		while ( Stickers.Count > MaxStickers ) Stickers.RemoveAt( Stickers.Count - 1 );
 	}
 
-	/// <summary>Whether any part has a look of its own (colour, finish, pattern, motion); brush strokes aside.</summary>
+	/// <summary>Whether any part has a look of its own (colour, finish, pattern, motion, hidden); brush strokes aside.</summary>
 	public bool HasParts
 	{
 		get
@@ -109,5 +134,5 @@ public sealed class PicassoItemLook
 	}
 
 	/// <summary>Whether it changes nothing.</summary>
-	public bool IsEmpty => Whole.IsEmpty && !HasParts && !HasPaint && Effects.Count == 0;
+	public bool IsEmpty => Whole.IsEmpty && !HasParts && !HasPaint && Effects.Count == 0 && Stickers.Count == 0 && !HasScript;
 }

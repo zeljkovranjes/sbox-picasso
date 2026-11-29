@@ -24,6 +24,9 @@ public sealed class PicassoCodeDocument
 	/// <summary>Told when the IDE closes (Go back, Escape).</summary>
 	public System.Action Closed { get; set; }
 
+	/// <summary>Told a reference example's code on "Try on me" (a preview its owner keeps until the next change or Go back). Null: the button is hidden.</summary>
+	public System.Action<string> TryExample { get; set; }
+
 	/// <summary>More reference and completion entries, while it is open.</summary>
 	public List<PicassoFxDoc> Docs { get; set; } = new List<PicassoFxDoc>();
 

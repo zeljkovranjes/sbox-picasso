@@ -99,7 +99,7 @@ public sealed class PicassoAppearanceDocs
 			"Puts one of your saved skins on a weapon (the weapon's world model path), by the skin's name.",
 			"Weapon( \"weapons/pistol/w_pistol.vmdl\" ).Skin( \"Gold rush\" );" );
 		Add( PicassoFxDoc.KindFunction, Weapons, "Weapon.Code", "Code", "Weapon( weapon ).Code( skin )",
-			"Puts a skin on a weapon from the skin's own code (Skin.Color, Skin.Finish, Part( … ), …): one that isn't saved, or a changed copy.",
+			"Puts a skin on a weapon from the skin's own code (Skin.Color, Skin.Finish, Part( … ), stickers and its script, …): one that isn't saved, or a changed copy. To write a skin's code with its own reference, colours and live preview, open it from the Weapons page with Edit skin code.",
 			"Weapon( \"weapons/pistol/w_pistol.vmdl\" ).Code( \"Skin.Finish = \\\"Gold\\\";\" );" );
 		Add( PicassoFxDoc.KindFunction, Weapons, "Weapon.Paint", "Paint", "Weapon( weapon ).Skin( name ).Paint( part, brush, colour, softness, seed, points )",
 			"A brush stroke painted on one part of the weapon (named as the Weapons page names it), kept in its skin: the brush (Brush.Spray, …), its colour, how soft its edge is (0 to 1), the seed its spray dots come from and its points, packed as text (written for you by the Paint section). Brush.Fill takes the part and colour only and covers the whole part.",

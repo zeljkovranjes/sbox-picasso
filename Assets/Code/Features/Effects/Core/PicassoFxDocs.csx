@@ -506,13 +506,24 @@ public sealed class PicassoFxDocs
 		Add( PicassoFxDoc.KindFunction, stickers, "Stickers.Border", "Border", "Stickers.Border( effect, seconds [, sticker] )", "Plays one of your effects lapping the stickers' border for that many seconds.", "void OnHit( string part )\n{\n\tStickers.Border( \"Sparks\", 1 );\n}" );
 
 		var skin = "Skin";
-		Add( PicassoFxDoc.KindType, skin, "Skin", "Skin", "Skin.Part( \"head\" ).Color = Color.Blue;  Skin.Revert( 2 );", "Changes your skin while the effect is worn: a part's Color and Finish. Body parts: head, torso, arms, hands, legs, feet (a cosmetic's or the weapon's parts once item skins take them). Changes stay until Skin.Revert.",
+		Add( PicassoFxDoc.KindType, skin, "Skin", "Skin", "Skin.Part( \"head\" ).Color = Color.Blue;  Skin.Revert( 2 );", "Changes your skin while the effect is worn: a part's Color and Finish. Body parts: head, torso, arms, hands, legs, feet (a cosmetic's or the weapon's parts once item skins take them). Skin.Color, Skin.Finish and the other weapon skin fields (Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette) change the whole held weapon; Part( name ) one of its parts, which can also be Hidden. Changes stay until Skin.Revert.",
 			"void OnJump()\n{\n\tSkin.Part( \"head\" ).Color = Color.Blue;\n\tSkin.Revert( 2 );\n}" );
 		Add( PicassoFxDoc.KindFunction, skin, "Skin.Part", "Part", "Skin.Part( name )", "A part of your skin to change: set its .Color (a colour's hue and strength tint the part) or its .Finish (\"Gold\", \"Silver\", \"Chrome\", \"Copper\", \"Bronze\", \"Gloss\", \"Clay\", \"Matte black\"; \"\" for its own). 8 parts an effect.",
 			"void OnKill()\n{\n\tSkin.Part( \"hands\" ).Finish = \"Gold\";\n}" );
 		Add( PicassoFxDoc.KindFunction, skin, "Skin.Revert", "Revert", "Skin.Revert( [seconds] )", "Takes the effect's skin changes off after that many seconds (none: now). Without it, changes stay while the effect is worn.",
 			"void OnHurt( string part, float damage )\n{\n\tSkin.Part( part ).Color = Color.Red;\n\tSkin.Revert( 0.25 );\n}" );
 		Member( PicassoFxDoc.KindProperty, skin, "Finish", "Skin.Part( \"torso\" ).Finish = \"Chrome\";", "A skin part's finish by name; \"\" gives the part its own back.", "void OnRespawn()\n{\n\tSkin.Part( \"torso\" ).Finish = \"Chrome\";\n\tSkin.Revert( 3 );\n}" );
+		Add( PicassoFxDoc.KindFunction, skin, "Part", "Part", "Part( name )", "A part of the held weapon to change the look of, by the part's name (\"Front\", \"Magazine\"): every field a weapon skin has. Skin.Color and the other fields on Skin change the whole held weapon. In a weapon skin's script they run while the weapon is held.",
+			"void OnShoot( Shot shot )\n{\n\tPart( \"Front\" ).Glow = 1;\n\tSkin.Revert( 0.15 );\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "Metalness", "Skin.Metalness = 0.8;", "How metallic the held weapon (or a part) looks, 0 to 1, over its finish's own.", "void OnKill()\n{\n\tSkin.Metalness = 1;\n\tSkin.Revert( 2 );\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "Roughness", "Skin.Roughness = 0.2;", "How rough the held weapon (or a part) looks, 0 (a mirror) to 1, over its finish's own.", "void OnKill()\n{\n\tSkin.Roughness = 0;\n\tSkin.Revert( 2 );\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "Glow", "Part( \"Front\" ).Glow = 1;", "How much the held weapon (or a part) is lit from within, 0 to 1.", "void OnShoot( Shot shot )\n{\n\tPart( \"Front\" ).Glow = 1;\n\tSkin.Revert( 0.15 );\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "PatternColor", "Skin.PatternColor = Color.Parse( \"#19e6c8\" );", "The second colour of the held weapon's (or a part's) pattern.", "void OnJump()\n{\n\tSkin.Pattern = \"Carbon\";\n\tSkin.PatternColor = Color.Cyan;\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "PatternColour", "Skin.PatternColour = Color.Parse( \"#19e6c8\" );", "PatternColor, spelt the other way.", "void OnJump()\n{\n\tSkin.PatternColour = Color.Cyan;\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "PatternScale", "Skin.PatternScale = 2;", "How many times bigger the pattern's tiles are drawn, 0.25 to 8.", "void OnJump()\n{\n\tSkin.PatternScale = 2;\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "PatternScroll", "Skin.PatternScroll = 0.5;", "How fast the pattern scrolls, tiles a second, -4 to 4.", "void OnSprint()\n{\n\tSkin.PatternScroll = 2;\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "Motion", "Skin.Motion = \"Rain\";", "A motion running colour along the held weapon (or a part): Rainbow, Rain, Pulse, Glow, Shimmer, Palette and more. Its Speed is 0.01 to 10, its Palette up to 8 colours (text like \"#2bffb0 #19e6c8\" or a list).", "void OnKill()\n{\n\tSkin.Motion = \"Rainbow\";\n\tSkin.Speed = 3;\n\tSkin.Revert( 2 );\n}" );
+		Member( PicassoFxDoc.KindProperty, skin, "Bands", "Skin.Bands = 16;", "How many bands the motion runs in along the held weapon, 2 to 32.", "void OnKill()\n{\n\tSkin.Motion = \"Rain\";\n\tSkin.Bands = 16;\n}" );
 	}
 
 	void Event( string category, string name, string signature, string summary, string body )

@@ -1,8 +1,9 @@
 /// <summary>
 /// The language's reference, a pane inside the code editor's window beside the code (F1 or the Reference tool): a
 /// search box and every entry of <see cref="PicassoFxDocs"/> grouped by category in a list (guides first); the picked
-/// one beside it with its signature, what it does and its example in colour. "Try on me" runs the example on your
-/// character (the live preview), "Insert" puts it into your script at the caret. Both columns scroll (wheel or bar).
+/// one beside it with its signature, what it does and its example in colour. "Try on me" runs the example (the live
+/// preview; hidden where the code open can't try examples, see <see cref="SetTryable"/>), "Insert" puts it into your
+/// script at the caret. Both columns scroll (wheel or bar).
 /// Escape (or F1, or the Reference tool) hides it.
 /// </summary>
 public sealed class PicassoCodeReference : Sandbox.UI.Panel
@@ -18,6 +19,7 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 	Sandbox.UI.Label _signature;
 	Sandbox.UI.Label _summary;
 	PicassoCodeEntry _example;
+	PicassoButton _try;
 	Sandbox.UI.Panel _page;
 	string _shownSearch = null;
 	string _key = "";
@@ -31,8 +33,15 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 	/// <summary>Puts an example's code into the script being edited.</summary>
 	public System.Action<string> InsertExample { get; set; }
 
-	/// <summary>Runs an example on your character.</summary>
+	/// <summary>Runs an example (the live preview).</summary>
 	public System.Action<string> TryExample { get; set; }
+
+	/// <summary>Shows "Try on me" with <paramref name="tip"/> as its tooltip, or hides it.</summary>
+	public void SetTryable( bool tryable, string tip )
+	{
+		_try.SetClass( "hidden", !tryable );
+		_try.Tooltip = tip ?? "";
+	}
 
 	public PicassoCodeReference( PicassoFxLibrary library, PicassoFxDocs docs )
 	{
@@ -68,7 +77,8 @@ public sealed class PicassoCodeReference : Sandbox.UI.Panel
 		_summary.AddClass( "page-summary" );
 		var actions = _page.AddChild<Sandbox.UI.Panel>( "page-actions" );
 		System.Action tryExample = Try;
-		actions.AddChild( new PicassoButton( "Try on me", "secondary", tryExample ) ).Tooltip = "Runs this example on your character";
+		_try = actions.AddChild( new PicassoButton( "Try on me", "secondary", tryExample ) );
+		_try.Tooltip = "Runs this example on your character";
 		System.Action insertExample = Insert;
 		actions.AddChild( new PicassoButton( "Insert", "secondary", insertExample ) ).Tooltip = "Puts this example into your script at the caret";
 		_example = _page.AddChild( new PicassoCodeEntry() );

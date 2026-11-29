@@ -17,7 +17,10 @@ public sealed class PicassoWeaponRemote
 	/// <summary>Their finishes as sent.</summary>
 	public List<PicassoItemFinish> SentFinishes { get; set; } = new List<PicassoItemFinish>();
 
-	/// <summary>The skin code per item key that shows here (held back by the rules: left out; effects held back: taken out).</summary>
+	/// <summary>Their sticker designs as sent: code by design name.</summary>
+	public Dictionary<string, string> Designs { get; set; } = new Dictionary<string, string>();
+
+	/// <summary>The skin code per item key that shows here (held back by the rules: left out; effects held back: taken out, the script with them; paint held back: strokes taken out).</summary>
 	public Dictionary<string, string> Sources { get; set; } = new Dictionary<string, string>();
 
 	/// <summary>Their finishes that resolve here (none while the rules hold their finishes back).</summary>

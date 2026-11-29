@@ -190,6 +190,17 @@ public sealed class PicassoFxExtraNames
 	public const int SkinPaletteMethod = 270;
 	public const int SkinPaletteCount = 271;
 
+	// ---- Batch 8: a weapon skin's fields on a skin part (Skin.Glow, Part( "Front" ).Motion); Color, Finish, Pattern,
+	// Speed, Palette and Hidden are the names already there
+	public const int PatternColor = 272;
+	public const int PatternScale = 273;
+	public const int PatternScroll = 274;
+	public const int Motion = 275;
+	public const int Bands = 276;
+	public const int Metalness = 277;
+	public const int Roughness = 278;
+	public const int Glow = 279;
+
 	/// <summary>Adds every name to <paramref name="library"/>.</summary>
 	public static void Add( PicassoFxLibrary library )
 	{
@@ -420,5 +431,20 @@ public sealed class PicassoFxExtraNames
 		library.Property( "PatternSpin", PatternSpin );
 		library.Method( "SkinPalette", SkinPaletteMethod, 1, 1 );
 		library.Property( "SkinPaletteCount", SkinPaletteCount );
+		AddBatch8( library );
+	}
+
+	// A weapon skin's fields on a skin part
+	static void AddBatch8( PicassoFxLibrary library )
+	{
+		library.Property( "PatternColor", PatternColor );
+		library.Property( "PatternColour", PatternColor );
+		library.Property( "PatternScale", PatternScale );
+		library.Property( "PatternScroll", PatternScroll );
+		library.Property( "Motion", Motion );
+		library.Property( "Bands", Bands );
+		library.Property( "Metalness", Metalness );
+		library.Property( "Roughness", Roughness );
+		library.Property( "Glow", Glow );
 	}
 }

@@ -1,9 +1,10 @@
 /// <summary>
 /// The player-written text inside a shared item, read as the server reads it (rules.ts <c>namesIn</c> and
 /// <c>codeIn</c>): every string under a name-like key (name, title, label, text, description, caption, tag, tags) and
-/// code under "Source", reading on into JSON kept as a string under an effects, paint or look key. Paint layers,
-/// pictures and other data stay out, so their base64 is never read as words. Text that isn't JSON (a view model's code)
-/// is read whole. Engine-free: the JSON is scanned, not parsed into objects.
+/// code under "Source" or "Code" (a skin's sticker designs, <c>Designs: [{ "Name", "Code" }]</c>), reading on into JSON
+/// kept as a string under an effects, paint or look key. Paint layers, pictures and other data stay out, so their
+/// base64 is never read as words. Text that isn't JSON (a view model's code) is read whole. Engine-free: the JSON is
+/// scanned, not parsed into objects.
 /// </summary>
 public sealed class PicassoShareWritten
 {
@@ -62,7 +63,7 @@ public sealed class PicassoShareWritten
 	void Value( string key, string text, int depth )
 	{
 		if ( text.Trim() == "" ) return;
-		if ( key == "source" ) Texts.Add( text );
+		if ( key == "source" || key == "code" ) Texts.Add( text );
 		else if ( Named( key ) ) Texts.Add( text.Length > LongestName ? text.Substring( 0, LongestName ) : text );
 		else if ( text.TrimStart().StartsWith( "{" ) && (key.Contains( "effects" ) || key.Contains( "paint" ) || key.Contains( "look" )) )
 			Scan( text, depth + 1 );

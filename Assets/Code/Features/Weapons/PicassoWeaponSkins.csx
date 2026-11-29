@@ -1,10 +1,13 @@
 /// <summary>
 /// Your skins of each item (several per item, one in use): made, duplicated, renamed, deleted (and put back),
-/// edited as code or as a look, effects attached, shared as JSON <c>{"Name","Weapon","Source","Effects"}</c> and
-/// imported without duplicates (by the fingerprint of their code). An exported skin carries the scripts of the effects
-/// it attaches; importing it adds them to your effects library through
-/// <see cref="PicassoEffectsSystem.ImportEffect"/> (which gives back an identical effect already there, whatever its
-/// name, and the skin's code then names that one). Looks read from code are cached by code.
+/// edited as code or as a look (a look is written back with <see cref="PicassoItemSkinSource.Rewrite"/>, so the skin's
+/// script and comments stay), effects attached, stickers placed, shared as JSON
+/// <c>{"Name","Weapon","Source","Effects","Designs"}</c> and imported without duplicates (by the fingerprint of their
+/// code). An exported skin carries the scripts of the effects it attaches and your own sticker designs its stickers
+/// name; importing it adds them to your effects library through <see cref="PicassoEffectsSystem.ImportEffect"/> (which
+/// gives back an identical effect already there, whatever its name, and the skin's code then names that one) and to
+/// your sticker designs through <see cref="PicassoStickerSystem.ImportDesign"/> (renamed in the code the same way).
+/// Looks read from code are cached by code.
 /// </summary>
 public sealed class PicassoWeaponSkins
 {
@@ -121,9 +124,66 @@ public sealed class PicassoWeaponSkins
 		return new List<string>( _skinCode.Errors );
 	}
 
-	public void SetLook( string key, int index, PicassoItemLook look ) => SetSource( key, index, _skinCode.Write( look ) );
+	public void SetLook( string key, int index, PicassoItemLook look ) => SetSource( key, index, _skinCode.Rewrite( Source( key, index ), look ) );
 
 	public string Write( PicassoItemLook look ) => _skinCode.Write( look );
+
+	/// <summary>The skin in use on <paramref name="key"/>, made (named <paramref name="name"/>) and used when the original is in use; -1 when the item has no room.</summary>
+	public int ForEdit( string key, string name )
+	{
+		if ( string.IsNullOrEmpty( key ) ) return -1;
+		var active = Active( key );
+		if ( active >= 0 && active < Count( key ) ) return active;
+		var index = Create( key, name );
+		if ( index >= 0 ) Use( key, index );
+		return index;
+	}
+
+	// ---- Stickers
+
+	/// <summary>Copies of skin <paramref name="index"/>'s stickers, each with <see cref="PicassoStickerPlacement.Key"/> set to <paramref name="key"/>.</summary>
+	public List<PicassoStickerPlacement> Stickers( string key, int index )
+	{
+		var copies = new List<PicassoStickerPlacement>();
+		if ( Library.Skin( key, index ) is null ) return copies;
+		var look = Look( key, index );
+		if ( look.Stickers is null ) return copies;
+		foreach ( var sticker in look.Stickers )
+		{
+			if ( sticker is null ) continue;
+			var copy = sticker.Copy();
+			copy.Target = PicassoStickerPlacement.TargetWeapon;
+			copy.Key = key;
+			copies.Add( copy );
+		}
+		return copies;
+	}
+
+	/// <summary>
+	/// Sets skin <paramref name="index"/>'s stickers to <paramref name="stickers"/> (held to the limits; packed or invalid
+	/// ones left out, at most <see cref="PicassoItemLook.MaxStickers"/>), its script and the rest of its look kept.
+	/// </summary>
+	public void SetStickers( string key, int index, List<PicassoStickerPlacement> stickers )
+	{
+		if ( Library.Skin( key, index ) is null ) return;
+		var look = Look( key, index );
+		var kept = new List<PicassoStickerPlacement>();
+		if ( stickers is not null )
+		{
+			foreach ( var sticker in stickers )
+			{
+				if ( kept.Count >= PicassoItemLook.MaxStickers ) break;
+				if ( sticker is null || sticker.Packed ) continue;
+				var clean = sticker.Sanitized();
+				if ( clean is null ) continue;
+				clean.Target = PicassoStickerPlacement.TargetWeapon;
+				clean.Key = "";
+				kept.Add( clean );
+			}
+		}
+		look.Stickers = kept;
+		SetLook( key, index, look );
+	}
 
 	public string ActiveSource( string key )
 	{
@@ -173,7 +233,7 @@ public sealed class PicassoWeaponSkins
 
 	// ---- Sharing
 
-	/// <summary>Skin <paramref name="index"/> as JSON with its effects' scripts; "" if there is none or it is longer than <paramref name="most"/>.</summary>
+	/// <summary>Skin <paramref name="index"/> as JSON with its effects' scripts and your sticker designs; "" if there is none or it is longer than <paramref name="most"/>.</summary>
 	public string Export( string key, int index, int most )
 	{
 		var skin = Library.Skin( key, index );
@@ -183,8 +243,10 @@ public sealed class PicassoWeaponSkins
 		share.Weapon = key;
 		share.Source = skin.Source;
 
+		var look = _skinCode.Read( skin.Source );
+		share.Designs = DesignsOf( look );
 		var effects = Effects;
-		var attached = _skinCode.Read( skin.Source ).Effects;
+		var attached = look.Effects;
 		if ( effects is not null && attached.Count > 0 )
 		{
 			var names = effects.EffectNames();
@@ -204,8 +266,45 @@ public sealed class PicassoWeaponSkins
 	}
 
 	/// <summary>
-	/// Adds an exported skin (and the effects it carries) to its item's skins; its index, or the index of the skin
-	/// already there with the same code; -1 when the JSON is invalid or too big, or the item has no room.
+	/// Your own sticker designs <paramref name="look"/>'s stickers name, with their code (stock or unknown names carry
+	/// none), each once.
+	/// </summary>
+	public List<PicassoItemStickerDesign> DesignsOf( PicassoItemLook look )
+	{
+		var designs = new List<PicassoItemStickerDesign>();
+		if ( look is null || look.Stickers is null || look.Stickers.Count == 0 ) return designs;
+		var stickers = _scene.GetSystem<PicassoStickerSystem>();
+		if ( stickers is null ) return designs;
+		foreach ( var sticker in look.Stickers )
+		{
+			if ( sticker is null || sticker.Packed || string.IsNullOrEmpty( sticker.Sticker ) || Carries( designs, sticker.Sticker ) ) continue;
+			var code = stickers.OwnDesignCode( sticker.Sticker );
+			if ( string.IsNullOrEmpty( code ) ) continue;
+			var design = new PicassoItemStickerDesign();
+			design.Name = sticker.Sticker;
+			design.Code = code;
+			designs.Add( design );
+		}
+		return designs;
+	}
+
+	static bool Carries( List<PicassoItemStickerDesign> designs, string name )
+	{
+		foreach ( var design in designs )
+			if ( design.Name == name ) return true;
+		return false;
+	}
+
+	/// <summary>Whether <paramref name="design"/> can be kept or shown: a name and code within the sticker code's limits.</summary>
+	public static bool DesignFits( PicassoItemStickerDesign design )
+	{
+		return design is not null && !string.IsNullOrWhiteSpace( design.Name ) && design.Name.Length <= PicassoStickerDesign.MostNameLength
+			&& !string.IsNullOrWhiteSpace( design.Code ) && design.Code.Length <= PicassoStickerCode.MostLength;
+	}
+
+	/// <summary>
+	/// Adds an exported skin (and the effects and sticker designs it carries) to its item's skins; its index, or the
+	/// index of the skin already there with the same code; -1 when the JSON is invalid or too big, or the item has no room.
 	/// </summary>
 	public int Import( string json, int most )
 	{
@@ -215,6 +314,7 @@ public sealed class PicassoWeaponSkins
 		if ( source.Length > PicassoItemCode.MaxSource ) return -1;
 
 		source = ImportEffects( share, source );
+		source = ImportDesigns( share, source );
 		var same = Library.SameSkin( share.Weapon, source );
 		if ( same >= 0 ) return same;
 		return Add( share.Weapon, share.Name, source );
@@ -236,7 +336,43 @@ public sealed class PicassoWeaponSkins
 		return source;
 	}
 
-	PicassoItemSkinShare ReadShare( string json, int most )
+	// Each carried sticker design into your designs (the same code reuses yours); the skin's stickers then name the
+	// design as it is kept
+	string ImportDesigns( PicassoItemSkinShare share, string source )
+	{
+		if ( share.Designs is null || share.Designs.Count == 0 ) return source;
+		var stickers = _scene.GetSystem<PicassoStickerSystem>();
+		if ( stickers is null ) return source;
+		var count = 0;
+		foreach ( var design in share.Designs )
+		{
+			if ( count >= PicassoItemLook.MaxStickers ) break;
+			if ( !DesignFits( design ) ) continue;
+			count++;
+			var kept = stickers.ImportDesign( design.Name, design.Code );
+			if ( string.IsNullOrEmpty( kept ) || kept == design.Name ) continue;
+			source = RenameSticker( source, design.Name, kept );
+		}
+		return source;
+	}
+
+	// source with every sticker naming design from naming to instead, its script and comments kept
+	string RenameSticker( string source, string from, string to )
+	{
+		var look = _skinCode.Read( source );
+		if ( look.Stickers is null ) return source;
+		var renamed = false;
+		foreach ( var sticker in look.Stickers )
+		{
+			if ( sticker is null || sticker.Sticker != from ) continue;
+			sticker.Sticker = to;
+			renamed = true;
+		}
+		return renamed ? _skinCode.Rewrite( source, look ) : source;
+	}
+
+	/// <summary>A skin share read from <paramref name="json"/> (<see cref="Export"/>'s), or null when it is invalid or longer than <paramref name="most"/>.</summary>
+	public PicassoItemSkinShare ReadShare( string json, int most )
 	{
 		if ( string.IsNullOrWhiteSpace( json ) || json.Length > most ) return null;
 		try

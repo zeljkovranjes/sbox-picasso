@@ -402,6 +402,12 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	/// <summary>The text as typed now (a document's <see cref="PicassoCodeDocument.Changed"/> follows 0.4 s behind).</summary>
 	public string Text => _code.Source;
 
+	/// <summary>
+	/// The values texts take inside quotes (completion, "did you mean"), this window's own: a document's owner adds its
+	/// sets here (a weapon skin's part, finish and design names) beside the language's.
+	/// </summary>
+	public PicassoFxValueSets Values => _docs.Values;
+
 	/// <summary>Opens library effect <paramref name="index"/>'s script (upgraded first if it is in the old syntax).</summary>
 	public void Open( int index )
 	{
@@ -530,6 +536,8 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_note.Text = "";
 		_note.SetClass( "hidden", true );
 		_save.SetEnabled( true, "" );
+		var tryable = !document || _document.TryExample is not null;
+		Reference.SetTryable( tryable, document ? "Shows this example until you type again or go back" : "Runs this example on your character" );
 		_dirtyShown = !_dirty;
 		_referenceHome = "";
 		_frame = LoadFrame();
@@ -1695,7 +1703,13 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	void TryExample( string text )
 	{
-		if ( _document is null ) _effects.ShowPreview( text );
+		if ( _document is null )
+		{
+			_effects.ShowPreview( text );
+			return;
+		}
+		var tryExample = _document.TryExample;
+		if ( tryExample is not null ) tryExample.Invoke( text );
 	}
 
 	// ---- Find, replace and go to line

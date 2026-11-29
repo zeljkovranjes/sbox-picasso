@@ -1,8 +1,10 @@
 /// <summary>
 /// The stickers on one drawn model: a copy of it under it ("Picasso stickers"), drawn with the sticker shader over it
 /// (bone-merged when it bends, so the stickers follow every animation; in the item's own pass in first person; casting
-/// no shadow). Up to <see cref="Slots"/> stickers a copy; more make more copies. Its own material, whose values change
-/// only when what it shows does (and each frame only the reactions playing).
+/// no shadow). Up to <see cref="Slots"/> stickers a copy; more make more copies. Each copy has its own material (the
+/// sticker shader) and carries the stickers' values in its render attributes (the shader reads them as
+/// <c>Attribute( … )</c>s; <c>Material.Set</c> never reaches those), written only when what it shows changes (and each
+/// frame only the reactions playing).
 /// </summary>
 public sealed class PicassoStickerOverlay
 {
@@ -15,7 +17,6 @@ public sealed class PicassoStickerOverlay
 
 	GameObject _holder;
 	List<ModelRenderer> _copies = new List<ModelRenderer>();
-	List<Material> _materials = new List<Material>();
 	// The shaders' level of detail on each copy (-1 not set yet), so the combo is written only when it changes
 	List<int> _levels = new List<int>();
 	// Which pictures each slot has been given (texture ids, 0 none), so a picture drawn later is put on once
@@ -45,7 +46,6 @@ public sealed class PicassoStickerOverlay
 			var last = _copies.Count - 1;
 			if ( _copies[last].IsValid() ) _copies[last].Destroy();
 			_copies.RemoveAt( last );
-			_materials.RemoveAt( last );
 			_levels.RemoveAt( last );
 		}
 
@@ -71,7 +71,6 @@ public sealed class PicassoStickerOverlay
 
 			Keep( copy );
 			if ( lod is not null ) _levels[c] = lod.Keep( copy, _levels[c] );
-			var material = _materials[c];
 			for ( var s = 0; s < Slots; s++ )
 			{
 				var at = c * Slots + s;
@@ -82,10 +81,10 @@ public sealed class PicassoStickerOverlay
 				if ( _given[at] != id )
 				{
 					_given[at] = id;
-					Pictures( material, s, pictures );
+					Pictures( copy, s, pictures );
 				}
 
-				if ( reactions ) material.Set( "StickerFx" + s, slot.Fx );
+				if ( reactions ) copy.Attributes.Set( "StickerFx" + s, slot.Fx );
 			}
 		}
 	}
@@ -96,7 +95,6 @@ public sealed class PicassoStickerOverlay
 		if ( _holder is not null && _holder.IsValid() ) _holder.Destroy();
 		_holder = null;
 		_copies.Clear();
-		_materials.Clear();
 		_levels.Clear();
 		_given.Clear();
 	}
@@ -126,7 +124,6 @@ public sealed class PicassoStickerOverlay
 		Keep( copy );
 		copy.Enabled = true;
 		_copies.Add( copy );
-		_materials.Add( material );
 		_levels.Add( -1 );
 	}
 
@@ -163,7 +160,8 @@ public sealed class PicassoStickerOverlay
 
 	void Write( int copy )
 	{
-		var material = _materials[copy];
+		var renderer = _copies[copy];
+		var values = renderer.Attributes;
 		var count = 0;
 		for ( var s = 0; s < Slots; s++ )
 		{
@@ -171,28 +169,29 @@ public sealed class PicassoStickerOverlay
 			if ( at >= Shown.Count ) break;
 			var slot = Shown[at];
 			var r = slot.Rows;
-			material.Set( "StickerX" + s, new Vector4( r[0], r[1], r[2], r[3] ) );
-			material.Set( "StickerY" + s, new Vector4( r[4], r[5], r[6], r[7] ) );
-			material.Set( "StickerZ" + s, new Vector4( r[8], r[9], r[10], r[11] ) );
-			material.Set( "StickerLook" + s, slot.Look );
-			material.Set( "StickerTint" + s, slot.Tint );
-			material.Set( "StickerParams" + s, slot.Params );
-			material.Set( "StickerBorder" + s, slot.Border );
-			material.Set( "StickerFx" + s, slot.Fx );
+			values.Set( "StickerX" + s, new Vector4( r[0], r[1], r[2], r[3] ) );
+			values.Set( "StickerY" + s, new Vector4( r[4], r[5], r[6], r[7] ) );
+			values.Set( "StickerZ" + s, new Vector4( r[8], r[9], r[10], r[11] ) );
+			values.Set( "StickerLook" + s, slot.Look );
+			values.Set( "StickerTint" + s, slot.Tint );
+			values.Set( "StickerParams" + s, slot.Params );
+			values.Set( "StickerBorder" + s, slot.Border );
+			values.Set( "StickerFx" + s, slot.Fx );
 			var ready = slot.Pictures is not null && slot.Pictures.Ready;
 			_given[at] = ready ? slot.Pictures.Id : 0;
-			Pictures( material, s, ready ? slot.Pictures : null );
+			Pictures( renderer, s, ready ? slot.Pictures : null );
 			count++;
 		}
 
-		material.Set( "StickerCount", (float)count );
+		values.Set( "StickerCount", (float)count );
 	}
 
 	// A slot whose pictures aren't drawn yet shows nothing (fully clear pictures)
-	static void Pictures( Material material, int slot, PicassoStickerTexture pictures )
+	static void Pictures( ModelRenderer copy, int slot, PicassoStickerTexture pictures )
 	{
 		var ready = pictures is not null && pictures.Ready;
-		material.Set( "StickerColour" + slot, ready ? pictures.Colour : Texture.Transparent );
-		material.Set( "StickerInfo" + slot, ready ? pictures.Info : Texture.Transparent );
+		var values = copy.Attributes;
+		values.Set( "StickerColour" + slot, ready ? pictures.Colour : Texture.Transparent );
+		values.Set( "StickerInfo" + slot, ready ? pictures.Info : Texture.Transparent );
 	}
 }

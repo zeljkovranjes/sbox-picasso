@@ -1,9 +1,11 @@
 /// <summary>
-/// How a whole item, or one of its parts, is painted in a skin. Text fields are "" and numbers 0 when not set: a part
-/// then follows the whole item, and the whole item shows as made.
-/// - Colour, finish and pattern (with its second colour, and how fast it scrolls);
+/// How a whole item, or one of its parts, is painted in a skin. Text fields are "" and numbers 0 when not set (the
+/// finish's values -1): a part then follows the whole item, and the whole item shows as made.
+/// - Colour, finish (with its metalness, roughness and glow overridden when set) and pattern (with its second colour,
+///   its tiles' scale and how fast it scrolls);
 /// - a motion moving its colour over time (see <see cref="PicassoSkinAnimator"/>): its speed, how many bands it runs
 ///   in along the item, and the colours it goes through;
+/// - for a part, whether it is hidden (<see cref="Hidden"/>: never taken from the whole item);
 /// - a part's brush strokes (<see cref="Strokes"/>, painted in the Paint section), laid over all of that on the
 ///   part's own canvas. They aren't a look: <see cref="Merge"/>, <see cref="Key"/> and <see cref="CopyLook"/> leave
 ///   them out.
@@ -19,11 +21,23 @@ public sealed class PicassoItemPaint
 	/// <summary>Its finish's name: a stock one ("Gold") or one of your own.</summary>
 	public string Finish { get; set; } = "";
 
+	/// <summary>How metallic it is, 0 to 1, over its finish's own; -1 not set (the finish's own).</summary>
+	public float Metalness { get; set; } = -1f;
+
+	/// <summary>How rough it is, 0 (mirror) to 1, over its finish's own; -1 not set (the finish's own).</summary>
+	public float Roughness { get; set; } = -1f;
+
+	/// <summary>How much it is lit from within, 0 to 1, over its finish's own; -1 not set (the finish's own).</summary>
+	public float Glow { get; set; } = -1f;
+
 	/// <summary>Its pattern's name (see <see cref="PicassoItemPatterns"/>).</summary>
 	public string Pattern { get; set; } = "";
 
 	/// <summary>The pattern's second colour, "#rrggbb".</summary>
 	public string PatternColour { get; set; } = "";
+
+	/// <summary>How many times bigger the pattern's tiles are drawn, 0.25 to 8; 0 not set (1).</summary>
+	public float PatternScale { get; set; }
 
 	/// <summary>How fast the pattern scrolls across it, tiles a second (either way); 0 still.</summary>
 	public float PatternScroll { get; set; }
@@ -40,12 +54,16 @@ public sealed class PicassoItemPaint
 	/// <summary>The colours its motion goes through, "#rrggbb" each, space between; "" for the motion's own.</summary>
 	public string Palette { get; set; } = "";
 
+	/// <summary>Whether the part isn't drawn (parts only: the whole item never hides, and a part never takes it from the whole).</summary>
+	public bool Hidden { get; set; }
+
 	/// <summary>The part's brush strokes, oldest first (none on the whole item: paint lands on a part).</summary>
 	public List<PicassoItemPaintStroke> Strokes { get; set; } = new List<PicassoItemPaintStroke>();
 
-	/// <summary>Whether it sets any of the look (colour, finish, pattern, motion), strokes aside.</summary>
-	public bool HasLook => !(Colour == "" && Finish == "" && Pattern == "" && PatternColour == "" && PatternScroll == 0f
-		&& Motion == "" && Speed == 0f && Bands == 0 && Palette == "");
+	/// <summary>Whether it sets any of the look (colour, finish and its values, pattern, motion, hidden), strokes aside.</summary>
+	public bool HasLook => !(Colour == "" && Finish == "" && Metalness < 0f && Roughness < 0f && Glow < 0f && Pattern == ""
+		&& PatternColour == "" && PatternScale == 0f && PatternScroll == 0f && Motion == "" && Speed == 0f && Bands == 0
+		&& Palette == "" && !Hidden);
 
 	/// <summary>Whether it has brush strokes.</summary>
 	public bool HasStrokes => Strokes is not null && Strokes.Count > 0;
@@ -53,25 +71,30 @@ public sealed class PicassoItemPaint
 	/// <summary>Whether it changes nothing: no look and no strokes.</summary>
 	public bool IsEmpty => !HasLook && !HasStrokes;
 
-	/// <summary>Whether it needs a material of its own (a finish, a pattern or a motion), not just a tint.</summary>
-	public bool NeedsMaterial => Finish != "" || Pattern != "" || Motion != "";
+	/// <summary>Whether it needs a material of its own (a finish or its values, a pattern or a motion), not just a tint.</summary>
+	public bool NeedsMaterial => Finish != "" || Metalness >= 0f || Roughness >= 0f || Glow >= 0f || Pattern != "" || Motion != "";
 
 	/// <summary>Whether its colour moves.</summary>
 	public bool IsAnimated => Motion != "";
 
 	/// <summary>
 	/// This part's paint (<paramref name="part"/>, null for none) over <paramref name="whole"/>'s: each field its own when
-	/// set, else the whole item's.
+	/// set, else the whole item's; <see cref="Hidden"/> only the part's own.
 	/// </summary>
 	public void Merge( PicassoItemPaint part, PicassoItemPaint whole )
 	{
 		CopyLook( whole );
 		Name = part is null ? "" : part.Name;
+		Hidden = part is not null && part.Hidden;
 		if ( part is null ) return;
 		Colour = Pick( part.Colour, whole.Colour );
 		Finish = Pick( part.Finish, whole.Finish );
+		if ( part.Metalness >= 0f ) Metalness = part.Metalness;
+		if ( part.Roughness >= 0f ) Roughness = part.Roughness;
+		if ( part.Glow >= 0f ) Glow = part.Glow;
 		Pattern = Pick( part.Pattern, whole.Pattern );
 		PatternColour = Pick( part.PatternColour, whole.PatternColour );
+		if ( part.PatternScale != 0f ) PatternScale = part.PatternScale;
 		if ( part.PatternScroll != 0f ) PatternScroll = part.PatternScroll;
 		Motion = Pick( part.Motion, whole.Motion );
 		if ( part.Speed != 0f ) Speed = part.Speed;
@@ -93,13 +116,18 @@ public sealed class PicassoItemPaint
 	{
 		Colour = other.Colour;
 		Finish = other.Finish;
+		Metalness = other.Metalness;
+		Roughness = other.Roughness;
+		Glow = other.Glow;
 		Pattern = other.Pattern;
 		PatternColour = other.PatternColour;
+		PatternScale = other.PatternScale;
 		PatternScroll = other.PatternScroll;
 		Motion = other.Motion;
 		Speed = other.Speed;
 		Bands = other.Bands;
 		Palette = other.Palette;
+		Hidden = other.Hidden;
 	}
 
 	/// <summary>Sets nothing (the name stays).</summary>
@@ -107,17 +135,23 @@ public sealed class PicassoItemPaint
 	{
 		Colour = "";
 		Finish = "";
+		Metalness = -1f;
+		Roughness = -1f;
+		Glow = -1f;
 		Pattern = "";
 		PatternColour = "";
+		PatternScale = 0f;
 		PatternScroll = 0f;
 		Motion = "";
 		Speed = 0f;
 		Bands = 0;
 		Palette = "";
+		Hidden = false;
 	}
 
 	/// <summary>Text telling this paint's look from another's (the name aside), for sharing what draws it.</summary>
-	public string Key() => Colour + "|" + Finish + "|" + Pattern + "|" + PatternColour + "|" + PatternScroll + "|" + Motion + "|" + Speed + "|" + Bands + "|" + Palette;
+	public string Key() => Colour + "|" + Finish + "|" + Metalness + "|" + Roughness + "|" + Glow + "|" + Pattern + "|" + PatternColour
+		+ "|" + PatternScale + "|" + PatternScroll + "|" + Motion + "|" + Speed + "|" + Bands + "|" + Palette + "|" + (Hidden ? "hidden" : "");
 
 	static string Pick( string own, string whole ) => own != "" ? own : whole;
 }

@@ -8,7 +8,7 @@
 /// toolbar the session's subtitle; in the footer the first mistake in plain words with its line and column. F1 opens
 /// the reference pane on the appearance entries.
 /// </summary>
-public sealed class PicassoAppearanceCodePanel : Sandbox.UI.Panel
+public sealed class PicassoAppearanceCodePanel : PicassoCodeWindowPanel
 {
 	const string StyleSheetPath = "/Code/Features/Code/PicassoAppearanceCodePanel.scss";
 
@@ -16,9 +16,6 @@ public sealed class PicassoAppearanceCodePanel : Sandbox.UI.Panel
 	PicassoCodeEditor _editor;
 	bool _saved;
 	bool _done;
-
-	/// <summary>Told once when it has closed (saved or put back).</summary>
-	public System.Action Finished { get; set; }
 
 	/// <summary>The session it shows (probes read it).</summary>
 	public PicassoAppearanceCodeSession Session => _session;
@@ -53,21 +50,14 @@ public sealed class PicassoAppearanceCodePanel : Sandbox.UI.Panel
 		Show( session.Read( session.Source ) );
 	}
 
-	/// <summary>Whether the mouse is over the window (the camera leaves it alone then).</summary>
-	public bool Hovered => _editor.HasHovered;
+	public override bool Hovered => _editor.HasHovered;
 
-	/// <summary>The panel the mouse belongs to: the window (its reference pane included).</summary>
-	public Sandbox.UI.Panel MouseOwner => _editor;
+	public override Sandbox.UI.Panel MouseOwner => _editor;
 
-	/// <summary>
-	/// How far (screen pixels) the menu shifts your character from the screen's middle: into the middle of the wider
-	/// free side beside the window, from <paramref name="from"/> (the right of the menu's buttons) on a screen
-	/// <paramref name="width"/> pixels wide.
-	/// </summary>
-	public float CharacterShift( float from, float width ) => _editor.FreeMiddle( from ) - width * 0.5f;
+	public override float CharacterShift( float from, float width ) => _editor.FreeMiddle( from ) - width * 0.5f;
 
 	/// <summary>Escape: closes the reference, else goes back (puts back what you wore). Always true.</summary>
-	public bool Back()
+	public override bool Back()
 	{
 		if ( _editor.Reference.IsOpen )
 		{
@@ -80,7 +70,7 @@ public sealed class PicassoAppearanceCodePanel : Sandbox.UI.Panel
 	}
 
 	/// <summary>Goes back: what you wore shows again, nothing saved since the last Save is kept.</summary>
-	public void GoBack()
+	public override void GoBack()
 	{
 		if ( _editor.IsOpen ) _editor.Close();
 		else EditorClosed();
