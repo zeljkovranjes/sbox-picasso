@@ -84,10 +84,34 @@ This also removes a per-call O(functions) scan at run time (`Script.InvokeInstan
 
 ## How to reproduce
 
-From the editor's MCP `run_csharp` (full C#, main thread):
-1. Build a `TypeLibraryScriptResolver` (via reflection) over `Game.TypeLibrary`.
-2. Create `new Breen.ScriptSystem( new Breen.ScriptSystemOptions { Resolver, CacheCapacity = 256, GlobalStaticTypes = { Sandbox.Internal.GlobalGameNamespace }, ExtensionTypes = { SandboxSystemExtensions, Enumerable, MathX, SandboxGameExtensions } } )` and `new Breen.ScriptModule( runtime, 10000000, null, null, new Breen.ScriptAssemblyOptions { Name = "Probe" }, "ProbeFacade" )`.
-3. Time `module.ApplyBatch( files.Select( f => Breen.ScriptFileChange.Add( Breen.ScriptDocument.Parse( text, path ) ) ).ToList(), default )` over the addon's .csx files.
+Verified as written (2026-11-29, s&box 26.11.24a): run with the editor's MCP `run_csharp`; it printed `829 files: ApplyBatch 67668 ms, 0 diagnostics`.
+
+```csharp
+// Times Breen's ScriptModule.ApplyBatch over an addon's .csx files. Run with the editor's MCP run_csharp.
+var root = "Z:\\mnt\\projects\\sbox\\addons\\sbox-picasso\\Assets\\Code"; // the addon's folder of .csx files
+var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+var types = System.AppDomain.CurrentDomain.GetAssemblies().SelectMany( a => { try { return a.GetTypes(); } catch { return new System.Type[0]; } } ).ToList();
+System.Type Find( string name ) => types.First( t => t.FullName == name );
+// The same resolver, global statics and extension types the engine's ScriptSystem uses (Sandbox.Engine ScriptSystem.cs)
+var resolver = (Breen.IResolver)System.Activator.CreateInstance( Find( "Sandbox.TypeLibraryScriptResolver" ), flags, null, new object[] { Sandbox.Game.TypeLibrary }, null );
+var runtime = new Breen.ScriptSystem( new Breen.ScriptSystemOptions
+{
+	Resolver = resolver,
+	CacheCapacity = 256,
+	GlobalStaticTypes = new[] { Find( "Sandbox.Internal.GlobalGameNamespace" ) },
+	ExtensionTypes = new[] { Find( "Sandbox.SandboxSystemExtensions" ), typeof( System.Linq.Enumerable ), Find( "Sandbox.MathX" ), Find( "Sandbox.SandboxGameExtensions" ) }
+} );
+var id = System.Guid.NewGuid().ToString( "N" ).Substring( 0, 8 );
+var module = new Breen.ScriptModule( runtime, 10000000, null, null, new Breen.ScriptAssemblyOptions { Name = "Probe" + id }, "ProbeFacade" + id );
+var changes = System.IO.Directory.GetFiles( root, "*.csx", System.IO.SearchOption.AllDirectories ).OrderBy( f => f )
+	.Select( f => Breen.ScriptFileChange.Add( Breen.ScriptDocument.Parse( System.IO.File.ReadAllText( f ), f.Substring( root.Length + 1 ).Replace( '\\', '/' ).ToLowerInvariant() ) ) ).ToList();
+var watch = System.Diagnostics.Stopwatch.StartNew();
+module.ApplyBatch( changes, default );
+var result = changes.Count + " files: ApplyBatch " + watch.ElapsedMilliseconds + " ms, " + module.Diagnostics.Count + " diagnostics";
+module.Dispose();
+System.IO.File.WriteAllText( "Z:\\tmp\\main\\repro-out.txt", result );
+return result;
+```
 
 ## Status
 
