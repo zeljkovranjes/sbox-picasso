@@ -41,6 +41,30 @@ A console app with only the Breen NuGet package: https://gist.github.com/60e1b59
 
 The same gist has the profile as collapsed stacks (`breen-rc52-applybatch.folded.txt`), which opens in speedscope.app.
 
+#### Then a second compile when the first object is made
+
+After `ApplyBatch`, the first construction of any script type (the first `GameObjectSystem` in `Scene.InitSystems`, so on the loading screen) runs `ScriptTypeHost.CheckConstruction`. That compiles the module's startup program on the main thread. Our addon (829 files, 12,567 methods; editor process, Breen rc.48, stages from `CompilationTiming.Observe`):
+
+| Step | Time |
+|---|---|
+| `ApplyBatch` | 78-83 s |
+| First construction | 42-43 s |
+| ↳ `Prepare` (x2) | 14.8 s |
+| ↳ `BodyExpressions` (12,567 bodies, again) | 28.6 s |
+| Each later first construction | 2 ms to 1 s |
+
+`ModuleCompilationCache` reuses a body built by `ApplyBatch` only if `DescribeBody` accepts it. A body is refused for any of these: a lambda, `foreach` over a disposable enumerator, a `try`, a non-numeric cast, a pattern local, an implicit conversion, a captured local. Most real methods have one. Standalone, 150 one-class files with 12 methods each:
+
+| Method bodies | `ApplyBatch` | First construction |
+|---|---|---|
+| A lambda and a `foreach` over a `List` | 7.0 s | 7.0 s |
+| A lambda, no loop | 4.1 s | 3.5 s |
+| A `foreach`, no lambda | 5.3 s | 4.1 s |
+| A `for` loop, no lambda | 4.0 s | 0.4 s |
+| Neither | 2.8 s | 0.2 s |
+
+So players wait for the scripts to be compiled once in `ApplyBatch` and mostly again on the first construction.
+
 ### Expected behavior
 
-Load time grows in step with the code: a few seconds for a few MB.
+Load time grows in step with the code: a few seconds for a few MB. Bodies built by `ApplyBatch` are reused on the first construction, not built again.
