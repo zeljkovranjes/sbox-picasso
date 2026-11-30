@@ -22,10 +22,12 @@ public sealed class PicassoCosmeticRack
 	// round fits
 	const int FitRounds = 20;
 	const int MostSkinPoints = 300;
-	// A frame's auto-fit work, in skin points compared (see PicassoBodySurface.LastCost; about 25 script instructions
-	// each, so some 4M of the 10M a frame's scripts get): fitting rounds, depths and push-out rounds stop there and go on
-	// next frame. A human's skin fits 3 rounds a frame; a dense one (a skeleton's neck) fewer, instead of running out
-	const int WorkAFrame = 160000;
+	// A frame's auto-fit work, in skin points compared (see PicassoBodySurface.LastCost). Measured in play on the
+	// skeleton's neck (2026-11-29): about 73 script instructions each, a lookup's own cells as ~25 more, so 55,000 are
+	// some 4M of the 10M a frame's scripts get. Fitting rounds, depths and push-out rounds stop there and go on next
+	// frame. A fitting round's least-squares sums cost about AlignPointCost more a point
+	const int WorkAFrame = 55000;
+	const int AlignPointCost = 14;
 	// The skin within this of the item (inches round its box) counts this many times over: the fit is best under it
 	const float RegionMargin = 1.5f;
 	const float RegionWeight = 6f;
@@ -824,7 +826,7 @@ public sealed class PicassoCosmeticRack
 				var i = _roundAt;
 				var reach = _skinPoints[i] - on.Rest.Position;
 				var miss = skin.Distance( pivot + heading * Times( reach, sizes ) );
-				_spent += skin.LastCost;
+				_spent += skin.LastCost + AlignPointCost;
 				if ( !skin.LastFound ) continue;
 				var normal = skin.LastNormal;
 				// How the miss changes: with a move, along the normal; with a size, along that direction's share of the reach

@@ -423,8 +423,8 @@ public sealed class PicassoBodySurface
 	/// </summary>
 	public int LastCost { get; private set; }
 
-	// A lookup's own work (its 27 cells), in skin points compared
-	const int LookupCost = 40;
+	// A lookup's own work (its 27 cells), in skin points compared: measured ~1.8k instructions against ~73 a point
+	const int LookupCost = 25;
 
 	/// <summary>
 	/// How far <paramref name="point"/> is from the skin, signed: more than 0 outside, less inside. Near the skin (a
