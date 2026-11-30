@@ -17,6 +17,7 @@ HTTP errors in the console - every request to the Picasso workshop (listing, ite
 Less memory - other players' player models are let go when nobody here wears them (the 4 most recent of yours are kept for quick switching, before up to 24 whole models stayed loaded); body paint layers free about 5 MB each while the Paint page is closed and old layers are freed when paint reloads; other players' paint pictures, sticker pictures, painted item canvases and weapon part shapes are freed when nothing shows them; photo gallery cards load at card size (about 2.5 MB a page instead of 100 MB); the eyedropper no longer keeps a screen-size picture each time it is used
 Faster start - the workshop listing (up to 2,000 shares) is only fetched when you open the Workshop, and putting it in order is about a hundred times cheaper; the effects library, weapon skins and view model files are read when first needed instead of by every preview card; the cosmetic catalog loads over a few frames
 Dresser "Instruction limit exceeded" - fitting cosmetics on dense bodies (skeletons, chains) is spread over frames, and each body model is measured once instead of again for every rack on a different body
+View model after the menu - closing the Picasso menu no longer pushes your weapon back and to the side for a moment: while you are in third person (the menu's studio among others) the weapon's look sway is off, so it no longer swings in from where the menu's camera faced
 
 ## 2026-11-28
 ### Changed

@@ -458,9 +458,9 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 		var settings = look.For( HeldKey );
 		_shown.CopyFrom( settings );
 		var camera = Scene.Camera;
-		_hands.Apply( _shown, camera );
-
 		var player = watch is null ? null : watch.Player;
+		_hands.Apply( _shown, camera, player is not null && player.ThirdPerson );
+
 		_placement.Walk( player is null ? 0f : player.Velocity.WithZ( 0f ).Length );
 
 		// On the menu's stage in your place while the menu asks for it this frame (and there is a view model to show)

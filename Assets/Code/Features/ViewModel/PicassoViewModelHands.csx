@@ -52,8 +52,13 @@ public sealed class PicassoViewModelHands
 		_armsObject = armsObject;
 	}
 
-	/// <summary>Puts <paramref name="settings"/>' bob, sway and hiding on the view model, for <paramref name="camera"/>.</summary>
-	public void Apply( PicassoViewModelSettings settings, CameraComponent camera )
+	/// <summary>
+	/// Puts <paramref name="settings"/>' bob, sway and hiding on the view model, for <paramref name="camera"/>. With
+	/// <paramref name="still"/> (third person, the menu's studio among them) the look sway is off: the view model is out
+	/// of sight, and Sandbox would otherwise keep swaying it from the camera's turns, so coming back to your eyes from a
+	/// camera that faced elsewhere swung it in from the side for a tenth of a second. Off clears that history.
+	/// </summary>
+	public void Apply( PicassoViewModelSettings settings, CameraComponent camera, bool still )
 	{
 		var model = Model;
 		OwnBob = model is not null && settings.Bob != 1f;
@@ -61,7 +66,7 @@ public sealed class PicassoViewModelHands
 		{
 			var bob = OwnBob ? false : _bob;
 			if ( model.MovementBob != bob ) model.MovementBob = bob;
-			var inertia = settings.Sway == 1f ? _inertia : settings.Sway > 0f;
+			var inertia = !still && (settings.Sway == 1f ? _inertia : settings.Sway > 0f);
 			var amount = settings.Sway == 1f ? _inertiaAmount : (_inertia ? _inertiaAmount : 1f) * settings.Sway;
 			if ( model.LookInertia != inertia ) model.LookInertia = inertia;
 			if ( model.LookInertiaAmount != amount ) model.LookInertiaAmount = amount;
