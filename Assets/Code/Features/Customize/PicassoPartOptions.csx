@@ -31,11 +31,16 @@ public sealed class PicassoPartOptions
 		var groups = new List<string>();
 		foreach ( var group in model.BodyParts )
 		{
+			// Its looks, and None when it has a choice hiding the part: two of those make something to pick
 			var looks = 0;
+			var none = 0;
 			foreach ( var choice in group.Choices )
+			{
 				if ( _choices.Shows( choice.Name ) ) looks++;
+				else none = 1;
+			}
 
-			if ( looks >= 2 && Owner( group.Name ) == part.Name ) groups.Add( group.Name );
+			if ( looks + none >= 2 && Owner( group.Name ) == part.Name ) groups.Add( group.Name );
 		}
 		return groups;
 	}

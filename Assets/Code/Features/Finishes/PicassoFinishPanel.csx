@@ -1,16 +1,19 @@
 /// <summary>
-/// The finish editor: one panel the Weapons window (a finish's view) and the Scenes inspector (a prop's finish) hold.
-/// From the top: a live material ball (the finish on a turning sphere), the presets as chips, then sections in order
-/// of what most players change: Surface (material, colour, metalness, roughness, glow), Effects (iridescence and its
-/// film colour, holographic), Layer (which, its colour, amount, size, how it is laid on) and Motion (folded: how it
-/// moves, how fast, which way). Every change shows at once: the ball is changed in place, and the owner is told
-/// (<c>changed</c>, at most every <see cref="TellSeconds"/> while a slider is dragged, and once more when it settles)
-/// so the weapon or prop shows it live. The panel edits its own copy of the finish.
+/// The finish editor: one compact panel the Weapons window (a finish's view) and the Scenes inspector (a prop's finish,
+/// through <see cref="OpenPopover"/>) hold. From the top: a small material ball (the finish on a turning sphere) beside
+/// the presets as colour dots (the name and a line on each in its tooltip; the picked one ringed), then sections in order
+/// of what most players change: Surface (material, colour, metalness, roughness, glow; open), then Effects
+/// (iridescence, film colour, holographic), Layer (which, its colour, amount, repeats, how it is laid on) and Motion,
+/// each folded until it holds something. Rows are one line: help is in each name's tooltip. Every change shows at once:
+/// the ball is changed in place, and the owner is told (<c>changed</c>, at most every <see cref="TellSeconds"/> while a
+/// slider is dragged, and once more when it settles) so the weapon or prop shows it live. The panel edits its own copy.
 /// </summary>
 public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/Finishes/PicassoFinishPanel.scss";
 	const string BallModel = "models/dev/sphere.vmdl";
+	/// <summary>The popover's body at most this tall (screen pixels at 1080p); it scrolls beyond.</summary>
+	public const float PopoverMaxHeight = 560f;
 	/// <summary>How often a drag tells the owner, at most (each tell may make a material for a prop's new code).</summary>
 	public const float TellSeconds = 0.2f;
 
@@ -42,14 +45,16 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		_finish.Extras.Clamp();
 		_changed = changed;
 
-		var stage = AddChild<Sandbox.UI.Panel>( "pf-ball" );
+		// The ball and the presets side by side (88px tall): presets first, sliders second, without a screenful of names
+		var top = AddChild<Sandbox.UI.Panel>( "pf-top" );
+		var stage = top.AddChild<Sandbox.UI.Panel>( "pf-ball" );
 		_ball = stage.AddChild( new PicassoTurntable( BallModel ) );
 		_ballMaterial = PicassoFinishMaterial.Make( _finish );
 		if ( _ballMaterial is not null ) _ball.Renderer.MaterialOverride = _ballMaterial;
 		_ball.Redraw();
-
-		var presets = AddChild( new PicassoPropertySection( "Presets", true ) );
-		_chips = presets.Content.AddChild<Sandbox.UI.Panel>( "pf-chips" );
+		var presets = top.AddChild<Sandbox.UI.Panel>( "pf-presets" );
+		presets.AddChild( new Sandbox.UI.Label( "Presets" ) ).AddClass( "pf-caption" );
+		_chips = presets.AddChild<Sandbox.UI.Panel>( "pf-chips" );
 		foreach ( var name in PicassoFinishPresets.Names() ) Chip( name );
 
 		_sections = AddChild<Sandbox.UI.Panel>( "pf-sections" );
@@ -74,6 +79,26 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		return new PicassoFinishPanel( finish, written );
 	}
 
+	/// <summary>
+	/// Opens the editor in a popover with its corner at <paramref name="screenPoint"/> (screen pixels) beside
+	/// <paramref name="anyPanel"/>'s menu: a title bar ("Finish", the close icon at its right end; Escape and a press
+	/// outside close it too), then the panel in a body that scrolls past <see cref="PopoverMaxHeight"/>. Tied to a point,
+	/// not a control, so the host rebuilding under a change keeps it open. <paramref name="changed"/> gets the new code.
+	/// </summary>
+	public static PicassoPopover OpenPopover( Sandbox.UI.Panel anyPanel, Vector2 screenPoint, string code, System.Action<string> changed )
+	{
+		var popover = PicassoPopover.At( anyPanel, screenPoint );
+		popover.AddClass( "picasso-finish-popover" );
+		popover.StyleSheet.Load( StyleSheetPath );
+		var head = popover.AddChild<Sandbox.UI.Panel>( "pf-head" );
+		head.AddChild( new Sandbox.UI.Label( "Finish" ) ).AddClass( "pf-title" );
+		System.Action close = () => { popover.Close(); };
+		head.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "pf-close" );
+		var body = popover.AddChild<Sandbox.UI.Panel>( "pf-body picasso-scroll" );
+		body.AddChild( ForCode( code, changed ) );
+		return popover;
+	}
+
 	// ---- Presets
 
 	void Chip( string name )
@@ -81,9 +106,8 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		var chip = _chips.AddChild<Sandbox.UI.Panel>( "pf-chip" );
 		var dot = chip.AddChild<Sandbox.UI.Panel>( "pf-dot" );
 		dot.Style.Set( "background-color", PicassoFinishPresets.Swatch( name ) );
-		var label = chip.AddChild( new Sandbox.UI.Label( name ) );
-		label.AddClass( "pf-chip-name" );
-		chip.Tooltip = PicassoFinishPresets.Summary( name );
+		chip.Tooltip = name + "\n" + PicassoFinishPresets.Summary( name );
+		chip.TooltipClass = "picasso-tooltip";
 		_chipPanels.Add( chip );
 		_chipNames.Add( name );
 		System.Action<Sandbox.UI.PanelEvent> pick = e => { UsePreset( name ); };
@@ -158,7 +182,7 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 			return;
 		}
 
-		var effects = Section( "Effects", true );
+		var effects = Section( "Effects", extras.Iridescence > 0f || extras.Holographic > 0f );
 		System.Action<float> setIrid = v => { extras.Iridescence = v; Changed( false ); };
 		Slider( effects, "Iridescence", "Colours that shift as it turns, like oil on water", 0f, 1f, 0f, extras.Iridescence, setIrid );
 		System.Action<float> setFilm = v => { extras.Film = v; Changed( false ); };
@@ -166,7 +190,7 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		System.Action<float> setHolo = v => { extras.Holographic = v; Changed( false ); };
 		Slider( effects, "Holographic", "A rainbow foil that flashes and sparkles", 0f, 1f, 0f, extras.Holographic, setHolo );
 
-		var layer = Section( "Layer", true );
+		var layer = Section( "Layer", extras.Layer > PicassoFinishLayers.None );
 		var pick = new PicassoDropdown();
 		pick.Add( "0", "None" );
 		for ( int i = 1; i < PicassoFinishLayers.Count; i++ ) pick.Add( i.ToString(), PicassoFinishLayers.Name( i ) );
@@ -247,6 +271,7 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		}
 	}
 
+	// Sections open when they hold something; a player's own open or fold is remembered by title (PicassoUiMemory)
 	PicassoPropertySection Section( string title, bool open )
 	{
 		return _sections.AddChild( new PicassoPropertySection( title, open ) );
@@ -255,7 +280,7 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 	PicassoPropertyRow Row( PicassoPropertySection section, string title, string kind, string hint )
 	{
 		var row = section.Add( new PicassoPropertyRow( title, kind ) );
-		if ( hint != "" ) row.SetHint( hint );
+		row.SetTip( hint );
 		return row;
 	}
 

@@ -38,6 +38,8 @@ public sealed class PicassoModelsStillBody
 		_since = RealTime.Now;
 		_choice = Picked( choice );
 		if ( stand is null || !stand.IsValid() ) return;
+		// Nothing of an earlier picture stays on the stand-in (one stand-in draws every picture)
+		TakeOffAll( stand );
 		stand.UseAnimGraph = true;
 		stand.CreateBoneObjects = true;
 		var models = _scene.GetSystem<PicassoModelsSystem>();
@@ -51,15 +53,20 @@ public sealed class PicassoModelsStillBody
 		models.ShowRemote( _id, null, stand, Json.Serialize( section ) );
 	}
 
-	/// <summary>Whether the picked model is on the stand-in (or won't be: it can't show here, or it took too long).</summary>
+	/// <summary>
+	/// Whether the picked model is on the stand-in and its switch glitch is over (its copies of the citizen and the
+	/// model would draw over each other in the picture), or won't be: it can't show here, or it took too long.
+	/// </summary>
 	public bool On( SkinnedModelRenderer stand )
 	{
 		if ( _choice is null ) return true;
+		if ( RealTime.Now - _since >= ModelWait ) return true;
 		var models = _scene.GetSystem<PicassoModelsSystem>();
-		if ( models is null || models.RemoteFallback( _id ) ) return true;
+		if ( models is null ) return true;
+		if ( models.RemoteSwitching( _id ) ) return false;
+		if ( models.RemoteFallback( _id ) ) return true;
 		var body = PicassoModelsBody.On( stand );
-		if ( body is not null && body.Key == _choice.Key ) return true;
-		return RealTime.Now - _since >= ModelWait;
+		return body is not null && body.Key == _choice.Key;
 	}
 
 	/// <summary>The body the picture shows: the picked model on the stand-in, else the stand-in itself.</summary>
@@ -72,7 +79,19 @@ public sealed class PicassoModelsStillBody
 		if ( models is not null && _choice is not null ) models.ForgetRemote( _id );
 		_choice = null;
 		if ( stand is null || !stand.IsValid() ) return;
+		TakeOffAll( stand );
 		stand.UseAnimGraph = false;
 		stand.CreateBoneObjects = false;
+	}
+
+	// Every model body on the stand-in off (Models takes off only the one it knows)
+	static void TakeOffAll( SkinnedModelRenderer stand )
+	{
+		for ( int i = 0; i < 4; i++ )
+		{
+			var body = PicassoModelsBody.On( stand );
+			if ( body is null ) return;
+			body.TakeOff();
+		}
 	}
 }

@@ -1,8 +1,8 @@
 /// <summary>
 /// A body group's looks (or the model's skins) as tiles in a part's panel, your avatar's first: resting on a tile shows
 /// it on your character at once (the camera is on the part), leaving puts back what you had, a click keeps it (saved
-/// once it settles). The picked tile is full white with a line under it, the rest dimmer. Looks that hide their part
-/// are never offered (see <see cref="PicassoBodyChoices"/>).
+/// once it settles). The picked tile is full white with a line under it, the rest dimmer. A group that can hide its part
+/// ends with None (see <see cref="PicassoBodyChoices"/>).
 /// </summary>
 public sealed class PicassoChoiceTiles : Sandbox.UI.Panel
 {

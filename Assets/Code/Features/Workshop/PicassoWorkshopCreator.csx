@@ -143,7 +143,7 @@ public sealed class PicassoWorkshopCreator
 	static void Figure( Sandbox.UI.Panel row, string label, int value )
 	{
 		var figure = row.AddChild<Sandbox.UI.Panel>( "creator-figure" );
-		var number = figure.AddChild( new PicassoLiveNumber() );
+		var number = figure.AddChild( new PicassoLiveNumber( 0f ) );
 		number.AddClass( "figure-value" );
 		number.GlideTo( value );
 		PicassoText.Clip( figure.AddChild( new Sandbox.UI.Label( label ) ) ).AddClass( "figure-label" );

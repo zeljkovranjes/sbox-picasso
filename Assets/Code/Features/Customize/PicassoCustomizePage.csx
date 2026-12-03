@@ -152,12 +152,13 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 			return;
 		}
 
-		var height = body.Model.Bounds.Size.z * body.WorldScale.z * growth;
+		// The character as posed (its proportions, cosmetics and what it holds), centred and its height in the view
+		var box = PicassoCharacterBounds.Of( body );
 		var half = camera.FieldOfView * 0.5f * MathF.PI / 180f;
 		if ( camera.FovAxis == CameraComponent.Axis.Horizontal && Screen.Width > 0f ) half = MathF.Atan( MathF.Tan( half ) * Screen.Height / Screen.Width );
 		var shot = new PicassoCalloutFocus();
-		shot.Target = body.WorldPosition + Vector3.Up * (height * 0.5f);
-		shot.Distance = height * FrameMargin / (2f * MathF.Tan( half ));
+		shot.Target = box.Center;
+		shot.Distance = box.Size.z * FrameMargin / (2f * MathF.Tan( half ));
 		shot.Yaw = float.NaN;
 		shot.Pitch = float.NaN;
 		_framed = true;

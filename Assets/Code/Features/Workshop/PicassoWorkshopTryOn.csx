@@ -57,6 +57,9 @@ public sealed class PicassoWorkshopTryOn
 		{
 			var source = _contents.Source( item );
 			if ( source == "" ) return "“" + share.Name + "” has no script to show.";
+			// A script with a mistake shows nothing: say so instead of an empty preview
+			var program = _effects.Compile( source );
+			if ( program is null || !program.IsGood ) return "“" + share.Name + "” has a mistake in its script and can't be shown.";
 			// With the knobs it was published with
 			_effects.ShowPreviewWith( source, _contents.Params( item ) );
 			_effect = true;

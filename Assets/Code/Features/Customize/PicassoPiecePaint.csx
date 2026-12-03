@@ -99,6 +99,19 @@ public sealed class PicassoPiecePaint
 		_lookedForClothing = false;
 	}
 
+	/// <summary>
+	/// Whether <paramref name="look"/> takes this piece off the character (its body group on None, the choice that
+	/// shows nothing): there is nothing to paint, and the copy mustn't draw the piece again.
+	/// </summary>
+	public bool TakenOff( PicassoLook look ) => _group != "" && _hidden >= 0 && look.BodyGroup( _group ) == _hidden;
+
+	/// <summary>Lets the piece go without giving the body its old choice back (the look has it on None now).</summary>
+	public void Off()
+	{
+		_shown = -1;
+		Release();
+	}
+
 	/// <summary>Sets its colour when the paint's colour changed.</summary>
 	public void Colour( PicassoPaint paint, PicassoFinishes finishes, PicassoFaceColours colours ) => _material.Colour( paint, finishes, colours );
 

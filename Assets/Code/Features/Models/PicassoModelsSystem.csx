@@ -931,6 +931,17 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		return 0;
 	}
 
+	/// <summary>
+	/// Whether another player's switch glitch is still on (waiting for their model, or the old body changing into the new
+	/// one): its copies of both bodies draw over them meanwhile, so a still picture waits it out.
+	/// </summary>
+	public bool RemoteSwitching( string id )
+	{
+		for ( int i = 0; i < _remotes.Count; i++ )
+			if ( _remotes[i].Id == id ) return _remotes[i].Transition.Waiting || _remotes[i].Transition.Playing;
+		return false;
+	}
+
 	/// <summary>Whether another player shows as their citizen in place of a model that can't be shown here (checks).</summary>
 	public bool RemoteFallback( string id )
 	{

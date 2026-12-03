@@ -153,6 +153,7 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 			_versionShown = -1;
 		}
 		if ( refused || withItem != _withItem || trying != _trying || _workshop.Version != _versionShown || _page.MyModel() != _modelShown ) Build();
+		DressLive();
 	}
 
 	void ShowOnMe( bool on )
@@ -215,8 +216,25 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		// The big picture
 		var thumb = PicassoWorkshopCard.AddThumb( _left, share, mine );
 		thumb.AddClass( "large" );
-		PicassoWorkshopCard.AddTurntable( thumb, _page.Stills.Makes( share ) ? null : BigTurntable( share ) );
-		PicassoWorkshopCard.AddStill( thumb, _page.Stills, share );
+		// Skins, cosmetic skins and finishes: the item turning in 3D wearing the look, before you wear it or hold its
+		// weapon; other kinds their picture (the still), or their item turning
+		var lookSource = LookSourceOf( share, item );
+		if ( lookSource != "" )
+		{
+			var model = share.Kind == PicassoShareRules.FinishKind ? _workshop.Apply.FinishModel() : _workshop.Apply.PreviewModel( share );
+			var live = BigTurntable( share, model );
+			PicassoWorkshopCard.AddTurntable( thumb, live );
+			if ( live is not null && lookSource != _liveSource )
+			{
+				_liveSource = lookSource;
+				_liveDressed = false;
+			}
+		}
+		else
+		{
+			PicassoWorkshopCard.AddTurntable( thumb, _page.Stills.Makes( share ) ? null : BigTurntable( share, _workshop.Apply.PreviewModel( share ) ) );
+			PicassoWorkshopCard.AddStill( thumb, _page.Stills, share );
+		}
 		if ( share.Kind == PicassoShareRules.PoseKind ) PicassoWorkshopCard.SetPosePicture( thumb, item, share.Id );
 		// Nothing to show in it (no model this game knows, no pose picture): a short strip, not a big empty box
 		thumb.SetClass( "no-picture", !thumb.HasClass( "has-turntable" ) && !thumb.HasClass( "has-still" ) && !thumb.Children.Any( c => c.HasClass( "card-pose" ) ) );
@@ -348,9 +366,8 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 
 	// The same share keeps its preview, and a new model for it (yours changed, or a style switch) glitches in; another
 	// share gets a new one (null when it has no model this game knows)
-	PicassoTurntable BigTurntable( PicassoShare share )
+	PicassoTurntable BigTurntable( PicassoShare share, string model )
 	{
-		var model = _workshop.Apply.PreviewModel( share );
 		var key = share.Id + "|" + model;
 		if ( key == _turntableFor && (_turntable is null || _turntable.IsValid()) ) return _turntable;
 		if ( model != "" && _turntable is not null && _turntable.IsValid() && _turntableFor.StartsWith( share.Id + "|", StringComparison.Ordinal ) )
@@ -360,6 +377,9 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 			{
 				_turntable.ShowModel( model );
 				_turntableFor = key;
+				// Another item (you picked up another weapon): its look goes on again
+				_liveDresser?.Clear();
+				_liveDressed = false;
 				return _turntable;
 			}
 		}
@@ -373,8 +393,40 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		return null;
 	}
 
+	// The live preview's look: the share's skin code (a finish as a skin wearing it whole), worked out once per share
+	string LookSourceOf( PicassoShare share, string item )
+	{
+		if ( string.IsNullOrEmpty( item ) ) return "";
+		if ( share.Kind != PicassoShareRules.FinishKind && !_rules.IsSkin( share.Kind ) ) return "";
+		if ( _lookFor != share.Id )
+		{
+			_lookFor = share.Id;
+			_lookSource = _workshop.Apply.LookSource( share.Kind, item );
+		}
+		return _lookSource;
+	}
+
+	// The live preview: its look's code, whether it's fully on, and the dresser putting it on the turntable's item
+	string _lookFor = "";
+	string _lookSource = "";
+	string _liveSource = "";
+	bool _liveDressed;
+	PicassoItemSkinDresser _liveDresser;
+
+	// Puts the look on the turning item, a frame at a time until its parts and patterns are all on
+	void DressLive()
+	{
+		if ( _liveSource == "" || _liveDressed || _turntable is null || !_turntable.IsValid() || _turntable.Parent is null ) return;
+		if ( _liveDresser is null ) _liveDresser = _workshop.Apply.NewDresser();
+		_liveDressed = _workshop.Apply.Dress( _liveDresser, _turntable.Renderer, _liveSource );
+		_turntable.Redraw();
+	}
+
 	void DropTurntable()
 	{
+		_liveDresser?.Clear();
+		_liveSource = "";
+		_liveDressed = false;
 		if ( _turntable is not null && _turntable.IsValid() ) _turntable.Delete( true );
 		_turntable = null;
 		_turntableFor = "";

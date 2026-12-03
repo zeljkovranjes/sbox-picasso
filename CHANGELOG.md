@@ -145,6 +145,10 @@ Weapons - A sticker's tint: Sticker( … ).Tint( Color.Parse( "#ffcc00" ) ) in s
 Weapons - Stickers on a weapon skin are placed in the Weapons window: add one by name and it lands on the side of the weapon facing you, then the 3D gizmo slides it over the surface, turns and sizes it, with tint, size and turn rows, Delete and Undo. They are saved in the skin's code, so shared and Workshop skins carry them, the same in first and third person
 Workshop effect pictures - shared effects show a real picture of the effect playing on your character instead of the kind's art
 Workshop sparklines - your items' tiles show their last 30 days of uses as a small gold chart
+Body groups - a body group that can be left off the character (a hat, a chest piece and the like) now has a None choice
+Effect sounds - Each effect layer has a Sound choice: pick one to play it when the layer shows (with Plays set to a moment, each time it happens)
+Effects free placement - Click anywhere on your character's body in the Effects workspace to put the picked layer or the whole effect exactly there, then fine-tune it with the move gizmo
+Workshop previews - a skin, cosmetic skin or finish opens with its item turning in 3D wearing the look, before you wear it or hold its weapon
 ### Changed
 Animations - Caps: at most 30 seconds, 30 keys a second per bone, the 22 body bones and 48,000 characters; longer mocap is thinned to fit or you are told how many seconds to cut it to, and every mistake says its line and what to change
 Code window pastes - a paste (or an imported text) that would make the code longer than it may be is refused before it reaches the code, and the status bar says "Too long to paste: the most is N characters"; in the animation code window the pasted text goes to Import mocap instead
@@ -202,6 +206,15 @@ Switches - every on/off dot is now a switch
 Weapons - The part prop gizmo and the sticker gizmo are one gizmo with the same keys (G, R, S, X, Y, Z, typed numbers, Ctrl snap, Shift fine, Ctrl+Z)
 Workshop favourites - hearts now count for the item's creator
 World hints only with tools - the hints and chips over players and props show only while you hold the physgun or toolgun, never a gun; where there are no tools, holding Alt shows them
+Character size - the whole-body size is now called Character size in Customize's Body dock
+Dropdowns - redesigned: the value over a thin line with a small chevron that turns over when open; the list is a frosted card that fades in under it, its rows lined up with the value, the picked one marked with a thin line on its left, hints and shortcuts at the right, groups under small capitals, and it is only as wide as it needs to be
+Effects save themselves - Changes in the Effects workspace are kept a moment after you make them, so placements and settings stay and other players see them on what you wear. Effects with a mistake wait until it is fixed
+Menu camera - the start view and the view beside windows frame your character as it really stands, taller or shorter after Customize and with what it wears
+Scenes - A cleaner Scenes workspace: Add as three tools over a compact object list (search once it is long, the count and your limits in its footer), the inspector's header holds Back to original and Close, and the keys show as chips at the stage's bottom left only while something is picked (round 11)
+Scenes - Add a prop opens a window with real previews of the game's and your mounted games' props, and sbox.game's pictures (round 11)
+Scenes - Characters and ragdolls from any player model you can wear (the Models window: its previews, recents, favourites, mounted games and sbox.game) (round 11)
+Scenes - The finish editor opens compact, with a close icon (round 11)
+Scenes - Tint changes show to everyone while you drag the colour, and the drag is one undo step (round 11)
 ### Fixed
 Code window hang - pasting a very long text (368,000 characters) into a code window no longer freezes the game for minutes
 Code window closing - closing a page while its code window was open no longer logs "Cannot access a member on null"
@@ -241,6 +254,20 @@ Menu settings labels - long setting names such as Teal and orange and High-quali
 Appearance code kept body proportions - saving your look as code no longer drops your body's proportions
 Held items - an item hidden after reports leaves the Workshop and other players' looks until staff review it; its creator sees "Hidden until reviewed"
 Paint "Instruction limit exceeded" - the Fill tool, putting back or re-applying a paint document with fills, undoing a fill and fast long brush strokes no longer stop the paint with "Instruction limit exceeded": fills, redrawing and reading your clothes are spread over a few frames, and a stroke started while your paint is still being drawn again says "Your paint is being drawn again: paint in a moment"
+Creator stats - the page opens again (it stopped with an error before showing anything)
+Dropdown lists - a dropdown's list now always opens straight under it, lined up with its left edge, in every window, full-screen section and popup; before, it could open off to the right
+Effect previews - an effect whose script has a mistake says so instead of showing nothing
+Finish editor - smaller and tidier: the presets sit as colour dots beside a small material ball, help moved into tooltips, and Effects, Layer and Motion stay folded until you use them
+Floor grid - the studio's floor grid shows again when Floor grid is on, also when the game lowers the studio's detail to keep up, and its lines are easier to see in both themes
+Photo mode - Frame your character (and opening photo mode) now fits your whole character in view whatever its size: a body made taller or shorter, scaled, posed, or wearing big cosmetics or a weapon
+Poses - The prop picker now shows real previews of game and mounted props, fills its width with cards, keeps the mounted games in their own row, lists props from a game that wasn't mounted yet, and loads sbox.game models again
+Prop finishes - the finish editor opens in its own small window with a title and a close button (Escape or a click outside close it too)
+Resized characters - a shorter or taller character stands on the floor instead of floating, and a held weapon stays in its hand on any player model
+Scenes - "Wear your effects" and "Add what you wear" from the object inspector (round 11)
+Scenes - Mounted games' props list when a game is picked, and their tab no longer covers the props (round 11)
+Scenes - Opening a scene no longer turns parts of the map black (the editor's light no longer takes over the map's reflections) (round 11)
+Scenes - sbox.game props show in the prop picker (round 11)
+Workshop pictures - after you change your character, pictures no longer show two bodies over each other; they're made again with your new character
 
 ## 2026-11-29
 ### Added

@@ -21,7 +21,9 @@ public sealed class PicassoWorkshopStills
 	// "3": bodies stand idle on the citizen with your picked model put on as players see it (earlier pictures stood in
 	// the bind pose: a picked model loaded straight has no anim graph)
 	// "4": effects drawn with all their afterimages (made again after the effects' still fix)
-	const string BodyFolder = "picasso/workshop-bodies4";
+	// "5": kept by the body drawn too, and taken only once a picked model's switch glitch is over (pictures before
+	// could hold the old and the new body over each other)
+	const string BodyFolder = "picasso/workshop-bodies5";
 	// Your picked player model's id with the models feature while a body picture wears it
 	const string BodyModelId = "picasso-workshop-still-model";
 	const int Size = 256;
@@ -90,8 +92,8 @@ public sealed class PicassoWorkshopStills
 		_body.Stop( stand );
 	}
 
-	// The owner's hooks for the share being made (its dress data is "id\nkind\npicked\nitem", picked the key of your
-	// picked model when the picture wears it), with Making set
+	// The owner's hooks for the share being made (its dress data is "id\nkind\npicked\nitem", picked your picked
+	// model's choice as JSON when the picture wears it: the one its key names, not whatever you wear by then), with Making set
 	PicassoWorkshopStillHooks Hooked( string source )
 	{
 		var first = source.IndexOf( '\n' );
@@ -105,7 +107,7 @@ public sealed class PicassoWorkshopStills
 			_ask.Id = source.Substring( 0, first );
 			_ask.Kind = hooks.Kind;
 			_ask.Item = source.Substring( third + 1 );
-			_picked = third > second + 1;
+			_picked = third > second + 1 ? Choice( source.Substring( second + 1, third - second - 1 ) ) : null;
 			_ask.MyModel = Mine();
 			hooks.Tag = BodyTag;
 			hooks.Making = _ask;
@@ -132,8 +134,20 @@ public sealed class PicassoWorkshopStills
 	// The ask a hook's Model reads while tiles are filled (not the one a picture being made is dressed from)
 	PicassoWorkshopStillAsk _query = new PicassoWorkshopStillAsk();
 	int _settled;
-	// Whether the body being made wears your picked model
-	bool _picked;
+	// The picked model the body being made wears (null: none)
+	PicassoModelChoice _picked;
+
+	static PicassoModelChoice Choice( string json )
+	{
+		try
+		{
+			return PicassoModelsStillBody.Picked( Json.Deserialize<PicassoModelChoice>( json ) );
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
 	// When the body being made started standing idle (-1: not yet)
 	float _idleSince = -1f;
 
@@ -249,10 +263,10 @@ public sealed class PicassoWorkshopStills
 		// has no anim graph: it would stand in its bind pose)
 		var worn = hooked && model == Mine() ? Worn() : null;
 		if ( worn is not null ) model = PicassoModelsStillBody.Citizen;
-		var picked = worn is null ? "" : PicassoFingerprint.Of( worn.Key );
+		var picked = worn is null ? "" : Json.Serialize( worn ).Replace( "\n", "" );
 		var source = hooked ? share.Id + "\n" + share.Kind + "\n" + picked + "\n" + item : share.Kind == PicassoShareRules.WeaponEffectKind ? "" : _contents.Source( item );
 		// Skins: also by the finishes their look names as they are here (Weapons' key), so an edited finish makes a new one
-		var key = !hooked && source != "" && _weapons is not null ? share.Id + "-" + _weapons.StillKey( model, source ) : KeyOf( share ) + (picked == "" ? "" : "-" + picked);
+		var key = !hooked && source != "" && _weapons is not null ? share.Id + "-" + _weapons.StillKey( model, source ) : KeyOf( share ) + "-" + PicassoFingerprint.Of( model + "|" + (worn is null ? "" : worn.Key) );
 		var cache = hooked ? _bodies : _items;
 		var still = cache.Still( key, model, source );
 		if ( still is null && !cache.Failed( key ) ) return;
@@ -340,7 +354,7 @@ public sealed class PicassoWorkshopStills
 			if ( stand is null || !stand.IsValid() ) return true;
 			if ( _idleSince < 0f )
 			{
-				_body.Start( stand, _picked ? Worn() : null );
+				_body.Start( stand, _picked );
 				_idleSince = RealTime.Now;
 			}
 			if ( !_body.On( stand ) ) return false;

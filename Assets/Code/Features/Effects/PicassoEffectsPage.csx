@@ -26,6 +26,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 	const float StepSeconds = 1f;
 	const int MostUndo = 100;
 	const float RenameAfter = 0.5f;
+	// Seconds after the last change before a draft that plays is saved (a gizmo drag or a slider is saved once it rests)
+	const float SaveAfter = 1f;
 
 	PicassoEffectsSystem _effects;
 	PicassoServerRulesSystem _server;
@@ -43,7 +45,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 	PicassoIconButton _referenceButton;
 	PicassoButton _previewButton;
 	PicassoButton _publishButton;
-	PicassoButton _saveButton;
+	// Saved, or why not (a mistake), before Preview; changes are saved by themselves
+	Sandbox.UI.Label _savedWord;
 	Sandbox.UI.Panel _presetPane;
 	Sandbox.UI.Label _presetName;
 	Sandbox.UI.Label _presetCategory;
@@ -68,6 +71,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 	string _stepKey = "";
 	float _stepAt = -1f;
 	bool _previewDue;
+	// A change not saved yet (saved SaveAfter seconds after it, once it plays)
+	bool _saveDue;
 	float _changedAt;
 	string _error = "";
 	string _lastGood = "";
@@ -160,6 +165,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_anchors.Moved = moved;
 		System.Action<bool> done = kept => _stepKey = "";
 		_anchors.Done = done;
+		System.Action<PicassoEffectsPlace> placed = PlaceAt;
+		_anchors.PlacedAt = placed;
 
 		// The effect you had open last, else the first you wear, else your first; none: the presets
 		var last = PicassoUiMemory.Get( "effects/open", "" );
@@ -249,16 +256,15 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		System.Action look = OpenAppearanceCode;
 		BarTools.AddChild( new PicassoIconButton( "code", "Your look as code: everything you wear, effects included", "", look ) );
 		PicassoText.Separator( BarTools );
+		_savedWord = BarTools.AddChild( new Sandbox.UI.Label( "" ) );
+		_savedWord.AddClass( "fx-saved" );
+		_savedWord.TooltipClass = "picasso-tooltip";
 		System.Action preview = TogglePreview;
 		_previewButton = BarTools.AddChild( new PicassoButton( "Preview", "secondary", preview ) );
 		_previewButton.Tooltip = "Try it as you play: first or third person, firing each moment";
 		_previewButton.TooltipClass = "picasso-tooltip";
 		System.Action publish = PublishEffect;
-		_publishButton = BarTools.AddChild( new PicassoButton( "Publish", "secondary", publish ) );
-		System.Action save = Save;
-		_saveButton = BarTools.AddChild( new PicassoButton( "Save effect", "primary", save ) );
-		_saveButton.Tooltip = "Keep it (Ctrl+S)";
-		_saveButton.TooltipClass = "picasso-tooltip";
+		_publishButton = BarTools.AddChild( new PicassoButton( "Publish", "primary", publish ) );
 	}
 
 	void BuildPresetPane()
@@ -325,6 +331,7 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_recipe = PicassoEffectRecipe.Read( text );
 		_changedAt = RealTime.Now;
 		_previewDue = true;
+		_saveDue = true;
 		// The name follows a plain Effect.Name line (undo, typing it in the code)
 		var named = _recipe.Field( PicassoEffectRecipe.EffectOwner, "Name" );
 		var words = named is null || !named.Plain ? null : PicassoEffectRecipe.TextOf( named.Code );
@@ -400,6 +407,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_shelf.OpenId = id;
 		PicassoUiMemory.Set( "effects/open", id );
 		Apply( _oldDraft ? draft : source );
+		// Opening saves nothing: a draft kept from last time waits for a change (or Discard changes)
+		_saveDue = false;
 		ShowPanes();
 	}
 
@@ -423,12 +432,17 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		ShowPanes();
 	}
 
-	// What isn't saved of the open effect stays as its draft for next time (and nothing when all is saved)
+	// Leaving the effect (another opens, or the workspace closes): what it ended as is kept as a version, and what
+	// isn't saved (a draft with a mistake) stays as its draft for next time
 	void KeepDraft()
 	{
 		if ( _id == "" ) return;
 		if ( Dirty ) _history.SetDraft( _id, _nameText, _draft );
-		else _history.ClearDraft( _id );
+		else
+		{
+			_history.ClearDraft( _id );
+			_history.Keep( _id, _savedName, _saved, Now() );
+		}
 		WriteHistory();
 	}
 
@@ -446,28 +460,40 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		ShowButtons();
 	}
 
-	/// <summary>Keeps the draft in your library (and as a version): what you wear and what others see change with it.</summary>
+	/// <summary>Ctrl+S: saves now and keeps a version, with a word saying so (changes are saved by themselves too).</summary>
 	public void Save()
 	{
+		if ( !SaveNow() ) return;
+		_history.Keep( _id, _savedName, _draft, Now() );
+		WriteHistory();
+		PicassoMotion.Sweep( RightDock );
+		PicassoUiSound.Confirm();
+		var mistake = _error == "" ? "" : ". It has a mistake, so it doesn't play yet";
+		PicassoToasts.Show( this, "Saved " + _savedName + mistake, _error == "" ? "ok" : "info", "", null );
+	}
+
+	// Keeps the draft in your library: what you wear and what others see change with it (as the Dresser and Paint
+	// keep every change, so a placement made with the gizmo stays). False when no effect is open
+	bool SaveNow()
+	{
 		var index = _effects.Library.IndexOf( _id );
-		if ( index < 0 ) return;
+		if ( index < 0 ) return false;
 		TickRename( true );
 		var name = PicassoEffectLibrary.CleanName( _nameText );
 		_effects.SetSource( index, _draft );
 		if ( name != "" && name != _effects.EffectName( index ) ) _effects.Rename( index, name );
 		_saved = _draft;
 		_savedName = _effects.EffectName( index );
-		_history.Keep( _id, _savedName, _draft, Now() );
-		_history.ClearDraft( _id );
-		WriteHistory();
+		if ( _oldDraft || _history.DraftOf( _id ) != "" )
+		{
+			_history.ClearDraft( _id );
+			WriteHistory();
+		}
 		_oldDraft = false;
 		_inspector.Use( _id, _recipe, _error, false );
 		if ( _inspector.Editor.IsOpen ) _inspector.Editor.MarkSaved();
 		ShowButtons();
-		PicassoMotion.Sweep( RightDock );
-		PicassoUiSound.Confirm();
-		var mistake = _error == "" ? "" : ". It has a mistake, so it doesn't play yet";
-		PicassoToasts.Show( this, "Saved " + _savedName + mistake, _error == "" ? "ok" : "info", "", null );
+		return true;
 	}
 
 	/// <summary>Publish (the bar's button): saves, then opens the Workshop's publish form on it.</summary>
@@ -823,6 +849,25 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_inspector.WriteJoint( _inspector.Selected, names[joint] );
 	}
 
+	// A click on your character away from the rings: the picked layer (or the whole effect) goes exactly there
+	void PlaceAt( PicassoEffectsPlace place )
+	{
+		var names = PicassoEffectControls.Joints();
+		if ( place.Joint < 0 || place.Joint >= names.Count ) return;
+		if ( _inspector.PickedKind() == "Ghost" )
+		{
+			Say( "An afterimage copies your whole body: it has no place of its own", "info" );
+			return;
+		}
+		if ( !_inspector.CanSet( "Joint" ) || !_inspector.CanSet( "Offset" ) )
+		{
+			Say( "Its place is set in the code: change it in Code", "info" );
+			return;
+		}
+		_stepKey = "";
+		_inspector.WritePlace( _inspector.Selected, names[place.Joint], place.Offset );
+	}
+
 	// The picked layer's place for the rings and the gizmo, read again only when the draft or the pick changes
 	void FeedAnchors()
 	{
@@ -859,6 +904,12 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 
 		TickRename( false );
 		if ( _previewDue && _pickedPreset == "" && RealTime.Now - _changedAt > PreviewAfter ) ShowDraft();
+		// A draft that plays is saved once it rests (worn, it reaches other players then); one with a mistake waits
+		if ( _saveDue && !_previewDue && _error == "" && _lastGood == _draft && !_anchors.Busy && RealTime.Now - _changedAt > SaveAfter )
+		{
+			_saveDue = false;
+			if ( Dirty ) SaveNow();
+		}
 
 		if ( _previewing )
 		{
@@ -894,6 +945,7 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		}
 		if ( error == _error ) return;
 		_error = error;
+		ShowButtons();
 		_inspector.Use( _id, _recipe, _error, _oldDraft );
 	}
 
@@ -966,7 +1018,10 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_redoButton.SetEnabled( open && _redo.Count > 0, open ? "Nothing to redo" : why );
 		_versionsButton.SetEnabled( open, why );
 		_referenceButton.SetEnabled( open, why );
-		_saveButton.SetEnabled( open && dirty, open ? "Nothing changed since it was saved" : why );
+		_savedWord.SetClass( "hidden", !open );
+		_savedWord.Text = !dirty ? "Saved" : _error != "" ? "Not saved" : "Saving";
+		_savedWord.SetClass( "error", dirty && _error != "" );
+		_savedWord.Tooltip = !dirty ? "Every change is saved by itself; Versions has the earlier ones" : _error != "" ? "It has a mistake: fix it and it saves" : "";
 		_publishButton.SetEnabled( open, why );
 		_previewButton.SetEnabled( _previewing || _id != "" || _pickedPreset != "", "Open an effect or try a preset first" );
 	}

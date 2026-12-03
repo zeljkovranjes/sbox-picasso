@@ -29,6 +29,19 @@
 		}
 
 		// ---- The bar: the name over a line, then the tools
+		// Saved / Saving / Not saved: mono capitals in secondary text, red-text when a mistake stops it
+		.fx-saved
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+
+			&.error { color: $red-text; }
+		}
+
 		.fx-name-field
 		{
 			width: 200px;

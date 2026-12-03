@@ -8,7 +8,7 @@ public sealed class PicassoBodyDial
 	/// <summary>The saved name, lower case: "height", "head", "arm_length" …</summary>
 	public string Name { get; set; } = "";
 
-	/// <summary>What a player reads: "Height", "Head size" …</summary>
+	/// <summary>What a player reads: "Character size", "Head size" …</summary>
 	public string Label { get; set; } = "";
 
 	/// <summary>The callout part whose panel holds it ("Head", "Torso" …); "Body" for the whole body.</summary>

@@ -4,7 +4,9 @@
 /// - each bone keeps its animated turn; where it is is worked out again down the skeleton from its parent's new place,
 ///   its offset stretched by the parent's length and girth and grown by everything above it; its size is the growth
 ///   above it, stretched along its own line and fattened across it. The skeleton's roots grow from the body's feet;
-/// - the body is lifted (or lowered) by what the proportions do to its lowest bone at rest, so it stands on the floor;
+/// - the body is lifted (or lowered) by what the proportions do to its feet at rest (the lowest foot or toe bone; a
+///   skeleton's root and IK bones sit at the origin and never move, so measuring every bone left short legs floating),
+///   so it stands on the floor;
 /// - what is bone merged onto the body (clothing, cosmetics, paint copies) merges again from the posed bones, and the
 ///   body's bone objects (what a held weapon hangs from) move to the posed places.
 /// A frame the animation didn't run (its bones still as posed here) is left alone, so nothing grows twice. With no
@@ -154,9 +156,10 @@ public sealed class PicassoBodyMorpher
 		_active = count > 0 && _dials.Factors( rig.Segments, rig.Parents, look, _grow, _length, _girth );
 		if ( !_active ) return;
 
-		// At rest: grow, stretch and fatten the bind pose the same way, and see how far its lowest bone moved
+		// At rest: grow, stretch and fatten the bind pose the same way, and see how far its feet moved
 		var before = float.MaxValue;
 		var after = float.MaxValue;
+		var ground = Ground( rig );
 		for ( int k = 0; k < count; k++ )
 		{
 			var i = rig.Order[k];
@@ -172,10 +175,11 @@ public sealed class PicassoBodyMorpher
 				_grown[i] = _grown[parent] * _grow[i];
 				_to[i] = _to[parent] + Offset( parent, rig.BindRotations[parent], at - rig.BindPositions[parent] );
 			}
+			if ( (int)rig.Segments[i] < (int)ground ) continue;
 			before = MathF.Min( before, at.z );
 			after = MathF.Min( after, _to[i].z );
 		}
-		_lift = before - after;
+		_lift = before == float.MaxValue ? 0f : before - after;
 
 		// The top of the mesh: above the highest bone at rest, the skull reaches on by the bone's own growth
 		var highest = -1;
@@ -200,6 +204,21 @@ public sealed class PicassoBodyMorpher
 			var parent = rig.Parents[i];
 			if ( _posed[i] && parent >= 0 ) _read[parent] = true;
 		}
+	}
+
+	// The stretches the feet are measured on: feet and toes, else the lower legs, else every bone with a stretch past
+	// the root (a model named otherwise)
+	static PicassoBodySegment Ground( PicassoBodyRig rig )
+	{
+		var hasFeet = false;
+		var hasLegs = false;
+		for ( int i = 0; i < rig.Count; i++ )
+		{
+			var segment = rig.Segments[i];
+			if ( segment == PicassoBodySegment.Foot || segment == PicassoBodySegment.Toe ) hasFeet = true;
+			if ( segment == PicassoBodySegment.LowerLeg ) hasLegs = true;
+		}
+		return hasFeet ? PicassoBodySegment.Foot : hasLegs ? PicassoBodySegment.LowerLeg : PicassoBodySegment.Pelvis;
 	}
 
 	// A child's offset from <paramref name="parent"/> (in the world, the parent turned by <paramref name="turn"/>),

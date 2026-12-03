@@ -18,6 +18,16 @@ public sealed class PicassoEffectsAnchors
 	// A joint ring's radius for its distance from the camera (about 5 px at 1080p), and its line's share of it
 	const float RingForDistance = 0.006f;
 	const float RingWidth = 0.22f;
+	// A click this near a limb's line on screen puts the picked thing there (free placement on the body)
+	const float LimbPixels = 40f;
+	// The body's limbs as joint pairs (head to neck, neck to chest, chest to hips, the arms from the chest, the legs
+	// from the hips): a click lands on the nearest point of the nearest one
+	int[] _limbFrom = new int[] { 0, 3, 4, 4, 6, 4, 7, 5, 10, 5, 11 };
+	int[] _limbTo = new int[] { 3, 4, 5, 6, 8, 7, 9, 10, 12, 11, 13 };
+	// Where a click would put it now (on a limb near the mouse): valid, the point, the joint it hangs from
+	bool _spot;
+	Vector3 _spotAt;
+	int _spotJoint = -1;
 
 	PicassoEffectsSystem _effects;
 	Scene _scene;
@@ -72,6 +82,9 @@ public sealed class PicassoEffectsAnchors
 
 	/// <summary>A joint was clicked.</summary>
 	public System.Action<int> JointPicked { get; set; }
+
+	/// <summary>A click on the body away from the rings: the picked thing goes exactly there (its joint and offset).</summary>
+	public System.Action<PicassoEffectsPlace> PlacedAt { get; set; }
 
 	/// <summary>The offset moved (live, while dragging).</summary>
 	public System.Action<Vector3> Moved { get; set; }
@@ -131,6 +144,10 @@ public sealed class PicassoEffectsAnchors
 			}
 		}
 
+		// Away from the rings and the gizmo: the point on the nearest limb, where a click would put it
+		_spot = false;
+		if ( mouseInWorld && _operation is null && _handle == PicassoTransformGizmo.None && HoveredJoint < 0 ) FindSpot( camera, mouse );
+
 		_marks.Begin();
 		for ( int joint = 0; joint <= PicassoFxJoints.Ground; joint++ )
 		{
@@ -141,10 +158,68 @@ public sealed class PicassoEffectsAnchors
 			var radius = away * RingForDistance * (hovered ? 1.6f : picked ? 1.3f : 1f);
 			_marks.Ring( _at[joint], forward, radius, picked || hovered ? _white : _faint, radius * RingWidth * (picked ? 2f : 1f), 16 );
 		}
+		if ( _spot )
+		{
+			var radius = Vector3.Dot( _spotAt - camera.WorldPosition, forward ) * RingForDistance * 1.6f;
+			_marks.Ring( _spotAt, forward, radius, _white, radius * RingWidth * 2f, 16 );
+			_marks.Line( _spotAt, _at[_spotJoint], _faint, radius * RingWidth );
+		}
 		_marks.End();
 
 		if ( Movable ) _gizmo.Draw( _gizmoLines, _frame, camera, _handle, _operation );
 		else _gizmoLines.Hide();
+	}
+
+	// The nearest point to the mouse on the nearest limb (on screen, within LimbPixels): _spot, _spotAt, _spotJoint
+	void FindSpot( CameraComponent camera, Vector2 mouse )
+	{
+		var ray = camera.ScreenPixelToRay( mouse );
+		var nearest = LimbPixels;
+		for ( int i = 0; i < _limbFrom.Length; i++ )
+		{
+			var a = _limbFrom[i];
+			var b = _limbTo[i];
+			if ( _away[a] <= 1f || _away[b] <= 1f ) continue;
+			var point = NearestOnLimb( ray.Position, ray.Forward, _at[a], _at[b] );
+			var pixels = (camera.PointToScreenPixels( point ) - mouse).Length;
+			if ( pixels >= nearest ) continue;
+			nearest = pixels;
+			_spot = true;
+			_spotAt = point;
+			// It hangs from the nearer end
+			_spotJoint = (point - _at[a]).LengthSquared <= (point - _at[b]).LengthSquared ? a : b;
+		}
+	}
+
+	// The point of segment a..b nearest to the ray from origin along direction
+	static Vector3 NearestOnLimb( Vector3 origin, Vector3 direction, Vector3 a, Vector3 b )
+	{
+		var along = b - a;
+		var w = a - origin;
+		var aa = Vector3.Dot( along, along );
+		var ab = Vector3.Dot( along, direction );
+		var bb = Vector3.Dot( direction, direction );
+		var aw = Vector3.Dot( along, w );
+		var bw = Vector3.Dot( direction, w );
+		var denominator = aa * bb - ab * ab;
+		var t = denominator > 0.0001f ? (ab * bw - bb * aw) / denominator : 0f;
+		return a + along * Math.Clamp( t, 0f, 1f );
+	}
+
+	// The offset (forward, left, up inches, as the script writes it) that puts the picked thing at a world point from
+	// joint: the run's placement undone (its frame, and Fit's stretch by the body's depth and size), less the base
+	Vector3 OffsetAt( int joint, Vector3 world )
+	{
+		_body.Locate( joint );
+		var axes = Bolted ? _body.Turn : _body.Facing;
+		var local = axes.Inverse * (world - (Bolted ? _body.BoltedAt : _body.At));
+		var front = _body.Fit( joint, new Vector3( 1f, 1f, 1f ) );
+		var back = _body.Fit( joint, new Vector3( -1f, 0f, 0f ) );
+		var depth = local.x >= 0f ? front.x : -back.x;
+		var x = depth > 0.001f ? local.x / depth : local.x;
+		var y = front.y > 0.001f ? local.y / front.y : local.y;
+		var z = front.z > 0.001f ? local.z / front.z : local.z;
+		return Hold( new Vector3( x, y, z ) - BaseOffset );
 	}
 
 	// The gizmo's frame: where the picked thing sits now, the body's (or its joint's) axes, the body's size
@@ -184,7 +259,7 @@ public sealed class PicassoEffectsAnchors
 			_operation = _gizmo.Grab( _handle, Mouse.Position, start );
 			return true;
 		}
-		_pressed = HoveredJoint >= 0;
+		_pressed = HoveredJoint >= 0 || _spot;
 		_pressedAt = Mouse.Position;
 		return _pressed;
 	}
@@ -200,8 +275,17 @@ public sealed class PicassoEffectsAnchors
 		}
 		if ( !_pressed ) return false;
 		_pressed = false;
-		if ( HoveredJoint < 0 || (Mouse.Position - _pressedAt).Length > ClickPixels ) return true;
-		if ( JointPicked is not null ) JointPicked( HoveredJoint );
+		if ( (Mouse.Position - _pressedAt).Length > ClickPixels ) return true;
+		if ( HoveredJoint >= 0 )
+		{
+			if ( JointPicked is not null ) JointPicked( HoveredJoint );
+			return true;
+		}
+		if ( !_spot || PlacedAt is null ) return true;
+		var place = new PicassoEffectsPlace();
+		place.Joint = _spotJoint;
+		place.Offset = OffsetAt( _spotJoint, _spotAt );
+		PlacedAt( place );
 		return true;
 	}
 

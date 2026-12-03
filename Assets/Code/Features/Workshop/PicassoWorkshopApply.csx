@@ -263,6 +263,55 @@ public sealed class PicassoWorkshopApply
 		return item is null ? "" : item.Model ?? "";
 	}
 
+	/// <summary>
+	/// What a skin, cosmetic skin or finish share (<paramref name="kind"/>, its <paramref name="json"/>) looks like as a
+	/// skin's code, for its live preview on the item page: a skin's own code, or a finish worn whole (the finish taken
+	/// in as the one tried on); "" for other kinds or what can't be read. Nothing is kept or worn.
+	/// </summary>
+	public string LookSource( string kind, string json )
+	{
+		var weapons = Weapons;
+		if ( weapons is null || string.IsNullOrEmpty( json ) ) return "";
+		if ( kind == PicassoShareRules.FinishKind )
+		{
+			var name = weapons.TryOnFinish( json );
+			return name == "" ? "" : "Skin.Finish = " + _skinCode.Code.Quote( name ) + ";";
+		}
+		if ( !_rules.IsSkin( kind ) ) return "";
+		var skin = ReadSkin( json );
+		return skin is null ? "" : skin.Source ?? "";
+	}
+
+	/// <summary>
+	/// The weapon a finish's live preview shows: the one you hold, else the physgun, else the first weapon this game
+	/// knows ("" for none); always one from the known list.
+	/// </summary>
+	public string FinishModel()
+	{
+		var weapons = Weapons;
+		if ( weapons is null ) return "";
+		var known = weapons.KnownWeapons();
+		var held = weapons.Held ?? "";
+		if ( held != "" && known.Contains( held ) ) return held;
+		const string physgun = "weapons/physgun/w_physgun.vmdl";
+		if ( known.Contains( physgun ) ) return physgun;
+		return known.Count > 0 ? known[0] : "";
+	}
+
+	/// <summary>A dresser for a live preview (<see cref="PicassoWorkshopLiveLook"/>); null without the weapons feature.</summary>
+	public PicassoItemSkinDresser NewDresser() => Weapons is null ? null : Weapons.NewDresser();
+
+	/// <summary>Dresses <paramref name="renderer"/> with skin code <paramref name="source"/>; true once its parts and patterns are on.</summary>
+	public bool Dress( PicassoItemSkinDresser dresser, ModelRenderer renderer, string source )
+	{
+		var weapons = Weapons;
+		if ( weapons is null || dresser is null ) return true;
+		var look = weapons.LookFor( source );
+		dresser.Show( renderer, look, source, weapons.FinishesVersion );
+		var shape = dresser.Shape;
+		return (shape is null || shape.Ready || shape.Failed) && weapons.PatternsReady( look );
+	}
+
 	/// <summary>How many skins you have for weapon <paramref name="key"/>.</summary>
 	public int SkinCount( string key ) => Weapons.SkinCount( key );
 

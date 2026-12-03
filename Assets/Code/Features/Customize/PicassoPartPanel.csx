@@ -15,6 +15,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/Customize/PicassoCustomize.scss";
 	const string AvatarChoice = "Avatar";
+	const string NoneChoice = "None";
 
 	PicassoLookSystem _looks;
 	PicassoBodyDialRows _rows;
@@ -150,6 +151,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		{
 			if ( bodyPart.Name != group ) continue;
 			var index = 0;
+			var none = -1;
 			foreach ( var choice in bodyPart.Choices )
 			{
 				if ( options.Choices.Shows( choice.Name ) )
@@ -157,7 +159,14 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 					values.Add( index.ToString() );
 					labels.Add( PicassoLabel.WordsWithout( choice.Name, group ) );
 				}
+				else if ( none < 0 ) none = index;
 				index++;
+			}
+			// The group off the character, last
+			if ( none >= 0 )
+			{
+				values.Add( none.ToString() );
+				labels.Add( NoneChoice );
 			}
 		}
 

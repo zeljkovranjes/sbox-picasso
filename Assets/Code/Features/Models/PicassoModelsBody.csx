@@ -605,7 +605,11 @@ public sealed class PicassoModelsBody : Component
 		if ( hand < 0 ) return;
 		var bone = Source.GetBoneObject( hold );
 		if ( bone is null || !bone.IsValid() ) return;
-		var shift = _worldPosition[hand] + _lift - sourceModel.GetBoneWorldTransform( _citizenHand[side] ).Position;
+		// The hand as drawn this frame (with Customize's proportions, which pose the model after the retarget), else
+		// where the retarget put it
+		var drawn = Renderer.SceneModel;
+		var handAt = drawn is not null && hand < Renderer.Model.BoneCount ? drawn.GetBoneWorldTransform( hand ).Position : _worldPosition[hand] + _lift;
+		var shift = handAt - sourceModel.GetBoneWorldTransform( _citizenHand[side] ).Position;
 		var at = bone.WorldTransform;
 		var children = bone.Children;
 		for ( int i = 0; i < children.Count; i++ )

@@ -1,62 +1,75 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The finish editor (PicassoFinishPanel), inside the Weapons window or the Scenes inspector's popover: a material ball
-// on top, the presets as chips (a colour dot and the name; the picked one full white with a 1px line under it), then
-// the property sections. Spacing from the scale only: 8 between chips, 12 from the ball to the presets, 24 between
-// sections (the sections bring their own).
+// The finish editor (PicassoFinishPanel), in the Weapons window's finish view or in its own popover (OpenPopover, the
+// Scenes inspector). Compact: an 88px material ball beside the presets as colour dots (names in their tooltips; the
+// picked one ringed in white), then one-line property rows in sections. The popover is 320 wide: a 40px title bar
+// (the title in mono capitals at 16, the close icon at the right edge pulled 8px out) over a body that scrolls past
+// 560px. Spacing from the scale only: 12 between the ball and the presets, 8 between dots, 16 from the popover's edge.
 
 .picasso-finish-panel
 {
 	flex-direction: column;
 	flex-shrink: 0;
 
+	.pf-top
+	{
+		flex-direction: row;
+		gap: $s-3;
+		flex-shrink: 0;
+		padding: $s-2 0 $s-3 0;
+	}
+
 	.pf-ball
 	{
 		position: relative;
-		height: 160px;
+		width: 88px;
+		height: 88px;
 		flex-shrink: 0;
-		margin-bottom: $s-3;
+	}
+
+	.pf-presets
+	{
+		flex-direction: column;
+		flex-grow: 1;
+		min-width: 0;
+		gap: $s-2;
+	}
+
+	.pf-caption
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		height: 16px;
 	}
 
 	.pf-chips
 	{
 		flex-direction: row;
 		flex-wrap: wrap;
-		gap: $s-2;
-		padding-top: $s-1;
+		gap: $s-1;
 	}
 
+	// A 24px hit round a 14px dot; the ring shows on hover and when picked
 	.pf-chip
 	{
-		flex-direction: row;
-		align-items: center;
-		gap: $s-2;
+		width: 24px;
 		height: 24px;
-		padding: 0 $s-1;
+		align-items: center;
+		justify-content: center;
+		border-radius: 12px;
+		border: 1px solid transparent;
 		cursor: pointer;
-		border-bottom: 1px solid transparent;
-		opacity: 0.6;
-		transition: opacity $t-fast $ease-out;
-
-		&:hover { opacity: 1; }
-		&.picked { opacity: 1; }
+		transition: border-color $t-fast $ease-out;
 	}
 
 	.pf-dot
 	{
-		width: 8px;
-		height: 8px;
-		border-radius: 4px;
+		width: 14px;
+		height: 14px;
+		border-radius: 7px;
 		flex-shrink: 0;
-	}
-
-	.pf-chip-name
-	{
-		font-family: $font-ui;
-		font-size: $fs-label;
-		letter-spacing: $track;
-		text-transform: uppercase;
-		white-space: nowrap;
 	}
 
 	.pf-sections
@@ -73,24 +86,56 @@
 	}
 }
 
+.picasso-popover.picasso-finish-popover
+{
+	width: $dock-w;
+	padding: 0;
+	gap: 0;
+
+	.pf-head
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		height: $bar-h;
+		padding: 0 0 0 $s-4;
+	}
+
+	.pf-title
+	{
+		flex-grow: 1;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track-title;
+		text-transform: uppercase;
+	}
+
+	.pf-close { margin-right: -8px; }
+
+	.pf-body
+	{
+		flex-direction: column;
+		max-height: 560px;
+		overflow-y: scroll;
+		padding: 0 $s-4 $s-4 $s-4;
+	}
+}
+
 @mixin picasso-theme
 {
 	.picasso-finish-panel
 	{
-		.pf-chip
-		{
-			color: $text-2;
-
-			&:hover { color: $text; }
-			&.picked
-			{
-				color: $text;
-				border-bottom: 1px solid $accent;
-			}
-		}
-
+		.pf-caption { color: $text-2; }
+		.pf-chip:hover { border-color: $line-strong; }
+		.pf-chip.picked { border-color: $accent; }
 		.pf-dot { border: 1px solid $line; }
 		.pf-hint { color: $text-2; }
+	}
+
+	.picasso-finish-popover
+	{
+		.pf-head { border-bottom: 1px solid $line; }
+		.pf-title { color: $text; }
 	}
 }
 

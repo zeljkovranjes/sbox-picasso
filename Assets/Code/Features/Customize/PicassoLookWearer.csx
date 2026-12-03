@@ -270,9 +270,13 @@ public sealed class PicassoLookWearer
 		else
 		{
 			_headPiece.Follow( body );
-			if ( _headPiece.Stale( face, group ) ) _headPiece.Make( face, group, SkinMaterial( model, group ), _finishes );
-			_headPiece.Wear();
-			_headPiece.Colour( face, _finishes, _colours );
+			if ( _headPiece.TakenOff( look ) ) _headPiece.Off();
+			else
+			{
+				if ( _headPiece.Stale( face, group ) ) _headPiece.Make( face, group, SkinMaterial( model, group ), _finishes );
+				_headPiece.Wear();
+				_headPiece.Colour( face, _finishes, _colours );
+			}
 		}
 
 		for ( int i = 0; i < _pieces.Count; i++ )
@@ -286,6 +290,12 @@ public sealed class PicassoLookWearer
 			}
 
 			piece.Follow( body );
+			// Its body group on None: the piece is off the character, nothing to paint
+			if ( piece.TakenOff( look ) )
+			{
+				piece.Off();
+				continue;
+			}
 			if ( piece.Stale( paint, group ) ) piece.Make( paint, group, SkinMaterial( model, group ), _finishes );
 			piece.Wear();
 			piece.Colour( paint, _finishes, _colours );

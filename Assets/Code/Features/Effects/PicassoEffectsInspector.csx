@@ -667,8 +667,21 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 	/// <summary>Puts <paramref name="owner"/> on <paramref name="joint"/> (a joint clicked on your character).</summary>
 	public void WriteJoint( string owner, string joint )
 	{
+		WriteJointWith( owner, joint, "joint:" + owner );
+	}
+
+	/// <summary>Puts <paramref name="owner"/> exactly at a point on your character: on <paramref name="joint"/> with <paramref name="offset"/>, one undo step.</summary>
+	public void WritePlace( string owner, string joint, Vector3 offset )
+	{
+		var key = "place:" + owner + ":" + RealTime.Now;
+		WriteJointWith( owner, joint, key );
+		WriteOffsetFrom( owner, offset, key );
+	}
+
+	void WriteJointWith( string owner, string joint, string key )
+	{
 		var effect = owner == PicassoEffectRecipe.EffectOwner;
-		Write( owner, "Joint", effect && joint == "Chest" && !IsSet( owner, "Joint" ) ? null : PicassoEffectRecipe.Choice( "Joint", joint ), "joint:" + owner );
+		Write( owner, "Joint", effect && joint == "Chest" && !IsSet( owner, "Joint" ) ? null : PicassoEffectRecipe.Choice( "Joint", joint ), key );
 	}
 
 	void Write( string owner, string field, string code, string key )

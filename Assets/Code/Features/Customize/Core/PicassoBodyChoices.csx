@@ -1,6 +1,7 @@
 /// <summary>
-/// Which body-group choices are looks you may pick. A choice that hides its part (no name, or named as nothing:
-/// "none", "hidden", "off", …) is never offered: nobody can make a part of their character invisible.
+/// Which body-group choices are looks, and which hide their part (no name, or named as nothing: "none", "hidden",
+/// "off", …). A group with a hiding choice offers it once, as None (the owner's ask, 2026-12-03: take a body group
+/// off the character); the looks are the rest.
 /// </summary>
 public sealed class PicassoBodyChoices
 {
