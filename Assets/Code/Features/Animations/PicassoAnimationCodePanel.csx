@@ -6,10 +6,11 @@
 /// - Title "Animation code", the animation's name as the chip; the title bar's tools: your animations (a list to
 ///   open another, disabled with the reason while something isn't saved), New and Delete (with Undo in its toast).
 /// - Over the code (the IDE's owner bar): Play/Pause, the time line (drag to scrub: the frame holds) and Import mocap
-///   (a popover with a plain paste field: a whole BVH or glTF, or a file's name in the game's data folder; it is read
+///   (a popover with a plain paste field: a whole BVH or glTF, an MMD motion as base64, or a file's name in the game's
+///   data folder; it is read
 ///   and retargeted a slice a frame with its progress shown, then "Use animation" puts the code in the editor as one
 ///   undo step). The pasted text never reaches the IDE, which can't read texts that long in a frame.
-/// - Pasting a whole BVH or glTF straight over the code works the same way (the IDE shows it plain while it converts).
+/// - Pasting a whole BVH, glTF or MMD motion straight over the code works the same way (the IDE shows it plain while it converts).
 /// - Save (the IDE's, or Ctrl+S) keeps it among your animations (mistakes and the 50 cap said in the footer);
 ///   "Publish animation" (the footer, once saved) opens the workshop's publish form. Close or Escape: the preview ends;
 ///   what isn't saved is let go.
@@ -215,7 +216,7 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		_mocap.AddClass( "animation-mocap" );
 		// It lives in the menu's layer, outside this window: it takes the rules itself
 		_mocap.StyleSheet.Load( StyleSheetPath );
-		var hint = _mocap.AddChild( new Sandbox.UI.Label( "Paste a whole BVH or .gltf (Mixamo, ActorCore, Unreal, CMU), or the name of one in the game's data folder" ) );
+		var hint = _mocap.AddChild( new Sandbox.UI.Label( "Paste a whole BVH or .gltf (Mixamo, ActorCore, Unreal, CMU) or an MMD motion (.vmd) as base64, or the name of one in the game's data folder" ) );
 		hint.AddClass( "mocap-hint" );
 		_mocapField = _mocap.AddChild( new Sandbox.UI.TextEntry() );
 		_mocapField.AddClass( "picasso-field" );
@@ -228,7 +229,7 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		var actions = _mocap.AddChild<Sandbox.UI.Panel>( "mocap-actions" );
 		System.Action use = UseMocap;
 		_mocapUse = actions.AddChild( new PicassoButton( "Use animation", "primary", use ) );
-		_mocapUse.SetEnabled( false, "Paste a BVH or glTF first" );
+		_mocapUse.SetEnabled( false, "Paste a BVH, glTF or MMD motion first" );
 		_mocapSeen = "";
 		_mocapCode = "";
 		_mocapField.Focus();
@@ -250,7 +251,7 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		if ( text == _mocapSeen ) return;
 		_mocapSeen = text;
 		_mocapCode = "";
-		_mocapUse.SetEnabled( false, "Paste a BVH or glTF first" );
+		_mocapUse.SetEnabled( false, "Paste a BVH, glTF or MMD motion first" );
 		var trimmed = text.Trim();
 		if ( trimmed == "" )
 		{
@@ -267,7 +268,7 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		var format = PicassoAnimationImport.Detect( text );
 		if ( format == "" )
 		{
-			MocapSay( "This isn't a BVH or a glTF: paste the whole file, from its first line", true );
+			MocapSay( "This isn't a BVH, a glTF or an MMD motion: paste the whole file, from its first line", true );
 			return;
 		}
 		var entry = _system.Find( _id );
@@ -276,13 +277,13 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		MocapSay( "Reading the " + format, false );
 	}
 
-	// A file named on one line (".bvh" or ".gltf"): its text from the data folder, null when it isn't there; "" when
+	// A file named on one line (".bvh", ".gltf", or ".txt" holding an MMD motion as base64): its text from the data folder, null when it isn't there; "" when
 	// the text isn't a file's name
 	static string FileOf( string text )
 	{
 		if ( text.Length > 200 || text.Contains( "\n" ) ) return "";
 		var lower = text.ToLowerInvariant();
-		if ( !lower.EndsWith( ".bvh" ) && !lower.EndsWith( ".gltf" ) ) return "";
+		if ( !lower.EndsWith( ".bvh" ) && !lower.EndsWith( ".gltf" ) && !lower.EndsWith( ".txt" ) ) return "";
 		var path = text.Replace( '\\', '/' ).TrimStart( '/' );
 		if ( path.Contains( ".." ) || path.Contains( ":" ) ) return null;
 		if ( !FileSystem.Data.FileExists( path ) ) path = "picasso/animations/import/" + path;
@@ -510,7 +511,7 @@ public sealed class PicassoAnimationCodePanel : PicassoCodeWindowPanel
 		}
 		var import = _import;
 		_import = null;
-		var made = "Converted from " + (import.Skeleton == "" ? "a " : "a " + import.Skeleton + " ") + import.Format;
+		var made = "Converted from " + PicassoAnimationImport.Article( (import.Skeleton == "" ? "" : import.Skeleton + " ") + import.Format );
 		if ( _importFromPopover )
 		{
 			if ( import.Error != "" )

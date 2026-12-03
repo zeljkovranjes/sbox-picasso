@@ -15,6 +15,9 @@
 /// hand_R 1 0 20 0  // a key on one line: bone, time, pitch, yaw, roll
 /// move             // the pelvis's travel: time, then forward, left, up in inches
 ///     0    0 0 0
+/// face blink       // a face shape (PicassoAnimationFaces), then its keys: time, then how far, 0 to 1
+///     0    0
+///     0.1  1
 /// </code>
 /// Comments start with //. Caps (<see cref="PicassoAnimationLimits"/>): the length, keys at least 1/30 s apart on a
 /// bone, the size, finite turns and moves within reach. Engine-free.
@@ -120,6 +123,7 @@ public static class PicassoAnimationCode
 				else clip.Travel = on == 1;
 				continue;
 			}
+			var keyFrom = 1;
 			if ( lower == "move" )
 			{
 				if ( clip.Move is null )
@@ -128,6 +132,25 @@ public static class PicassoAnimationCode
 					clip.Move.Line = line;
 				}
 				track = clip.Move;
+			}
+			else if ( lower == "face" )
+			{
+				var face = words.Count > 1 ? PicassoAnimationFaces.IndexOf( words[1] ) : -1;
+				if ( face < 0 )
+				{
+					Fail( clip, line, (words.Count > 1 ? "\"" + Cut( words[1] ) + "\" isn't a face shape." : "face needs a shape after it.") + " Shapes: " + PicassoAnimationFaces.List() );
+					track = null;
+					continue;
+				}
+				if ( clip.Faces[face] is null )
+				{
+					var made = new PicassoAnimationTrack();
+					made.Face = face;
+					made.Line = line;
+					clip.Faces[face] = made;
+				}
+				track = clip.Faces[face];
+				keyFrom = 2;
 			}
 			else
 			{
@@ -147,9 +170,9 @@ public static class PicassoAnimationCode
 				track = clip.Bones[bone];
 			}
 			// A key on the same line as its bone
-			if ( words.Count > 1 )
+			if ( words.Count > keyFrom )
 			{
-				Key( clip, track, words, 1, line, quick );
+				Key( clip, track, words, keyFrom, line, quick );
 				if ( track.Count > 0 && track.Times[track.Count - 1] > latest )
 				{
 					latest = track.Times[track.Count - 1];
@@ -217,6 +240,20 @@ public static class PicassoAnimationCode
 				text.Append( '\n' );
 			}
 		}
+		WriteMove( clip, text );
+		for ( int f = 0; f < PicassoAnimationFaces.Count; f++ )
+		{
+			var track = clip.Faces[f];
+			if ( track is null || track.Count == 0 ) continue;
+			text.Append( "\nface " ).Append( PicassoAnimationFaces.NameOf( f ) ).Append( '\n' );
+			for ( int k = 0; k < track.Count; k++ )
+				text.Append( '\t' ).Append( PicassoAnimationNumbers.Write( track.Times[k], 2 ) ).Append( ' ' ).Append( PicassoAnimationNumbers.Write( track.Amounts[k], 2 ) ).Append( '\n' );
+		}
+		return text.ToString();
+	}
+
+	static void WriteMove( PicassoAnimationClip clip, System.Text.StringBuilder text )
+	{
 		if ( clip.Move is not null && clip.Move.Count > 0 )
 		{
 			text.Append( "\nmove\n" );
@@ -230,7 +267,6 @@ public static class PicassoAnimationCode
 				text.Append( '\n' );
 			}
 		}
-		return text.ToString();
 	}
 
 	/// <summary>The name in an <c>Animation "Name"</c> line's rest ("Untitled" when none).</summary>
@@ -278,21 +314,26 @@ public static class PicassoAnimationCode
 		return text == "" ? "Untitled" : text;
 	}
 
-	// One key from words[from]: a time and three numbers
+	// One key from words[from]: a time and three numbers (a face's: a time and an amount)
 	static void Key( PicassoAnimationClip clip, PicassoAnimationTrack track, List<string> words, int from, int line, bool quick )
 	{
-		if ( words.Count - from != 4 )
+		if ( track.IsFace && words.Count - from != 2 )
+		{
+			Fail( clip, line, "A face key is a time and an amount from 0 to 1: this line has " + (words.Count - from) + " numbers" );
+			return;
+		}
+		if ( !track.IsFace && words.Count - from != 4 )
 		{
 			Fail( clip, line, "A key is a time and three numbers (" + What( track ) + "): this line has " + (words.Count - from) );
 			return;
 		}
 		var time = Number( words[from], quick );
 		var a = Number( words[from + 1], quick );
-		var b = Number( words[from + 2], quick );
-		var c = Number( words[from + 3], quick );
+		var b = track.IsFace ? 0f : Number( words[from + 2], quick );
+		var c = track.IsFace ? 0f : Number( words[from + 3], quick );
 		if ( float.IsNaN( time ) || float.IsNaN( a ) || float.IsNaN( b ) || float.IsNaN( c ) )
 		{
-			Fail( clip, line, "A key is four numbers: a time, then " + What( track ) );
+			Fail( clip, line, (track.IsFace ? "A face key is two numbers: a time, then " : "A key is four numbers: a time, then ") + What( track ) );
 			return;
 		}
 		if ( time < 0f || time > PicassoAnimationLimits.MostSeconds )
@@ -313,6 +354,17 @@ public static class PicassoAnimationCode
 				Fail( clip, line, "Keys of one bone are at least " + PicassoAnimationNumbers.Write( PicassoAnimationLimits.LeastGap, 2 ) + " s apart (at most " + PicassoAnimationLimits.MostKeysPerSecond + " a second)" );
 				return;
 			}
+		}
+		if ( track.IsFace )
+		{
+			if ( a < 0f || a > 1f )
+			{
+				Fail( clip, line, "A face's amount is from 0 (none) to 1 (all the way)" );
+				return;
+			}
+			track.Times.Add( time );
+			track.Amounts.Add( a );
+			return;
 		}
 		if ( track.IsMove )
 		{
@@ -336,7 +388,7 @@ public static class PicassoAnimationCode
 		track.Turns.Add( Rotation.From( a, b, c ) );
 	}
 
-	static string What( PicassoAnimationTrack track ) => track.IsMove ? "forward, left and up in inches" : "pitch, yaw and roll in degrees";
+	static string What( PicassoAnimationTrack track ) => track.IsFace ? "an amount from 0 to 1" : track.IsMove ? "forward, left and up in inches" : "pitch, yaw and roll in degrees";
 
 	static float Number( string word, bool quick ) => quick ? PicassoAnimationNumbers.Quick( word ) : PicassoAnimationNumbers.Parse( word, 0, word.Length );
 

@@ -87,7 +87,41 @@
 			text-transform: uppercase;
 			color: $text;
 		}
-		&.picking .photo-note { display: flex; }
+		&.noting .photo-note { display: flex; }
+
+		// The left dock: you and what is in the shot, one row each; the picked one full white with a line under it
+		.photo-set { flex-direction: column; flex-shrink: 0; }
+		.photo-set-row
+		{
+			flex-shrink: 0;
+			height: $row;
+			align-items: center;
+			gap: $s-2;
+			padding: 0 $s-1;
+			border-bottom: 1px solid transparent;
+			opacity: 0.6;
+			cursor: pointer;
+			pointer-events: all;
+			transition: opacity $t-fast $ease-out;
+
+			.picasso-icon { flex-shrink: 0; width: 20px; height: 20px; }
+			&:hover { opacity: 1; }
+			&.picked { opacity: 1; border-bottom: 1px solid $line-strong; }
+		}
+		.photo-set-name
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-name;
+			color: $text;
+		}
+		.photo-set-add { margin-top: $s-2; }
+		.photo-set-detail { flex-direction: column; flex-shrink: 0; margin-top: $s-4; }
+		.photo-set-modes { margin-bottom: $s-2; }
+		.photo-set-tools { flex-shrink: 0; gap: $s-1; margin: $s-1 0 $s-2 0; }
+		.photo-set-foot { flex-shrink: 0; align-items: center; justify-content: space-between; margin-top: $s-3; }
 
 		// Back from hidden tools: the only thing left on screen, top right where the close was
 		.photo-show-tools
@@ -219,6 +253,12 @@
 	&.photo-capturing
 	{
 		.workspace-bar, .workspace-dock, .photo-frame, .photo-show-tools, .photo-note, .photo-count, .photo-viewer, .picasso-toasts, .picasso-layer { display: none; }
+	}
+
+	// Recording an orbit clip: the frame and the note only (the camera goes round by itself)
+	&.photo-recording
+	{
+		.workspace-bar, .workspace-dock, .photo-show-tools, .photo-count { display: none; }
 	}
 }
 

@@ -196,6 +196,12 @@ public sealed class PicassoPhotoLook
 	public bool HideWeapon { get; set; } = true;
 	public bool HideOthers { get; set; }
 	public bool Freeze { get; set; }
+	/// <summary>Your eyes follow the camera while photo mode is open.</summary>
+	public bool EyesFollow { get; set; }
+	/// <summary>An orbit clip's length in seconds (one whole turn), 2 to 8.</summary>
+	public float ClipSeconds { get; set; } = 4f;
+	/// <summary>An orbit clip's longer side in pixels: 240, 360 or 480.</summary>
+	public int ClipSide { get; set; } = 360;
 
 	/// <summary>Every number in range and every name one it knows (a look read back from undo or a file).</summary>
 	public void Tidy()
@@ -203,6 +209,8 @@ public sealed class PicassoPhotoLook
 		Fov = Math.Clamp( Fov, 10f, 120f );
 		Roll = Math.Clamp( Roll, -45f, 45f );
 		FocusDistance = Math.Clamp( FocusDistance, 4f, 2000f );
+		ClipSeconds = Math.Clamp( ClipSeconds, 2f, 8f );
+		ClipSide = ClipSide <= 300 ? 240 : ClipSide <= 420 ? 360 : 480;
 		Blur = Math.Clamp( Blur, 0f, 1f );
 		Exposure = Math.Clamp( Exposure, -3f, 3f );
 		MoodAmount = Math.Clamp( MoodAmount, 0f, 1f );

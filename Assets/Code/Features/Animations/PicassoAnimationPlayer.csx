@@ -4,7 +4,9 @@
 /// body's own rest, the rest riding them; the pelvis's move scaled to the body's height). It blends in from the pose
 /// the body had over <see cref="BlendSeconds"/>, and a clip that doesn't loop blends back to that pose at its end
 /// (<see cref="Done"/> then). Pause, seek (scrubbing holds the frame) and <see cref="Release"/> (the graph back as it
-/// was). Nothing is allocated per frame.
+/// was). Its face tracks show on the body's face (<see cref="PicassoAnimationFaceDriver"/>: morphs; blinks close the
+/// eyelid bones), blended the same way. <see cref="Jump"/> starts it partway (characters in sync). Nothing is
+/// allocated per frame.
 /// </summary>
 public sealed class PicassoAnimationPlayer
 {
@@ -27,6 +29,15 @@ public sealed class PicassoAnimationPlayer
 	Rotation[] _rotations = new Rotation[0];
 	Vector3[] _fromPositions = new Vector3[0];
 	Rotation[] _fromRotations = new Rotation[0];
+	// The face: each shape's amount this frame, the morphs, and the eyelid bones (upper and lower, left and right; -1
+	// where the body has none) with the axis each closes about
+	float[] _faces = new float[PicassoAnimationFaces.Count];
+	PicassoAnimationFaceDriver _face = new PicassoAnimationFaceDriver();
+	int[] _lids = new int[] { -1, -1, -1, -1 };
+	Vector3[] _lidAxes = new Vector3[4];
+	// Degrees an eyelid turns closed at 1 (upper down, lower up)
+	const float UpperLid = 32f;
+	const float LowerLid = -8f;
 
 	/// <summary>Give the graph back on at <see cref="Release"/> whatever it was at the start (players' bodies: emotes may have had it off).</summary>
 	public bool GraphOnAfter { get; set; }
@@ -73,8 +84,42 @@ public sealed class PicassoAnimationPlayer
 		body.UseAnimGraph = false;
 		body.Sequence.Name = "bindPose";
 		body.Sequence.PlaybackRate = 0f;
+		LearnFace();
 		Apply();
 		return "";
+	}
+
+	/// <summary>
+	/// Moves the clip to <paramref name="seconds"/> after it started and plays on from there (several characters
+	/// started together stay in step): a loop goes round, a one-shot past its end blends out (<see cref="Done"/>).
+	/// </summary>
+	public void Jump( float seconds )
+	{
+		if ( !Active ) return;
+		var into = MathF.Max( 0f, seconds );
+		_time = into * _clip.Speed;
+		_paused = false;
+		_done = false;
+		_leaving = !_clip.Loop && _time >= _clip.Seconds;
+		if ( _leaving ) _weight = Math.Clamp( 1f - (_time - _clip.Seconds) / _clip.Speed / BlendSeconds, 0f, 1f );
+		else if ( into >= BlendSeconds ) _weight = 1f;
+		if ( _leaving && _weight <= 0f ) _done = true;
+		Apply();
+	}
+
+	// The face's morphs and eyelid bones for this body and clip
+	void LearnFace()
+	{
+		_face.Learn( _body, _clip );
+		var skeleton = _rig.Body.Skeleton;
+		var any = _clip.Faces[PicassoAnimationFaces.Blink] is not null || _clip.Faces[PicassoAnimationFaces.BlinkL] is not null || _clip.Faces[PicassoAnimationFaces.BlinkR] is not null;
+		for ( int i = 0; i < 4; i++ )
+		{
+			var name = (i < 2 ? "face_lid_upper_" : "face_lid_lower_") + (i % 2 == 0 ? "L" : "R");
+			_lids[i] = any ? skeleton.IndexOf( name ) : -1;
+			// The model's left (+Y) in the lid's own axes: it closes about it
+			if ( _lids[i] >= 0 ) _lidAxes[i] = skeleton.BindRotations[_lids[i]].Inverse * new Vector3( 0f, 1f, 0f );
+		}
 	}
 
 	/// <summary>Moves on by <paramref name="delta"/> seconds (at the clip's speed) and sets the bones. Call every frame while <see cref="Active"/>.</summary>
@@ -121,6 +166,7 @@ public sealed class PicassoAnimationPlayer
 		_done = false;
 		_leaving = false;
 		if ( !_clip.Loop && _time > _clip.Seconds ) _time = _clip.Seconds;
+		LearnFace();
 		Apply();
 	}
 
@@ -133,6 +179,7 @@ public sealed class PicassoAnimationPlayer
 	/// <summary>Lets go now: the graph and the bones as they were.</summary>
 	public void Release()
 	{
+		_face.Restore();
 		if ( _body is not null && _body.IsValid() )
 		{
 			if ( _body.SceneModel is not null ) _body.SceneModel.ClearBoneOverrides();
@@ -195,10 +242,32 @@ public sealed class PicassoAnimationPlayer
 		}
 		skeleton.Pose( _turns, _given, _clip.Root * _rig.HeightScale, _rig.RootBone, _positions, _rotations, _used );
 		var w = _weight;
+		if ( _clip.FaceCount > 0 )
+		{
+			_clip.SampleFaces( _time, _faces );
+			Lids();
+			_face.Apply( _faces, w );
+		}
 		for ( int i = 0; i < _positions.Length; i++ )
 		{
 			if ( w >= 1f ) model.SetBoneOverride( i, new Transform( _positions[i], _rotations[i] ) );
 			else model.SetBoneOverride( i, new Transform( _fromPositions[i] + (_positions[i] - _fromPositions[i]) * w, PicassoIkMath.Slerp( _fromRotations[i], _rotations[i], w ) ) );
+		}
+	}
+
+	// The blinks: each eyelid turned closed about the model's left, in the head's frame
+	void Lids()
+	{
+		var left = MathF.Min( 1f, _faces[PicassoAnimationFaces.Blink] + _faces[PicassoAnimationFaces.BlinkL] );
+		var right = MathF.Min( 1f, _faces[PicassoAnimationFaces.Blink] + _faces[PicassoAnimationFaces.BlinkR] );
+		for ( int i = 0; i < 4; i++ )
+		{
+			var lid = _lids[i];
+			if ( lid < 0 || lid >= _rotations.Length ) continue;
+			var amount = i % 2 == 0 ? left : right;
+			if ( amount <= 0f ) continue;
+			var degrees = (i < 2 ? UpperLid : LowerLid) * amount;
+			_rotations[lid] = _rotations[lid] * PicassoIkMath.AxisAngle( _lidAxes[i], PicassoIkMath.Radians( degrees ) );
 		}
 	}
 }

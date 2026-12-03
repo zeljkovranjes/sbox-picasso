@@ -20,6 +20,9 @@ public sealed class PicassoAnimationSource
 	/// <summary>Frame × joint local rotations and offsets.</summary>
 	public Rotation[] Rotations { get; private set; } = new Rotation[0];
 	public Vector3[] Offsets { get; private set; } = new Vector3[0];
+	/// <summary>Frame × face shape amounts (<see cref="PicassoAnimationFaces"/>), empty when the take has no face (see <see cref="AllocateFaces"/>).</summary>
+	public float[] Faces { get; private set; } = new float[0];
+	public bool HasFaces => Faces.Length > 0;
 	/// <summary>A note on what was done reading it ("Cut to the first 30 seconds"), "" for none.</summary>
 	public string Note { get; set; } = "";
 
@@ -50,6 +53,9 @@ public sealed class PicassoAnimationSource
 				Offsets[f * count + j] = RestOffsets[j];
 			}
 	}
+
+	/// <summary>Makes room for every frame's face (all 0), after <see cref="Allocate"/>.</summary>
+	public void AllocateFaces() => Faces = new float[Frames * PicassoAnimationFaces.Count];
 
 	public float Seconds => Frames <= 1 || Fps <= 0f ? 0f : (Frames - 1) / Fps;
 

@@ -47,9 +47,12 @@ public static class PicassoPhotoLookTests
 		look.Mood = "sepia";
 		look.Fov = 500f;
 		look.Exposure = -9f;
+		look.ClipSeconds = 30f;
+		look.ClipSide = 1000;
 		look.Tidy();
 		if ( look.Aspect != "screen" || look.Expression != "" || look.Mood != "natural" ) failures.Add( "Unknown names weren't put back" );
 		if ( look.Fov != 120f || look.Exposure != -3f ) failures.Add( "Numbers weren't held in range" );
+		if ( look.ClipSeconds != 8f || look.ClipSide != 480 ) failures.Add( "A clip's length or size wasn't held to its choices" );
 		var kept = new PicassoPhotoLook();
 		kept.Aspect = "4:5";
 		kept.Expression = "wink";

@@ -1,13 +1,17 @@
 /// <summary>
 /// One bone's keys in an animation (<see cref="PicassoAnimationClip"/>): times in seconds, rising, and at each the
-/// bone's turn from where it rests on its parent, or (the pelvis's move track) its travel in inches. Sampled with a
+/// bone's turn from where it rests on its parent, or (the pelvis's move track) its travel in inches, or (a face track,
+/// <see cref="PicassoAnimationFaces"/>) the shape's amount, 0 to 1. Sampled with a
 /// blend between the two keys around a time, eased when the clip is smooth; a looping clip blends its last key into
 /// its first across the loop. Engine-free; sampling allocates nothing.
 /// </summary>
 public sealed class PicassoAnimationTrack
 {
-	/// <summary>The bone (<see cref="PicassoAnimationBones"/>), or -1 for the pelvis's move.</summary>
+	/// <summary>The bone (<see cref="PicassoAnimationBones"/>), or -1 for the pelvis's move and face tracks.</summary>
 	public int Bone { get; set; } = -1;
+
+	/// <summary>The face shape (<see cref="PicassoAnimationFaces"/>) for a face track, else -1.</summary>
+	public int Face { get; set; } = -1;
 
 	/// <summary>The code line its first key was on (for mistakes found later).</summary>
 	public int Line { get; set; }
@@ -15,10 +19,13 @@ public sealed class PicassoAnimationTrack
 	public List<float> Times { get; set; } = new List<float>();
 	public List<Rotation> Turns { get; set; } = new List<Rotation>();
 	public List<Vector3> Moves { get; set; } = new List<Vector3>();
+	public List<float> Amounts { get; set; } = new List<float>();
 
 	public int Count => Times.Count;
 
-	public bool IsMove => Bone < 0;
+	public bool IsMove => Bone < 0 && Face < 0;
+
+	public bool IsFace => Face >= 0;
 
 	// The last Segment: the keys around a time and how far from the first to the second
 	int _a;
@@ -41,6 +48,15 @@ public sealed class PicassoAnimationTrack
 		Segment( t, length, loop, smooth );
 		if ( _a == _b || _f <= 0f ) return Moves[_a];
 		return Moves[_a] + (Moves[_b] - Moves[_a]) * _f;
+	}
+
+	/// <summary>The face amount at <paramref name="t"/> seconds into a clip <paramref name="length"/> long.</summary>
+	public float AmountAt( float t, float length, bool loop, bool smooth )
+	{
+		if ( Amounts.Count == 0 ) return 0f;
+		Segment( t, length, loop, smooth );
+		if ( _a == _b || _f <= 0f ) return Amounts[_a];
+		return Amounts[_a] + (Amounts[_b] - Amounts[_a]) * _f;
 	}
 
 	// Sets _a, _b and _f for time t

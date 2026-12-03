@@ -16,7 +16,10 @@ public sealed class PicassoAnimationDocs
 			"An animation is a name, a few settings, then bones and their keys. A key is a time in seconds and the bone's turn in degrees: pitch (nod forward), yaw (turn left), roll (tilt sideways), from where the bone rests on its parent. Between keys the bone blends. It shows on your character as you type; Save keeps it in your animations, and the Poses window plays it.",
 			Starter( "Wave" ) );
 		Add( "Pasting mocap", "Pasting mocap", PicassoFxDoc.KindGuide, "Paste a BVH or a .gltf",
-			"Paste a whole BVH or .gltf file (data embedded) over the code and it becomes animation code for Picasso's bones. Mixamo: download FBX, open it in Blender, export BVH or glTF (embedded). ActorCore and CMU give BVH. Unreal's mannequin: export the animation as FBX, then the same in Blender. Unity humanoid, VRM and Character Creator skeletons work too. Takes over 30 frames a second are thinned, and anything past 30 seconds is cut.",
+			"Paste a whole BVH or .gltf file (data embedded) over the code and it becomes animation code for Picasso's bones. Mixamo: download FBX, open it in Blender, export BVH or glTF (embedded). ActorCore and CMU give BVH. Unreal's mannequin: export the animation as FBX, then the same in Blender. Unity humanoid, VRM and Character Creator skeletons work too. Takes over 30 frames a second are thinned, and anything past 30 seconds is cut. MMD motions (.vmd) come in as base64: see MMD motions.",
+			Starter( "Wave" ) );
+		Add( "MMD motions", "MMD motions", PicassoFxDoc.KindGuide, "An MMD motion (.vmd) as base64",
+			"A MikuMikuDance motion (.vmd) is a binary file, so Picasso takes it as base64 text. In Windows PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes(\"dance.vmd\")) > dance.txt. Paste the text in Import mocap, or put dance.txt in the game's data folder (or its picasso/animations/import folder) and type its name there. The body bones of a standard MMD model play: center, groove, waist, upper and lower body, neck, head, shoulders, arms, elbows, wrists and legs, with leg IK solved as MMD does and each key's curve kept. Its face morphs become face tracks: blinks and winks, the vowels あ い う え お for lip sync, smiles and brows. Fingers, eye turns, hair, skirts, the camera and lights are left out. Anything past 30 seconds is cut, so export the part you want from MMD.",
 			Starter( "Wave" ) );
 		Add( "Animation", "Animation", PicassoFxDoc.KindKeyword, "Animation \"Name\"",
 			"The first line: the animation's name, at most " + PicassoAnimationLimits.MostName + " characters.",
@@ -39,6 +42,9 @@ public sealed class PicassoAnimationDocs
 		Add( "move", "move", PicassoFxDoc.KindKeyword, "move",
 			"The pelvis's travel: keys of a time, then forward, left and up in inches from where it stands (at most " + PicassoAnimationCode.Thousands( (int)PicassoAnimationLimits.MostMove ) + "). Scaled to each character's height.",
 			Example( "travel no", "move\n\t0 0 0 0\n\t0.5 0 0 -12\n\t1 0 0 0" ) );
+		Add( "face", "face", PicassoFxDoc.KindKeyword, "face shape\n\ttime amount",
+			"A face shape over time: keys of a time, then how far from 0 (none) to 1 (all the way). It shows on the citizen's face. Shapes: blink, blink_L and blink_R close the eyes; a, i, u, e and o shape the mouth for lip sync; smile, frown, surprise, angry, sad, wince, pout, kiss, puff and open are moods. MMD motions bring their blinks, vowels and smiles as face tracks.",
+			Example( "", "face blink\n\t0 0\n\t1.8 0\n\t1.9 1\n\t2 0\nface a\n\t0 0\n\t0.3 0.8\n\t0.6 0\n\t0.9 0.6\n\t1.2 0" ) );
 		for ( int b = 0; b < PicassoAnimationBones.Count; b++ )
 		{
 			var name = PicassoAnimationBones.NameOf( b );

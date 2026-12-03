@@ -23,6 +23,9 @@ public sealed class PicassoAnimationClip
 	/// <summary>The pelvis's move in inches (forward, left, up from where it stands), or null.</summary>
 	public PicassoAnimationTrack Move { get; set; }
 
+	/// <summary>One track per face shape (<see cref="PicassoAnimationFaces"/>), null where the face doesn't change.</summary>
+	public PicassoAnimationTrack[] Faces { get; set; } = new PicassoAnimationTrack[PicassoAnimationFaces.Count];
+
 	/// <summary>Mistakes found reading it (line and message); none when it plays.</summary>
 	public List<PicassoFxError> Errors { get; set; } = new List<PicassoFxError>();
 
@@ -41,6 +44,8 @@ public sealed class PicassoAnimationClip
 			var keys = Move is null ? 0 : Move.Count;
 			for ( int i = 0; i < Bones.Length; i++ )
 				if ( Bones[i] is not null ) keys += Bones[i].Count;
+			for ( int i = 0; i < Faces.Length; i++ )
+				if ( Faces[i] is not null ) keys += Faces[i].Count;
 			return keys;
 		}
 	}
@@ -54,6 +59,32 @@ public sealed class PicassoAnimationClip
 			for ( int i = 0; i < Bones.Length; i++ )
 				if ( Bones[i] is not null && Bones[i].Count > 0 ) bones++;
 			return bones;
+		}
+	}
+
+	/// <summary>How many face shapes change.</summary>
+	public int FaceCount
+	{
+		get
+		{
+			var faces = 0;
+			for ( int i = 0; i < Faces.Length; i++ )
+				if ( Faces[i] is not null && Faces[i].Count > 0 ) faces++;
+			return faces;
+		}
+	}
+
+	/// <summary>
+	/// Each face shape's amount <paramref name="seconds"/> into the clip (see <see cref="TimeAt"/>) into
+	/// <paramref name="amounts"/> (<see cref="PicassoAnimationFaces.Count"/> long), 0 where it has no track.
+	/// </summary>
+	public void SampleFaces( float seconds, float[] amounts )
+	{
+		var t = TimeAt( seconds );
+		for ( int i = 0; i < PicassoAnimationFaces.Count; i++ )
+		{
+			var track = Faces[i];
+			amounts[i] = track is null || track.Count == 0 ? 0f : Math.Clamp( track.AmountAt( t, Seconds, Loop, Smooth ), 0f, 1f );
 		}
 	}
 

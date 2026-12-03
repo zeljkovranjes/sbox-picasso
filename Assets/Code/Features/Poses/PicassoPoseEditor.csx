@@ -29,6 +29,9 @@ public sealed class PicassoPoseEditor
 	PicassoPoseEditing _editing;
 	PicassoPoseBody _rig;
 	SkinnedModelRenderer _body;
+	// The player holding the pose made (your own, or a stand-in's) and whether the body is yours
+	PicassoPosePlayer _player;
+	bool _mine;
 	PicassoLines _lines = new PicassoLines( "Picasso pose gizmo", PicassoLines.StudioTag );
 	PicassoUndoHistory _history = new PicassoUndoHistory();
 	List<int> _jointBones = new List<int>();
@@ -109,7 +112,36 @@ public sealed class PicassoPoseEditor
 	public bool Open( PicassoPoseFile start )
 	{
 		if ( WhyNot != "" ) return false;
-		_body = PicassoPoseSystem.Driven( _poses.Body );
+		Begin( PicassoPoseSystem.Driven( _poses.Body ), _poses.Mine, true, start );
+		return true;
+	}
+
+	/// <summary>
+	/// Starts editing on another body (photo mode's stand-ins) through its own <paramref name="player"/>, from
+	/// <paramref name="start"/> (null: what the player shows now). Never sent anywhere: the caller keeps the pose
+	/// (<see cref="Write"/>). False when that body's bones can't be posed.
+	/// </summary>
+	public bool OpenOn( SkinnedModelRenderer body, PicassoPosePlayer player, PicassoPoseFile start )
+	{
+		var driven = PicassoPoseSystem.Driven( body );
+		if ( driven is null || !driven.IsValid() || driven.Model is null || player is null ) return false;
+		var rig = _poses.RigOf( driven.Model );
+		if ( rig is null || !rig.TakesPoses ) return false;
+		Begin( driven, player, false, start );
+		return true;
+	}
+
+	/// <summary>Whether a dot is under the mouse now (a press there is the editor's, not the camera's).</summary>
+	public bool Hovering => _editing is not null && _hoveredJoint != -1;
+
+	/// <summary>Whether it edits your own character (else a stand-in).</summary>
+	public bool OnYou => _editing is not null && _mine;
+
+	void Begin( SkinnedModelRenderer body, PicassoPosePlayer player, bool mine, PicassoPoseFile start )
+	{
+		_body = body;
+		_player = player;
+		_mine = mine;
 		_rig = _poses.RigOf( _body.Model );
 		_editing = new PicassoPoseEditing( _rig.Skeleton, _rig.BoneForRole );
 		_jointBones.Clear();
@@ -134,13 +166,13 @@ public sealed class PicassoPoseEditor
 		}
 		else CaptureShown();
 		_history.Clear();
-		// Hold it on the character: the editor's turns go straight in from here on
+		// Hold it on the body: the editor's turns go straight in from here on
 		var held = new PicassoPoseFile();
 		held.Model = _body.Model.ResourcePath ?? "";
 		Write( held );
-		_poses.UsePose( held );
+		if ( _mine ) _poses.UsePose( held );
+		else _player.HoldPose( _body, _rig, held );
 		Show();
-		return true;
 	}
 
 	/// <summary>Stops editing: the gizmo goes; the pose stays held as it is until you leave or change it.</summary>
@@ -150,6 +182,7 @@ public sealed class PicassoPoseEditor
 		_dragEnd = -1;
 		_editing = null;
 		_body = null;
+		_player = null;
 		Picked = -1;
 		LookMode = false;
 		_lines.Hide();
@@ -237,7 +270,7 @@ public sealed class PicassoPoseEditor
 			_face.Add( found );
 		}
 		found.Weight = Math.Clamp( weight, 0f, 1f );
-		_poses.Mine.Face( _face );
+		_player.Face( _face );
 		Version++;
 	}
 
@@ -282,7 +315,7 @@ public sealed class PicassoPoseEditor
 	{
 		if ( _editing is null ) return;
 		var camera = _scene.Camera;
-		if ( _body is null || !_body.IsValid() || _body != PicassoPoseSystem.Driven( _poses.Body ) || camera is null || !camera.IsValid() )
+		if ( _body is null || !_body.IsValid() || (_mine && _body != PicassoPoseSystem.Driven( _poses.Body )) || _player is null || camera is null || !camera.IsValid() )
 		{
 			// Your body changed under the editor (a model switch): it can't go on
 			Close();
@@ -436,8 +469,8 @@ public sealed class PicassoPoseEditor
 	void Show()
 	{
 		if ( _editing is null ) return;
-		_poses.Mine.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
-		_poses.Mine.Face( _face );
+		_player.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
+		_player.Face( _face );
 		Version++;
 	}
 
@@ -447,8 +480,8 @@ public sealed class PicassoPoseEditor
 		var count = _rig.Skeleton.Count;
 		var positions = new Vector3[count];
 		var rotations = new Rotation[count];
-		if ( !_poses.Mine.Active ) return;
-		_poses.Mine.Capture( positions, rotations );
+		if ( !_player.Active ) return;
+		_player.Capture( positions, rotations );
 		var turns = new Rotation[count];
 		var given = new bool[count];
 		for ( int i = 0; i < count; i++ )
@@ -526,7 +559,7 @@ public sealed class PicassoPoseEditor
 				_editing.TurnBone( _dragPivot, Rotation.FromAxis( axis.Normal, degrees ) );
 			}
 		}
-		_poses.Mine.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
+		_player.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
 		Status = (_dragPivot < 0 ? "Move the body" : "Bend " + DotName( _dragJoint )) + ": let go to keep it, Escape to give up";
 	}
 
@@ -546,7 +579,7 @@ public sealed class PicassoPoseEditor
 		_editing.Restore( _before.Substring( 0, cut ) );
 		// A few rounds settle the solve from the same start each frame
 		for ( int i = 0; i < 3; i++ ) _editing.Reach( _dragEnd, target );
-		_poses.Mine.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
+		_player.HoldTurns( _editing.Turns, _editing.Given, _editing.Root );
 		Status = "Move " + EndName( _dragEnd ) + ": click to pin, drag to move";
 	}
 
