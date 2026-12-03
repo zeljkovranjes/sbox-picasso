@@ -37,6 +37,13 @@ public sealed class PicassoModelsLoadoutPart : PicassoLoadoutPart
 			choice = null;
 		}
 		if ( choice is null || !PicassoModelChoice.Valid( choice ) ) return "The player model in this loadout couldn't be read: left as it is.";
+		// A path saved by an earlier version, as it is called today
+		if ( choice.Source != PicassoModelChoice.Workshop && (choice.Model ?? "") != "" )
+		{
+			var now = models.CurrentPath( choice.Model );
+			if ( now == "" ) return $"Player model {choice.Title} left out: its game no longer has it";
+			choice.Model = now;
+		}
 		if ( choice.Same( models.Worn ) ) return "";
 		var entry = new PicassoModelEntry();
 		entry.Source = choice.Source;

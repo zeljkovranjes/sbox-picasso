@@ -1,92 +1,121 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Loadouts: the page's cards (picture, number key, name, section icons, summary) as quiet rows, the picked/last one
-// full white with a 1px line beside it; the code modals; the quick-switch key field; and the wheel in play.
+// Loadouts: the window (PicassoWindow) with the catalog (search and quick-switch key on top, a grid of cards, the foot
+// with the count, pager and actions) or one loadout's detail (back, name, picture, a switch per part, tools, Put on);
+// the code modals; the quick-switch key field; and the wheel in play.
 
 @mixin picasso-theme
 {
+	// The page covers the screen and lets the mouse through; only its window takes it
+	.picasso-loadouts-host
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+	}
+
 	.picasso-loadouts
 	{
-		width: 100%;
-		height: 100%;
-		flex-direction: column;
-		pointer-events: all;
 		color: $text;
 
 		.hidden { display: none; }
 
-		.picasso-hint
+		.loadouts-browse, .loadouts-detail
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			gap: 8px;
+
+			&.hidden { display: none; }
+		}
+
+		.loadouts-caption
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.loadouts-note
 		{
 			flex-shrink: 0;
 			padding: 4px 0;
 			font-family: $font-body;
 			font-size: $fs-body;
-			font-weight: 500;
 			line-height: 20px;
 			color: $text-2;
 
 			&.warning
 			{
+				margin: 0;
 				padding: 4px 12px;
 				border-left: 1px solid $red;
 				color: $text;
 			}
-
-			&.empty { padding: 16px 0; }
-			&.loadout-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; }
 		}
 
-		.loadout-list
+		// ---------------------------------------------------------------- catalog
+		// The window's strip: the quick-switch key at the left, the search pushed right (the strip's last child)
+		.window-strip
 		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 4px;
-			padding: 8px 0;
+			.loadouts-caption { margin-right: 4px; }
+			.picasso-search-field { width: 240px; flex-shrink: 1; min-width: 160px; }
+		}
+
+		// The body pads 16 round it; the grid only scrolls
+		.loadouts-grid
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 12px;
+			overflow-y: scroll;
 		}
 
 		.loadout-card
 		{
-			flex-direction: row;
-			align-items: center;
+			width: 148px;
+			flex-direction: column;
 			flex-shrink: 0;
-			height: 72px;
-			gap: 12px;
-			padding: 0 0 0 8px;
-			border-left: 1px solid transparent;
+			gap: 8px;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
 
 			&:hover
 			{
-				background-color: $bg-raised;
+				.loadout-picture { opacity: 1; border-color: $line; }
 				.loadout-name { color: $text; }
-				.loadout-picture { opacity: 1; }
 			}
 
 			&:active { transform: translateY( 1px ); }
 
 			&.selected
 			{
-				border-left: 1px solid $accent;
+				.loadout-picture { opacity: 1; border-color: $line-strong; }
 				.loadout-name { color: $text; }
-				.loadout-picture { opacity: 1; }
 			}
-
-			&.applying .loadout-summary { color: $text; }
 		}
 
 		.loadout-picture
 		{
+			position: relative;
+			width: 100%;
+			height: 176px;
 			flex-shrink: 0;
-			width: 48px;
-			height: 64px;
+			align-items: center;
+			justify-content: center;
 			background-size: cover;
 			background-position: center;
 			border: 1px solid $frame;
 			opacity: 0.8;
-			align-items: center;
-			justify-content: center;
-			transition: opacity $t-fast $ease-out;
+			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
 		}
 
 		.loadout-picture-none
@@ -96,40 +125,36 @@
 			background-tint: $icon-tint-2;
 		}
 
-		.loadout-text
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-width: 0;
-			flex-direction: column;
-			gap: 4px;
-		}
-
-		.loadout-head
-		{
-			flex-direction: row;
-			align-items: baseline;
-			gap: 8px;
-			min-width: 0;
-
-			.picasso-field { flex-grow: 1; margin-right: 8px; }
-			// The name takes the row (its ellipsis shows the rest)
-			.loadout-name { flex-grow: 1; }
-		}
-
+		// Its number key, top left over the picture
 		.loadout-key
 		{
-			flex-shrink: 0;
+			position: absolute;
+			left: 8px;
+			top: 8px;
+			padding: 0 4px;
 			font-family: $font-ui;
 			font-size: $fs-kbd;
-			color: $text-2;
-			padding: 0 4px;
-			border-bottom: 1px solid $line;
+			color: $text;
+			background-color: $bg-panel;
+		}
+
+		.loadout-busy
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			padding: 4px 8px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			background-color: $bg-panel;
 		}
 
 		.loadout-name
 		{
-			flex-shrink: 1;
 			min-width: 0;
 			font-family: $font-body;
 			font-size: $fs-name;
@@ -141,35 +166,207 @@
 			text-overflow: ellipsis;
 		}
 
+		.loadout-line
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			min-width: 0;
+			margin-top: -4px;
+		}
+
 		.loadout-icons
 		{
 			flex-direction: row;
-			gap: 6px;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			gap: 8px;
 			height: 16px;
+			overflow: hidden;
 		}
 
 		.loadout-icon
 		{
 			width: 16px;
 			height: 16px;
+			flex-shrink: 0;
 			background-size: contain;
 			background-repeat: no-repeat;
 			background-tint: $icon-tint-2;
 		}
 
-		.loadout-summary
+		.loadout-edit { flex-shrink: 0; margin-right: -8px; }
+
+		// Nothing to show: a heading, why, the way out
+		.loadouts-empty
 		{
-			min-width: 0;
+			width: 100%;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			padding: 32px 16px;
+		}
+
+		.loadouts-empty-title
+		{
+			font-family: $font-body;
+			font-size: $fs-display;
+			font-weight: 600;
+			color: $text;
+		}
+
+		.loadouts-empty-text
+		{
+			max-width: 420px;
+			text-align: center;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
+		}
+
+		// Inside the window's footer (which pads and lines it): one view's row, actions right, the primary last
+		.loadouts-foot
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+
+			&.hidden { display: none; }
+			.picasso-pager { margin-left: 16px; }
+		}
+
+		.loadouts-count
+		{
+			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-label;
-			letter-spacing: 0.03em;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.loadouts-spacer { flex-grow: 1; }
+
+		// ---------------------------------------------------------------- detail
+		// The back arrow's hit area reaches into the body's padding, so its icon lines up with the content's edge
+		.loadouts-head
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			margin-left: -8px;
+		}
+
+		.loadouts-name-field
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 600;
+		}
+
+		.loadouts-key-chip
+		{
+			flex-shrink: 0;
+			padding: 0 4px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			border-bottom: 1px solid $line;
+		}
+
+		.loadouts-main
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: row;
+			align-items: flex-start;
+			gap: 24px;
+			padding-top: 8px;
+			overflow-y: scroll;
+		}
+
+		.loadouts-big-picture
+		{
+			width: 192px;
+			height: 256px;
+			flex-shrink: 0;
+			align-items: center;
+			justify-content: center;
+			background-size: cover;
+			background-position: center;
+			border: 1px solid $frame;
+		}
+
+		.loadouts-side
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			flex-direction: column;
+			gap: 12px;
+		}
+
+		.loadouts-parts
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+		}
+
+		.loadouts-part
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: 12px;
+			border-bottom: 1px solid $line;
+
+			&.off
+			{
+				.loadouts-part-name, .loadout-icon { opacity: 0.5; }
+			}
+		}
+
+		.loadouts-part-name
+		{
+			width: 152px;
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.loadouts-part-text
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
 			color: $text-2;
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
 
-		.loadout-more { flex-shrink: 0; }
+		.loadouts-tools
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+		}
 	}
 
 	// Copy as code / Import code

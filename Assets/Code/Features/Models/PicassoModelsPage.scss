@@ -1,14 +1,15 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Models window: a floating window (PicassoWindow) with the head (what you wear, style tools, your styles), the
-// source rail of game logos beside the browse area (search, kind chips, a grid of cards) and a footer with Use bottom
-// right. Glass from the window and the menu's "models" mood; hairlines; mono capitals for labels.
+// The Models window: the menu's window template (PicassoWindow, its body flush) with the head (what you wear, style
+// tools, your styles), the source rail of game logos beside the browse area (search, kind chips, a grid of cards) and
+// the window's footer with Use bottom right. Glass from the window and the menu's "models" mood; hairlines; mono
+// capitals for labels. Surfaces are 16 inside their edges, 8 between controls.
 
 $card-w: 168px;
 $card-h: 224px;
 $thumb: 168px;
 $rail-w: 72px;
-$pad: 24px;
+$pad: 16px;
 
 .picasso-models-host
 {
@@ -46,8 +47,8 @@ $pad: 24px;
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 16px;
-			padding: 16px $pad 12px $pad;
+			gap: 8px;
+			padding: 12px $pad;
 			border-bottom: 1px solid $line;
 		}
 
@@ -112,7 +113,7 @@ $pad: 24px;
 		}
 
 		.models-browse { flex-grow: 1; flex-direction: column; min-width: 0; position: relative; }
-		.models-bar { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; padding: 12px $pad; }
+		.models-bar { flex-shrink: 0; flex-direction: row; align-items: center; gap: 8px; padding: 12px $pad; }
 		.models-bar .picasso-search-field { flex-grow: 1; min-width: 160px; }
 		.models-kinds { width: 440px; flex-shrink: 1; min-width: 0; }
 
@@ -123,7 +124,7 @@ $pad: 24px;
 			flex-wrap: wrap;
 			align-content: flex-start;
 			gap: 12px;
-			padding: 4px $pad $pad $pad;
+			padding: 0 $pad $pad $pad;
 			overflow-y: scroll;
 		}
 
@@ -171,6 +172,8 @@ $pad: 24px;
 		.mc-picture.no-thumb { background-image: url( "/ui/actions/model-mount.svg" ); background-size: 40px; background-repeat: no-repeat; background-tint: $icon-tint-2; }
 		// A game's header art, whole and centred over the dark fill (cover cropped its logo)
 		.mc-picture.game { background-size: contain; background-repeat: no-repeat; background-position: center; }
+		// A still made here: the whole model, centred on the fill
+		.mc-picture.still { background-size: contain; background-repeat: no-repeat; background-position: center; }
 		.mc-kind
 		{
 			position: absolute;
@@ -232,15 +235,16 @@ $pad: 24px;
 		.mc-title { padding-top: 8px; font-size: $fs-body; }
 		.mc-sub { font-family: $font-ui; font-size: $fs-label; color: $text-2; letter-spacing: $track; }
 
-		.models-footer
-		{
-			flex-shrink: 0;
-			flex-direction: row;
-			align-items: center;
-			gap: 16px;
-			padding: 12px $pad 16px $pad;
-			border-top: 1px solid $line;
-		}
+	}
+
+	// The window's footer (PicassoWindow.Footer, its padding and hairline): the count and the picked model at the left,
+	// Favourite and Use at the right
+	.models-footer
+	{
+		color: $text;
+		font-family: $font-body;
+		font-size: $fs-body;
+
 		.models-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; flex-shrink: 0; }
 		.models-picked { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
 		.models-spacer { flex-grow: 1; }

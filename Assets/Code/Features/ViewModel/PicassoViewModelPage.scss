@@ -1,28 +1,46 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The View model page inside the shared page frame (PicassoControls.scss .picasso-page): the Looks row (presets and
-// skins as mono capitals, the picked one full white over a 1px line), Basic and Advanced sections of property rows,
-// and a two-line footer (Apply to, then the actions).
+// The View model workspace (PicassoWorkspace): Looks in the left dock (preset tiles, your skins), settings in the right
+// dock (five rows, Advanced folded, Reset and Save as skin at its foot), and on the stage a callout on the view model,
+// a how-to strip along the bottom and the empty state. The picked look is full white over a 1px line; the rest rests
+// at half strength.
+
+$vm-looks-w: 264px;
 
 @mixin picasso-theme
 {
 	.picasso-viewmodel
 	{
-		width: 100%;
-		height: 100%;
-		flex-direction: column;
-		pointer-events: all;
-		color: $text;
-
 		.hidden { display: none; }
 
-		.picasso-hint
+		// ---------------------------------------------------------------- bar
+		.vm-scope
+		{
+			width: 280px;
+			flex-shrink: 1;
+			min-width: 0;
+		}
+
+		// ---------------------------------------------------------------- shared
+		.vm-heading
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			margin-top: 12px;
+
+			&:first-child { margin-top: 0px; }
+		}
+
+		.vm-note
 		{
 			flex-shrink: 0;
 			padding: 4px 0;
 			font-family: $font-body;
 			font-size: $fs-body;
-			font-weight: 500;
 			line-height: 20px;
 			color: $text-2;
 
@@ -34,17 +52,128 @@
 			}
 		}
 
-		.vm-caption
+		// ---------------------------------------------------------------- looks (left dock)
+		.vm-looks-dock
 		{
+			width: $vm-looks-w;
+			flex-direction: column;
 			flex-shrink: 0;
+			gap: 12px;
+		}
+
+		// One column of tiles: each name over its whole summary (wrapped, never cut)
+		.vm-presets
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		.vm-preset
+		{
+			width: 100%;
+			flex-shrink: 0;
+			flex-direction: column;
+			gap: 4px;
+			padding: 12px;
+			border: 1px solid $frame;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { opacity: 1; border-color: $line; }
+			&:active { transform: translateY( 1px ); }
+
+			&.active
+			{
+				opacity: 1;
+				border-color: $line-strong;
+			}
+		}
+
+		.vm-preset-name
+		{
 			font-family: $font-ui;
 			font-size: $fs-label;
 			letter-spacing: $track;
 			text-transform: uppercase;
-			color: $text-2;
+			color: $text;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
-		// A small heading over a run of rows (Looks, and the runs inside Advanced)
+		.vm-preset-text
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.vm-skins
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+		}
+
+		.vm-skin
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: 8px;
+			border-bottom: 1px solid transparent;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+			&.active { opacity: 1; border-bottom: 1px solid $accent; }
+			&.renaming { opacity: 1; border-bottom: 1px solid $line-strong; }
+
+			.picasso-field { flex-grow: 1; }
+		}
+
+		.vm-skin-name
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.vm-skin-more { flex-shrink: 0; margin-right: -8px; }
+
+		// ---------------------------------------------------------------- settings (right dock)
+		// A little wider than a workspace's usual dock, so every name reads whole ("Field of view", "Hide everything")
+		.workspace-dock.right { width: 352px; }
+
+		.vm-settings
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 24px;
+
+			.row-label { width: 48%; }
+		}
+
+		.vm-basic
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+		}
+
+		// A small heading over a run of rows inside Advanced
 		.vm-subhead
 		{
 			flex-shrink: 0;
@@ -52,119 +181,22 @@
 			margin-bottom: 4px;
 			font-family: $font-ui;
 			font-size: $fs-kbd;
-			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
-
-			&.hidden { display: none; }
 		}
 
 		.picasso-row.inert .picasso-dropdown { opacity: 0.4; pointer-events: none; }
 
-		// ---------------------------------------------------------------- looks
-		.vm-looks-block
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			padding-bottom: 8px;
-
-			> .vm-subhead { margin-top: 0px; }
-			&.hidden { display: none; }
-		}
-
-		.vm-looks
-		{
-			flex-direction: row;
-			flex-wrap: wrap;
-			flex-shrink: 0;
-			column-gap: 16px;
-			border-bottom: 1px solid $line;
-		}
-
-		.vm-look
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			max-width: 100%;
-			height: $row;
-			border-bottom: 1px solid transparent;
-			margin-bottom: -1px;
-			cursor: pointer;
-			opacity: 0.5;
-			transition: opacity 300ms $ease-sine;
-
-			&:hover
-			{
-				opacity: 1;
-				transition: opacity 175ms $ease-out;
-			}
-
-			&:active { transform: translateY( 1px ); }
-
-			&.active
-			{
-				opacity: 1;
-				border-bottom: 1px solid $accent;
-			}
-
-			&.renaming
-			{
-				opacity: 1;
-				width: 160px;
-				border-bottom: 1px solid $line-strong;
-			}
-
-			&.hidden { display: none; }
-
-			.vm-look-label
-			{
-				min-width: 0;
-				max-width: 160px;
-				flex-shrink: 1;
-				font-family: $font-ui;
-				font-size: $fs-label;
-				letter-spacing: $track;
-				text-transform: uppercase;
-				color: $text;
-				white-space: nowrap;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
-		}
-
-		// ---------------------------------------------------------------- footer
-		.picasso-page .page-footer
-		{
-			flex-direction: column;
-			align-items: stretch;
-			justify-content: center;
-			height: auto;
-			min-height: $footer-h;
-			padding: 8px 16px 12px 16px;
-			gap: 8px;
-		}
-
-		.vm-scope
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 12px;
-
-			.picasso-segmented
-			{
-				width: auto;
-				flex-grow: 1;
-			}
-		}
-
 		.vm-actions
 		{
 			flex-direction: row;
+			flex-shrink: 0;
 			justify-content: flex-end;
 			align-items: center;
 			gap: 8px;
+			padding-top: 16px;
+			border-top: 1px solid $line;
 		}
 
 		// The arms' colour field (PicassoWeaponColour): swatch, text, reset
@@ -172,7 +204,7 @@
 		{
 			flex-grow: 1;
 			flex-basis: 0;
-			min-width: 160px;
+			min-width: 120px;
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
@@ -194,8 +226,172 @@
 			}
 
 			&.unset .colour-text { color: $text-2; }
-			// The reset's hit area reaches into the row's padding, so its icon lines up with the row's right edge
 			> .picasso-icon-button:last-child { margin-right: -8px; }
+		}
+
+		// ---------------------------------------------------------------- stage
+		.workspace-stage { position: relative; }
+
+		// The callout: placed from code in the stage's units; never takes the mouse (a drag under it moves the view model)
+		.vm-callout
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity $t-base $ease-out;
+
+			&.shown { opacity: 1; }
+		}
+
+		.vm-reticle
+		{
+			position: absolute;
+			width: 10px;
+			height: 10px;
+			margin-left: -5px;
+			margin-top: -5px;
+			border: 1px solid $text;
+			border-radius: 5px;
+			transition: transform $t-fast $ease-out;
+		}
+
+		.vm-leg
+		{
+			position: absolute;
+			height: 1px;
+			background-color: $line-strong;
+			transform-origin: 0% 50%;
+		}
+
+		.vm-tail
+		{
+			position: absolute;
+			width: 24px;
+			height: 1px;
+			background-color: $line-strong;
+		}
+
+		// A zero-size holder at the tail's end; the label hangs left of it (right of it on the right side)
+		.vm-tag-at
+		{
+			position: absolute;
+			width: 0px;
+			height: 0px;
+		}
+
+		.vm-tag
+		{
+			position: absolute;
+			right: 0px;
+			top: -20px;
+			flex-direction: column;
+			align-items: flex-end;
+			max-width: 240px;
+		}
+
+		.vm-callout.on-right .vm-tag
+		{
+			right: auto;
+			left: 0px;
+			align-items: flex-start;
+		}
+
+		.vm-tag-type
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.vm-tag-name
+		{
+			max-width: 240px;
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 600;
+			color: $text;
+		}
+
+		.vm-callout.hover
+		{
+			.vm-reticle { border-color: $accent; transform: scale( 1.3 ); }
+			.vm-leg, .vm-tail { background-color: $accent; }
+		}
+
+		// How to use the stage, along its bottom: words between drawn marks, then Reset place
+		.vm-strip
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			bottom: 16px;
+			flex-direction: row;
+			justify-content: center;
+			pointer-events: none;
+		}
+
+		// On glass, so it stays readable over the weapon in first person
+		.vm-strip-box
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			padding: 4px 8px 4px 16px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+
+			.picasso-button { pointer-events: all; margin-left: 8px; }
+		}
+
+		.vm-strip-text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		// No weapon held: a heading, why, and the way out, in the middle of the stage
+		.vm-empty
+		{
+			position: absolute;
+			left: 0;
+			right: 0;
+			top: 35%;
+			flex-direction: column;
+			align-items: center;
+			gap: 12px;
+			pointer-events: none;
+			display: none;
+
+			&.shown { display: flex; }
+
+			.picasso-button { pointer-events: all; }
+		}
+
+		.vm-empty-title
+		{
+			font-family: $font-body;
+			font-size: $fs-display;
+			font-weight: 600;
+			color: $text;
+		}
+
+		.vm-empty-text
+		{
+			max-width: 360px;
+			text-align: center;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
 		}
 	}
 }

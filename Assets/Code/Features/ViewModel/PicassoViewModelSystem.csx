@@ -437,12 +437,21 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 
 	// ------------------------------------------------------------------ each frame
 
+	// Whether the Workshop's view model picture hooks were handed over
+	bool _stillsRegistered;
+
 	/// <summary>One frame's work before the camera stage (the listener calls it at FinishUpdate; checks may time it).</summary>
 	public void Frame()
 	{
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 		if ( _dirty && RealTime.Now - _changedAt >= Feel.SaveSeconds ) Save();
 		EnsureDriver();
+		// The Workshop's pictures of shared view models (ViewLoad's hooks), once
+		if ( !_stillsRegistered )
+		{
+			_stillsRegistered = true;
+			PicassoViewModelStills.Register( Scene );
+		}
 
 		var watch = Scene.GetSystem<PicassoCharacterWatch>();
 		var view = watch is null ? null : watch.ViewObject;

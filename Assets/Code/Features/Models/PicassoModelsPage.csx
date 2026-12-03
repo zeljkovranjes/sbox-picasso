@@ -8,7 +8,8 @@
 /// - Left: the source rail (workshop, recent, favourites, then each game by its logo, its name as the tooltip).
 /// - Right: search, the kind chips (All, Humans, Animals, Birds) and a grid of <see cref="PicassoModelsCard"/>s that
 ///   loads 24 more as you scroll near its end (<see cref="PicassoModelsCatalog"/>; a game's models are listed by its
-///   own browser, <see cref="PicassoModelsMountLister"/>). At most six cards turn live, the ones hovered or picked last.
+///   own browser, <see cref="PicassoModelsMountLister"/>). At most six cards turn live, the ones hovered or picked last;
+///   the others show a picture (<see cref="PicassoModelsPictures"/>: stills made for the cards in view, a few at a time).
 /// - Footer: the count, Favourite and Use (bottom right). Keys: arrows move, Enter wears, F favourite, / searches.
 /// - Picker mode (<see cref="Picker"/>, for the server admin): its title in the head, Use reads "Pick", no refusals;
 ///   picking hands a copy of the model on and closes, Escape closes without.
@@ -29,6 +30,9 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	// How often the cards' states are looked at again (seconds), and how long typing settles before a search
 	const float StateSeconds = 0.25f;
 	const float SearchSeconds = 0.35f;
+	// How often the cards in view are asked for their pictures, and how long after a scroll the window counts as in use
+	const float PictureSeconds = 0.15f;
+	const float BusySeconds = 0.25f;
 	const int MostStyles = 8;
 
 	Scene _scene;
@@ -57,6 +61,9 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	string _stylesShown = "";
 	PicassoIconButton _favourite;
 	PicassoTurntableShelf _shelf = new PicassoTurntableShelf();
+	PicassoModelsPictures _pictures = new PicassoModelsPictures();
+	float _picturesAt;
+	float _busyAt = -1f;
 	// The grid's columns fill its width evenly (cards at least 148px, 12px apart)
 	PicassoGridFit _gridFit = new PicassoGridFit( 148f, 12f );
 	List<PicassoModelsCard> _cards = new List<PicassoModelsCard>();
@@ -92,6 +99,12 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 
 	/// <summary>Cards hidden as not a body (the quick or the full check) in the source shown (probes).</summary>
 	public int DroppedByCheck { get; private set; }
+
+	/// <summary>The stills made for its cards (probes).</summary>
+	public PicassoModelsPictures Pictures => _pictures;
+
+	/// <summary>The cards built (probes).</summary>
+	public List<PicassoModelsCard> Cards => _cards;
 
 	/// <summary>The footer's count as shown (probes).</summary>
 	public string CountText => _count.Text;
@@ -150,6 +163,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_window.AddClose( fold );
 		var root = _window.Body;
+		root.AddClass( "flush" );
 		root.AddClass( "picasso-models" );
 
 		// Head: what you wear, Original, and your styles in a popover
@@ -203,7 +217,8 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_empty = browse.AddChild( new Sandbox.UI.Label( "" ) );
 		_empty.AddClass( "models-empty" );
 
-		var footer = root.AddChild<Sandbox.UI.Panel>( "models-footer" );
+		var footer = _window.Footer;
+		footer.AddClass( "models-footer" );
 		_count = footer.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "models-count" );
 		_picked = footer.AddChild( new Sandbox.UI.Label( "" ) );
@@ -706,6 +721,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		{
 			_scrollShown = scroll;
 			_lister.Hold();
+			_busyAt = RealTime.Now;
 		}
 		if ( _typedAt >= 0f && RealTime.Now - _typedAt > SearchSeconds )
 		{
@@ -720,8 +736,40 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		ShowBans();
 		foreach ( var card in _cards )
 			if ( card.HasHovered && card.Turntable is null ) Live( card );
+		ShowPictures();
+		_pictures.Step( _busyAt >= 0f && RealTime.Now - _busyAt < BusySeconds );
 		ShowWorn();
 		ShowStyles();
+	}
+
+	// The pictures of the cards in view that wait for one: a still of a mounted or local model (read from disk or made),
+	// an old workshop recent's thumbnail; the placeholder once its model won't load. Asked again each look, so only the
+	// cards in view are made
+	void ShowPictures()
+	{
+		var time = RealTime.Now;
+		if ( time - _picturesAt < PictureSeconds ) return;
+		_picturesAt = time;
+		_pictures.Forget();
+		var view = _grid.Box.Rect;
+		foreach ( var card in _cards )
+		{
+			if ( card.Picture != "waiting" || card.HasClass( "hidden" ) ) continue;
+			var rect = card.Box.Rect;
+			if ( rect.Width <= 0f || rect.Bottom < view.Top || rect.Top > view.Bottom ) continue;
+			var entry = card.Entry;
+			if ( entry.Source == PicassoModelChoice.Workshop )
+			{
+				var thumb = _pictures.Thumb( entry.Ident ?? "" );
+				if ( thumb == "" ) card.ShowNone();
+				else if ( thumb != "?" ) card.ShowThumb( thumb );
+				continue;
+			}
+			var path = entry.Model ?? "";
+			var still = _pictures.Still( path, PicassoModelChoice.GameOf( path ) );
+			if ( still is not null ) card.ShowStill( still );
+			else if ( _pictures.Failed( path ) ) card.ShowNone();
+		}
 	}
 
 	// The head: what you wear and who chose it; the tools on or off
@@ -928,6 +976,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		if ( _source is not null && _grid is not null ) _source.Scroll = _grid.ScrollOffset.y;
 		_lister.Stop();
 		_shelf.Clear();
+		_pictures.Destroy();
 		_system.Showing( null );
 	}
 }

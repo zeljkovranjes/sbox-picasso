@@ -53,6 +53,60 @@ public sealed class PicassoModelPicks
 		if ( Current is not null && Current.Key == key ) Copy( entry, Current );
 	}
 
+	/// <summary>
+	/// Brings every model path to today's through <paramref name="current"/> (<see cref="PicassoModelPaths.Current"/>):
+	/// a recent or favourite moved to its new path (a copy already there wins), or dropped when "" (the model is gone);
+	/// the worn model moved, or back to the original when gone. True when anything changed.
+	/// </summary>
+	public bool Migrate( System.Func<string, string> current )
+	{
+		var changed = MigrateList( Recent, current );
+		if ( MigrateList( Favourites, current ) ) changed = true;
+		if ( Current is not null && Current.Source != PicassoModelChoice.Default && (Current.Model ?? "") != "" )
+		{
+			var now = current( Current.Model );
+			if ( now == "" )
+			{
+				Current = null;
+				changed = true;
+			}
+			else if ( now != Current.Model )
+			{
+				Move( Current, now );
+				changed = true;
+			}
+		}
+		return changed;
+	}
+
+	static bool MigrateList( List<PicassoModelEntry> list, System.Func<string, string> current )
+	{
+		var changed = false;
+		for ( int i = 0; i < list.Count; i++ )
+		{
+			var entry = list[i];
+			if ( entry is null || entry.Source == PicassoModelChoice.Workshop || (entry.Model ?? "") == "" ) continue;
+			var now = current( entry.Model );
+			if ( now == entry.Model ) continue;
+			changed = true;
+			if ( now != "" ) Move( entry, now );
+			// Gone, or now the same model as one before it in the list: the earlier one stays
+			if ( now == "" || IndexOf( list, entry.Key ) < i )
+			{
+				list.RemoveAt( i );
+				i--;
+			}
+		}
+		return changed;
+	}
+
+	// The entry names its model by its new path (its picture too, when it was the path's)
+	static void Move( PicassoModelEntry entry, string path )
+	{
+		if ( (entry.Thumb ?? "") == "thumb:" + entry.Model ) entry.Thumb = "thumb:" + path;
+		entry.Model = path;
+	}
+
 	/// <summary>Makes the lists sound after loading: nulls dropped, caps kept, a default entry never current.</summary>
 	public void Tidy()
 	{

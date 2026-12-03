@@ -1,6 +1,7 @@
 /// <summary>
-/// One model in the Models window's grid: its picture (the workshop package's thumbnail, or the game's own icon of a
-/// mounted model), a live turntable once its model is kept here and the card is hovered or picked
+/// One model in the Models window's grid: its picture (the workshop package's thumbnail, a game's header art, or a
+/// still made here of a mounted or local model: <see cref="PicassoModelsPictures"/>; a plain fill while it comes, the
+/// placeholder only when the model won't load), a live turntable once its model is kept here and the card is hovered or picked
 /// (<see cref="PicassoModelsPage"/> keeps at most six turning), its kind's icon once read, a star when it is a
 /// favourite, its title and game or author on one ellipsised line each. A model the server refuses is greyed with the
 /// reason as its second line. For the host (who can set the server's rules) a ban icon sits at its top right, shown on
@@ -27,6 +28,9 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 	/// <summary>Why the server refuses it ("" when it doesn't).</summary>
 	public string Refusal { get; private set; } = "";
 
+	/// <summary>Its picture: "thumb" (sbox.game's or the game's), "still" (made here), "waiting" (for either) or "none" (the placeholder).</summary>
+	public string Picture { get; private set; } = "";
+
 	/// <summary>The turntable it holds (null: the picture).</summary>
 	public PicassoTurntable Turntable { get; private set; }
 
@@ -42,8 +46,18 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		AddClass( "models-card" );
 		_picture = AddChild<Sandbox.UI.Panel>( "mc-picture" );
 		var thumb = entry.Thumb ?? "";
-		if ( thumb != "" ) _picture.Style.SetBackgroundImage( thumb );
-		else _picture.AddClass( "no-thumb" );
+		var still = (entry.Source == PicassoModelChoice.Mount || entry.Source == PicassoModelChoice.Local) && (entry.Model ?? "") != "";
+		if ( still || (entry.Source == PicassoModelChoice.Workshop && thumb == "") )
+		{
+			Picture = "waiting";
+			_picture.AddClass( "waiting" );
+		}
+		else if ( thumb != "" )
+		{
+			Picture = "thumb";
+			_picture.Style.SetBackgroundImage( thumb );
+		}
+		else ShowNone();
 		// A game's card: its whole picture fitted in, never cropped
 		_picture.SetClass( "game", thumb != "" && entry.Source == PicassoModelsCatalog.GameCard );
 		_kind = _picture.AddChild<Sandbox.UI.Panel>( "mc-kind" );
@@ -118,6 +132,31 @@ public sealed class PicassoModelsCard : Sandbox.UI.Panel
 		if ( note == _noteShown ) return;
 		_noteShown = note;
 		_note.Text = note;
+	}
+
+	/// <summary>Shows a still made of its model.</summary>
+	public void ShowStill( Texture texture )
+	{
+		_picture.RemoveClass( "waiting" );
+		_picture.AddClass( "still" );
+		_picture.Style.SetBackgroundImage( texture );
+		Picture = "still";
+	}
+
+	/// <summary>Shows its package's thumbnail (an old recent saved without one).</summary>
+	public void ShowThumb( string url )
+	{
+		_picture.RemoveClass( "waiting" );
+		_picture.Style.SetBackgroundImage( url );
+		Picture = "thumb";
+	}
+
+	/// <summary>Shows the placeholder: its model won't load, or it has no picture.</summary>
+	public void ShowNone()
+	{
+		_picture.RemoveClass( "waiting" );
+		_picture.AddClass( "no-thumb" );
+		Picture = "none";
 	}
 
 	/// <summary>Puts <paramref name="turntable"/> over the picture (null takes it out).</summary>

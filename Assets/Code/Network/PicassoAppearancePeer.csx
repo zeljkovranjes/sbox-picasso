@@ -45,6 +45,12 @@ public sealed class PicassoAppearancePeer
 	/// <summary>The models feature's fallback version for this player last seen (a change hands the look and cosmetics on again).</summary>
 	public int ModelsVersion { get; set; }
 
+	/// <summary>
+	/// A stand-in drawn off-screen (a card's picture, made far below the world): counts as near and on screen whatever the
+	/// camera sees, so every section is handed to it. Never set for players.
+	/// </summary>
+	public bool AlwaysSeen { get; set; }
+
 	/// <summary>Hands every section on again next frame (a new body, another character, other server rules).</summary>
 	public void Reshow()
 	{

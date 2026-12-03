@@ -14,6 +14,9 @@ public sealed class PicassoLoadoutThumbs
 	const string StudioTag = "picasso-studio";
 
 	Dictionary<string, Texture> _loaded = new Dictionary<string, Texture>();
+	// The ids whose kept picture was made here from a fresh render (ours to free); the others came from Texture.Load,
+	// the engine's copy, which is never disposed
+	Dictionary<string, bool> _made = new Dictionary<string, bool>();
 	// Pictures dropped (Forget) that a list may still show until it is built again
 	List<Texture> _retired = new List<Texture>();
 
@@ -66,10 +69,17 @@ public sealed class PicassoLoadoutThumbs
 			camera.RenderToBitmap( bitmap, false );
 			foreach ( var renderer in hidden ) renderer.RenderType = ModelRenderer.ShadowRenderType.ShadowsOnly;
 			var png = bitmap.ToPng();
-			bitmap.Dispose();
-			if ( png is null || png.Length == 0 ) return false;
+			if ( png is null || png.Length == 0 )
+			{
+				bitmap.Dispose();
+				return false;
+			}
 			FileSystem.Data.WriteAllBytes( PathOf( id ), png );
+			// Kept from the bitmap in hand: the engine's Texture.Load keeps a file's first picture for the session
 			Forget( id );
+			_loaded[id] = bitmap.ToTexture( true );
+			_made[id] = true;
+			bitmap.Dispose();
 			return true;
 		}
 		catch ( Exception e )
@@ -93,17 +103,13 @@ public sealed class PicassoLoadoutThumbs
 		return texture;
 	}
 
-	// The picture decoded into a texture of its own (with mips, as Texture.Load makes it): not the engine's copy kept by
-	// path, which would still be the old picture after a new one is written, and which can't be freed while shared
+	// The picture file through the engine (scripts can't read a file's bytes: ReadAllBytes is a Span, "Scoped values
+	// require typed execution"); null when it can't be read
 	static Texture Load( string path )
 	{
 		try
 		{
-			var bitmap = Bitmap.CreateFromBytes( FileSystem.Data.ReadAllBytes( path ).ToArray() );
-			if ( bitmap is null ) return null;
-			var texture = bitmap.ToTexture( true );
-			bitmap.Dispose();
-			return texture;
+			return Texture.Load( FileSystem.Data, path, false );
 		}
 		catch ( Exception )
 		{
@@ -135,7 +141,9 @@ public sealed class PicassoLoadoutThumbs
 		if ( !_loaded.ContainsKey( id ) ) return;
 		var texture = _loaded[id];
 		_loaded.Remove( id );
-		if ( texture is not null ) _retired.Add( texture );
+		var made = _made.ContainsKey( id );
+		_made.Remove( id );
+		if ( texture is not null && made ) _retired.Add( texture );
 	}
 
 	/// <summary>Whether pictures wait to be freed (<see cref="DropRetired"/>).</summary>

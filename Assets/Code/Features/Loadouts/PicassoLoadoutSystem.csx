@@ -204,6 +204,21 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 		return true;
 	}
 
+	/// <summary>
+	/// Undo of <see cref="Rename"/>, <see cref="SetIncluded"/> or <see cref="UpdateFromCurrent"/>: puts back
+	/// <paramref name="before"/> (a <see cref="PicassoLoadout.Copy"/> taken first) over the loadout with its id. Its
+	/// picture stays the newest. False with <see cref="LastError"/> when that loadout is gone.
+	/// </summary>
+	public bool Revert( PicassoLoadout before )
+	{
+		if ( before is null || Find( before.Id ) is null ) return Refuse( "That loadout is gone." );
+		var kept = before.Copy();
+		kept.Name = _book.UniqueName( kept.Name, kept.Id );
+		if ( !_store.Write( kept ) ) return Refuse( TooBig( kept ) );
+		Replace( kept );
+		return true;
+	}
+
 	/// <summary>Puts section <paramref name="key"/> in (taken from what you wear now) or leaves it out; at least one stays. False with <see cref="LastError"/>.</summary>
 	public bool SetIncluded( string id, string key, bool included )
 	{

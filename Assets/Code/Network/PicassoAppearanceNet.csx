@@ -46,6 +46,18 @@ public sealed class PicassoAppearanceNet : Component
 	public void SendEmote( string text ) => Scene.GetSystem<PicassoPoseSystem>().HostReceive( this, Rpc.Caller, text );
 
 	/// <summary>
+	/// Animations: the owner's custom animation playing (<see cref="PicassoAnimationState"/> as JSON: the animation's
+	/// code, speed, loop, a serial), "" for none, written by the host after its checks (see
+	/// <see cref="PicassoAnimationSystem.HostReceive"/>). Its own synced string: sent only when a different animation
+	/// starts or stops.
+	/// </summary>
+	[Sync] public string Animation { get; set; } = "";
+
+	/// <summary>The owner sends their animation state; the host meters the caller, then checks and writes it.</summary>
+	[Rpc.Host]
+	public void SendAnimation( string text ) => Scene.GetSystem<PicassoAnimationSystem>().HostReceive( this, Rpc.Caller, text );
+
+	/// <summary>
 	/// The owner sends one changed section; the host meters the caller first (a token bucket per connection, before
 	/// anything else), then takes it if it may (see <see cref="PicassoAppearanceSystem.HostReceive"/>).
 	/// </summary>

@@ -260,6 +260,21 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			Original();
 			return;
 		}
+		// A path saved by an earlier version (a loadout, the admin's pick): worn by today's name
+		if ( entry.Source != PicassoModelChoice.Workshop && (entry.Model ?? "") != "" )
+		{
+			var now = CurrentPath( entry.Model );
+			if ( now == "" )
+			{
+				LastError = "Its game no longer has that model";
+				return;
+			}
+			if ( now != entry.Model )
+			{
+				entry = entry.Copy();
+				entry.Model = now;
+			}
+		}
 		var choice = entry.Choice();
 		if ( !PicassoModelChoice.Valid( choice ) )
 		{
@@ -1357,7 +1372,23 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 		if ( _read ) return;
 		_read = true;
 		_picks = ReadPicks();
+		// Paths saved by an earlier version, as they are called today; gone ones leave your lists
+		System.Func<string, string> current = CurrentPath;
+		if ( _picks.Migrate( current ) ) SavePicks();
 		_verdicts = ReadCache();
+	}
+
+	// The games' scans on this machine, read once (they say how each game names its models today)
+	PicassoModelsMountScans _scans;
+
+	/// <summary>
+	/// Today's path of model path <paramref name="path"/> saved earlier (a recent, a loadout, a server rule), by this
+	/// machine's game scans: see <see cref="PicassoModelPaths.Current"/>; "" when its game no longer has it.
+	/// </summary>
+	public string CurrentPath( string path )
+	{
+		if ( _scans is null ) _scans = PicassoModelsMountLister.Kept();
+		return PicassoModelPaths.Current( path, _scans );
 	}
 
 	static PicassoModelPicks ReadPicks()

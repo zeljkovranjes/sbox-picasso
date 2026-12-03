@@ -221,7 +221,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 		for ( int i = 0; i < _peers.Count; i++ )
 		{
 			var peer = _peers[i];
-			if ( !seeing || !peer.Body.IsValid() ) peer.Sight.Everything();
+			if ( peer.AlwaysSeen || !seeing || !peer.Body.IsValid() ) peer.Sight.Everything();
 			else peer.Sight.Update( eye, forward, cosine, peer.Body.WorldPosition );
 		}
 	}
