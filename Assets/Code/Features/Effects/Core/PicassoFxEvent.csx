@@ -17,8 +17,12 @@ public sealed class PicassoFxEvent
 	public const int Key = 9;
 	/// <summary>A held key let go (<c>OnKeyUp</c>); a key's press is <see cref="Key"/> (<c>OnKey</c> and <c>OnKeyDown</c>).</summary>
 	public const int KeyUp = 10;
+	/// <summary>A scene object's events (<c>OnUse</c>, <c>OnTouch</c>, <c>OnShot</c>, each with who did it), heard only by effects run on that object.</summary>
+	public const int Use = 11;
+	public const int Touch = 12;
+	public const int Shot = 13;
 	/// <summary>How many kinds there are (kinds run 1 to Kinds - 1).</summary>
-	public const int Kinds = 11;
+	public const int Kinds = 14;
 
 	public int Kind { get; set; }
 
@@ -55,6 +59,9 @@ public sealed class PicassoFxEvent
 			case Kill: return "OnKill";
 			case Key: return "OnKey";
 			case KeyUp: return "OnKeyUp";
+			case Use: return "OnUse";
+			case Touch: return "OnTouch";
+			case Shot: return "OnShot";
 		}
 		return "";
 	}

@@ -84,8 +84,9 @@ public sealed class PicassoFxJoints
 	public string Part( int joint ) => joint >= 0 && joint < PartOf.Count ? PartOf[joint] : "";
 
 	/// <summary>
-	/// Whether an effect on <paramref name="joint"/> stays in your own first-person view: the hands and the held
-	/// weapon (its muzzle). The rest of the body is hidden from your first-person camera, and its effects with it.
+	/// Whether an effect on <paramref name="joint"/> stays in your own first-person view: the hands, the held weapon (its
+	/// muzzle) and the held weapon's named parts (<c>Weapon.Part( "Front" )</c>, placed on the first-person model there).
+	/// The rest of the body is hidden from your first-person camera, and its effects with it.
 	/// </summary>
-	public static bool SeenInFirstPerson( int joint ) => joint == LeftHand || joint == RightHand || joint == Weapon || joint == Muzzle;
+	public static bool SeenInFirstPerson( int joint ) => joint == LeftHand || joint == RightHand || joint == Weapon || joint == Muzzle || PicassoFxGearCalls.IsPart( joint );
 }

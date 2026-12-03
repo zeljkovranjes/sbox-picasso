@@ -66,6 +66,7 @@ public sealed class PicassoFxShaderRenderer : Component
 		_quads.Enabled = false;
 		Forget();
 		_lod = Scene.GetSystem<PicassoShaderLodSystem>();
+		_post = Scene.GetSystem<PicassoPostFxSystem>();
 		// A new renderer: its vertices are made again
 		_capacity = 0;
 	}
@@ -220,12 +221,17 @@ public sealed class PicassoFxShaderRenderer : Component
 		End();
 	}
 
-	// The layer's shader, its knobs and the level of detail, each written only when it changes
+	// This player's quality switch: high quality draws LitSmoke, Fire and Ribbon with their better stand-ins
+	PicassoPostFxSystem _post;
+
+	// The layer's shader (its high quality stand-in when this player asks for them), its knobs and the level of
+	// detail, each written only when it changes
 	void Prepare( PicassoFxLayer layer, Vector3 place )
 	{
-		if ( _shader != layer.ShaderId )
+		var shader = _post is not null && _post.HighQualityEffects ? PicassoFxShaders.Upgraded( layer.ShaderId ) : layer.ShaderId;
+		if ( _shader != shader )
 		{
-			_shader = layer.ShaderId;
+			_shader = shader;
 			var path = PicassoFxShaders.MaterialOf( _shader );
 			if ( path != "" ) _quads.MaterialOverride = Material.Load( path );
 			if ( _flagModel is not null && _shader == PicassoFxShaders.Flag ) foreach ( var flag in _flags ) flag.Model = _flagModel;

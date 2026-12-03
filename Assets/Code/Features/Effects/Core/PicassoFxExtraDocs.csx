@@ -21,6 +21,7 @@ public sealed class PicassoFxExtraDocs
 		PicassoFxReactDocs.Add( d );
 		PicassoFxGearDocs.Add( d );
 		PicassoFxRigDocs.Add( d );
+		PicassoFxPropDocs.Add( d );
 		PicassoFxCraftDocs.Add( d );
 		ValueSets( d );
 	}

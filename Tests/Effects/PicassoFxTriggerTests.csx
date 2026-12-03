@@ -19,13 +19,15 @@ public static class PicassoFxTriggerTests
 		{
 			foreach ( var mode in modes )
 			{
+				// "While" events have no mode, seconds or skin change
+				var lasting = trigger.IsWhile( happens );
 				var t = new PicassoFxTrigger();
 				t.Event = happens;
 				t.Mode = mode;
 				t.Seconds = 1.5f;
 				t.HurtPart = happens == "hurt" ? "head" : "";
 				t.Key = "h";
-				t.SkinPart = mode == PicassoFxTrigger.For ? "torso" : "";
+				t.SkinPart = mode == PicassoFxTrigger.For && !lasting ? "torso" : "";
 				t.SkinForGood = false;
 				var source = t.Write( Script );
 
@@ -40,10 +42,10 @@ public static class PicassoFxTriggerTests
 
 				var back = new PicassoFxTrigger();
 				if ( !back.Read( source ) ) failures.Add( $"{happens}/{mode}: doesn't read back as the picker's" );
-				else if ( back.Event != happens || (happens != PicassoFxTrigger.Always && back.Mode != mode) ) failures.Add( $"{happens}/{mode}: read back as {back.Event}/{back.Mode}" );
+				else if ( back.Event != happens || (happens != PicassoFxTrigger.Always && !lasting && back.Mode != mode) ) failures.Add( $"{happens}/{mode}: read back as {back.Event}/{back.Mode}" );
 				else if ( happens == "hurt" && back.HurtPart != "head" ) failures.Add( "hurt: the part didn't read back" );
 				else if ( happens == "key" && back.Key != "h" ) failures.Add( "key: the key didn't read back" );
-				else if ( mode == PicassoFxTrigger.For && happens != PicassoFxTrigger.Always && (back.SkinPart != "torso" || back.Seconds != 1.5f || back.SkinForGood) ) failures.Add( $"{happens}: the skin change or seconds didn't read back" );
+				else if ( mode == PicassoFxTrigger.For && happens != PicassoFxTrigger.Always && !lasting && (back.SkinPart != "torso" || back.Seconds != 1.5f || back.SkinForGood) ) failures.Add( $"{happens}: the skin change or seconds didn't read back" );
 
 				// Writing it again changes nothing; always takes the block out
 				if ( back.Write( source ) != source ) failures.Add( $"{happens}/{mode}: writing it again changed the script" );

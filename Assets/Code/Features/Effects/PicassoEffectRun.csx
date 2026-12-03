@@ -120,6 +120,69 @@ public sealed class PicassoEffectRun
 	/// <summary>The knobs the script declared and their values now; null before it is built.</summary>
 	public PicassoFxParams Params => _machine is null ? null : _machine.Extras.Reacts.Params;
 
+	/// <summary>
+	/// While true it stands still (the effects workspace's preview paused): its time stops, no events, timers,
+	/// <c>OnUpdate</c> or particle functions run, sprites stay where they are, and everything stays drawn.
+	/// </summary>
+	public bool Paused { get; set; }
+
+	/// <summary>Whether it is shown as in first person whatever the camera (the effects workspace's first-person preview): layers your first-person view can't see take <c>viewer</c>.</summary>
+	public bool FirstPerson { get; set; }
+
+	/// <summary>Whether its last tick drew anything: a sprite out, a light, trail, shape, beam or afterimage shown, its face or body overlay (for a still to wait for).</summary>
+	public bool ShowsAnything { get; private set; }
+
+	/// <summary>Pretends its wearer runs (moving and sprinting at <see cref="PretendSpeed"/>): a still of an effect that shows on the move.</summary>
+	public bool PretendMoving { get; set; }
+	const float PretendSpeed = 250f;
+
+	/// <summary>The scene object's prop its script changes (<c>Prop</c>), set before <see cref="Build"/> for a run on a scene object; null elsewhere (a stand-in nothing draws).</summary>
+	public PicassoFxProp Prop { get; set; }
+
+	// Events asked for by name (Fire), heard at the next tick that isn't paused
+	List<string> _fired = new List<string>();
+	const int MostFired = 8;
+	// A pretend shot's reach (inches), and a pretend landing's speed and hurt's damage
+	const float FiredShotReach = 600f;
+	const float FiredFallSpeed = 400f;
+	const float FiredDamage = 25f;
+
+	/// <summary>
+	/// Makes it hear <paramref name="name"/> at its next tick as if it happened (the effects workspace's buttons): "shoot",
+	/// "jump", "land", "reload", "kill", "hit", "hurt", "death", "respawn", "crouch", "uncrouch", "sprint", "stopsprint",
+	/// "startmoving", "stopmoving". Others are ignored.
+	/// </summary>
+	public void Fire( string name )
+	{
+		var word = (name ?? "").Trim().ToLowerInvariant();
+		if ( FiredKind( word ) < 0 || _fired.Count >= MostFired ) return;
+		_fired.Add( word );
+	}
+
+	// A fired name's PicassoFxEvent kind, 0 for the body's own moments, -1 for none
+	static int FiredKind( string word )
+	{
+		switch ( word )
+		{
+			case "shoot": return PicassoFxEvent.Shoot;
+			case "reload": return PicassoFxEvent.Reload;
+			case "kill": return PicassoFxEvent.Kill;
+			case "hit": return PicassoFxEvent.Hit;
+			case "hurt": return PicassoFxEvent.Hurt;
+			case "death": return PicassoFxEvent.Death;
+			case "respawn": return PicassoFxEvent.Respawn;
+			case "jump":
+			case "land":
+			case "crouch":
+			case "uncrouch":
+			case "sprint":
+			case "stopsprint":
+			case "startmoving":
+			case "stopmoving": return 0;
+		}
+		return -1;
+	}
+
 	public PicassoEffectRun( string id, string source, PicassoFxProgram program )
 	{
 		Id = id;
@@ -136,6 +199,7 @@ public sealed class PicassoEffectRun
 		if ( !Program.IsGood ) return false;
 
 		_machine = new PicassoFxMachine( library, Program, Effect );
+		if ( Prop is not null ) _machine.Extras.Props.Prop = Prop;
 		_machine.Extras.Reacts.Params.Overrides = ParamOverrides;
 		// Batch 5: the saved effects it may blend are the wearer's own: yours from your library, another player's (Caps
 		// set) from the scripts their effect carries; never anything looked up later
@@ -229,6 +293,14 @@ public sealed class PicassoEffectRun
 		var spritesShown = 0;
 		var spriteCap = 0;
 		var lightsShown = 0;
+		// Paused: its clock stands (started that much later), nothing moves on and no script runs; it stays drawn
+		var paused = Paused;
+		if ( paused )
+		{
+			// Its clock stands exactly where it is: started that much later
+			_startedAt = Time.Now - Effect.T;
+			dt = 0f;
+		}
 		Read( actor, dt );
 		// Where the body is, before the script runs: its bursts and tracers stay within reach of it
 		body.Locate( PicassoFxJoints.Ground );
@@ -238,10 +310,11 @@ public sealed class PicassoEffectRun
 		Effect.Tracers.Muzzle = Effect.Weapon.Muzzle;
 		_extras.Begin( actor, body, Effect, Heavy );
 		Effect.Step();
-		Feet( body, ground, dt );
-		if ( ScriptsRun )
+		if ( !paused ) Feet( body, ground, dt );
+		if ( !paused && ScriptsRun )
 		{
 			left -= Events( actor, body, ground, left );
+			if ( _fired.Count > 0 ) left -= Fired( body, left, true );
 			// Timers and sequences due now (After, Every, Sequence)
 			left -= _extras.Timers( Effect.T, left );
 			if ( _extras.Fault is not null ) SetError( _extras.Fault, _extras.FaultLine );
@@ -251,11 +324,16 @@ public sealed class PicassoEffectRun
 				left -= Run( _onUpdate, 1, left );
 			}
 		}
-		else MarkMoments( actor );
+		else if ( !paused )
+		{
+			MarkMoments( actor );
+			if ( _fired.Count > 0 ) Fired( body, left, false );
+		}
 
 		var scale = body.Scale;
 		var hidden = Effect.Hidden;
-		var firstPerson = InFirstPerson( actor );
+		var firstPerson = FirstPerson || InFirstPerson( actor );
+		var anything = false;
 		for ( int i = 0; i < Effect.Layers.Count; i++ )
 		{
 			var layer = Effect.Layers[i];
@@ -298,7 +376,8 @@ public sealed class PicassoEffectRun
 
 			// A sprite layer steps all its sprites or none: past its player's (and everyone's) simulation cap it freezes, unseen
 			var simulated = !swarm || Simulate( layer, allowance );
-			if ( swarm && simulated )
+			// Paused: the sprites stay as they were last stepped, still drawn
+			if ( swarm && simulated && !paused )
 			{
 				layer.Swarm.Step( layer, dt, place, facing, scale, _geometry, !hidden, bolted );
 				if ( ScriptsRun && layer.ParticleFunction >= 0 ) left -= Particles( layer, left );
@@ -316,6 +395,7 @@ public sealed class PicassoEffectRun
 			var sprites = allowed && layer.Kind == PicassoFxLayer.KindSprite ? allowance.TakeSprites( layer.Swarm.Count * copies ) : 0;
 			if ( Caps is not null ) sprites = Caps.TakeSprites( sprites );
 			sprites /= copies;
+			if ( allowed && (layer.Kind != PicassoFxLayer.KindSprite || sprites > 0) ) anything = true;
 			var turn = facing * Rotation.From( layer.Turn.x, layer.Turn.y, layer.Turn.z ) * Rotation.FromRoll( Effect.T * layer.Spin );
 			_objects[i].Owner = actor.Id;
 			_objects[i].CameraAt = camera.IsValid() ? camera.WorldPosition : place;
@@ -328,8 +408,9 @@ public sealed class PicassoEffectRun
 				if ( layer.Kind == PicassoFxLayer.KindSprite ) spriteCap += PicassoFxSwarm.Most * copies;
 				lightsShown += spriteLights + (allowed && layer.Kind == PicassoFxLayer.KindLight ? 1 : 0);
 			}
-			// Sparks put at world places (where a shot hit) stay in view, as the hands' and the weapon's effects do
-			_objects[i].HideFromViewer( firstPerson && !PicassoFxJoints.SeenInFirstPerson( joint ) && !(swarm && layer.Swarm.EmitsAtPlaces) );
+			// Sparks put at world places (where a shot hit) stay in view, as the hands' and the weapon's effects do, and so do
+			// sprites coming from the weapon's surface (the first-person model's, in first person)
+			_objects[i].HideFromViewer( firstPerson && !PicassoFxJoints.SeenInFirstPerson( joint ) && !(swarm && (layer.Swarm.EmitsAtPlaces || layer.ComesFrom == PicassoFxExtraNames.ComesFromWeapon)) );
 		}
 
 		// What the effect-code additions draw themselves: trails, connecting lines, chains, texts
@@ -342,6 +423,7 @@ public sealed class PicassoEffectRun
 		Effect.Tracers.Step( dt );
 		_tracers.Draw( Effect.Tracers, scale );
 		Wearer( body, actor, dt );
+		ShowsAnything = anything || (!Effect.Hidden && (Effect.Face.Active || Effect.Overlay.Drawn));
 		if ( watching )
 		{
 			var debug = _machine.Extras.Reacts.Debug;
@@ -410,6 +492,15 @@ public sealed class PicassoEffectRun
 		e.IdleTime = actor.IdleTime;
 		e.InWater = actor.InWater;
 		e.WaterDepth = actor.WaterDepth;
+		if ( PretendMoving )
+		{
+			e.Moving = true;
+			e.Sprinting = true;
+			e.Grounded = true;
+			e.Speed = PretendSpeed;
+			e.Velocity = Vector3.Forward * PretendSpeed;
+			return;
+		}
 		var player = actor.Controller;
 		if ( !player.IsValid() ) return;
 
@@ -479,6 +570,74 @@ public sealed class PicassoEffectRun
 		_lastFall = MathF.Max( 0f, -e.Velocity.z );
 		_lastSpeed = e.Speed;
 		_lastWeapon = weapon;
+	}
+
+	// The events asked for by name (Fire), as if they happened: each marks its moment, and (scripts running) goes to its
+	// function; a shot from the muzzle (the right hand without a weapon) along the aim (the body's facing), no hit
+	int Fired( PicassoFxBody body, int budget, bool scripts )
+	{
+		var e = Effect;
+		var used = 0;
+		for ( int i = 0; i < _fired.Count; i++ )
+		{
+			var word = _fired[i];
+			var kind = FiredKind( word );
+			if ( kind > 0 )
+			{
+				var happened = new PicassoFxEvent();
+				happened.Kind = kind;
+				if ( kind == PicassoFxEvent.Shoot )
+				{
+					var armed = (e.Weapon.Name ?? "") != "";
+					var from = armed ? e.Weapon.Muzzle : body.Place( PicassoFxJoints.RightHand );
+					var aim = armed && e.Weapon.Aim.LengthSquared > 0.0001f ? e.Weapon.Aim.Normal : body.Facing.Forward;
+					happened.From = from;
+					happened.To = from + aim * FiredShotReach;
+					happened.Text = e.Weapon.Name ?? "";
+				}
+				else if ( kind == PicassoFxEvent.Hit || kind == PicassoFxEvent.Hurt )
+				{
+					happened.Text = "torso";
+					happened.Part = "torso";
+					if ( kind == PicassoFxEvent.Hurt ) happened.Number = FiredDamage;
+				}
+				Mark( happened );
+				if ( scripts && used < budget ) used += Deliver( happened, budget - used );
+				continue;
+			}
+
+			var moment = -1;
+			var function = -1;
+			if ( word == "jump" ) { moment = PicassoFxWhen.OnJump; function = _onJump; }
+			else if ( word == "crouch" ) { moment = PicassoFxWhen.OnCrouch; function = _onCrouch; }
+			else if ( word == "uncrouch" ) { moment = PicassoFxWhen.OnUncrouch; function = _onUncrouch; }
+			else if ( word == "sprint" ) { moment = PicassoFxWhen.OnSprint; function = _onSprint; }
+			else if ( word == "stopsprint" ) function = _onStopSprint;
+			else if ( word == "startmoving" ) { moment = PicassoFxWhen.OnStartMoving; function = _onStartMoving; }
+			else if ( word == "stopmoving" ) { moment = PicassoFxWhen.OnStopMoving; function = _onStopMoving; }
+			else if ( word == "land" ) moment = PicassoFxWhen.OnLand;
+			if ( moment >= 0 ) e.Happened( moment );
+			if ( !scripts || used >= budget ) continue;
+			if ( word == "land" )
+			{
+				if ( _onLand < 0 ) continue;
+				body.Locate( PicassoFxJoints.Ground );
+				if ( _landObject )
+				{
+					_land.Force = FiredFallSpeed;
+					_land.Place = body.At;
+					_land.InWater = e.InWater;
+					_land.Surface = "";
+					_machine.ArgumentObject( 0, _land );
+				}
+				else _machine.ArgumentNumber( 0, FiredFallSpeed );
+				used += Run( _onLand, 1, budget - used );
+				continue;
+			}
+			used += Run( function, 0, budget - used );
+		}
+		_fired.Clear();
+		return used;
 	}
 
 	// The events since last frame: the body's (jumps, landing, moving, crouching, running, steps, impacts, weapons, idle), then the player's
@@ -700,6 +859,9 @@ public sealed class PicassoEffectRun
 			case PicassoFxEvent.Hit:
 			case PicassoFxEvent.Key:
 			case PicassoFxEvent.KeyUp:
+			case PicassoFxEvent.Use:
+			case PicassoFxEvent.Touch:
+			case PicassoFxEvent.Shot:
 				_machine.ArgumentText( 0, happened.Text );
 				return used + Run( function, 1, budget - used );
 			case PicassoFxEvent.Hurt:
@@ -825,6 +987,12 @@ public sealed class PicassoEffectRun
 		if ( _root.IsValid() ) _root.Destroy();
 		_root = null;
 		_objects.Clear();
+	}
+
+	/// <summary>Puts <paramref name="tag"/> on its objects (they pass it to everything under them): a still camera that draws only its tag sees it.</summary>
+	public void Tag( string tag )
+	{
+		if ( _root.IsValid() && !string.IsNullOrEmpty( tag ) ) _root.Tags.Add( tag );
 	}
 
 	/// <summary>Shows or hides its objects (another player's effect beyond sight is hidden, not ticked).</summary>

@@ -1,6 +1,7 @@
 /// <summary>
-/// One 44px row of the Effects page's lists (an effect of yours, or a preset): the whole row is the target. A click
-/// calls <see cref="Clicked"/>, a right-click <see cref="MenuRequested"/> (its context menu at the cursor).
+/// One row or card of the Effects workspace (an effect of yours or a preset on the shelf, a layer, a saved version):
+/// the whole row is the target. A click calls <see cref="Clicked"/>, a right-click <see cref="MenuRequested"/> (its
+/// context menu at the cursor).
 /// </summary>
 public sealed class PicassoEffectsRow : Sandbox.UI.Panel
 {

@@ -19,6 +19,8 @@ public static class PicassoFxFirstPersonTests
 		}
 
 		if ( PicassoFxJoints.SeenInFirstPerson( -1 ) ) failures.Add( "no joint: should not be seen in first person" );
+		if ( !PicassoFxJoints.SeenInFirstPerson( PicassoFxGearCalls.FirstPart ) ) failures.Add( "a weapon part slot: should be seen in first person (it sits on the first-person model)" );
+		if ( PicassoFxJoints.SeenInFirstPerson( PicassoFxGearCalls.FirstWorn ) ) failures.Add( "a worn cosmetic slot: should not be seen in first person" );
 
 		var swarm = new PicassoFxSwarm();
 		swarm.Emit( 4 );

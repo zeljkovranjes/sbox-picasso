@@ -17,14 +17,26 @@ public sealed class PicassoFxTrigger
 	public const string Toggle = "toggle";
 
 	/// <summary>The events, in the picker's order: key, words, the event function's head.</summary>
-	public List<string> Events { get; set; } = new List<string> { Always, "jump", "land", "death", "respawn", "crouch", "sprint", "shoot", "reload", "weapon", "hit", "hurt", "kill", "key" };
-	public List<string> Words { get; set; } = new List<string> { "Always", "On jump", "On land", "On death", "On respawn", "On crouch", "On sprint", "On shoot", "On reload", "On weapon change", "On hit", "On getting hit", "On kill", "On key" };
+	public List<string> Events { get; set; } = new List<string> { Always, "jump", "land", "death", "respawn", "crouch", "sprint", "shoot", "reload", "weapon", "hit", "hurt", "kill", "key", "moving", "sprinting" };
+	public List<string> Words { get; set; } = new List<string> { "Always", "On jump", "On land", "On death", "On respawn", "On crouch", "On sprint", "On shoot", "On reload", "On weapon change", "On hit", "On getting hit", "On kill", "On key", "While moving", "While sprinting" };
 	List<string> _heads = new List<string>
 	{
 		"", "void OnJump()", "void OnLand( float fallSpeed )", "void OnDeath()", "void OnRespawn()", "void OnCrouch()", "void OnSprint()",
 		"void OnShoot( Shot shot )", "void OnReload()", "void OnWeaponChange( string weapon )", "void OnHit( string part )",
-		"void OnHurt( string part, float damage )", "void OnKill()", "void OnKey( string key )",
+		"void OnHurt( string part, float damage )", "void OnKill()", "void OnKey( string key )", "void OnStartMoving()", "void OnSprint()",
 	};
+	// The "while" events' second function, which hides it again ("" for the others)
+	List<string> _stops = new List<string>
+	{
+		"", "", "", "", "", "", "", "", "", "", "", "", "", "", "void OnStopMoving()", "void OnStopSprint()",
+	};
+
+	/// <summary>Whether <paramref name="trigger"/> shows the effect only while something lasts (moving, sprinting): no mode, seconds or skin change.</summary>
+	public bool IsWhile( string trigger )
+	{
+		var index = Events.IndexOf( trigger );
+		return index >= 0 && _stops[index] != "";
+	}
 
 	/// <summary>The body parts getting hit can be narrowed to, and skin changes take.</summary>
 	public List<string> Parts { get; set; } = new List<string> { "head", "torso", "arms", "hands", "legs", "feet" };
@@ -67,7 +79,14 @@ public sealed class PicassoFxTrigger
 	public bool AnsweredInCode( string source, string trigger )
 	{
 		var function = FunctionOf( trigger );
-		return function != "" && Without( source ).Contains( " " + function + "(" );
+		if ( function == "" ) return false;
+		var rest = Without( source );
+		if ( rest.Contains( " " + function + "(" ) ) return true;
+		var index = Events.IndexOf( trigger );
+		var stop = _stops[index];
+		if ( stop == "" ) return false;
+		var open = stop.IndexOf( '(' );
+		return rest.Contains( " " + stop.Substring( 5, open - 5 ) + "(" );
 	}
 
 	/// <summary><paramref name="source"/> with this trigger's block at its end (none for always), in place of any block it had.</summary>
@@ -87,6 +106,13 @@ public sealed class PicassoFxTrigger
 		var text = new System.Text.StringBuilder();
 		text.Append( Start + Describe() + " (set on the Effects page, or change it here)\n" );
 		text.Append( "Effect.Hidden = true;\n" );
+		if ( _stops[index] != "" )
+		{
+			text.Append( _heads[index] + "\n{\n\tEffect.Show();\n}\n" );
+			text.Append( _stops[index] + "\n{\n\tEffect.Hide();\n}\n" );
+			text.Append( End + "\n" );
+			return text.ToString();
+		}
 		text.Append( _heads[index] + "\n{\n" );
 		if ( Event == "hurt" && HurtPart != "" ) text.Append( "\tif ( part != \"" + HurtPart + "\" ) return;\n" );
 		if ( Event == "key" ) text.Append( "\tif ( key != \"" + Key + "\" ) return;\n" );
@@ -109,6 +135,7 @@ public sealed class PicassoFxTrigger
 		var words = Words[index].ToLowerInvariant();
 		if ( Event == "hurt" && HurtPart != "" ) words += " (" + HurtPart + ")";
 		if ( Event == "key" ) words += " " + Key;
+		if ( IsWhile( Event ) ) return words;
 		words += Mode == For ? ", for " + Number( Seconds ) + " seconds" : Mode == Toggle ? ", until the next time" : ", once";
 		return words;
 	}
@@ -130,7 +157,12 @@ public sealed class PicassoFxTrigger
 		var lines = block.Split( '\n' );
 		var found = -1;
 		for ( int i = 1; i < _heads.Count; i++ )
-			if ( block.Contains( "\n" + _heads[i] + "\n" ) ) found = i;
+		{
+			if ( !block.Contains( "\n" + _heads[i] + "\n" ) ) continue;
+			// "On sprint" and "while sprinting" share OnSprint: the second function tells them apart
+			var stop = _stops[i];
+			if ( stop != "" ? block.Contains( "\n" + stop + "\n" ) : found < 0 ) found = i;
+		}
 		if ( found < 0 ) return false;
 
 		Event = Events[found];

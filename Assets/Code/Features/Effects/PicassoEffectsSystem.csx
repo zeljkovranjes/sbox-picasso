@@ -87,6 +87,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// When the item skins last took your effects' skin changes (ShowSkin), and the changes waiting for their turn
 	float _skinItemsAt = -1f;
 	List<PicassoFxSkinPart> _skinItemsWaiting;
+	// ShowSkin's lists, reused: the body paints gathered (copied only when there are some) and your item changes
+	List<PicassoPaint> _skinPaints = new List<PicassoPaint>();
+	List<PicassoFxSkinPart> _skinItems = new List<PicassoFxSkinPart>();
 	// An outfit's effects tried on (TryOnOutfit) in place of the worn ones, their overrides (one each), and its JSON;
 	// null while not trying one on
 	List<string> _tryOnSources;
@@ -397,6 +400,28 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		_previewSource = null;
 	}
 
+	/// <summary>
+	/// Makes the preview (<see cref="Preview"/>) hear <paramref name="name"/> at its next tick as if it happened (the
+	/// effects workspace's event buttons): "shoot" (from the muzzle along the aim, 600 inches, no hit), "jump", "land"
+	/// (falling at 400), "reload", "kill", "hit" and "hurt" (the torso, 25 damage), "death", "respawn", "crouch",
+	/// "uncrouch", "sprint", "stopsprint", "startmoving", "stopmoving". Unknown names are ignored; no preview: nothing.
+	/// While paused it is heard once the preview runs again.
+	/// </summary>
+	public void FirePreview( string name )
+	{
+		if ( Preview is not null ) Preview.Fire( name );
+	}
+
+	/// <summary>While true the preview stands still: its time, events, <c>OnUpdate</c> and sprites stop, and it stays drawn.</summary>
+	public bool PreviewPaused { get; set; }
+
+	/// <summary>
+	/// While true your own runs and the preview are shown as in first person whatever the camera (the menu's
+	/// first-person view has camera controls off): their layers on joints your first-person view can't see take
+	/// <c>viewer</c>. Set it back to false when the preview ends.
+	/// </summary>
+	public bool PreviewFirstPerson { get; set; }
+
 	// ---- Weapon effects
 
 	/// <summary>
@@ -576,6 +601,383 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return heavy;
 	}
 
+	// ---- Effects on scene objects (Scenes: a prop's effects and script, on every machine)
+
+	/// <summary>The most scene objects running effects at once, and how far from the camera theirs still show (inches).</summary>
+	public const int MostObjects = 24;
+	public const float ObjectReach = 4000f;
+	List<PicassoFxObjectEffects> _objects = new List<PicassoFxObjectEffects>();
+
+	/// <summary>
+	/// Runs on <paramref name="target"/> the effects of <paramref name="outfitJson"/> (<see cref="Export"/>'s form: at
+	/// most <see cref="RemoteCap"/>, each with its knob overrides) and <paramref name="script"/> (effects code, one
+	/// more run), on every machine that calls it, under <paramref name="id"/> (e.g. "scene-" + the object's id). They
+	/// ride the object: every joint at the middle of what it draws, turning with it; scripts get OnUpdate, timers and
+	/// knobs, never a player's events. Budgeted like another player's effects (the server's effects budget, everyone's
+	/// shared totals, one built a frame), hidden beyond <see cref="ObjectReach"/>; scripts held to the server's script
+	/// rules. The same id and texts again change nothing; both "" (or no target) stop them; at most
+	/// <see cref="MostObjects"/> objects.
+	/// </summary>
+	public void ShowOnObject( string id, GameObject target, string outfitJson, string script )
+	{
+		id = id ?? "";
+		outfitJson = outfitJson ?? "";
+		script = script ?? "";
+		var at = ObjectIndex( id );
+		if ( id == "" || !target.IsValid() || (outfitJson.Trim() == "" && script.Trim() == "") )
+		{
+			if ( at >= 0 ) DropObject( at );
+			return;
+		}
+
+		var on = at >= 0 ? _objects[at] : null;
+		if ( on is not null && on.Target == target && on.Outfit == outfitJson && on.Script == script ) return;
+		if ( on is null )
+		{
+			if ( _objects.Count >= MostObjects ) return;
+			on = new PicassoFxObjectEffects();
+			on.Id = id;
+			on.Actor = new PicassoFxActor( id, false, _hits );
+			_objects.Add( on );
+		}
+		else
+		{
+			StopRuns( on.Runs );
+			// A new script (or object) starts from the object as made
+			RestoreProp( on );
+			on.Prop.Reset();
+		}
+
+		on.Target = target;
+		on.Renderer = target.Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants );
+		on.Outfit = outfitJson;
+		on.Script = script;
+		on.Hidden = false;
+		on.PropShown = -1;
+
+		// The runs are made now (compiled programs are kept; building waits its turn in StepObjects)
+		var outfit = outfitJson.Trim() == "" ? null : ParseOutfit( outfitJson );
+		var sources = new List<string>();
+		if ( outfit is not null && outfit.Effects is not null )
+		{
+			foreach ( var share in outfit.Effects )
+			{
+				if ( sources.Count >= RemoteCap ) break;
+				if ( share is null || string.IsNullOrWhiteSpace( share.Source ) || share.Source.Length > PicassoFxCompiler.MaxSourceLength ) continue;
+				if ( sources.Contains( share.Source ) ) continue;
+				sources.Add( share.Source );
+				var run = new PicassoEffectRun( id, share.Source, Compile( share.Source ) );
+				run.ParamOverrides = PicassoEffectsNetLimits.ParamsFit( share.Params ) ? PicassoFxParams.Clean( share.Params ) : "";
+				run.Prop = on.Prop;
+				on.Runs.Add( run );
+			}
+		}
+		if ( script.Trim() != "" && script.Length <= PicassoFxCompiler.MaxSourceLength )
+		{
+			var run = new PicassoEffectRun( id, script, Compile( script ) );
+			run.Prop = on.Prop;
+			on.Runs.Add( run );
+		}
+	}
+
+	/// <summary>Events a scene object's scripts hear, at most this many a second (the rest are dropped).</summary>
+	public const int ObjectEventsPerSecond = 8;
+	// The longest name an object event carries
+	const int ObjectWhoLength = 32;
+	// How much brighter a prop glowing fully is drawn
+	const float PropGlowBrightness = 2f;
+	// The most renderers of one object a script changes
+	const int MostPropRenderers = 8;
+
+	/// <summary>
+	/// Something happened to the scene object whose effects run under <paramref name="id"/>: <paramref name="kind"/>
+	/// "use", "touch" or "shot" (any case) by <paramref name="who"/> (a name). Its scripts hear it as OnUse, OnTouch or
+	/// OnShot( who ) at their next tick. Call it on every machine (the host relays it), at most
+	/// <see cref="ObjectEventsPerSecond"/> a second an object.
+	/// </summary>
+	public void ObjectEvent( string id, string kind, string who )
+	{
+		var at = ObjectIndex( id ?? "" );
+		if ( at < 0 ) return;
+		var word = (kind ?? "").Trim().ToLowerInvariant();
+		var k = word == "use" ? PicassoFxEvent.Use : word == "touch" ? PicassoFxEvent.Touch : word == "shot" ? PicassoFxEvent.Shot : 0;
+		if ( k == 0 ) return;
+		var on = _objects[at];
+		var now = RealTime.Now;
+		if ( now - on.HeardSince >= 1f || now < on.HeardSince )
+		{
+			on.HeardSince = now;
+			on.Heard = 0;
+		}
+		if ( ++on.Heard > ObjectEventsPerSecond ) return;
+		var e = on.Actor.Add( k );
+		if ( e is null ) return;
+		var name = (who ?? "").Trim();
+		e.Text = name.Length > ObjectWhoLength ? name.Substring( 0, ObjectWhoLength ) : name;
+	}
+
+	// Scene objects your own shots hit (their ids), for whoever relays them (TakeObjectShot)
+	List<string> _objectShots = new List<string>();
+	const int MostObjectShots = 8;
+
+	/// <summary>
+	/// Your shot hit <paramref name="hit"/> (traced on your machine, <see cref="PicassoFxActor"/>): when it is a scene
+	/// object running effects (or part of one), its id waits for <see cref="TakeObjectShot"/>, so the host can relay it
+	/// to every machine as <see cref="ObjectEvent"/>( id, "shot", you ).
+	/// </summary>
+	public void ObjectShot( GameObject hit )
+	{
+		if ( _objects.Count == 0 || !hit.IsValid() || _objectShots.Count >= MostObjectShots ) return;
+		var at = hit;
+		for ( int depth = 0; depth < 8 && at.IsValid(); depth++ )
+		{
+			for ( int i = 0; i < _objects.Count; i++ )
+			{
+				if ( _objects[i].Target != at ) continue;
+				if ( !_objectShots.Contains( _objects[i].Id ) ) _objectShots.Add( _objects[i].Id );
+				return;
+			}
+			at = at.Parent;
+		}
+	}
+
+	/// <summary>The id of the next scene object your shots hit (see <see cref="ObjectShot"/>), taken off the queue; "" for none.</summary>
+	public string TakeObjectShot()
+	{
+		if ( _objectShots.Count == 0 ) return "";
+		var id = _objectShots[0];
+		_objectShots.RemoveAt( 0 );
+		return id;
+	}
+
+	// The prop's look on the object's renderers: tint (its colour, else theirs, brighter as it glows), shown or hidden,
+	// and, while it is drawn moved, stand-ins under a holder placed by its Offset, Turn and Size in their place (the
+	// object and its own renderers never move; those are hidden meanwhile). Only when the prop changed.
+	void ApplyProp( PicassoFxObjectEffects on )
+	{
+		var p = on.Prop;
+		if ( on.PropShown < 0 ) TakeOwn( on );
+		on.PropShown = p.Version;
+		var bright = 1f + p.Glow * PropGlowBrightness;
+		var moved = p.Moved;
+		if ( moved && (on.Holder is null || !on.Holder.IsValid()) )
+		{
+			on.Holder = new GameObject( on.Target, true, "Picasso prop visual" );
+			on.Holder.NetworkMode = NetworkMode.Never;
+			on.Holder.Flags = on.Holder.Flags | GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+			for ( int i = 0; i < on.Copies.Count; i++ ) on.Copies[i] = null;
+		}
+		if ( on.Holder is not null && on.Holder.IsValid() )
+		{
+			on.Holder.LocalPosition = p.Offset;
+			on.Holder.LocalRotation = Rotation.From( p.Turn.x, p.Turn.y, p.Turn.z );
+			on.Holder.LocalScale = new Vector3( p.Size, p.Size, p.Size );
+			if ( on.Holder.Enabled != moved ) on.Holder.Enabled = moved;
+		}
+
+		for ( int i = 0; i < on.Drawn.Count; i++ )
+		{
+			var r = on.Drawn[i];
+			if ( r is null || !r.IsValid() ) continue;
+			var own = on.OwnTint[i];
+			var c = p.HasColour ? p.Colour : own;
+			var tint = new Color( c.r * bright, c.g * bright, c.b * bright, own.a );
+			if ( moved )
+			{
+				var copy = on.Copies[i];
+				if ( copy is null || !copy.IsValid() )
+				{
+					copy = StandIn( on, r );
+					on.Copies[i] = copy;
+				}
+				copy.Tint = tint;
+				copy.MaterialOverride = r.MaterialOverride;
+				if ( copy.Enabled != p.Visible ) copy.Enabled = p.Visible;
+				if ( r.Enabled ) r.Enabled = false;
+				continue;
+			}
+			r.Tint = tint;
+			var shown = p.Visible && on.OwnEnabled[i];
+			if ( r.Enabled != shown ) r.Enabled = shown;
+		}
+	}
+
+	// The object's renderers and what each had, the first time the prop changes them
+	void TakeOwn( PicassoFxObjectEffects on )
+	{
+		on.Drawn.Clear();
+		on.OwnTint.Clear();
+		on.OwnEnabled.Clear();
+		on.Copies.Clear();
+		foreach ( var r in on.Target.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+		{
+			if ( on.Drawn.Count >= MostPropRenderers ) break;
+			on.Drawn.Add( r );
+			on.OwnTint.Add( r.Tint );
+			on.OwnEnabled.Add( r.Enabled );
+			on.Copies.Add( null );
+		}
+	}
+
+	// A renderer's stand-in under the holder, where the renderer sits against the object (made once)
+	static ModelRenderer StandIn( PicassoFxObjectEffects on, ModelRenderer r )
+	{
+		var target = on.Target;
+		var place = new GameObject( on.Holder, true, "Picasso prop stand-in" );
+		place.NetworkMode = NetworkMode.Never;
+		place.Flags = place.Flags | GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		var turn = target.WorldRotation.Inverse;
+		var scale = target.WorldScale;
+		var offset = turn * (r.WorldPosition - target.WorldPosition);
+		place.LocalPosition = new Vector3( offset.x / Math.Max( scale.x, 0.0001f ), offset.y / Math.Max( scale.y, 0.0001f ), offset.z / Math.Max( scale.z, 0.0001f ) );
+		place.LocalRotation = turn * r.WorldRotation;
+		var own = r.WorldScale;
+		place.LocalScale = new Vector3( own.x / Math.Max( scale.x, 0.0001f ), own.y / Math.Max( scale.y, 0.0001f ), own.z / Math.Max( scale.z, 0.0001f ) );
+		var copy = place.Components.Create<ModelRenderer>( false );
+		copy.Model = r.Model;
+		copy.MaterialOverride = r.MaterialOverride;
+		copy.RenderType = r.RenderType;
+		copy.Tint = r.Tint;
+		copy.Enabled = true;
+		return copy;
+	}
+
+	// The object's renderers back as they were, the stand-ins gone
+	static void RestoreProp( PicassoFxObjectEffects on )
+	{
+		if ( on.Holder is not null && on.Holder.IsValid() ) on.Holder.Destroy();
+		on.Holder = null;
+		if ( on.PropShown >= 0 )
+		{
+			for ( int i = 0; i < on.Drawn.Count; i++ )
+			{
+				var r = on.Drawn[i];
+				if ( r is null || !r.IsValid() ) continue;
+				r.Tint = on.OwnTint[i];
+				r.Enabled = on.OwnEnabled[i];
+			}
+		}
+		on.Drawn.Clear();
+		on.OwnTint.Clear();
+		on.OwnEnabled.Clear();
+		on.Copies.Clear();
+		on.PropShown = -1;
+	}
+
+	/// <summary>Stops the effects <see cref="ShowOnObject"/> runs under <paramref name="id"/>.</summary>
+	public void StopOnObject( string id )
+	{
+		var at = ObjectIndex( id ?? "" );
+		if ( at >= 0 ) DropObject( at );
+	}
+
+	/// <summary>
+	/// Why <paramref name="script"/> (effects code for a scene object) can't run, "" when it can: too long, or the first
+	/// mistake with its line. For the host's check before it takes the text.
+	/// </summary>
+	public string ScriptRefusal( string script )
+	{
+		script = script ?? "";
+		if ( script.Trim() == "" ) return "";
+		if ( script.Length > PicassoFxCompiler.MaxSourceLength ) return $"The script is longer than {PicassoFxCompiler.MaxSourceLength} characters";
+		var program = Compile( script );
+		if ( program.IsGood ) return "";
+		var first = program.Errors[0];
+		return $"Line {first.Line}: {first.Message}";
+	}
+
+	/// <summary>How many runs <see cref="ShowOnObject"/> keeps under <paramref name="id"/> (for checks), 0 for none.</summary>
+	public int ObjectRuns( string id )
+	{
+		var at = ObjectIndex( id ?? "" );
+		return at < 0 ? 0 : _objects[at].Runs.Count;
+	}
+
+	/// <summary>The prop the scripts under <paramref name="id"/> change (for checks), or null.</summary>
+	public PicassoFxProp ObjectProp( string id )
+	{
+		var at = ObjectIndex( id ?? "" );
+		return at < 0 ? null : _objects[at].Prop;
+	}
+
+	int ObjectIndex( string id )
+	{
+		for ( int i = 0; i < _objects.Count; i++ )
+			if ( _objects[i].Id == id ) return i;
+		return -1;
+	}
+
+	void DropObject( int at )
+	{
+		var on = _objects[at];
+		StopRuns( on.Runs );
+		RestoreProp( on );
+		on.Body.Unpin();
+		_objects.RemoveAt( at );
+	}
+
+	// Moves every object's effects on: gone objects let go, far ones hidden, one run built a frame (the network's heavy
+	// step for other players' effects), each pinned to its object and ticked in a share of everyone's budget
+	bool StepObjects( bool heavy, CameraComponent camera, float dt )
+	{
+		if ( _objects.Count == 0 ) return heavy;
+		var network = Scene.GetSystem<PicassoAppearanceSystem>();
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		var budget = rules is null ? null : rules.Rules.BudgetNow();
+		var scriptChars = rules is null ? int.MaxValue : rules.Rules.ScriptChars;
+		for ( int i = _objects.Count - 1; i >= 0; i-- )
+		{
+			var on = _objects[i];
+			if ( !on.Target.IsValid() )
+			{
+				DropObject( i );
+				continue;
+			}
+
+			var renderer = on.Renderer is not null && on.Renderer.IsValid() ? on.Renderer : null;
+			var middle = renderer is not null ? renderer.Bounds.Center : on.Target.WorldPosition;
+			var hidden = !on.Target.Active || (camera.IsValid() && (middle - camera.WorldPosition).Length > ObjectReach);
+			if ( hidden != on.Hidden )
+			{
+				on.Hidden = hidden;
+				for ( int r = 0; r < on.Runs.Count; r++ ) on.Runs[r].Show( !hidden );
+			}
+			if ( hidden )
+			{
+				on.Actor.Clear();
+				continue;
+			}
+
+			on.Body.Pin( middle, on.Target.WorldRotation, 1f );
+			on.Allowance.Reset( budget );
+			on.Allowance.Simulated = _caps.PlayerSimulatedShare;
+			on.Allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
+			on.Allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
+			var left = _caps.PlayerShare;
+			for ( int r = 0; r < on.Runs.Count; r++ )
+			{
+				var run = on.Runs[r];
+				run.Caps = _caps;
+				run.Heavy = network;
+				if ( !run.IsBuilt )
+				{
+					if ( heavy || (network is not null && !network.TakeHeavy()) ) continue;
+					heavy = true;
+					run.ScriptsRun = run.Source.Length <= scriptChars;
+					Build( run );
+					continue;
+				}
+				var used = Guarded( run, on.Body, on.Actor, camera, dt, _caps.Give( left ), on.Allowance );
+				left -= used;
+				_caps.Used( used );
+			}
+			on.Actor.Clear();
+			// What its scripts changed on the prop, once a change (none yet: the object is left as made)
+			if ( on.Prop.Version != on.PropShown && (on.PropShown >= 0 || on.Prop.Version > 0) ) ApplyProp( on );
+		}
+		return heavy;
+	}
+
 	// ---- Trying an outfit's effects on
 
 	/// <summary>Whether an outfit's effects are being tried on (<see cref="TryOnOutfit"/>).</summary>
@@ -621,12 +1023,25 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	// ---- Running
 
+	// The Workshop's real pictures of shared effects (PicassoEffectRunStill), handed over once the Workshop is there
+	PicassoEffectRunStill _still;
+
+	void RegisterStill()
+	{
+		if ( _still is not null ) return;
+		var workshop = Scene.GetSystem<PicassoWorkshopSystem>();
+		if ( workshop is null ) return;
+		_still = new PicassoEffectRunStill( Scene, this );
+		workshop.RegisterStill( _still.Hooks );
+	}
+
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 		Rules();
 		FollowCharacter();
+		RegisterStill();
 
 		var heavy = false;
 		_caps.Reset();
@@ -647,10 +1062,17 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			_allowance.Simulated = _caps.PlayerSimulatedShare;
 			_allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
 			_allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
-			for ( int i = 0; i < _runs.Count; i++ ) heavy = Step( _runs[i], heavy, _body, _me, camera, dt, FrameBudget, _allowance );
+			var firstPerson = PreviewFirstPerson;
+			for ( int i = 0; i < _runs.Count; i++ )
+			{
+				_runs[i].FirstPerson = firstPerson;
+				heavy = Step( _runs[i], heavy, _body, _me, camera, dt, FrameBudget, _allowance );
+			}
 			if ( Preview is not null )
 			{
 				Preview.ScriptsRun = OwnScripts( Preview.Source );
+				Preview.Paused = PreviewPaused;
+				Preview.FirstPerson = firstPerson;
 				heavy = Step( Preview, heavy, _body, _me, camera, dt, FrameBudget, _allowance );
 			}
 			heavy = StepArms( heavy, camera, dt );
@@ -660,6 +1082,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		SendStickerCalls( "", _runs, false );
 		_me.Clear();
 		_me.ClickShot = null;
+		heavy = StepObjects( heavy, camera, dt );
 
 		if ( _remotes.Count == 0 ) return;
 		var network = Scene.GetSystem<PicassoAppearanceSystem>();
@@ -724,6 +1147,20 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		}
 	}
 
+	/// <summary>
+	/// Holds <paramref name="run"/> and <paramref name="allowance"/> to exactly what a preview or try-on of yours gets:
+	/// its scripts run only under the server's script rules, and the allowance is your effects budget at the host's
+	/// level (call it each frame before ticking). For pictures made with no click (the Workshop's).
+	/// </summary>
+	public void LimitAsTryOn( PicassoEffectRun run, PicassoFxAllowance allowance )
+	{
+		run.ScriptsRun = OwnScripts( run.Source );
+		allowance.Reset( _ownBudget );
+		allowance.Simulated = _caps.PlayerSimulatedShare;
+		allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
+		allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
+	}
+
 	// Whether a script of yours runs under the server's rules (the host's always does)
 	bool OwnScripts( string source )
 	{
@@ -782,15 +1219,19 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 			return shown;
 		}
 
-		var paints = new List<PicassoPaint>();
-		var items = new List<PicassoFxSkinPart>();
+		// Yours reuse one list (the waiting ones are always the latest anyway); another player's get their own
+		var paints = _skinPaints;
+		paints.Clear();
+		var items = remote is null ? _skinItems : new List<PicassoFxSkinPart>();
+		items.Clear();
 		for ( int i = 0; i < runs.Count; i++ ) Collect( runs[i].Effect.Skin, paints, items );
 		if ( more is not null )
 			for ( int i = 0; i < more.Count; i++ ) Collect( more[i].Effect.Skin, paints, items );
 		if ( preview is not null ) Collect( preview.Effect.Skin, paints, items );
 
 		var looks = Scene.GetSystem<PicassoLookSystem>();
-		if ( looks is not null ) looks.SetEffectPaints( id, paints );
+		// The look system keeps the list it is given
+		if ( looks is not null ) looks.SetEffectPaints( id, paints.Count == 0 ? null : new List<PicassoPaint>( paints ) );
 		QueueItems( id, player, items, remote );
 		return stamp;
 	}
@@ -1221,9 +1662,12 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 
 	// The runs follow what is worn (or the outfit tried on in its place), the held weapon's effects and its skin's
 	// script: new ones start (compiled now, one a frame), changed or gone ones (another script, other overrides) stop.
-	// The effect being edited steps aside for its preview.
+	// The effect being edited steps aside for its preview. Once a pass finds nothing to start or stop, the next ones are
+	// skipped until something they read changes (every library change saves, which moves Changes): with a dozen runs
+	// and a long library the pass is thousands of name comparisons a frame.
 	void Sync()
 	{
+		if ( Synced() ) return;
 		var trying = _tryOnSources is not null;
 		for ( int i = _runs.Count - 1; i >= 0; i-- )
 		{
@@ -1258,7 +1702,37 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		}
 		else if ( StartNext( Library.Worn, WornRole ) ) return;
 		if ( StartNext( _weaponIds, WeaponRole ) ) return;
-		if ( _weaponScript != "" && !Running( WeaponRole, SkinScriptId, _weaponScript, "" ) ) Start( SkinScriptId, _weaponScript, "", WeaponRole );
+		if ( _weaponScript != "" && !Running( WeaponRole, SkinScriptId, _weaponScript, "" ) )
+		{
+			Start( SkinScriptId, _weaponScript, "", WeaponRole );
+			return;
+		}
+		Settle();
+	}
+
+	// What Sync read when it last had nothing to do
+	int _syncedChanges = -1;
+	int _syncedRuns = -1;
+	int _syncedEffects = -1;
+	int _syncedWorn = -1;
+	PicassoEffectLibrary _syncedLibrary;
+	string _syncedEditing;
+	List<string> _syncedTryOn;
+	string _syncedScript;
+
+	bool Synced() => _syncedChanges == Changes && _syncedRuns == _runs.Count && _syncedLibrary == Library && _syncedEffects == Library.Effects.Count
+		&& _syncedWorn == Library.Worn.Count && _syncedEditing == Editing && _syncedTryOn == _tryOnSources && (object)_syncedScript == (object)_weaponScript;
+
+	void Settle()
+	{
+		_syncedChanges = Changes;
+		_syncedRuns = _runs.Count;
+		_syncedLibrary = Library;
+		_syncedEffects = Library.Effects.Count;
+		_syncedWorn = Library.Worn.Count;
+		_syncedEditing = Editing;
+		_syncedTryOn = _tryOnSources;
+		_syncedScript = _weaponScript;
 	}
 
 	// Whether the outfit tried on has source with these overrides

@@ -20,6 +20,7 @@ public sealed class PicassoFxExtras
 		Gears = new PicassoFxGearCalls( machine, this );
 		Rig = new PicassoFxRigCalls( machine, this );
 		Crafts = new PicassoFxCraftCalls( machine, this );
+		Props = new PicassoFxPropCalls( machine );
 	}
 
 	PicassoFxMotionCalls _motion;
@@ -36,6 +37,8 @@ public sealed class PicassoFxExtras
 	public PicassoFxRigCalls Rig { get; private set; }
 	/// <summary>Batch 7's calls: pixel flipbooks, a light's projected pattern and the held weapon's skin colours.</summary>
 	public PicassoFxCraftCalls Crafts { get; private set; }
+	/// <summary>A scene object's prop (<c>Prop</c>) for a script run on one.</summary>
+	public PicassoFxPropCalls Props { get; private set; }
 
 	/// <summary>The run's timers and sequences (<c>After</c>, <c>Every</c>, <c>Sequence</c>), run by whoever runs the effect.</summary>
 	public PicassoFxTimers Timers { get; private set; } = new PicassoFxTimers();
@@ -71,7 +74,7 @@ public sealed class PicassoFxExtras
 	/// <summary>What a thing of these is called in messages and <c>Print</c>; null when it isn't one.</summary>
 	public static string Show( object o ) => o is PicassoFxGradient ? "Gradient" : o is PicassoFxCurve ? "Curve" : o is PicassoFxSpark ? "Particle" : o is PicassoFxWearer ? "Player"
 		: o is PicassoFxChain ? "Chain" : o is PicassoFxTimer ? "Timer" : o is PicassoFxSequence ? "Sequence" : o is PicassoFxCrowd ? "Players" : o is PicassoFxPixels ? "Pixels"
-		: o is PicassoFxPalette ? "Look" : o is PicassoFxSurroundings ? "World" : o is PicassoFxDebug ? "Debug" : PicassoFxGearCalls.Show( o ) ?? PicassoFxRigCalls.Show( o );
+		: o is PicassoFxPalette ? "Look" : o is PicassoFxSurroundings ? "World" : o is PicassoFxDebug ? "Debug" : PicassoFxGearCalls.Show( o ) ?? PicassoFxRigCalls.Show( o ) ?? PicassoFxPropCalls.Show( o );
 
 	// ---- Inputs
 
@@ -79,7 +82,7 @@ public sealed class PicassoFxExtras
 	{
 		if ( input == PicassoFxExtraNames.InputPlayer ) _m.SetObject( at, PicassoFxOps.KindObject, Wearer );
 		else if ( input == PicassoFxExtraNames.InputPlayers ) _m.SetObject( at, PicassoFxOps.KindObject, Crowd );
-		else if ( !Reacts.Input( at, input ) && !Rig.Input( at, input ) ) _m.SetNil( at );
+		else if ( !Reacts.Input( at, input ) && !Rig.Input( at, input ) && !Props.Input( at, input ) ) _m.SetNil( at );
 	}
 
 	// ---- Library functions
@@ -215,6 +218,7 @@ public sealed class PicassoFxExtras
 		if ( got < 0 ) got = Reacts.Get( at, o, member );
 		if ( got < 0 ) got = Gears.Get( at, o, member );
 		if ( got < 0 ) got = Rig.Get( at, o, member );
+		if ( got < 0 ) got = Props.Get( at, o, member );
 		return got >= 0 ? got : Crafts.Get( at, o, member );
 	}
 
@@ -320,6 +324,8 @@ public sealed class PicassoFxExtras
 		done = Gears.Set( o, member, v );
 		if ( done >= 0 ) return done;
 		done = Rig.Set( o, member, v );
+		if ( done >= 0 ) return done;
+		done = Props.Set( o, member, v );
 		if ( done >= 0 ) return done;
 		if ( member != PicassoFxExtraNames.EaseField || !(o is PicassoFxCurve || o is PicassoFxGradient) ) return -1;
 		if ( !Choice( v, PicassoFxExtraNames.ChoiceEase, "Ease" ) ) return 0;

@@ -641,6 +641,33 @@ $grip: 6px;
 
 		// While dragged the text doesn't pick up the mouse
 		&.dragging .window-main { pointer-events: none; }
+
+		// The owner's row of controls (an animation's play, scrub and time), between the toolbar and the code
+		.owner-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $bar-h;
+			gap: 8px;
+			padding: 0 12px;
+			border-bottom: 1px solid $line;
+		}
+
+		// Docked (PicassoCodeEditor.Dock): fills its parent, a workspace's dock; no title bar, grips or frame of its own
+		&.docked
+		{
+			position: relative;
+			z-index: 0;
+			flex-grow: 1;
+			flex-shrink: 1;
+			width: 100%;
+			min-height: 0;
+			border-width: 0;
+			background-color: transparent;
+
+			.window-title, .window-grip { display: none; }
+		}
 	}
 }
 

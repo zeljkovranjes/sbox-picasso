@@ -242,8 +242,14 @@ public sealed class PicassoFxActor
 		if ( !Input.Pressed( "attack1" ) ) return;
 		var name = Weapon.Name;
 		if ( Held.UsesAmmo || _attacking.Contains( name ) || Time.Now - _attackAt < 0.05f ) return;
+		// A physgun's or toolgun's click is a shot for effects, never a shot at a prop
+		_clicking = true;
 		ClickShot = Shoot( Held, ShotReach );
+		_clicking = false;
 	}
+
+	// Whether the shot being traced is a click of a weapon that posts no attacks
+	bool _clicking;
 
 	/// <summary>
 	/// Your keys (no menu open): of <paramref name="keys"/>, each pressed this frame is a Key event and held from now,
@@ -331,6 +337,12 @@ public sealed class PicassoFxActor
 				kind = PicassoFxShot.HitPlayer;
 			}
 			else if ( trace.GameObject.Components.GetInAncestorsOrSelf<Rigidbody>().IsValid() ) kind = PicassoFxShot.HitProp;
+		}
+		// Your own shot at a scene prop running a script: its OnShot, relayed to everyone by the scenes feature
+		if ( IsLocal && !_clicking && kind != PicassoFxShot.HitPlayer && trace.Hit && trace.GameObject.IsValid() )
+		{
+			var effects = weapon.Scene.GetSystem<PicassoEffectsSystem>();
+			if ( effects is not null ) effects.ObjectShot( trace.GameObject );
 		}
 
 		var e = Shot( NameOf( weapon ), weapon.GetMuzzleTransform().Position, to, trace.Hit, part );

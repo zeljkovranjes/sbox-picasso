@@ -30,6 +30,12 @@ public sealed class PicassoCodeDocument
 	/// <summary>More reference and completion entries, while it is open.</summary>
 	public List<PicassoFxDoc> Docs { get; set; } = new List<PicassoFxDoc>();
 
-	/// <summary>The most characters it may have, for the IDE's size in the status bar; 0: an effect's (<see cref="PicassoFxCompiler.MaxSourceLength"/>).</summary>
+	/// <summary>The most characters it may have (the IDE's size in the status bar; a paste or replace past it is refused); 0: an effect's (<see cref="PicassoFxCompiler.MaxSourceLength"/>).</summary>
 	public int MostLength { get; set; }
+
+	/// <summary>Handed a paste (or a ReplaceText) the IDE refused for being over <see cref="MostLength"/>; its owner says what happens. Null: the IDE's footer says it was too long.</summary>
+	public System.Action<string> TooLong { get; set; }
+
+	/// <summary>Words the IDE's footer adds when it refuses one and <see cref="TooLong"/> is null (where long text should go instead); "" for none.</summary>
+	public string TooLongNote { get; set; } = "";
 }

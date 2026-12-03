@@ -27,14 +27,32 @@ public sealed class PicassoFxWorldSystem : GameObjectSystem
 	public PicassoFxSurfaceSets Surfaces { get; private set; } = new PicassoFxSurfaceSets();
 
 	PicassoFxTextGate _gate;
+	// The gate's word check, and the version of the words cloud staff allowed it has let through
+	PicassoProfanity _profanity;
+	int _allowShown;
 	float _crowdAt = -1000f;
 
-	/// <summary>The local word and link check for 3D texts, shared by every effect (made the first time a text is shown).</summary>
+	/// <summary>
+	/// The local word and link check for 3D texts, shared by every effect (made the first time a text is shown): the
+	/// workshop's word check (<see cref="PicassoWorkshopSystem.NewProfanity"/>), so words cloud staff allowed pass here
+	/// as they do on the server, taken again whenever the cloud brings them.
+	/// </summary>
 	public PicassoFxTextGate Gate
 	{
 		get
 		{
-			if ( _gate is null ) _gate = new PicassoFxTextGate( new PicassoProfanity( new PicassoProfanityWords() ), new PicassoLinks( null ) );
+			var workshop = Scene.GetSystem<PicassoWorkshopSystem>();
+			if ( _gate is null )
+			{
+				_profanity = workshop is not null ? workshop.NewProfanity() : new PicassoProfanity( new PicassoProfanityWords() );
+				_allowShown = workshop is not null ? workshop.CloudAllowVersion : 0;
+				_gate = new PicassoFxTextGate( _profanity, new PicassoLinks( null ) );
+			}
+			else if ( workshop is not null && _allowShown != workshop.CloudAllowVersion )
+			{
+				_allowShown = workshop.CloudAllowVersion;
+				_profanity.Allow( workshop.CloudAllow );
+			}
 			return _gate;
 		}
 	}

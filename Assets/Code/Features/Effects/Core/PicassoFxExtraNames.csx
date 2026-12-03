@@ -201,6 +201,12 @@ public sealed class PicassoFxExtraNames
 	public const int Roughness = 278;
 	public const int Glow = 279;
 
+	// A scene object's prop (PicassoFxProp): the input Prop and its members (Color, Glow, Offset and Size are shared names)
+	public const int InputProp = 158;
+	public const int Visible = 280;
+	public const int Tint = 281;
+	public const int Turn = 282;
+
 	/// <summary>Adds every name to <paramref name="library"/>.</summary>
 	public static void Add( PicassoFxLibrary library )
 	{
@@ -446,5 +452,18 @@ public sealed class PicassoFxExtraNames
 		library.Property( "Metalness", Metalness );
 		library.Property( "Roughness", Roughness );
 		library.Property( "Glow", Glow );
+		AddProp( library );
+	}
+
+	// A scene object's prop and its events (who used, touched or shot it)
+	static void AddProp( PicassoFxLibrary library )
+	{
+		library.Inputs["Prop"] = InputProp;
+		library.Property( "Visible", Visible );
+		library.Property( "Tint", Tint );
+		library.Property( "Turn", Turn );
+		library.Events["OnUse"] = 1;
+		library.Events["OnTouch"] = 1;
+		library.Events["OnShot"] = 1;
 	}
 }

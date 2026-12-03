@@ -1,738 +1,595 @@
 /// <summary>
-/// The Effects section: your effect library and the presets gallery in the page frame on the right
-/// (<see cref="PicassoPageFrame"/>), and the code editor (<see cref="PicassoCodeEditor"/>), a floating window with its
-/// reference as a pane inside, when you open one.
-/// - "Presets" (first): the stock effects (<see cref="PicassoEffectPresets"/>), filtered by family (Body, Elements,
-///   Shapes, Motion, World) and a category inside it, or searched by words across every family; picking one shows it
-///   on your character at once (the live preview), "Use" copies it into your library and wears it (the copy already
-///   there when it is), "Edit code" copies it and opens it in the editor.
-/// - "Mine": every effect (shared by all your characters), searched by name and filtered by the body part it is on;
-///   each row has a switch that wears it or takes it off; clicking a row opens its page (wear, rename, duplicate and
-///   delete, while worn the "Settings" of the knobs its script declares (<see cref="PicassoEffectParams"/>), then one
-///   folded "Advanced" with "When it plays" (<see cref="PicassoEffectsPlays"/>) and "Shaders"
-///   (<see cref="PicassoEffectsShaders"/>)); right-clicking a row offers its menu. Deleting can be undone from the toast.
-/// The first visit and an empty library open on Presets, else the tab you left. New effect, the script reference and
-/// your look as code sit in the header's more menu. A help line under the title says what to do next. Long lists page
-/// (15 rows a page). Back (or Escape) closes the reference, then the code editor, then an effect's page, then a
-/// preset's preview.
+/// The Effects section: a workspace (<see cref="PicassoWorkspace"/>) for making and changing effects without code or
+/// with it, your character in the middle.
+/// - Top bar: the effect's name (type to rename), Undo, Redo, Versions (every save kept, go back to any), Reference
+///   (F1, beside the code), your look as code, Preview, Publish (the Workshop's publish form) and Save effect.
+/// - Left dock (<see cref="PicassoEffectsShelf"/>): your effects (worn first, each with its switch) and the presets.
+///   A click opens an effect; a preset is tried on and used from the right dock.
+/// - Middle: your character. The joints show as rings: a click puts the picked layer (or the whole effect) on one; the
+///   move gizmo moves it from there (<see cref="PicassoEffectsAnchors"/>).
+/// - Right dock (<see cref="PicassoEffectsInspector"/>): Edit (when it plays, its layers, the picked one's controls)
+///   or Code (the same script), always in step.
+/// - Preview (<see cref="PicassoEffectsPreviewBar"/>): the docks step aside, the camera goes behind you or into your
+///   eyes, and buttons (or keys) fire each moment; a left click in the view shoots.
+/// Every change goes to a draft that shows on you at once (the worn copy steps aside) and is one undo step; nothing is
+/// kept until Save effect. Leaving with changes keeps them as a draft for next time (<see cref="PicassoEffectHistory"/>,
+/// <c>picasso/effect-history.json</c>), with each saved version. Escape leaves preview, then a move under way, then
+/// the reference, then a tried preset, then the workspace.
 /// </summary>
-public sealed class PicassoEffectsPage : Sandbox.UI.Panel
+public sealed class PicassoEffectsPage : PicassoWorkspace
 {
 	const string StyleSheetPath = "/Code/Features/Effects/PicassoEffectsPage.scss";
-	// Rows a page of a list shows
-	const int PageRows = 15;
-	// Seconds after the last key before a new name is saved
+	const string HistoryPath = "picasso/effect-history.json";
+	// Seconds after the last change before the draft is compiled and shown on you; changes with one key this close
+	// together are one undo step; undo steps kept; seconds after the last key before a typed name is used
+	const float PreviewAfter = 0.15f;
+	const float StepSeconds = 1f;
+	const int MostUndo = 100;
 	const float RenameAfter = 0.5f;
-
-	const string Template = """
-		// A new effect: a shape drawn on the body, with sprites coming from it
-		Effect.Name = "New effect";
-		Effect.Joint = Joint.Chest;
-
-		var shape = Shape();
-		shape.Star( 5, 1, 0.45 );
-
-		var drawn = Draw( shape );
-		drawn.Facing = Facing.Forward;
-		drawn.Offset = new Vector3( 10, 0, 0 );
-		drawn.Scale = 5;
-		drawn.Color = Color.Parse( "#ffcc33" );
-
-		var sparks = Sprite();
-		sparks.Formation = shape;
-		sparks.Spread = 5;
-		sparks.Offset = new Vector3( 10, 0, 0 );
-		sparks.Amount = 20;
-
-		void OnUpdate( float dt )
-		{
-			drawn.Spin = 30;
-		}
-		""";
 
 	PicassoEffectsSystem _effects;
 	PicassoServerRulesSystem _server;
-	PicassoFxJoints _joints = new PicassoFxJoints();
 	PicassoEffectPresets _presets = new PicassoEffectPresets();
-	PicassoCodeEditor _editor;
+	PicassoEffectHistory _history;
+	PicassoEffectsShelf _shelf;
+	PicassoEffectsInspector _inspector;
+	PicassoEffectsAnchors _anchors;
+	PicassoEffectsPreviewBar _previewBar;
 
-	PicassoPageFrame _frame;
-	PicassoSegmented _tabs;
-	PicassoSegmented _families;
-	Sandbox.UI.Panel _filterLine;
-	PicassoDropdown _filter;
-	Sandbox.UI.Label _rules;
-	Sandbox.UI.Label _found;
-	Sandbox.UI.Panel _list;
-	PicassoPager _pager;
-
-	// An effect's page
-	Sandbox.UI.Panel _detail;
 	Sandbox.UI.TextEntry _name;
-	Sandbox.UI.Label _part;
-	Sandbox.UI.Label _fault;
-	PicassoPropertyRow _wearRow;
-	PicassoEffectParams _params;
-	PicassoEffectsPlays _plays;
-	PicassoEffectsShaders _shaders;
-	PicassoPropertySection _advanced;
+	PicassoIconButton _undoButton;
+	PicassoIconButton _redoButton;
+	PicassoIconButton _versionsButton;
+	PicassoIconButton _referenceButton;
+	PicassoButton _previewButton;
+	PicassoButton _publishButton;
+	PicassoButton _saveButton;
+	Sandbox.UI.Panel _presetPane;
+	Sandbox.UI.Label _presetName;
+	Sandbox.UI.Label _presetCategory;
+	Sandbox.UI.Label _presetSummary;
+	PicassoButton _presetBack;
+	Sandbox.UI.Panel _emptyPane;
+	Sandbox.UI.Label _jointLabel;
+	Sandbox.UI.Label _status;
 
-	// The footers' contents
-	Sandbox.UI.Panel _mineFoot;
-	Sandbox.UI.Label _count;
-	PicassoButton _create;
-	PicassoButton _browse;
-	Sandbox.UI.Panel _presetFoot;
-	PicassoButton _use;
-	PicassoButton _editPreset;
-	Sandbox.UI.Panel _detailFoot;
-
-	// Which tab shows; the part (or preset family and category) filtered by ("" for all); the open effect's id (its
-	// page) or the picked preset's name; the search words; the page of the list
-	bool _showPresets;
-	string _partFilter = "";
-	string _family = "body";
-	string _category = "";
-	string _open = "";
-	string _pickedPreset = "";
-	string _query = "";
-	int _page;
-	int _version;
-	int _shownVersion = -1;
-	int _shownChanges = -1;
-	int _shownRules = -1;
-	string _shownName = "";
+	// The open effect: its id, the draft shown, the script and name as saved, the name as typed
+	string _id = "";
+	string _draft = "";
+	string _saved = "";
+	string _savedName = "";
+	string _nameText = "";
+	string _nameShown = "";
 	float _namedAt = -1f;
+	bool _oldDraft;
+	PicassoEffectRecipe _recipe = PicassoEffectRecipe.Read( "" );
+	List<string> _undo = new List<string>();
+	List<string> _redo = new List<string>();
+	string _stepKey = "";
+	float _stepAt = -1f;
+	bool _previewDue;
+	float _changedAt;
+	string _error = "";
+	string _lastGood = "";
+	int _draftVersion;
+	int _anchorsVersion = -1;
+	string _anchorsOwner = "";
+	int _shownChanges = -1;
+	int _shownHovered = -2;
+	string _shownStatus = "";
+	bool _previewing;
+	string _pickedPreset = "";
+	// The Versions popover while it is open
+	PicassoPopover _versions;
 
 	public PicassoEffectsPage( Scene scene )
 	{
+		Title = "Effects";
 		_effects = scene.GetSystem<PicassoEffectsSystem>();
 		_server = scene.GetSystem<PicassoServerRulesSystem>();
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-effects" );
+		_history = LoadHistory();
 
-		// No clicks or keys over the world: the camera keeps them, and keys type into the code
 		World = new PicassoWorldInput();
+		System.Action<string> pressed = Pressed;
+		World.Pressed = pressed;
+		System.Action<string> released = Released;
+		World.Released = released;
+		System.Action<PicassoKey> key = KeyPressed;
+		World.Key = key;
+		System.Func<bool> busy = () => _anchors.Busy;
+		World.Busy = busy;
 
-		_editor = AddChild( new PicassoCodeEditor( _effects ) );
+		BuildBar();
 
-		_frame = AddChild( new PicassoPageFrame( "Effects", "Search effects" ) );
-		_frame.AddClass( "effects-frame" );
-		System.Action fold = () => PicassoMenuSection.Fold( this );
-		_frame.AddClose( fold );
-		System.Action<string> searched = Searched;
-		_frame.SearchChanged = searched;
-		System.Action<PicassoContextMenu> more = FillMore;
-		_frame.AddMore( more );
+		_shelf = LeftDock.AddChild( new PicassoEffectsShelf( _effects, _server ) );
+		System.Action<string> open = Open;
+		_shelf.Opened = open;
+		System.Action create = Create;
+		_shelf.Created = create;
+		System.Action<string> pickPreset = PickPreset;
+		_shelf.PresetPicked = pickPreset;
+		System.Action<string> usePreset = UsePreset;
+		_shelf.PresetUsed = usePreset;
+		System.Action<string> remove = DeleteEffect;
+		_shelf.DeleteRequested = remove;
+		System.Action<string> duplicate = Duplicate;
+		_shelf.DuplicateRequested = duplicate;
+		System.Action<string> wearOn = id => SetWorn( id, true );
+		_shelf.WearOnRequested = wearOn;
+		System.Action<string> takeOff = id => SetWorn( id, false );
+		_shelf.TakeOffRequested = takeOff;
+		_shelf.AddQuality( scene.GetSystem<PicassoPostFxSystem>() );
 
-		var body = _frame.Body;
-		_tabs = body.AddChild( new PicassoSegmented() );
-		_tabs.AddClass( "tabs" );
-		_tabs.Add( "presets", "Presets", "preview", "Ready-made effects: try one on, then use it or change its code" );
-		_tabs.Add( "mine", "Mine", "effects", "Your effects: wear them, change them, write your own" );
-		// The tab, filters and list page you left; the first visit and an empty library start on the presets
-		var tab = PicassoUiMemory.Get( "effects/tab", "" );
-		_showPresets = tab != "mine" || _effects.Library.Effects.Count == 0;
-		_partFilter = PicassoUiMemory.Get( "effects/part", "" );
-		_family = PicassoUiMemory.Get( "effects/family", "body" );
-		if ( !_presets.Families().Contains( _family ) ) _family = "body";
-		_category = PicassoUiMemory.Get( "effects/category", "" );
-		_page = PicassoUiMemory.GetNumber( "effects/page", 0 );
-		_tabs.Set( _showPresets ? "presets" : "mine", false );
-		_tabs.Changed = value => ShowTab( value == "presets" );
+		_inspector = RightDock.AddChild( new PicassoEffectsInspector( _effects ) );
+		System.Func<string> draft = () => _draft;
+		_inspector.Draft = draft;
+		System.Action<PicassoEffectsChange> change = c => SetDraft( c.Text, c.Key );
+		_inspector.Changes = change;
+		System.Action undo = Undo;
+		_inspector.Undo = undo;
+		System.Action save = Save;
+		_inspector.Save = save;
+		System.Action discard = Discard;
+		_inspector.Discard = discard;
+		System.Func<string> name = () => _nameText;
+		_inspector.EffectName = name;
+		System.Action<bool> tab = code => RightDock.SetClass( "wide", code );
+		_inspector.TabChanged = tab;
+		System.Action copyEffect = () => Duplicate( _id );
+		_inspector.DuplicateEffect = copyEffect;
+		System.Action deleteEffect = () => DeleteEffect( _id );
+		_inspector.DeleteEffect = deleteEffect;
+		RightDock.SetClass( "wide", _inspector.CodeShown );
+		BuildPresetPane();
+		BuildEmptyPane();
 
-		_families = body.AddChild( new PicassoSegmented() );
-		_families.AddClass( "fx-families" );
-		foreach ( var family in _presets.Families() )
-		{
-			var words = PicassoEffectPresets.FamilyWords( family );
-			_families.Add( family, words, "", string.Join( ", ", _presets.CategoriesIn( family ) ) );
-		}
-		_families.Set( _family, false );
-		_families.Changed = value => PickFamily( value );
+		_jointLabel = Stage.AddChild( new Sandbox.UI.Label( "" ) );
+		_jointLabel.AddClass( "fx-joint-label" );
+		_jointLabel.SetClass( "hidden", true );
+		_status = Stage.AddChild( new Sandbox.UI.Label( "" ) );
+		_status.AddClass( "fx-status" );
+		// Hidden until a move says something (an empty one drew a black square under the stage)
+		_status.SetClass( "hidden", true );
 
-		_filterLine = body.AddChild<Sandbox.UI.Panel>( "fx-filter-line" );
-		_filter = _filterLine.AddChild( new PicassoDropdown() );
-		_filter.AddClass( "fx-filter" );
-		_filter.Changed = value => PickFilter( value );
-		_found = _filterLine.AddChild( new Sandbox.UI.Label( "" ) );
-		_found.AddClass( "fx-found" );
+		_anchors = new PicassoEffectsAnchors( _effects, scene );
+		System.Action<int> picked = JointPicked;
+		_anchors.JointPicked = picked;
+		System.Action<Vector3> moved = offset => _inspector.WriteOffsetFrom( _inspector.Selected, offset, "gizmo:" + _inspector.Selected );
+		_anchors.Moved = moved;
+		System.Action<bool> done = kept => _stepKey = "";
+		_anchors.Done = done;
 
-		_rules = body.AddChild( new Sandbox.UI.Label( "" ) );
-		_rules.AddClass( "fx-rules" );
-
-		_list = body.AddChild<Sandbox.UI.Panel>( "fx-list" );
-		_pager = body.AddChild( new PicassoPager() );
-		_pager.Changed = page =>
-		{
-			_page = page;
-			Keep();
-			_version++;
-		};
-
-		BuildDetail( body );
-		BuildFooters();
-		BuildFilter();
+		// The effect you had open last, else the first you wear, else your first; none: the presets
+		var last = PicassoUiMemory.Get( "effects/open", "" );
+		var library = _effects.Library;
+		if ( library.IndexOf( last ) < 0 ) last = library.Worn.Count > 0 ? library.Worn[0] : library.Effects.Count > 0 ? library.Effects[0].Id : "";
+		if ( last != "" ) Open( last );
+		ShowPanes();
 	}
 
-	/// <summary>Clicks and keys over the world: none are used (all null).</summary>
+	/// <summary>Clicks and keys over your character: picking joints, the gizmo, the preview's moments.</summary>
 	public PicassoWorldInput World { get; set; }
 
-	/// <summary>The panel the mouse belongs to: the code editor's window (its reference pane included) under the mouse, else the page.</summary>
-	public Sandbox.UI.Panel MouseOwner => _editor.Hovered ? _editor : _frame;
+	/// <summary>Opens the Workshop's publish form on library effect index (set by the menu).</summary>
+	public System.Action<int> Publish { get; set; }
 
-	/// <summary>Closes the reference, else the code editor, else an effect's page, else a preset's preview; false when none is open.</summary>
+	/// <summary>Leaves preview, then ends a move under way, then closes the reference, then lets a tried preset go; false when none of these was open.</summary>
 	public bool Back()
 	{
-		if ( _editor.Reference.IsOpen )
+		if ( _previewing )
 		{
-			_editor.Reference.Hide();
+			LeavePreview();
 			return true;
 		}
-
-		if ( _editor.IsOpen )
+		if ( _anchors.Busy )
 		{
-			_editor.Close();
-			_version++;
+			_anchors.Cancel();
 			return true;
 		}
-
-		if ( _open != "" )
+		if ( _inspector.CodeShown && _inspector.Editor.Reference.IsOpen )
 		{
-			CloseDetail();
+			_inspector.Editor.Reference.Hide();
 			return true;
 		}
-
 		if ( _pickedPreset != "" )
 		{
 			PickPreset( "" );
 			return true;
 		}
-
 		return false;
 	}
 
-	// Leaving the section: the editor saves and closes (the worn copy comes back), a preset's preview stops
+	/// <summary>Opens library effect <paramref name="index"/> (the Workshop's Fork, appearance code).</summary>
+	public void EditEffect( int index )
+	{
+		if ( index < 0 || index >= _effects.Library.Effects.Count ) return;
+		_shelf.ShowTab( false );
+		PickPreset( "" );
+		Open( _effects.Library.Effects[index].Id );
+	}
+
+	// Leaving the section (every way out comes here): the joint rings and the gizmo go first, then what isn't saved
+	// stays as a draft and the preview stops. Nothing here touches the panels, which are being deleted with the page
+	// (the docked code editor goes with them; closing it here wrote to its deleted entry and stopped this short,
+	// leaving the rings and the gizmo in the scene)
 	public override void OnDeleted()
 	{
 		base.OnDeleted();
 		if ( _effects is null ) return;
-		if ( _editor.IsOpen ) _editor.Close();
-		else _effects.StopPreview();
+		if ( _anchors is not null ) _anchors.Clear();
+		KeepDraft();
+		_previewing = false;
+		_effects.StopPreview();
+		_effects.Editing = null;
+		_effects.PreviewPaused = false;
+		_effects.PreviewFirstPerson = false;
 	}
 
 	// ---- Building
 
-	void BuildDetail( Sandbox.UI.Panel body )
+	void BuildBar()
 	{
-		_detail = body.AddChild<Sandbox.UI.Panel>( "fx-detail" );
-		System.Action back = CloseDetail;
-		var top = _detail.AddChild<Sandbox.UI.Panel>( "detail-top" );
-		top.AddChild( new PicassoIconButton( "arrow-left", "Back to effects", "Esc", back ) ).AddClass( "detail-back" );
-
-		var field = top.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
-		field.AddClass( "name-field" );
-		PicassoIcons.Add( field, "edit" );
+		var field = BarTools.AddChild<Sandbox.UI.Panel>( "fx-name-field" );
 		_name = field.AddChild( new Sandbox.UI.TextEntry() );
 		_name.AddClass( "picasso-field" );
-		_name.Placeholder = "Name";
+		_name.Placeholder = "Effect name";
 		_name.Tooltip = "Its name: type to rename it";
 		_name.TooltipClass = "picasso-tooltip";
 
-		_part = _detail.AddChild( new Sandbox.UI.Label( "" ) );
-		_part.AddClass( "detail-part" );
-		_fault = _detail.AddChild( new Sandbox.UI.Label( "" ) );
-		_fault.AddClass( "detail-fault" );
-
-		_wearRow = _detail.AddChild( new PicassoPropertyRow( "Wear", "toggle" ) );
-		_wearRow.AddToggle().Changed = on => SetWorn( _open, on );
-		_wearRow.SetHint( $"Up to {PicassoEffectLibrary.MaxWorn} at once, on every character" );
-
-		// Edit code is the footer's primary action (and Enter); the row keeps the rest
-		var actions = _detail.AddChild<Sandbox.UI.Panel>( "detail-actions" );
-		System.Action duplicate = () => Duplicate( _open );
-		actions.AddChild( new PicassoIconButton( "duplicate", "Duplicate", "", duplicate ) );
-		System.Action remove = () => Delete( _open );
-		actions.AddChild( new PicassoIconButton( "delete", "Delete (can be undone)", "Del", remove ) ).AddClass( "destructive" );
-
-		_params = _detail.AddChild( new PicassoEffectParams( _effects ) );
-		_params.Use( "" );
-		// Rarely used: when it plays and the shaders, in one fold
-		_advanced = _detail.AddChild( new PicassoPropertySection( "Advanced", false ) );
-		_advanced.AddClass( "fx-advanced" );
-		_plays = _advanced.Content.AddChild( new PicassoEffectsPlays( _effects, _editor, _advanced ) );
-		_plays.Use( "" );
-		_shaders = _advanced.Content.AddChild( new PicassoEffectsShaders( _effects, _editor, _advanced ) );
-		_shaders.Use( "" );
-		_detail.SetClass( "hidden", true );
-	}
-
-	void BuildFooters()
-	{
-		var footer = _frame.Footer;
-		_mineFoot = footer.AddChild<Sandbox.UI.Panel>( "fx-foot" );
-		_count = _mineFoot.AddChild( new Sandbox.UI.Label( "" ) );
-		_count.AddClass( "fx-count" );
-		_mineFoot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
-		System.Action create = Create;
-		_create = _mineFoot.AddChild( new PicassoButton( "New effect", "secondary", create ) );
-		System.Action browse = () => _tabs.Set( "presets", true );
-		_browse = _mineFoot.AddChild( new PicassoButton( "Browse presets", "primary", browse ) );
-
-		_presetFoot = footer.AddChild<Sandbox.UI.Panel>( "fx-foot" );
-		_presetFoot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
-		System.Action edit = EditPreset;
-		_editPreset = _presetFoot.AddChild( new PicassoButton( "Edit code", "secondary", edit ) );
-		System.Action use = UsePreset;
-		_use = _presetFoot.AddChild( new PicassoButton( "Use", "primary", use ) );
-
-		_detailFoot = footer.AddChild<Sandbox.UI.Panel>( "fx-foot" );
-		_detailFoot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
-		System.Action code = () => OpenCode( _open );
-		_detailFoot.AddChild( new PicassoButton( "Edit code", "primary", code ) );
-	}
-
-	// The filter: body parts for your effects, the family's categories for the presets
-	void BuildFilter()
-	{
-		_filter.ClearChoices();
-		if ( _showPresets )
-		{
-			var categories = _presets.CategoriesIn( _family );
-			if ( !categories.Contains( _category ) ) _category = "";
-			_filter.Add( "", "Every category" );
-			foreach ( var category in categories ) _filter.Add( category, category );
-			_filter.Set( _category, false );
-		}
-		else
-		{
-			_filter.Add( "", "Every body part" );
-			foreach ( var part in _joints.Parts ) _filter.Add( part.ToLowerInvariant(), part );
-			_filter.Set( _partFilter, false );
-		}
-	}
-
-	// ---- Showing
-
-	public override void Tick()
-	{
-		base.Tick();
-		var rules = _server is null ? 0 : _server.Version;
-		if ( _shownVersion != _version || _shownChanges != _effects.Changes || _shownRules != rules ) Show();
-		TickRename();
-	}
-
-	void Show()
-	{
-		_shownVersion = _version;
-		_shownChanges = _effects.Changes;
-		_shownRules = _server is null ? 0 : _server.Version;
-
-		var detail = !_showPresets && _effects.Library.IndexOf( _open ) >= 0;
-		if ( !detail ) _open = _showPresets ? _open : "";
-		_detail.SetClass( "hidden", !detail );
-		_tabs.SetClass( "hidden", detail );
-		_families.SetClass( "hidden", detail || !_showPresets );
-		_filterLine.SetClass( "hidden", detail );
-		_list.SetClass( "hidden", detail );
-		_mineFoot.SetClass( "hidden", _showPresets || detail );
-		_presetFoot.SetClass( "hidden", !_showPresets );
-		_detailFoot.SetClass( "hidden", !detail );
-		ShowRules();
-		ShowHelp( detail );
-
-		if ( detail )
-		{
-			_pager.SetClass( "hidden", true );
-			ShowDetail();
-			return;
-		}
-
-		_list.DeleteChildren( true );
-		if ( _showPresets ) ShowPresets();
-		else ShowMine();
-	}
-
-	void ShowMine()
-	{
-		var library = _effects.Library;
-		var matching = new List<int>();
-		for ( int i = 0; i < library.Effects.Count; i++ )
-		{
-			var effect = library.Effects[i];
-			if ( _partFilter != "" && effect.Part != _partFilter ) continue;
-			if ( _query != "" && effect.Name.ToLowerInvariant().IndexOf( _query ) < 0 ) continue;
-			matching.Add( i );
-		}
-
-		var first = Paged( matching.Count );
-		for ( int k = first; k < Math.Min( matching.Count, first + PageRows ); k++ ) MineRow( library.Effects[matching[k]], library.IsWorn( matching[k] ) );
-
-		_found.Text = matching.Count == library.Effects.Count ? $"{matching.Count} effects" : $"{matching.Count} of {library.Effects.Count} effects";
-		System.Action clear = ClearFilters;
-		var empty = library.Effects.Count == 0;
-		if ( empty ) Empty( "No effects yet", "Try one of the presets, or write your own (More, then New effect).", "", null );
-		else if ( matching.Count == 0 ) Empty( NoMatch(), "Try another word or body part.", "Clear search", clear );
-		_count.Text = $"{library.Worn.Count} of {PicassoEffectLibrary.MaxWorn} worn";
-		_count.SetClass( "hidden", empty );
-		_create.SetClass( "hidden", empty );
-		_browse.SetClass( "hidden", !empty );
-	}
-
-	// The help line: what to do next on the view that shows
-	void ShowHelp( bool detail )
-	{
-		if ( detail ) _frame.SetHelp( "Wear it and change its settings. When it plays and its shaders are under Advanced." );
-		else if ( _showPresets ) _frame.SetHelp( "Pick an effect to try it on. Use keeps it and wears it." );
-		else if ( _effects.Library.Effects.Count == 0 ) _frame.SetHelp( "Your effects show here. Start from a preset." );
-		else _frame.SetHelp( "Switch an effect on or off, or open it to change it." );
-	}
-
-	void ShowPresets()
-	{
-		// Words search every family; without words the family and its category filter
-		var searching = _query != "";
-		var family = searching ? "" : _family;
-		var found = _presets.SearchIn( _query, family, searching ? "" : _category );
-		var first = Paged( found.Count );
-		for ( int k = first; k < Math.Min( found.Count, first + PageRows ); k++ ) PresetRow( found[k] );
-		var total = searching ? _presets.All.Count : _presets.SearchIn( "", family, "" ).Count;
-		var place = searching ? " in every family" : "";
-		_found.Text = (found.Count == total ? $"{found.Count} presets" : $"{found.Count} of {total} presets") + place;
-		_families.SetClass( "searching", searching );
-		_filter.SetClass( "searching", searching );
-		if ( found.Count == 0 ) Empty( NoMatch(), "Try another word or category.", "Clear search", ClearFilters );
-
-		var picked = Preset( _pickedPreset );
-		var why = picked is null ? "Pick a preset first" : "";
-		_use.SetEnabled( picked is not null, why );
-		_editPreset.SetEnabled( picked is not null, why );
-	}
-
-	string NoMatch() => _query != "" ? $"No matches for \"{_query}\"" : "Nothing here";
-
-	// The pager for count rows; the first row of the page shown
-	int Paged( int count )
-	{
-		var pages = Math.Max( 1, (count + PageRows - 1) / PageRows );
-		_page = Math.Clamp( _page, 0, pages - 1 );
-		_pager.Set( _page, pages );
-		_pager.SetClass( "hidden", pages <= 1 );
-		return _page * PageRows;
-	}
-
-	void Empty( string title, string text, string action, System.Action act )
-	{
-		var empty = _list.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
-		var badge = empty.AddChild<Sandbox.UI.Panel>( "empty-badge" );
-		badge.Style.SetBackgroundImage( PicassoIcons.Badge( "effects" ) );
-		empty.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "empty-title" );
-		empty.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "empty-text" );
-		if ( action != "" ) empty.AddChild( new PicassoButton( action, "secondary", act ) );
-	}
-
-	void ClearFilters()
-	{
-		_frame.ClearSearch();
-		_query = "";
-		_partFilter = "";
-		_category = "";
-		_filter.Set( "", false );
-		_page = 0;
-		Keep();
-		_version++;
-	}
-
-	// Why this server holds your effects or their scripts back, if it does
-	void ShowRules()
-	{
-		var why = "";
-		if ( _server is not null && !_showPresets )
-		{
-			var effects = _server.WhyHidden( PicassoAdminCapability.Effects );
-			var scripts = _server.WhyHidden( PicassoAdminCapability.Scripts );
-			why = effects != "" ? effects : scripts;
-		}
-
-		_rules.Text = why;
-		_rules.SetClass( "hidden", why == "" );
-	}
-
-	// Why this server won't let you wear a script ("" when it will)
-	string Refusal( string source )
-	{
-		var me = Connection.Local;
-		if ( _server is null || me is null ) return "";
-		return _server.ItemRefusal( PicassoAdminItemKind.Effect, PicassoFingerprint.Of( source ), me ) ?? "";
-	}
-
-	void MineRow( PicassoEffect effect, bool worn )
-	{
-		var id = effect.Id;
-		var row = _list.AddChild( new PicassoEffectsRow() );
-		row.Clicked = () => OpenDetail( id );
-		row.MenuRequested = () => MineMenu( id );
-		row.Tooltip = "Open: wear it, set when it plays, change its code\nRight-click for more";
-		row.TooltipClass = "picasso-tooltip";
-
-		var toggle = row.AddChild( new PicassoToggle() );
-		toggle.Set( worn, false );
-		var refused = worn ? "" : Refusal( effect.Source );
-		toggle.SetClass( "refused", refused != "" );
-		toggle.Tooltip = worn ? "Take off" : refused != "" ? refused : "Wear";
-		toggle.TooltipClass = "picasso-tooltip";
-		toggle.Changed = on => SetWorn( id, on );
-
-		var name = row.AddChild( new Sandbox.UI.Label( effect.Name ) );
-		name.AddClass( "fx-name" );
-		var part = row.AddChild( new Sandbox.UI.Label( PartWords( effect.Part ) ) );
-		part.AddClass( "fx-part" );
-
-		var run = _effects.RunOf( _effects.Library.IndexOf( id ) );
-		if ( run is not null && run.Error is not null )
-		{
-			row.AddClass( "faulty" );
-			var mark = row.AddChild<Sandbox.UI.Panel>( "fx-fault" );
-			PicassoIcons.Add( mark, "warning" );
-			row.Tooltip = $"Line {run.ErrorLine}: {run.Error}";
-		}
-	}
-
-	void PresetRow( PicassoEffectPreset preset )
-	{
-		string name = preset.Name;
-		var row = _list.AddChild( new PicassoEffectsRow() );
-		row.AddClass( "preset" );
-		row.SetClass( "picked", name == _pickedPreset );
-		row.Clicked = () => PickPreset( _pickedPreset == name ? "" : name );
-		row.MenuRequested = () => PresetMenu( name );
-		var line = row.AddChild<Sandbox.UI.Panel>( "fx-line" );
-		line.AddChild( new Sandbox.UI.Label( preset.Name ) ).AddClass( "fx-name" );
-		line.AddChild( new Sandbox.UI.Label( preset.Category ) ).AddClass( "fx-part" );
-		if ( name == _pickedPreset ) row.AddChild( new Sandbox.UI.Label( preset.Summary ) ).AddClass( "fx-summary" );
-		else
-		{
-			row.Tooltip = preset.Summary;
-			row.TooltipClass = "picasso-tooltip";
-		}
-	}
-
-	static string PartWords( string part ) => part == "" ? "several parts" : part;
-
-	void ShowDetail()
-	{
-		var index = _effects.Library.IndexOf( _open );
-		var effect = _effects.Library.Effects[index];
-		_frame.Title = effect.Name;
-		if ( !_name.HasFocus && _name.Text != effect.Name )
-		{
-			_name.Text = effect.Name;
-			_shownName = effect.Name;
-		}
-
-		_part.Text = "On the " + (effect.Part == "" ? "body: several parts" : effect.Part);
-		var worn = _effects.IsWorn( index );
-		_wearRow.Toggle.Set( worn, false );
-		var refused = worn ? "" : Refusal( effect.Source );
-		_wearRow.SetClass( "refused", refused != "" );
-		_wearRow.Tooltip = refused;
-
-		var run = _effects.RunOf( index );
-		var fault = run is not null && run.Error is not null ? $"Line {run.ErrorLine}: {run.Error}. Open its code to fix it." : "";
-		_fault.Text = fault;
-		_fault.SetClass( "hidden", fault == "" );
-		_params.Use( _open );
-		_plays.Use( _open );
-		_shaders.Use( _open );
-	}
-
-	// A new name is saved half a second after the last key
-	void TickRename()
-	{
-		if ( _open == "" ) return;
-		var typed = _name.Text ?? "";
-		if ( typed != _shownName )
-		{
-			_shownName = typed;
-			_namedAt = RealTime.Now;
-			return;
-		}
-
-		if ( _namedAt < 0f || RealTime.Now - _namedAt < RenameAfter ) return;
-		_namedAt = -1f;
-		var index = _effects.Library.IndexOf( _open );
-		if ( index < 0 || typed.Trim() == "" || PicassoEffectLibrary.CleanName( typed ) == _effects.EffectName( index ) ) return;
-		_effects.Rename( index, typed );
-	}
-
-	// ---- Acting
-
-	void Searched( string query )
-	{
-		_query = query ?? "";
-		_page = 0;
-		Keep();
-		_version++;
-	}
-
-	void ShowTab( bool presets )
-	{
-		if ( presets == _showPresets ) return;
-		_showPresets = presets;
-		if ( !presets ) PickPreset( "" );
-		_open = "";
-		_page = 0;
-		Keep();
-		_frame.Title = "Effects";
-		BuildFilter();
-		_version++;
-	}
-
-	void PickFilter( string value )
-	{
-		if ( _showPresets ) _category = value;
-		else _partFilter = value;
-		_page = 0;
-		Keep();
-		_version++;
-	}
-
-	void PickFamily( string family )
-	{
-		if ( family == _family ) return;
-		_family = family;
-		_category = "";
-		_page = 0;
-		Keep();
-		BuildFilter();
-		_version++;
-	}
-
-	// What the page remembers for next time: the tab, the filters, the list page
-	void Keep()
-	{
-		PicassoUiMemory.Set( "effects/tab", _showPresets ? "presets" : "mine" );
-		PicassoUiMemory.Set( "effects/part", _partFilter );
-		PicassoUiMemory.Set( "effects/family", _family );
-		PicassoUiMemory.Set( "effects/category", _category );
-		PicassoUiMemory.SetNumber( "effects/page", _page );
-	}
-
-	// The header's more menu: what is used less than the list
-	void FillMore( PicassoContextMenu menu )
-	{
-		System.Action create = Create;
+		System.Action undo = Undo;
+		_undoButton = BarTools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
+		System.Action redo = Redo;
+		_redoButton = BarTools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+		System.Action versions = OpenVersions;
+		_versionsButton = BarTools.AddChild( new PicassoIconButton( "paint-history", "Versions: every save, and your changes", "", versions ) );
 		System.Action reference = OpenReference;
-		System.Action code = OpenAppearanceCode;
-		menu.Add( "add", "New effect", "", true, "", create );
-		menu.Add( "help", "Script reference", "F1", true, "", reference );
-		menu.Add( "code", "Your look as code", "", true, "", code );
+		_referenceButton = BarTools.AddChild( new PicassoIconButton( "help", "Reference: everything an effect's code can use, with examples", "F1", reference ) );
+		System.Action look = OpenAppearanceCode;
+		BarTools.AddChild( new PicassoIconButton( "code", "Your look as code: everything you wear, effects included", "", look ) );
+		PicassoText.Separator( BarTools );
+		System.Action preview = TogglePreview;
+		_previewButton = BarTools.AddChild( new PicassoButton( "Preview", "secondary", preview ) );
+		_previewButton.Tooltip = "Try it as you play: first or third person, firing each moment";
+		_previewButton.TooltipClass = "picasso-tooltip";
+		System.Action publish = PublishEffect;
+		_publishButton = BarTools.AddChild( new PicassoButton( "Publish", "secondary", publish ) );
+		System.Action save = Save;
+		_saveButton = BarTools.AddChild( new PicassoButton( "Save effect", "primary", save ) );
+		_saveButton.Tooltip = "Keep it (Ctrl+S)";
+		_saveButton.TooltipClass = "picasso-tooltip";
 	}
 
-	void OpenDetail( string id )
+	void BuildPresetPane()
 	{
-		_open = id;
-		_shownName = "";
+		_presetPane = RightDock.AddChild<Sandbox.UI.Panel>( "fx-preset-pane" );
+		_presetPane.AddChild( new Sandbox.UI.Label( "Trying on" ) ).AddClass( "fx-heading" );
+		_presetName = PicassoText.Clip( _presetPane.AddChild( new Sandbox.UI.Label( "" ) ) );
+		_presetName.AddClass( "fx-preset-name" );
+		_presetCategory = _presetPane.AddChild( new Sandbox.UI.Label( "" ) );
+		_presetCategory.AddClass( "fx-card-sub" );
+		_presetSummary = _presetPane.AddChild( new Sandbox.UI.Label( "" ) );
+		_presetSummary.AddClass( "fx-preset-summary" );
+		var foot = _presetPane.AddChild<Sandbox.UI.Panel>( "fx-foot" );
+		System.Action back = () => PickPreset( "" );
+		_presetBack = foot.AddChild( new PicassoButton( "Stop trying on", "ghost", back ) );
+		foot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
+		System.Action use = () => UsePreset( _pickedPreset );
+		foot.AddChild( new PicassoButton( "Use preset", "primary", use ) );
+	}
+
+	void BuildEmptyPane()
+	{
+		_emptyPane = RightDock.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
+		_emptyPane.AddClass( "fx-empty" );
+		_emptyPane.AddChild( new Sandbox.UI.Label( "No effect open" ) ).AddClass( "empty-title" );
+		_emptyPane.AddChild( new Sandbox.UI.Label( "Open one of yours on the left, try a preset, or make a new one." ) ).AddClass( "empty-text" );
+		System.Action create = Create;
+		_emptyPane.AddChild( new PicassoButton( "New effect", "secondary", create ) );
+	}
+
+	// ---- The draft
+
+	bool Dirty => _id != "" && (_draft != _saved || PicassoEffectLibrary.CleanName( _nameText ) != _savedName);
+
+	/// <summary>The open effect's id ("" for none), its draft as shown, and whether it changed since it was saved.</summary>
+	public string OpenId => _id;
+	public string DraftText => _draft;
+	public bool HasChanges => Dirty;
+	/// <summary>The mistake that stops the draft ("" for none); whether preview mode is on; the saved versions shown by Versions.</summary>
+	public string DraftError => _error;
+	public bool Previewing => _previewing;
+	public int VersionCount => _id == "" ? 0 : _history.VersionsOf( _id ).Count;
+
+	// A change from a control, the code or the gizmo: one undo step per key in a row (a slider drag is one)
+	void SetDraft( string text, string key )
+	{
+		if ( _id == "" || text is null || text == _draft ) return;
+		var now = RealTime.Now;
+		if ( key == "" || key != _stepKey || now - _stepAt > StepSeconds )
+		{
+			_undo.Add( _draft );
+			if ( _undo.Count > MostUndo ) _undo.RemoveAt( 0 );
+		}
+		_stepKey = key;
+		_stepAt = now;
+		_redo.Clear();
+		Apply( text );
+	}
+
+	void Apply( string text )
+	{
+		_draft = text;
+		_draftVersion++;
+		_recipe = PicassoEffectRecipe.Read( text );
+		_changedAt = RealTime.Now;
+		_previewDue = true;
+		// The name follows a plain Effect.Name line (undo, typing it in the code)
+		var named = _recipe.Field( PicassoEffectRecipe.EffectOwner, "Name" );
+		var words = named is null || !named.Plain ? null : PicassoEffectRecipe.TextOf( named.Code );
+		if ( words is not null && !_name.HasFocus && PicassoEffectLibrary.CleanName( words ) != PicassoEffectLibrary.CleanName( _nameText ) )
+		{
+			_nameText = words;
+			_name.Text = words;
+			_nameShown = words;
+		}
+		_inspector.Use( _id, _recipe, _error, _oldDraft );
+		ShowButtons();
+	}
+
+	void Undo()
+	{
+		if ( _undo.Count == 0 ) return;
+		_redo.Add( _draft );
+		var text = _undo[_undo.Count - 1];
+		_undo.RemoveAt( _undo.Count - 1 );
+		_stepKey = "";
+		Apply( text );
+	}
+
+	void Redo()
+	{
+		if ( _redo.Count == 0 ) return;
+		_undo.Add( _draft );
+		var text = _redo[_redo.Count - 1];
+		_redo.RemoveAt( _redo.Count - 1 );
+		_stepKey = "";
+		Apply( text );
+	}
+
+	// ---- Opening, saving, versions
+
+	void Open( string id )
+	{
+		if ( id == _id && _pickedPreset == "" ) return;
+		PickPreset( "" );
+		if ( id == _id ) return;
+		var index = _effects.Library.IndexOf( id );
+		if ( index < 0 ) return;
+		if ( _anchors is not null ) _anchors.Confirm();
+		KeepDraft();
+		CloseVersions();
+
+		var source = _effects.EffectSource( index );
+		var upgraded = _effects.Library.Upgrade( source );
+		if ( upgraded != source )
+		{
+			_effects.SetSource( index, upgraded );
+			source = upgraded;
+		}
+		_id = id;
+		_saved = source;
+		_savedName = _effects.EffectName( index );
+		_nameText = _savedName;
+		if ( _history.Keep( id, _savedName, source, Now() ) ) WriteHistory();
+
+		var draft = _history.DraftOf( id );
+		_oldDraft = draft != "" && draft != source;
+		if ( _oldDraft && _history.DraftNameOf( id ) != "" ) _nameText = _history.DraftNameOf( id );
+		_name.Text = _nameText;
+		_nameShown = _nameText;
 		_namedAt = -1f;
-		_version++;
+		_undo.Clear();
+		_redo.Clear();
+		_stepKey = "";
+		_error = "";
+		_lastGood = "";
+		_effects.StopPreview();
+		_effects.Editing = id;
+		_shelf.OpenId = id;
+		PicassoUiMemory.Set( "effects/open", id );
+		Apply( _oldDraft ? draft : source );
+		ShowPanes();
 	}
 
-	void CloseDetail()
+	// Closes the open effect (deleted, or gone from the library)
+	void CloseEffect()
 	{
-		_open = "";
-		_params.Use( "" );
-		_plays.Use( "" );
-		_shaders.Use( "" );
-		_frame.Title = "Effects";
-		_version++;
+		if ( _id == "" ) return;
+		if ( _previewing ) LeavePreview();
+		_inspector.CloseCode();
+		_effects.StopPreview();
+		_effects.Editing = null;
+		_id = "";
+		_draft = "";
+		_saved = "";
+		_undo.Clear();
+		_redo.Clear();
+		_shelf.OpenId = "";
+		_name.Text = "";
+		_recipe = PicassoEffectRecipe.Read( "" );
+		_inspector.Use( "", _recipe, "", false );
+		ShowPanes();
 	}
 
-	void SetWorn( string id, bool on )
+	// What isn't saved of the open effect stays as its draft for next time (and nothing when all is saved)
+	void KeepDraft()
 	{
-		var index = _effects.Library.IndexOf( id );
+		if ( _id == "" ) return;
+		if ( Dirty ) _history.SetDraft( _id, _nameText, _draft );
+		else _history.ClearDraft( _id );
+		WriteHistory();
+	}
+
+	void Discard()
+	{
+		if ( _id == "" ) return;
+		_history.ClearDraft( _id );
+		WriteHistory();
+		_oldDraft = false;
+		_nameText = _savedName;
+		_name.Text = _savedName;
+		_nameShown = _savedName;
+		SetDraft( _saved, "" );
+		_inspector.Use( _id, _recipe, _error, false );
+		ShowButtons();
+	}
+
+	/// <summary>Keeps the draft in your library (and as a version): what you wear and what others see change with it.</summary>
+	public void Save()
+	{
+		var index = _effects.Library.IndexOf( _id );
 		if ( index < 0 ) return;
-		if ( !on )
-		{
-			_effects.TakeOff( index );
-		}
-		else
-		{
-			var refused = Refusal( _effects.EffectSource( index ) );
-			var why = refused != "" ? refused : _effects.Wear( index );
-			if ( why is not null && why != "" ) Say( why, "error" );
-		}
-
-		_version++;
+		TickRename( true );
+		var name = PicassoEffectLibrary.CleanName( _nameText );
+		_effects.SetSource( index, _draft );
+		if ( name != "" && name != _effects.EffectName( index ) ) _effects.Rename( index, name );
+		_saved = _draft;
+		_savedName = _effects.EffectName( index );
+		_history.Keep( _id, _savedName, _draft, Now() );
+		_history.ClearDraft( _id );
+		WriteHistory();
+		_oldDraft = false;
+		_inspector.Use( _id, _recipe, _error, false );
+		if ( _inspector.Editor.IsOpen ) _inspector.Editor.MarkSaved();
+		ShowButtons();
+		PicassoMotion.Sweep( RightDock );
+		PicassoUiSound.Confirm();
+		var mistake = _error == "" ? "" : ". It has a mistake, so it doesn't play yet";
+		PicassoToasts.Show( this, "Saved " + _savedName + mistake, _error == "" ? "ok" : "info", "", null );
 	}
 
-	void MineMenu( string id )
+	/// <summary>Publish (the bar's button): saves, then opens the Workshop's publish form on it.</summary>
+	public void PublishEffect()
 	{
-		var index = _effects.Library.IndexOf( id );
+		var index = _effects.Library.IndexOf( _id );
 		if ( index < 0 ) return;
-		var worn = _effects.IsWorn( index );
-		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
-		menu.AddHeading( _effects.EffectName( index ) );
-		System.Action wear = () => SetWorn( id, !worn );
-		System.Action open = () => OpenDetail( id );
-		System.Action code = () => OpenCode( id );
-		System.Action duplicate = () => Duplicate( id );
-		System.Action remove = () => Delete( id );
-		menu.Add( worn ? "take-off" : "check", worn ? "Take off" : "Wear", "", true, "", wear );
-		menu.Add( "edit", "Open", "", true, "", open );
-		menu.Add( "code", "Edit code", "", true, "", code );
-		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
-		menu.AddSeparator();
-		menu.Add( "delete", "Delete", "", true, "", remove );
-	}
-
-	void PresetMenu( string name )
-	{
-		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
-		menu.AddHeading( name );
-		var trying = name == _pickedPreset;
-		System.Action tryOn = () => PickPreset( trying ? "" : name );
-		System.Action use = () =>
+		if ( _error != "" )
 		{
-			PickPreset( name );
-			UsePreset();
-		};
-		System.Action edit = () =>
-		{
-			PickPreset( name );
-			EditPreset();
-		};
-		menu.Add( "preview", trying ? "Stop trying on" : "Try on", "", true, "", tryOn );
-		menu.Add( "check", "Use", "", true, "", use );
-		menu.Add( "code", "Edit code", "", true, "", edit );
-	}
-
-	// A preset picked shows on your character (unless the code editor's preview is up)
-	void PickPreset( string name )
-	{
-		_pickedPreset = name;
-		var preset = Preset( name );
-		if ( !_editor.IsOpen )
-		{
-			if ( preset is null ) _effects.StopPreview();
-			else _effects.ShowPreview( preset.Source );
+			PicassoToasts.Show( this, "Fix the mistake first: " + _error, "error", "", null );
+			return;
 		}
-
-		_version++;
+		if ( Dirty ) Save();
+		var publish = Publish;
+		if ( publish is null )
+		{
+			PicassoToasts.Show( this, "Publishing isn't open here: use the Workshop", "info", "", null );
+			return;
+		}
+		publish( _effects.Library.IndexOf( _id ) );
 	}
 
-	PicassoEffectPreset Preset( string name )
+	// The saved versions, newest first; a click brings one back into the draft (undo takes it back)
+	/// <summary>Versions (the bar's button): the saved versions in a popover.</summary>
+	public void OpenVersions()
 	{
-		if ( name == "" ) return null;
-		foreach ( var preset in _presets.All ) if ( preset.Name == name ) return preset;
-		return null;
+		if ( _id == "" ) return;
+		CloseVersions();
+		var popover = PicassoPopover.Below( _versionsButton );
+		_versions = popover;
+		popover.StyleSheet.Load( StyleSheetPath );
+		popover.AddClass( "fx-versions" );
+		popover.AddChild( new Sandbox.UI.Label( "Versions" ) ).AddClass( "fx-heading" );
+		var list = popover.AddChild<Sandbox.UI.Panel>( "fx-versions-list picasso-scroll" );
+		if ( Dirty )
+		{
+			var row = list.AddChild( new PicassoEffectsRow() );
+			row.AddClass( "fx-version" );
+			row.AddChild( new Sandbox.UI.Label( "Your changes" ) ).AddClass( "fx-version-when" );
+			row.AddChild( new Sandbox.UI.Label( "Not saved" ) ).AddClass( "fx-card-sub" );
+			row.AddClass( "picked" );
+		}
+		var versions = _history.VersionsOf( _id );
+		for ( int i = versions.Count - 1; i >= 0; i-- )
+		{
+			var version = versions[i];
+			var row = list.AddChild( new PicassoEffectsRow() );
+			row.AddClass( "fx-version" );
+			var current = !Dirty && version.Source == _saved;
+			row.SetClass( "picked", current );
+			row.AddChild( new Sandbox.UI.Label( version.When == "" ? "Earlier" : version.When ) ).AddClass( "fx-version-when" );
+			var lines = version.Source.Split( '\n' ).Length;
+			PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( version.Name + ", " + lines + " lines" ) ) ).AddClass( "fx-card-sub" );
+			row.Tooltip = current ? "This is what you have now" : "Bring this version back (Undo takes it back; Save effect keeps it)";
+			row.TooltipClass = "picasso-tooltip";
+			System.Action bring = () =>
+			{
+				popover.Close();
+				if ( version.Source == _draft ) return;
+				SetDraft( version.Source, "" );
+				_nameText = version.Name;
+				_name.Text = version.Name;
+				_nameShown = version.Name;
+				System.Action undo = Undo;
+				PicassoToasts.Show( this, "Brought back the version from " + (version.When == "" ? "earlier" : version.When) + ". Save effect to keep it", "info", "Undo", undo );
+			};
+			row.Clicked = bring;
+		}
+		if ( versions.Count == 0 ) list.AddChild( new Sandbox.UI.Label( "No saved versions yet" ) ).AddClass( "empty-text" );
 	}
 
-	void OpenCode( string id )
+	void CloseVersions()
 	{
-		var index = _effects.Library.IndexOf( id );
-		if ( index < 0 ) return;
-		_editor.Open( index );
-		_version++;
+		if ( _versions is not null && _versions.IsOpen ) _versions.Close();
+		_versions = null;
+	}
+
+	static string Now() => DateTime.Now.ToString( "d MMM HH:mm" );
+
+	PicassoEffectHistory LoadHistory()
+	{
+		try
+		{
+			if ( FileSystem.Data.FileExists( HistoryPath ) )
+			{
+				var loaded = Json.Deserialize<PicassoEffectHistory>( FileSystem.Data.ReadAllText( HistoryPath ) );
+				if ( loaded is not null )
+				{
+					var ids = new List<string>();
+					foreach ( var effect in _effects.Library.Effects ) ids.Add( effect.Id );
+					loaded.KeepOnly( ids );
+					return loaded;
+				}
+			}
+		}
+		catch ( System.Exception e )
+		{
+			Log.Warning( "Picasso: couldn't read " + HistoryPath + ": " + e.Message );
+		}
+		return new PicassoEffectHistory();
+	}
+
+	void WriteHistory()
+	{
+		FileSystem.Data.CreateDirectory( "picasso" );
+		FileSystem.Data.WriteAllText( HistoryPath, Json.Serialize( _history ) );
+	}
+
+	// ---- The library
+
+	void Create()
+	{
+		var name = "New effect";
+		for ( int n = 2; _effects.Library.Effects.Exists( x => x.Name == name ) && n < 200; n++ ) name = "New effect " + n;
+		var index = _effects.Create( name, PicassoEffectControls.NewEffect( name ) );
+		if ( index < 0 )
+		{
+			Say( "Your library is full", "error" );
+			return;
+		}
+		_shelf.ShowTab( false );
+		Open( _effects.Library.Effects[index].Id );
 	}
 
 	void Duplicate( string id )
@@ -745,96 +602,373 @@ public sealed class PicassoEffectsPage : Sandbox.UI.Panel
 			Say( "Your library is full", "error" );
 			return;
 		}
-
 		Say( "Duplicated as " + _effects.EffectName( copy ), "ok" );
-		OpenDetail( _effects.Library.Effects[copy].Id );
+		Open( _effects.Library.Effects[copy].Id );
 	}
 
 	// Deleting can be undone from the toast
-	void Delete( string id )
+	void DeleteEffect( string id )
 	{
 		var index = _effects.Library.IndexOf( id );
 		if ( index < 0 ) return;
 		var effect = _effects.Library.Effects[index];
 		var worn = _effects.IsWorn( index );
-		if ( _editor.IsOpen && _effects.Editing == id ) _editor.Close();
+		if ( id == _id )
+		{
+			_history.ClearDraft( id );
+			CloseEffect();
+		}
 		_effects.Remove( index );
-		if ( _open == id ) CloseDetail();
-		_version++;
+		_shelf.Refresh();
 		System.Action undo = () =>
 		{
 			_effects.Restore( effect, index, worn );
-			_version++;
+			_shelf.Refresh();
 		};
 		PicassoToasts.Show( this, "Deleted " + effect.Name, "info", "Undo", undo );
 	}
 
-	void Create()
+	void SetWorn( string id, bool on )
 	{
-		var index = _effects.Create( "New effect", Template );
+		var index = _effects.Library.IndexOf( id );
+		if ( index < 0 ) return;
+		if ( !on ) _effects.TakeOff( index );
+		else
+		{
+			var refused = _shelf.Refusal( _effects.EffectSource( index ) );
+			var why = refused != "" ? refused : _effects.Wear( index );
+			if ( why is not null && why != "" ) Say( why, "error" );
+		}
+		_shelf.Refresh();
+	}
+
+	// ---- Presets
+
+	void PickPreset( string name )
+	{
+		// A name that is no preset changes nothing
+		if ( name == _pickedPreset || (name != "" && Preset( name ) is null) ) return;
+		_pickedPreset = name;
+		_shelf.PickedPreset = name;
+		var preset = Preset( name );
+		if ( preset is not null )
+		{
+			_anchors.Confirm();
+			_presetName.Text = preset.Name;
+			_presetCategory.Text = preset.Category;
+			_presetSummary.Text = preset.Summary;
+			_presetBack.Text = _id == "" ? "Stop trying on" : "Back to " + _nameText;
+			_effects.ShowPreview( preset.Source );
+		}
+		else
+		{
+			_effects.StopPreview();
+			_lastGood = "";
+			_previewDue = _id != "";
+		}
+		ShowPanes();
+	}
+
+	void UsePreset( string name )
+	{
+		var preset = Preset( name );
+		if ( preset is null ) return;
+		var before = _effects.EffectCount;
+		var index = _effects.Create( preset.Name, preset.Source );
 		if ( index < 0 )
 		{
 			Say( "Your library is full", "error" );
 			return;
 		}
-
-		if ( _showPresets ) _tabs.Set( "mine", true );
-		_partFilter = "";
-		BuildFilter();
-		OpenDetail( _effects.Library.Effects[index].Id );
-		_editor.Open( index );
+		var why = _effects.IsWorn( index ) ? null : _effects.Wear( index );
+		if ( why is not null && why != "" ) Say( why, "error" );
+		else Say( (_effects.EffectCount == before ? "Already yours: wearing " : "Wearing ") + _effects.EffectName( index ), "ok" );
+		_shelf.ShowTab( false );
+		var id = _effects.Library.Effects[index].Id;
+		PickPreset( "" );
+		Open( id );
 	}
 
-	/// <summary>Opens library effect <paramref name="index"/> in the code editor (the workshop's Fork).</summary>
-	public void EditEffect( int index )
+	PicassoEffectPreset Preset( string name )
 	{
-		if ( index < 0 || index >= _effects.Library.Effects.Count ) return;
-		_tabs.Set( "mine", true );
-		_partFilter = "";
-		BuildFilter();
-		OpenDetail( _effects.Library.Effects[index].Id );
-		_editor.Open( index );
+		if ( string.IsNullOrEmpty( name ) ) return null;
+		foreach ( var preset in _presets.All ) if ( preset.Name == name ) return preset;
+		return null;
 	}
 
-	// The picked preset into your library: its index (the existing one when it is there already), -1 when full
-	int AddPreset()
+	// ---- Preview
+
+	/// <summary>Preview (the bar's button): into preview mode, or back to editing.</summary>
+	public void TogglePreview()
+	{
+		if ( _previewing ) LeavePreview();
+		else EnterPreview();
+	}
+
+	void EnterPreview()
+	{
+		if ( _previewing || (_id == "" && _pickedPreset == "") ) return;
+		_anchors.Confirm();
+		CloseVersions();
+		_previewing = true;
+		LeftDock.SetClass( "hidden", true );
+		RightDock.SetClass( "hidden", true );
+		System.Action back = LeavePreview;
+		System.Action restart = Restart;
+		_previewBar = BottomDock.AddChild( new PicassoEffectsPreviewBar( _effects, back, restart ) );
+		_previewButton.Text = "Stop preview";
+		_previewButton.AddClass( "active" );
+		Restart();
+	}
+
+	void LeavePreview()
+	{
+		if ( !_previewing ) return;
+		_previewing = false;
+		_previewBar.LetGo();
+		_previewBar.Delete( true );
+		_previewBar = null;
+		CameraView = 0;
+		_effects.PreviewFirstPerson = false;
+		_effects.PreviewPaused = false;
+		LeftDock.SetClass( "hidden", false );
+		RightDock.SetClass( "hidden", false );
+		_previewButton.Text = "Preview";
+		_previewButton.RemoveClass( "active" );
+	}
+
+	// The effect from its start: a tried preset, else the draft as it last compiled
+	void Restart()
 	{
 		var preset = Preset( _pickedPreset );
-		if ( preset is null ) return -1;
-		var before = _effects.EffectCount;
-		var index = _effects.Create( preset.Name, preset.Source );
-		if ( index < 0 ) Say( "Your library is full", "error" );
-		else if ( _effects.EffectCount == before ) Say( "Already in your library", "info" );
-		return index;
+		var source = preset is not null ? preset.Source : _lastGood;
+		_effects.StopPreview();
+		if ( source != "" ) _effects.ShowPreview( source );
 	}
 
-	void UsePreset()
+	// ---- The 3D view
+
+	void Pressed( string button )
 	{
-		var index = AddPreset();
-		if ( index < 0 ) return;
-		var why = _effects.IsWorn( index ) ? null : _effects.Wear( index );
-		if ( why is not null ) Say( why, "error" );
-		else Say( "Wearing " + _effects.EffectName( index ), "ok" );
-		_version++;
+		if ( _previewing )
+		{
+			if ( button == "left" && _previewBar is not null ) _previewBar.Fire( "shoot" );
+			return;
+		}
+		_anchors.Pressed( button );
 	}
 
-	void EditPreset()
+	void Released( string button )
 	{
-		var index = AddPreset();
-		if ( index < 0 ) return;
-		var id = _effects.Library.Effects[index].Id;
-		_tabs.Set( "mine", true );
-		OpenDetail( id );
-		_editor.Open( index );
+		if ( !_previewing ) _anchors.Released( button );
 	}
 
-	// The reference in the code window (alone when no code is open)
-	void OpenReference() => _editor.ToggleReference();
+	void KeyPressed( PicassoKey key )
+	{
+		var name = key.Button;
+		if ( key.Ctrl && !_previewing )
+		{
+			if ( name == "z" && !key.Shift ) Undo();
+			else if ( name == "y" || (name == "z" && key.Shift) ) Redo();
+			else if ( name == "s" ) Save();
+			else if ( name == "e" && _id != "" ) _inspector.ShowCode( !_inspector.CodeShown );
+			else if ( name == "n" ) Create();
+			else return;
+			key.Used = true;
+			return;
+		}
+		if ( _previewing )
+		{
+			if ( _previewBar is not null && _previewBar.Key( key ) ) key.Used = true;
+			return;
+		}
+		if ( name == "f1" && _id != "" )
+		{
+			OpenReference();
+			key.Used = true;
+			return;
+		}
+		if ( _anchors.Key( key ) ) key.Used = true;
+	}
+
+	// The reference beside the code (the Code tab), at the caret's word
+	void OpenReference()
+	{
+		if ( _id == "" || _pickedPreset != "" ) return;
+		if ( !_inspector.CodeShown ) _inspector.ShowCode( true );
+		_inspector.Editor.ToggleReference();
+	}
 
 	void OpenAppearanceCode()
 	{
 		var code = Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>();
 		if ( code is not null ) code.Open( "effects" );
+	}
+
+	void JointPicked( int joint )
+	{
+		var names = PicassoEffectControls.Joints();
+		if ( joint < 0 || joint >= names.Count ) return;
+		if ( _inspector.PickedKind() == "Ghost" )
+		{
+			Say( "An afterimage copies your whole body: it has no joint", "info" );
+			return;
+		}
+		if ( !_inspector.CanSet( "Joint" ) )
+		{
+			Say( "Its joint is set in the code: change it in Code", "info" );
+			return;
+		}
+		_stepKey = "";
+		_inspector.WriteJoint( _inspector.Selected, names[joint] );
+	}
+
+	// The picked layer's place for the rings and the gizmo, read again only when the draft or the pick changes
+	void FeedAnchors()
+	{
+		var owner = _inspector.Selected;
+		if ( _anchorsVersion == _draftVersion && _anchorsOwner == owner ) return;
+		_anchorsVersion = _draftVersion;
+		_anchorsOwner = owner;
+		var effect = owner == PicassoEffectRecipe.EffectOwner;
+		var own = effect ? "" : _inspector.PickedJoint();
+		var names = PicassoEffectControls.Joints();
+		var joint = names.IndexOf( own != "" ? own : _inspector.EffectJoint() );
+		_anchors.Joint = joint < 0 ? PicassoFxJoints.Chest : joint;
+		_anchors.BaseOffset = effect ? Vector3.Zero : Vector( _inspector.EffectOffset() );
+		_anchors.Bolted = _inspector.PickedBolted();
+		_anchors.Movable = _inspector.PickedKind() != "Ghost" && _inspector.CanSet( "Offset" );
+		if ( !_anchors.Busy ) _anchors.Offset = Vector( _inspector.PickedOffset() );
+	}
+
+	static Vector3 Vector( List<float> v ) => v is null ? Vector3.Zero : new Vector3( v[0], v[1], v[2] );
+
+	// ---- Every frame
+
+	public override void Tick()
+	{
+		base.Tick();
+		if ( _effects is null ) return;
+
+		// The library changed under it (deleted elsewhere): the open effect goes
+		if ( _shownChanges != _effects.Changes )
+		{
+			_shownChanges = _effects.Changes;
+			if ( _id != "" && _effects.Library.IndexOf( _id ) < 0 ) CloseEffect();
+		}
+
+		TickRename( false );
+		if ( _previewDue && _pickedPreset == "" && RealTime.Now - _changedAt > PreviewAfter ) ShowDraft();
+
+		if ( _previewing )
+		{
+			var first = _previewBar is not null && _previewBar.FirstPerson;
+			var view = first ? 1 : 2;
+			if ( CameraView != view ) CameraView = view;
+			if ( _effects.PreviewFirstPerson != first ) _effects.PreviewFirstPerson = first;
+		}
+
+		var editing = !_previewing && _id != "" && _pickedPreset == "";
+		_anchors.Shown = editing;
+		if ( editing ) FeedAnchors();
+		_anchors.Tick( MouseOwner is null );
+		ShowHover();
+	}
+
+	// Compiles the draft: a good one shows on you at once; a mistake is said where it is, the last good one stays on
+	void ShowDraft()
+	{
+		_previewDue = false;
+		if ( _id == "" ) return;
+		var program = _effects.Compile( _draft );
+		var error = "";
+		if ( program.IsGood )
+		{
+			_lastGood = _draft;
+			_effects.ShowPreview( _draft );
+		}
+		else
+		{
+			var mistake = program.Errors[0];
+			error = $"Line {mistake.Line}: {mistake.Message}";
+		}
+		if ( error == _error ) return;
+		_error = error;
+		_inspector.Use( _id, _recipe, _error, _oldDraft );
+	}
+
+	// The hovered joint's name beside it, and what a move under way is doing
+	void ShowHover()
+	{
+		var hovered = _anchors.HoveredJoint;
+		if ( hovered != _shownHovered )
+		{
+			_shownHovered = hovered;
+			var names = PicassoEffectControls.Joints();
+			_jointLabel.Text = hovered >= 0 && hovered < names.Count ? PicassoEffectControls.JointWords( names[hovered] ) : "";
+			_jointLabel.SetClass( "hidden", hovered < 0 );
+		}
+		if ( hovered >= 0 )
+		{
+			var scale = ScaleFromScreen;
+			var origin = Stage.Box.Rect.Position;
+			_jointLabel.Style.Left = Sandbox.UI.Length.Pixels( (_anchors.HoveredAt.x - origin.x) * scale + 12f );
+			_jointLabel.Style.Top = Sandbox.UI.Length.Pixels( (_anchors.HoveredAt.y - origin.y) * scale - 8f );
+		}
+		var status = _anchors.Status;
+		if ( status != _shownStatus )
+		{
+			_shownStatus = status;
+			_status.Text = status;
+			_status.SetClass( "hidden", status == "" );
+		}
+	}
+
+	// A typed name is used half a second after the last key (or now): the script's Effect.Name follows it
+	void TickRename( bool now )
+	{
+		if ( _id == "" ) return;
+		var typed = _name.Text ?? "";
+		if ( typed != _nameShown )
+		{
+			_nameShown = typed;
+			_namedAt = RealTime.Now;
+			if ( !now ) return;
+		}
+		if ( _namedAt < 0f || (!now && RealTime.Now - _namedAt < RenameAfter) ) return;
+		_namedAt = -1f;
+		var clean = PicassoEffectLibrary.CleanName( typed );
+		if ( clean == "" || clean == PicassoEffectLibrary.CleanName( _nameText ) ) return;
+		_nameText = clean;
+		var named = _recipe.Field( PicassoEffectRecipe.EffectOwner, "Name" );
+		if ( named is null || named.Plain ) SetDraft( PicassoEffectRecipe.Set( _draft, PicassoEffectRecipe.EffectOwner, "Name", PicassoEffectRecipe.Text( clean ) ), "name" );
+		ShowButtons();
+	}
+
+	// Which panes show: a tried preset, the open effect, or the empty state
+	void ShowPanes()
+	{
+		var trying = _pickedPreset != "";
+		_presetPane.SetClass( "hidden", !trying );
+		_inspector.SetClass( "hidden", trying || _id == "" );
+		_emptyPane.SetClass( "hidden", trying || _id != "" );
+		_presetBack.Text = _id == "" ? "Stop trying on" : "Back to " + _nameText;
+		ShowButtons();
+	}
+
+	void ShowButtons()
+	{
+		var open = _id != "" && _pickedPreset == "";
+		var why = _pickedPreset != "" ? "Stop trying on the preset first" : "Open an effect first";
+		var dirty = Dirty;
+		_name.SetClass( "hidden", !open );
+		_undoButton.SetEnabled( open && _undo.Count > 0, open ? "Nothing to undo" : why );
+		_redoButton.SetEnabled( open && _redo.Count > 0, open ? "Nothing to redo" : why );
+		_versionsButton.SetEnabled( open, why );
+		_referenceButton.SetEnabled( open, why );
+		_saveButton.SetEnabled( open && dirty, open ? "Nothing changed since it was saved" : why );
+		_publishButton.SetEnabled( open, why );
+		_previewButton.SetEnabled( _previewing || _id != "" || _pickedPreset != "", "Open an effect or try a preset first" );
 	}
 
 	void Say( string message, string kind ) => PicassoToasts.Show( this, message, kind, "", null );

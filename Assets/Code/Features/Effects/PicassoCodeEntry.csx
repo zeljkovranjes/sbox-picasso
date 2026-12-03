@@ -42,6 +42,12 @@ public sealed class PicassoCodeEntry : Sandbox.UI.TextEntry
 	/// <summary>The parts that can fold (<see cref="PicassoCodeFolds.Find"/>, set by the editor after each read of the text).</summary>
 	public List<PicassoCodeFold> Regions { get; set; } = new List<PicassoCodeFold>();
 
+	/// <summary>The most characters a paste may make the text (0: no limit); a longer paste is refused before the engine's entry gets it.</summary>
+	public int MostLength { get; set; }
+
+	/// <summary>Told the text of a refused paste (line breaks as \n).</summary>
+	public System.Action<string> Refused { get; set; }
+
 	Sandbox.UI.Label _label;
 	bool _swallowSpace;
 	// Ctrl+Enter was taken: the line break the same key types next is not typed again
@@ -338,10 +344,18 @@ public sealed class PicassoCodeEntry : Sandbox.UI.TextEntry
 	}
 
 	// Pasted text (Ctrl+V): line breaks as \n (the clipboard brings \r\n); a whole line copied with nothing selected
-	// goes in above the caret's line, as an IDE does, the caret staying where it was in the text
+	// goes in above the caret's line, as an IDE does, the caret staying where it was in the text. A paste that would make
+	// the text longer than MostLength never reaches the engine's entry (laying out a huge paste hangs the game)
 	public override void OnPaste( string text )
 	{
 		text = Clean( text );
+		if ( IsCode && MostLength > 0 && Source.Length - (SelectionTo - SelectionFrom) + text.Length > MostLength )
+		{
+			var refused = Refused;
+			if ( refused is not null ) refused.Invoke( text );
+			return;
+		}
+
 		if ( IsCode && _lineCopy != "" && text == _lineCopy && SelectionFrom == SelectionTo )
 		{
 			var at = Math.Clamp( CaretAt, 0, Source.Length );

@@ -1,108 +1,51 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Effects section on the design system's themed tokens (dark and light share every name): the page frame on the
-// right (library, presets, an effect's page). The code editor is its own floating window with its own stylesheets
-// (PicassoCodeEditor.scss, PicassoCodeReference.scss).
+// The Effects workspace on the design system's themed tokens (dark and light share every name). The workspace's bar
+// and docks are PicassoWorkspace.scss's; this sheet styles what the page puts in them: the name field in the bar, the
+// shelf (left), the inspector (right; the code editor docked in it has its own sheets), the preview strip (bottom) and
+// the joint label over the stage. Spacing from 4/8/12/16/24: 8 between controls, 12 from a label to its group, 24
+// between sections.
 
 @mixin picasso-theme
 {
 	.picasso-effects
 	{
-		position: absolute;
-		left: 0;
-		top: 0;
-		right: 0;
-		bottom: 0;
-		pointer-events: none;
 		font-family: $font-body;
 		color: $text;
 
 		.hidden { display: none; }
-	}
 
-	// ---- The page frame: tabs, filter, list, an effect's page
+		.fx-spacer { flex-grow: 1; }
 
-	.picasso-effects > .effects-frame
-	{
-		position: absolute;
-		top: 24px;
-		right: 24px;
-		bottom: 24px;
-		width: $page-w;
-		height: auto;
-
-		.page-body { gap: 8px; }
-
-		.tabs { flex-shrink: 0; }
-
-		// The shared dropdown grows along a row (basis 0); in this column it keeps its own height
-		.fx-filter { flex-grow: 0; flex-basis: auto; flex-shrink: 0; }
-
-		// The preset families over one line: the category (or body part) dropdown, then the count
-		// Each family as wide as its word (ELEMENTS needs more than a fifth of the page)
-		.fx-families
+		// A group's name: mono capitals in secondary text
+		.fx-heading
 		{
 			flex-shrink: 0;
-
-			.cell { flex-basis: auto; padding: 0 4px; }
-		}
-
-		.fx-filter-line
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			gap: 12px;
-
-			.fx-filter { flex-grow: 1; flex-basis: 0; min-width: 0; }
-			.fx-found { white-space: nowrap; }
-		}
-
-		// While words search every family the family and category filters rest
-		.fx-families.searching, .fx-filter.searching { opacity: 0.5; }
-
-		// Sub-headings inside the effect's Advanced fold (When it plays, Skin colour, Shaders)
-		.fx-subhead
-		{
-			flex-shrink: 0;
-			padding-top: 8px;
 			font-family: $font-ui;
 			font-size: $fs-label;
-			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
-		.fx-rules
+		// ---- The bar: the name over a line, then the tools
+		.fx-name-field
 		{
-			flex-shrink: 0;
-			padding: 4px 12px;
-			border-left: 1px solid $red;
-			font-size: $fs-body;
-			font-weight: 500;
-			color: $text;
-			white-space: normal;
+			width: 200px;
+			flex-shrink: 1;
+			min-width: 96px;
+
+			.picasso-field { flex-grow: 1; min-width: 0; }
 		}
 
-		.fx-found
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
+		.workspace-tools .picasso-button.active { border-bottom: 1px solid $line-strong; }
 
-		.fx-list
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 0px;
-		}
+		// ---- Docks: the shelf's width, the inspector's, and the inspector wide while it shows code
+		.workspace-dock.left { width: 264px; }
+		.workspace-dock.right { width: 340px; }
+		.workspace-dock.right.wide { width: 46%; min-width: 520px; height: 100%; padding: 0; }
 
+		// ---- Rows and cards (PicassoEffectsRow): the whole row is the target
 		.fx-row
 		{
 			flex-direction: row;
@@ -115,234 +58,424 @@
 			cursor: pointer;
 			transition: background-color $t-fast $ease-out;
 
-			&:hover { background-color: $bg-raised; .fx-name { color: $text; } }
+			&:hover { background-color: $bg-raised; }
+			&.picked { border-left: 1px solid $accent; }
+		}
 
-			&.picked
+		// ---- The shelf
+		.fx-shelf
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			gap: 12px;
+		}
+
+		.fx-shelf-top
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+
+			.fx-shelf-tabs { flex-grow: 1; }
+			.fx-new { flex-shrink: 0; }
+		}
+
+		.fx-search, .fx-family, .fx-quality { flex-shrink: 0; }
+
+		// A switch row: the name takes the room the switch leaves (40% cut "Locked to the joint" short)
+		.picasso-row.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
+		.fx-family.searching { opacity: 0.5; }
+
+		.fx-rules
+		{
+			flex-shrink: 0;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.fx-cards
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-height: 0;
+			gap: 4px;
+			overflow-y: scroll;
+
+			.fx-heading { padding: 12px 0 4px 0; }
+			.fx-heading:first-child { padding-top: 0; }
+		}
+
+		.fx-card
+		{
+			min-height: 44px;
+
+			.fx-card-text
 			{
-				border-left: 1px solid $accent;
-
-				.fx-name { color: $text; }
+				flex-direction: column;
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
+				gap: 0;
 			}
+
+			.fx-card-name
+			{
+				font-size: $fs-body;
+				font-weight: 500;
+				color: $text-2;
+			}
+
+			&:hover .fx-card-name, &.picked .fx-card-name { color: $text; }
+			&.faulty .fx-card-name { color: $red-text; }
 
 			.picasso-toggle
 			{
-				margin-left: 0;
+				flex-shrink: 0;
 
 				&.refused { border-style: dashed; opacity: 0.6; }
 			}
+		}
 
-			.fx-name
+		.fx-card-sub
+		{
+			flex-shrink: 0;
+			min-width: 0;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.fx-fault
+		{
+			flex-shrink: 0;
+			width: 16px;
+			height: 16px;
+			justify-content: center;
+			align-items: center;
+
+			.picasso-icon { width: 16px; height: 16px; background-tint: $red-text; }
+		}
+
+		.picasso-pager { flex-shrink: 0; }
+
+		// ---- The inspector
+		.fx-inspector
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			gap: 12px;
+		}
+
+		.workspace-dock.right.wide .fx-inspector { gap: 0; }
+		.workspace-dock.right.wide .fx-inspector-head { margin: 16px 16px 8px 16px; }
+
+		.fx-inspector-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+
+			.fx-inspector-tabs { flex-grow: 1; }
+			.destructive .picasso-icon { background-tint: $red-text; }
+		}
+
+		.fx-edit
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+			gap: 24px;
+		}
+
+		.fx-code
+		{
+			flex-direction: column;
+			flex-grow: 1;
+			min-height: 0;
+		}
+
+		.fx-fault-line
+		{
+			flex-shrink: 0;
+			padding-left: 8px;
+			border-left: 1px solid $red;
+			font-size: $fs-body;
+			color: $red-text;
+			white-space: normal;
+		}
+
+		.fx-note
+		{
+			flex-shrink: 0;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.fx-draft-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+
+			.fx-draft-words { flex-grow: 1; font-size: $fs-body; color: $text-2; }
+		}
+
+		.fx-layers-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+			margin-bottom: -12px;
+		}
+
+		.fx-layers
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 0;
+		}
+
+		.fx-layer
+		{
+			.fx-layer-icon { flex-shrink: 0; width: 16px; height: 16px; background-tint: $text-2; }
+
+			.fx-layer-name
 			{
 				flex-grow: 1;
 				flex-shrink: 1;
 				min-width: 0;
 				font-size: $fs-body;
 				font-weight: 500;
-				letter-spacing: $track-name;
 				color: $text-2;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				overflow: hidden;
 			}
 
-			.fx-part
+			.fx-layer-kind
 			{
 				flex-shrink: 0;
-				max-width: 140px;
-				white-space: nowrap;
-				overflow: hidden;
-				text-overflow: ellipsis;
 				font-family: $font-ui;
-				font-size: 13px;
+				font-size: $fs-kbd;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text-3;
+			}
+
+			.fx-layer-eye { flex-shrink: 0; width: 28px; height: 28px; }
+
+			&:hover .fx-layer-name, &.picked .fx-layer-name { color: $text; }
+			&.picked .fx-layer-icon { background-tint: $text; }
+			&.off .fx-layer-name { opacity: 0.5; }
+		}
+
+		.fx-controls
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 24px;
+		}
+
+		// A setting its code decides: shown, not changed here
+		.picasso-row.code-only
+		{
+			opacity: 0.5;
+
+			.picasso-slider, .picasso-dropdown, .picasso-toggle, .picasso-colour-swatch, .picasso-segmented { pointer-events: none; }
+		}
+
+		// A setting its code also changes while it plays: a dotted line under its name
+		.picasso-row.in-code .row-name { border-bottom: 1px dotted $text-3; }
+
+		.fx-foot
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: 8px;
+			padding-top: 12px;
+		}
+
+		// ---- A preset tried on, and nothing open
+		.fx-preset-pane
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 8px;
+		}
+
+		.fx-preset-name { font-size: $fs-name; font-weight: 500; color: $text; }
+
+		.fx-preset-summary
+		{
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.fx-empty { flex-shrink: 0; }
+
+		// ---- Over the stage: the hovered joint's name, a move's words
+		.fx-joint-label
+		{
+			position: absolute;
+			padding: 4px 8px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			white-space: nowrap;
+			pointer-events: none;
+		}
+
+		.fx-status
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 16px;
+			transform: translateX( -50% );
+			padding: 4px 12px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			pointer-events: none;
+		}
+
+		// ---- The preview strip
+		.fx-preview-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-grow: 1;
+			gap: 8px;
+		}
+
+		.fx-preview-view { flex-shrink: 0; width: 304px; }
+
+		.fx-fire
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: 8px;
+			padding: 0 8px;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out, color $t-fast $ease-out;
+
+			.fx-fire-word
+			{
+				font-family: $font-ui;
+				font-size: $fs-label;
 				letter-spacing: $track;
 				text-transform: uppercase;
 				color: $text-2;
 			}
 
-			.fx-fault
-			{
-				flex-shrink: 0;
-				width: 18px;
-				height: 18px;
-				justify-content: center;
-				align-items: center;
-				.picasso-icon { width: 16px; height: 16px; background-tint: $red-text; }
-			}
-
-			&.faulty .fx-name { color: $red-text; }
-
-			// A preset: its name and category on one line, its summary under them once picked
-			&.preset
-			{
-				flex-direction: column;
-				align-items: stretch;
-				justify-content: center;
-				gap: 0px;
-				padding: 0 8px;
-			}
-
-			.fx-line
-			{
-				flex-direction: row;
-				align-items: center;
-				min-height: $row;
-				gap: 8px;
-			}
-
-			.fx-summary
-			{
-				padding-bottom: 8px;
-				font-size: $fs-body;
-				font-weight: 500;
-				color: $text-2;
-				white-space: normal;
-			}
+			&:hover .fx-fire-word, &.on .fx-fire-word, &.fired .fx-fire-word { color: $text; }
+			&.on, &.fired { border-bottom: 1px solid $accent; }
 		}
 
-		.picasso-pager { flex-shrink: 0; }
-
-		.empty-badge
+		.fx-kbd
 		{
-			width: 32px;
-			height: 32px;
-			background-size: contain;
-			background-repeat: no-repeat;
-			background-position: center;
-			background-tint: $icon-tint-2;
-		}
-
-		// An effect's page
-		.fx-detail
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 12px;
-		}
-
-		// The way back to the list at the far left, the effect's name right of it
-		.detail-top
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			align-items: center;
-			gap: 8px;
-
-			.detail-back { flex-shrink: 0; }
-			.name-field { flex-grow: 1; min-width: 0; }
-		}
-
-		.name-field .picasso-field
-		{
-			font-size: $fs-name;
-			font-weight: 500;
-		}
-
-		.detail-part
-		{
-			font-family: $font-ui;
-			font-size: 13px;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.detail-fault
-		{
-			padding: 4px 12px;
-			border-left: 1px solid $red;
-			font-size: $fs-body;
-			font-weight: 500;
-			color: $red-text;
-			white-space: normal;
-		}
-
-		.picasso-row.refused .picasso-toggle { border-style: dashed; opacity: 0.6; }
-
-		.detail-actions
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			gap: 8px;
-			padding-bottom: 4px;
-			border-bottom: 1px solid $line;
-
-			.destructive .picasso-icon { background-tint: $red-text; }
-			// The icons line up with the text above (hit areas reach into the padding); Delete stands apart at the
-			// right edge
-			> .picasso-icon-button:first-child { margin-left: -8px; }
-			> .picasso-icon-button.destructive { margin-left: auto; margin-right: -8px; }
-		}
-
-		.plays
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 8px;
-		}
-
-		.plays-field
-		{
-			flex-grow: 1;
-			min-width: 0;
-		}
-
-		.plays .picasso-segmented { flex-grow: 1; }
-
-		.plays-note
-		{
-			font-size: 13px;
-			font-weight: 500;
-			color: $text-2;
-			white-space: normal;
-		}
-
-		// Shaders: a layer a row, its picked shader's preview beside the dropdown
-		.fx-shaders
-		{
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: 8px;
-		}
-
-		.fx-shader-preview
-		{
-			width: 32px;
-			height: 32px;
-			flex-shrink: 0;
+			padding: 0 4px;
 			border: 1px solid $line;
-			background-color: #000;
-			background-size: cover;
-			background-position: center;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			color: $text-2;
 		}
 
-		.fx-shaders .picasso-dropdown
-		{
-			flex-grow: 1;
-			min-width: 0;
-		}
+	}
 
-		// Footers: the count on the left, the primary action on the right
-		.fx-foot
-		{
-			flex-grow: 1;
-			flex-direction: row;
-			align-items: center;
-			justify-content: flex-end;
-			gap: 8px;
-		}
+	// ---- Popovers (in the menu's layer, outside the page: they load this sheet themselves): versions, rename
+	.fx-versions
+	{
+		flex-direction: column;
+		width: 280px;
+		gap: 8px;
+		padding: 12px;
+		color: $text;
+		font-family: $font-body;
 
-		.fx-spacer { flex-grow: 1; }
-
-		.fx-count
+		.fx-heading
 		{
-			flex-grow: 1;
 			font-family: $font-ui;
 			font-size: $fs-label;
-			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
+
+		.empty-text { font-size: $fs-body; color: $text-2; }
+	}
+
+	.fx-versions-list
+	{
+		flex-direction: column;
+		max-height: 360px;
+		gap: 4px;
+		overflow-y: scroll;
+	}
+
+	.fx-version
+	{
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: center;
+		flex-shrink: 0;
+		min-height: 44px;
+		gap: 0;
+		padding: 0 8px;
+		border-left: 1px solid transparent;
+		cursor: pointer;
+
+		.fx-version-when { font-size: $fs-body; font-weight: 500; color: $text-2; }
+
+		.fx-card-sub
+		{
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		&:hover { background-color: $bg-raised; }
+		&:hover .fx-version-when, &.picked .fx-version-when { color: $text; }
+		&.picked { border-left: 1px solid $accent; }
+	}
+
+	.fx-rename
+	{
+		flex-direction: row;
+		align-items: center;
+		width: 280px;
+		gap: 8px;
+		padding: 12px;
+
+		.picasso-field { flex-grow: 1; min-width: 0; }
 	}
 }
 

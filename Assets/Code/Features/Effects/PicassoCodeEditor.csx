@@ -43,6 +43,10 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	// The full read of the text (tokens, declarations, colour literals, folds) waits this long after the last key; until
 	// then colours and folds follow the edits by shifting (no read a keystroke)
 	const float RereadDelaySeconds = 0.25f;
+	// The read of the text runs in one call up to this many characters, else one step a frame (lexer, declarations,
+	// colours, colour literals, folds), so a long paste never runs past Breen's instruction limit in one call. Over the
+	// most a document may hold (an effect's 16 KB) it isn't read at all: plain text
+	const int StepsAbove = 8000;
 	// The least room an error's words get beside their line before they go under it
 	const float ErrorRoom = 200f;
 	// The code's text size (UI px): as the stylesheet has it, and how small and big Ctrl+- / Ctrl+= take it
@@ -57,6 +61,15 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	PicassoFxColourLiterals _colourFinder;
 	PicassoFxCompleter _completer;
 	PicassoFxOutline _outline = new PicassoFxOutline();
+	// The read under way a step a frame (StepsAbove): the next step (0: none), the text it reads, and what it read so far
+	int _step;
+	string _stepSource = "";
+	PicassoFxLexer _stepLexer = new PicassoFxLexer();
+	PicassoFxOutline _stepOutline = new PicassoFxOutline();
+	PicassoCodeColourRuns _stepRuns;
+	List<PicassoFxColourLiteral> _stepColours;
+	// The text is too long to read: shown plain
+	bool _plain;
 	PicassoFxLexer _lexer = new PicassoFxLexer();
 	PicassoFxFormatter _formatter = new PicassoFxFormatter();
 	PicassoCodeColourRuns _runs = new PicassoCodeColourRuns();
@@ -111,6 +124,9 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	System.Func<float> _area;
 	float _clearLeft;
 	bool _referenceShown;
+	// Docked (Dock): it fills its parent (a workspace's dock), no title bar, grips or place of its own
+	bool _docked;
+	bool _ownerBarShown;
 	// The reference entry it opens on the first time with no word at the caret ("" for none)
 	string _referenceHome = "";
 	Sandbox.UI.Panel _findBar;
@@ -267,6 +283,9 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_subtitle = AddChild( new Sandbox.UI.Label( "" ) );
 		_subtitle.AddClass( "window-subtitle" );
 		BuildFindBar();
+		// The owner's own row of controls (play, scrub, time), hidden while empty
+		OwnerBar = AddChild<Sandbox.UI.Panel>( "owner-bar" );
+		OwnerBar.SetClass( "hidden", true );
 
 		var main = AddChild<Sandbox.UI.Panel>( "window-main" );
 		_body = main.AddChild<Sandbox.UI.Panel>( "code-body" );
@@ -282,6 +301,8 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_code.CtrlClicked = definition;
 		System.Action foldMenu = FoldMenu;
 		_code.RightClicked = foldMenu;
+		System.Action<string> tooLong = TooLong;
+		_code.Refused = tooLong;
 
 		_completion = _body.AddChild<Sandbox.UI.Panel>( "popup" );
 		_completion.AddClass( "completion" );
@@ -399,6 +420,62 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 
 	public bool IsOpen => _index >= 0 || _document is not null;
 
+	/// <summary>An empty row between the toolbar and the code for the document's owner (play, a scrub slider, the time); hidden while empty, cleared when a document opens or the window closes.</summary>
+	public Sandbox.UI.Panel OwnerBar { get; private set; }
+
+	/// <summary>Whether it fills its parent (<see cref="Dock"/>).</summary>
+	public bool IsDocked => _docked;
+
+	/// <summary>
+	/// Makes it fill its parent instead of floating: no title bar, grips, maximise or kept place (a workspace's dock
+	/// holds it; the workspace shows the name). Call once, before opening anything.
+	/// </summary>
+	public void Dock()
+	{
+		_docked = true;
+		AddClass( "docked" );
+		_maximise.SetClass( "hidden", true );
+	}
+
+	/// <summary>
+	/// Replaces the whole text as one undo step (as pasting would), the caret at the start; a document hears
+	/// <see cref="PicassoCodeDocument.Changed"/> as after typing. A text over the document's most is refused as a paste
+	/// is (<see cref="PicassoCodeDocument.TooLong"/>, else the footer says so): false.
+	/// </summary>
+	public bool ReplaceText( string text )
+	{
+		if ( !IsOpen ) return false;
+		text = text ?? "";
+		if ( text.Length > DocumentMost() )
+		{
+			TooLong( text );
+			return false;
+		}
+		_code.Rewrite( text );
+		_code.PutCaret( 0 );
+		var now = _code.Source;
+		if ( now != _source ) TextChanged( now );
+		return true;
+	}
+
+	/// <summary>
+	/// Puts <paramref name="text"/> in as one undo step, changing only what differs and keeping the caret near where it
+	/// was (another editor of the same text changed it, e.g. the Effects workspace's controls). Nothing is told back.
+	/// </summary>
+	public void SyncText( string text )
+	{
+		if ( !IsOpen ) return;
+		text = text ?? "";
+		if ( text == _code.Source ) return;
+		_code.Rewrite( text );
+		var now = _code.Source;
+		if ( now == _source ) return;
+		TextChanged( now );
+		// What it was told is already its owner's: no Changed for it
+		_pending = false;
+		Compile();
+	}
+
 	/// <summary>The text as typed now (a document's <see cref="PicassoCodeDocument.Changed"/> follows 0.4 s behind).</summary>
 	public string Text => _code.Source;
 
@@ -422,6 +499,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 			source = upgraded;
 		}
 
+		_code.MostLength = DocumentMost();
 		_code.LoadText( source );
 		_code.ScrollOffset = Vector2.Zero;
 		_source = _code.Source;
@@ -431,6 +509,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_lines = -1;
 		_lastCaret = -1;
 		_errorOffset = -1;
+		ForgetReading();
 		Analyse();
 		RestoreFolds();
 		Numbers();
@@ -454,7 +533,9 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		if ( IsOpen ) Close();
 		if ( document is null ) return;
 		_document = document;
+		OwnerBar.DeleteChildren( true );
 		_docs.SetExtra( document.Docs );
+		_code.MostLength = DocumentMost();
 		_code.LoadText( document.Source ?? "" );
 		_code.ScrollOffset = Vector2.Zero;
 		_source = _code.Source;
@@ -464,6 +545,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_lines = -1;
 		_lastCaret = -1;
 		_errorOffset = -1;
+		ForgetReading();
 		Analyse();
 		RestoreFolds();
 		Numbers();
@@ -501,9 +583,23 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_index = -1;
 		HidePopups();
 		Reference.Hide();
+		OwnerBar.DeleteChildren( true );
 		SetClass( "reference-only", false );
 		SetClass( "hidden", true );
 		if ( document is not null && document.Closed is not null ) document.Closed.Invoke();
+		// Nothing kept of the text once closed (after its owner was told, who may still read Text, unless it opened
+		// something else meanwhile): the entry emptied (its undo with it), the read and the matches dropped. Not while
+		// the editor is being deleted (a page's OnDeleted closing it): its parts may already be gone
+		if ( !IsOpen && !Leaving() )
+		{
+			_code.LoadText( "" );
+			_source = "";
+			_savedSource = "";
+			_step = 0;
+			_stepSource = "";
+			_matches.Clear();
+			ForgetReading();
+		}
 		// The keyboard goes to the nearest panel above that takes it (the menu's view), as a blurred entry's does
 		if ( !hadFocus ) return;
 		for ( var above = Parent; above is not null; above = above.Parent )
@@ -512,6 +608,15 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 			above.Focus();
 			return;
 		}
+	}
+
+	// The editor (or a panel above it) is being deleted, or its text entry is gone
+	bool Leaving()
+	{
+		if ( !_code.IsValid() || _code.IsDeleting ) return true;
+		for ( Sandbox.UI.Panel panel = this; panel is not null; panel = panel.Parent )
+			if ( !panel.IsValid() || panel.IsDeleting ) return true;
+		return false;
 	}
 
 	/// <summary>Whether the window shows (code open, or the reference alone).</summary>
@@ -602,6 +707,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	/// <summary>Maximised, or back to where it was (as a double-click on the title bar does); kept.</summary>
 	public void ToggleMaximised()
 	{
+		if ( _docked ) return;
 		_frame.ToggleMaximised();
 		UseFrame();
 		SaveFrame();
@@ -665,6 +771,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	// fits the window again
 	void FitToScreen()
 	{
+		if ( _docked ) return;
 		var scale = MathF.Max( ScaleToScreen, 0.01f );
 		var size = Parent is not null ? Parent.Box.Rect.Size : Vector2.Zero;
 		if ( size.x <= 0f || size.y <= 0f ) size = Screen.Size;
@@ -692,6 +799,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	// The frame on screen: its place and size, or the whole screen when maximised
 	void UseFrame()
 	{
+		if ( _docked ) return;
 		var maximised = _frame.Maximised;
 		SetClass( "maximised", maximised );
 		var area = _frame.AreaLeft( _screenWidth );
@@ -852,6 +960,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		var text = _code.Source;
 		if ( text != _source ) TextChanged( text );
 		if ( _reread && RealTime.Now - _changedAt > RereadDelaySeconds ) Analyse();
+		StepReading();
 		if ( _code.Folds.FoldVersion != _foldsSeen ) FoldsChanged();
 
 		var name = _name.Text ?? "";
@@ -903,6 +1012,12 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		if ( _restyle ) Restyle();
 		ShowReferenceState();
 		TickOverlays();
+		var owned = OwnerBar.HasChildren;
+		if ( owned != _ownerBarShown )
+		{
+			_ownerBarShown = owned;
+			OwnerBar.SetClass( "hidden", !owned );
+		}
 	}
 
 	// Whether the menu around it shows the light theme
@@ -974,18 +1089,114 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 		_restyle = true;
 	}
 
-	// The tolerant read of the text: tokens, declarations, colours by kind, colour literals, the parts that fold
+	// The tolerant read of the text: tokens, declarations, colours by kind, colour literals, the parts that fold. A long
+	// text is read a step a frame (StepReading); one over the document's most is not read at all
 	void Analyse()
 	{
 		_reread = false;
+		var plain = _source.Length > MostLength();
+		if ( plain != _plain )
+		{
+			_plain = plain;
+			_printed.Text = plain ? "Long text: shown plain" : "";
+		}
+		if ( plain )
+		{
+			_step = 0;
+			ForgetReading();
+			return;
+		}
+		if ( _source.Length > StepsAbove )
+		{
+			_stepSource = _source;
+			_step = 1;
+			return;
+		}
+
+		_step = 0;
 		_lexer.Read( _source );
 		_outline.Read( _source, _lexer.Tokens );
 		_runs = _highlighter.Runs( _source, _lexer );
 		_colours = _colourFinder.Find( _lexer.Tokens );
-		_regions = PicassoCodeFolds.Find( _source, _lexer.Tokens, _lexer.CommentStarts, _lexer.CommentLengths );
+		Commit( PicassoCodeFolds.Find( _source, _lexer.Tokens, _lexer.CommentStarts, _lexer.CommentLengths ) );
+	}
+
+	// The most characters it reads and colours: the document's, else an effect's, and never over an effect's 16 KB
+	// (colour spans over a long text cost the engine far too much memory)
+	int MostLength() => _document is not null && _document.MostLength > 0 ? Math.Min( _document.MostLength, PicassoFxCompiler.MaxSourceLength ) : PicassoFxCompiler.MaxSourceLength;
+
+	// The most characters the text may have: the document's, else an effect's (the footer's size, and a paste's limit)
+	int DocumentMost() => _document is not null && _document.MostLength > 0 ? _document.MostLength : PicassoFxCompiler.MaxSourceLength;
+
+	// A paste (or a ReplaceText) of <paramref name="text"/> that would make the text longer than the most: refused. A
+	// document that takes long text (TooLong) is handed it and says what happens; else the footer says why, with its note
+	void TooLong( string text )
+	{
+		System.Action<string> owner = null;
+		if ( _document is not null ) owner = _document.TooLong;
+		if ( owner is not null )
+		{
+			owner.Invoke( text ?? "" );
+			return;
+		}
+		var note = _document is null ? "" : _document.TooLongNote ?? "";
+		_printed.Text = $"Too long to paste: the most is {DocumentMost()} characters" + (note == "" ? "" : ". " + note);
+	}
+
+	// One step of a long text's read a frame; the last puts it all in place at once. A change meanwhile starts it again
+	void StepReading()
+	{
+		if ( _step == 0 ) return;
+		if ( _stepSource != _source )
+		{
+			_step = 0;
+			_reread = true;
+			return;
+		}
+
+		var step = _step;
+		_step++;
+		if ( step == 1 )
+		{
+			_stepLexer.Tolerant = true;
+			_stepLexer.Read( _stepSource );
+		}
+		else if ( step == 2 ) _stepOutline.Read( _stepSource, _stepLexer.Tokens );
+		else if ( step == 3 ) _stepRuns = _highlighter.Runs( _stepSource, _stepLexer );
+		else if ( step == 4 ) _stepColours = _colourFinder.Find( _stepLexer.Tokens );
+		else
+		{
+			_step = 0;
+			var regions = PicassoCodeFolds.Find( _stepSource, _stepLexer.Tokens, _stepLexer.CommentStarts, _stepLexer.CommentLengths );
+			var lexer = _lexer;
+			_lexer = _stepLexer;
+			_stepLexer = lexer;
+			var outline = _outline;
+			_outline = _stepOutline;
+			_stepOutline = outline;
+			_runs = _stepRuns;
+			_colours = _stepColours;
+			_stepRuns = null;
+			_stepColours = null;
+			Commit( regions );
+		}
+	}
+
+	void Commit( List<PicassoCodeFold> regions )
+	{
+		_regions = regions;
 		_code.Regions = _regions;
 		_restyle = true;
 		_placeFrames = Math.Max( _placeFrames, 2 );
+	}
+
+	// Nothing read: no colours, colour literals, folds or declarations (another text opens, or one too long to read)
+	void ForgetReading()
+	{
+		_runs = new PicassoCodeColourRuns();
+		_colours = new List<PicassoFxColourLiteral>();
+		_outline = new PicassoFxOutline();
+		Commit( new List<PicassoCodeFold>() );
 	}
 
 	// Told the text 0.4 s after the last change: a document's live preview (an effect's is its compile); nothing is saved
@@ -1063,7 +1274,7 @@ public sealed class PicassoCodeEditor : Sandbox.UI.Panel
 	// The preview's state: its build or run error, what it printed
 	void ShowRun()
 	{
-		var most = _document is not null && _document.MostLength > 0 ? _document.MostLength : PicassoFxCompiler.MaxSourceLength;
+		var most = DocumentMost();
 		if ( _source.Length != _sizeShown )
 		{
 			_sizeShown = _source.Length;

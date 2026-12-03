@@ -38,8 +38,11 @@ public sealed class PicassoFxSkinPart
 	public bool Hidden { get; set; }
 	public PicassoFxSkin Skin { get; set; }
 
+	// A script sets these every frame (Skin.Color = … in OnUpdate): only a real change moves the skin's version, so the
+	// item skins and the body are only dressed again when something changed
 	public void SetColour( Color colour )
 	{
+		if ( HasColour && SameColour( colour, Colour ) ) return;
 		Colour = colour;
 		HasColour = true;
 		Changed();
@@ -47,7 +50,9 @@ public sealed class PicassoFxSkinPart
 
 	public void SetFinish( string finish )
 	{
-		Finish = Clip( finish );
+		var v = Clip( finish );
+		if ( v == Finish ) return;
+		Finish = v;
 		Changed();
 	}
 
@@ -85,10 +90,13 @@ public sealed class PicassoFxSkinPart
 
 	public void SetPatternColour( Color colour )
 	{
+		if ( HasPatternColour && SameColour( colour, PatternColour ) ) return;
 		PatternColour = colour;
 		HasPatternColour = true;
 		Changed();
 	}
+
+	static bool SameColour( Color a, Color b ) => a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
 
 	public void SetPatternScale( float value )
 	{
