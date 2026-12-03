@@ -22,6 +22,8 @@ public sealed class PicassoProfanity
 	List<string> _stems = new List<string>();
 	List<string> _anywhere = new List<string>();
 	HashSet<string> _allowed = new HashSet<string>();
+	// The words the workshop's staff let through (the server's allow list, Allow), folded as text is
+	HashSet<string> _staffAllowed = new HashSet<string>();
 	HashSet<string> _joined = new HashSet<string>();
 	List<string> _long = new List<string>();
 	List<string> _phrases = new List<string>();
@@ -93,6 +95,17 @@ public sealed class PicassoProfanity
 		var folded = "";
 		foreach ( var word in _words ) folded += word;
 		return folded;
+	}
+
+	/// <summary>
+	/// The words the workshop's staff allowed (the cloud server's allow list, sent folded): a word read as exactly one of
+	/// them passes, as the server lets it. Replaces the last list given.
+	/// </summary>
+	public void Allow( List<string> words )
+	{
+		_staffAllowed.Clear();
+		if ( words is null ) return;
+		foreach ( var word in words ) AddFolded( _staffAllowed, null, word );
 	}
 
 	/// <summary>
@@ -224,7 +237,7 @@ public sealed class PicassoProfanity
 	// Not allowed as written, with repeated letters squeezed, or with "v" read as "u" ("pvta")
 	bool Refused( string word )
 	{
-		if ( _allowed.Contains( word ) ) return false;
+		if ( _allowed.Contains( word ) || _staffAllowed.Contains( word ) ) return false;
 		if ( Listed( word ) ) return true;
 		if ( word.IndexOf( '*' ) >= 0 ) return false;
 		// Squeezed, whole words only: stems read the word as written ("shiitake" passes)

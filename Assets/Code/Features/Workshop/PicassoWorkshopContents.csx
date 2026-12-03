@@ -19,8 +19,10 @@ public sealed class PicassoWorkshopContents
 	/// </summary>
 	public string Printable( PicassoShare share )
 	{
-		// A view model share is its code as text
+		// A view model share and a sticker are their code as text; an animation is too, its name line aside (the same
+		// motion renamed is the same animation, as on the cloud server)
 		if ( _rules.IsViewModel( share.Kind ) || share.Kind == PicassoShareRules.StickerKind ) return string.IsNullOrWhiteSpace( share.Item ) ? null : share.Item;
+		if ( share.Kind == PicassoShareRules.AnimationKind ) return _rules.IsAnimationCode( share.Item ) ? AnimationBody( share.Item ) : null;
 		if ( share.Kind == PicassoShareRules.OutfitKind )
 		{
 			var outfit = ReadOutfit( share.Item );
@@ -99,6 +101,16 @@ public sealed class PicassoWorkshopContents
 				if ( material == "GlitterHolo" ) words = _words.AddWords( words, "glitter holo", most );
 			}
 		}
+		else if ( share.Kind == PicassoShareRules.AnimationKind )
+		{
+			// Its name line ("Animation \"Wave\"") and the character it was made on as words; the server does the same
+			share.HasCode = true;
+			words = _words.AddWords( words, "animation", most );
+			var code = share.Item ?? "";
+			var line = code.IndexOf( '\n' );
+			words = _words.AddWords( words, (line < 0 ? code : code.Substring( 0, line )).Replace( "Animation", "" ).Replace( "\"", "" ), most );
+			words = _words.AddWords( words, _rules.NameOfPath( share.Model ), most );
+		}
 		else if ( _rules.IsViewModel( share.Kind ) )
 		{
 			// Appearance code as text, read like a script; the server does the same (rules.ts describe)
@@ -142,6 +154,12 @@ public sealed class PicassoWorkshopContents
 			return lines;
 		}
 		if ( share.Kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.Details( item );
+		if ( share.Kind == PicassoShareRules.AnimationKind )
+		{
+			lines.Add( "Made for: " + (share.Model == "" ? "any character" : PicassoCharacterName.Of( share.Model )) );
+			lines.Add( "Code: " + Lines( item ) + " lines" );
+			return lines;
+		}
 
 		var payload = ReadPayload( item );
 		if ( payload is null )
@@ -248,13 +266,20 @@ public sealed class PicassoWorkshopContents
 		lines.Add( "Paint: " + (string.IsNullOrEmpty( outfit.Paint ) ? "no" : "yes") );
 	}
 
+	// An animation's code without its first line (its name), as its fingerprint reads it
+	static string AnimationBody( string code )
+	{
+		var line = code.IndexOf( '\n' );
+		return line < 0 ? "" : code.Substring( line + 1 );
+	}
+
 	/// <summary>
 	/// <paramref name="share"/>'s code, to read: an effect's script; a skin's code (look and script), then the effects
 	/// and sticker designs it carries; an outfit's effects', one after another.
 	/// </summary>
 	public string Code( PicassoShare share, string item )
 	{
-		if ( share.Kind == PicassoShareRules.StickerKind ) return item ?? "";
+		if ( share.Kind == PicassoShareRules.StickerKind || share.Kind == PicassoShareRules.AnimationKind ) return item ?? "";
 		if ( _rules.IsSkin( share.Kind ) ) return SkinCode( item );
 		if ( share.Kind != PicassoShareRules.OutfitKind )
 		{

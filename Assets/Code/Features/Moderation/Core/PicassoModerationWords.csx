@@ -156,24 +156,26 @@ public static class PicassoModerationWords
 		if ( jev is null ) return "";
 		var by = jev.ReviewedBy == "jev" ? "by Jev"
 			: jev.ReviewedBy == "regex-fallback" ? "by the word list only (Jev unreachable or out of budget)"
+			: jev.ReviewedBy == "words" ? "by the word filter"
 			: jev.ReviewedBy == "staff" ? "by staff"
 			: jev.ReviewAfter > 0 ? "waiting, checked after " + TimeOf( jev.ReviewAfter ) + " UTC" : "waiting";
 		var model = string.IsNullOrEmpty( jev.Model ) ? "" : "Model " + jev.Model + ": ";
 		return model + (string.IsNullOrEmpty( jev.State ) ? "no verdict" : jev.State) + ", " + by;
 	}
 
-	/// <summary>The line icon (Assets/ui/actions) of a share's kind.</summary>
+	/// <summary>The line icon (Assets/ui/actions) of a share's kind, or of a review, name or reply.</summary>
 	public static string KindIcon( string kind )
 	{
-		if ( kind == "outfit" ) return "person";
+		if ( kind == "outfit" || kind == "name" ) return "person";
 		if ( kind == "effect" || kind == "weapon-effect" || kind == "viewmodel-effect" ) return "effects";
 		if ( kind == "cosmetic-skin" ) return "cosmetic";
 		if ( kind == "finish" ) return "finish";
 		if ( kind == "review" ) return "star";
+		if ( kind == "reply" ) return "message";
 		return "weapon";
 	}
 
-	/// <summary>A share's kind in words, capitals for the mono label ("WEAPON EFFECT").</summary>
+	/// <summary>A share's kind in words, capitals for the mono label ("WEAPON EFFECT"); also REVIEW, NAME, REPLY.</summary>
 	public static string KindLabel( string kind )
 	{
 		if ( kind == "cosmetic-skin" ) return "COSMETIC SKIN";
@@ -181,6 +183,7 @@ public static class PicassoModerationWords
 		if ( kind == "skin" ) return "WEAPON SKIN";
 		if ( kind == "viewmodel" ) return "VIEW MODEL SKIN";
 		if ( kind == "viewmodel-effect" ) return "VIEW MODEL EFFECT";
+		if ( kind == "name" ) return "DISPLAY NAME";
 		return (kind ?? "").ToUpperInvariant();
 	}
 

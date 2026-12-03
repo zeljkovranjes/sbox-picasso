@@ -48,6 +48,16 @@ public static class PicassoProfanityTests
 			if ( !check.ClaimsStaff( name ) ) failures.Add( "Profanity: the name “" + name + "” claims no role" );
 		foreach ( var name in new string[] { "Picasso Test", "Modest Mouse", "Supporter", "Badminton" } )
 			if ( check.ClaimsStaff( name ) ) failures.Add( "Profanity: the name “" + name + "” claims a role" );
+
+		// Words the workshop's staff allowed pass as whole words only, read the folded way; a new list replaces the old
+		var allowing = new PicassoProfanity( words );
+		allowing.Allow( new List<string> { "SHIT" } );
+		if ( allowing.Flags( "nice shit hat" ) ) failures.Add( "Profanity: a staff-allowed word was flagged" );
+		if ( allowing.Flags( "nice sh1t hat" ) ) failures.Add( "Profanity: a staff-allowed word in leetspeak was flagged" );
+		Flagged( failures, allowing, "this is dogshit", "a longer word with an allowed word's stem" );
+		Flagged( failures, allowing, "nice fuck hat", "another listed word beside an allowed one" );
+		allowing.Allow( null );
+		Flagged( failures, allowing, "nice shit hat", "a word no longer allowed" );
 		return failures;
 	}
 

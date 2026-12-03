@@ -1,21 +1,25 @@
 /// <summary>
-/// The Workshop: a floating window over the 3D view (<see cref="PicassoWindow"/>, title "Workshop", dragged by its title
-/// bar, sized from its edges, kept in <c>picasso/workshop-window.json</c>), so your character stays in sight beside it.
-/// - Browse: one bar with the search (words and filters, <see cref="PicassoWorkshopFilterBar"/>, / focuses it; "Fits my
-///   character" lives in its filter sheet), the sort icon (a menu: Top, New) and Your shares; under it the kinds (All,
-///   Outfits, Effects, Skins, Poses, Stickers; Skins shows a row of chips for Skins, Finishes and View models), then a grid of roomy cards
-///   (<see cref="PicassoWorkshopCard"/>: votes and stars on each), 24 a page; the footer counts them, pages them and
-///   holds Publish, the primary, bottom right. Arrows move through the grid, Enter opens, Page Up/Down turn pages.
-/// - A card opens its share page in the window (<see cref="PicassoWorkshopPreview"/>: Try on, Wear, Copy, votes,
-///   ratings and reviews); the back arrow left of its title (or Escape) returns to the grid. "Your shares" (with your
-///   linked computers) and an author's profile open the
-///   same way.
-/// - Loading shows skeleton cards; an empty or unreachable workshop says what to do. Answers show as toasts.
-/// - Offline (<see cref="PicassoWorkshopSystem.Online"/>: the Picasso workshop server doesn't answer): the grid shows a
-///   calm offline state with a small Try again (as often as the back-off allows), the title bar's chip says "Offline",
-///   and everything that needs the server (Publish, linked computers, votes, reports, reviews, fetching a share) is off with the
-///   reason; Your shares and everything kept stays usable. It comes back by itself, without reopening.
-/// Everything you take (Wear, Copy) is copied into your own library, so it stays yours whatever becomes of the share.
+/// The Workshop, laid out like the Steam Workshop in a floating window over the 3D view (<see cref="PicassoWindow"/>,
+/// title "Workshop", kept in <c>picasso/workshop-window.json</c>), so your character stays in sight beside it.
+/// - The window's strip: Browse and Your items at the left, the search at the right (words and filters,
+///   <see cref="PicassoWorkshopFilterBar"/>; / or Ctrl+F focuses it).
+/// - Browse: a kind column at the left (All, Outfits, Effects, Skins, Finishes, View models, Poses, Stickers,
+///   Animations, each with how many there are, and the "Fits my character" switch); over the grid the sort tabs (Most
+///   popular, Most recent, Top rated, Trending, Trending with This week / This month / All time) and the active filters;
+///   on the first page with no search, a Featured strip of the three trending most; then a grid of tiles
+///   (<see cref="PicassoWorkshopCard"/>: picture, title, author, stars, users), 24 a page. The footer counts them, pages
+///   them and holds Publish, the primary, bottom right. Arrows move through the grid, Enter opens, Page Up/Down turn pages.
+/// - Your items: the same column lists Published, Favourites, Used, Ready to publish and (while the server links
+///   computers) Linked computers.
+/// - A tile opens its item page in the window, one level deeper (<see cref="PicassoWorkshopPreview"/>): big live
+///   preview, Wear or Use (the Steam Workshop's subscribe), Favourite, votes, rating, file info, reviews; the back arrow
+///   (or Escape) returns. An author's profile opens the same way.
+/// - Loading shows skeleton tiles; an empty or unreachable workshop says what to do. Answers show as toasts.
+/// - Offline (<see cref="PicassoWorkshopSystem.Online"/>): the grid shows a calm offline state with a small Try again,
+///   the title bar's chip says "Offline", and everything that needs the server is off with the reason; Your items and
+///   everything kept stays usable. It comes back by itself, without reopening.
+/// Everything you take (Wear, Use, Keep a copy) is copied into your own library, so it stays yours whatever becomes of
+/// the share, and noted in Your items, Used.
 /// </summary>
 public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 {
@@ -27,21 +31,26 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	public const string RepublishAction = "republish";
 	public const string DeleteAction = "delete";
 
-	/// <summary>The order "Most reviewed" (the listing's own orders are <see cref="PicassoShareRules"/>' Top and Newest).</summary>
-	public const string MostReviewed = "reviewed";
-
 	const string StyleSheetPath = "/Code/Features/Workshop/PicassoWorkshopPage.scss";
 	const string ControlsStyleSheet = "/Code/Core/Controls/PicassoControls.scss";
 	const string WindowPath = "picasso/workshop-window.json";
 	const string GridView = "grid";
 	const string MineView = "mine";
 	const string ProfileView = "profile";
-	const string DevicesView = "devices";
+	// Your items' lists
+	const string PublishedList = "published";
+	const string FavouritesList = "favourites";
+	const string UsedList = "used";
+	const string ReadyList = "ready";
+	const string ComputersList = "computers";
 	const string ProfileUrl = "https://sbox.game/u/";
-	// Cards a page shows; cards "Your shares" and profiles add each time you scroll near their end
+	// Tiles a page shows; Your items and profiles add this many each time you scroll near their end
 	const int CardsAPage = 24;
-	// Pixels from a list's end where the next cards load
+	// Pixels from a list's end where the next tiles load
 	const float LoadNearEnd = 200f;
+	// The Featured strip: this many tiles, shown once a kind has at least FeaturedLeast shares
+	const int FeaturedCount = 3;
+	const int FeaturedLeast = 8;
 
 	PicassoWorkshopSystem _workshop;
 	PicassoOutfitSystem _outfits;
@@ -51,24 +60,29 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	PicassoWorkshopTryOn _tryOn;
 	PicassoWorkshopMine _mine;
 	PicassoWindow _window;
+	PicassoSegmented _tabs;
 	PicassoWorkshopFilterBar _filters;
-	PicassoSegmented _kind;
-	// Under Skins: "" (all three), "skins", "finishes" or "viewmodels"
-	string _skinKind = "";
-	Sandbox.UI.Panel _skinKinds;
 	PicassoCharacterWatch _watch;
 	PicassoViewModelSystem _viewModels;
 	int _watchShown = -1;
-	// Top or Newest (PicassoShareRules), picked in the sort icon's menu
-	string _order = PicassoShareRules.Top;
-	PicassoIconButton _sort;
+	// The kind picked in the column: "" (all) or a group (GroupOf)
+	string _group = "";
+	// Your items' list picked in the column
+	string _list = PublishedList;
+	// The order (PicassoShareRules: Popular, Newest, Rated, Trending) and Trending's span ("week", "month", "all")
+	string _order = PicassoShareRules.Popular;
+	string _period = "week";
+	PicassoSegmented _sorts;
+	PicassoSegmented _periods;
 	PicassoPager _pager;
 	PicassoWorkshopPreview _preview;
 	Sandbox.UI.Panel _browse;
-	Sandbox.UI.Panel _controls;
+	Sandbox.UI.Panel _side;
+	Sandbox.UI.Panel _content;
+	Sandbox.UI.Panel _head;
 	Sandbox.UI.Panel _body;
+	Sandbox.UI.Panel _foot;
 	Sandbox.UI.Label _count;
-	PicassoButton _mineButton;
 	PicassoButton _publish;
 	// What the offline state showed: online, checking, may try again, or waiting for the back-off
 	string _reachShown = "";
@@ -79,8 +93,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	List<PicassoWorkshopCard> _cards = new List<PicassoWorkshopCard>();
 	// The title bar's server chip as shown
 	string _chipShown;
-	// Each share's score as last shown (cards count from it to the new one), and the cards' 3D previews kept across
-	// rebuilds (by share and model; a vote rebuilds the grid without remaking its scenes)
+	// Each share's score as last shown (the item page counts from it to the new one), and the tiles' 3D previews kept
+	// across rebuilds (by share and model)
 	Dictionary<string, int> _scores = new Dictionary<string, int>();
 	PicassoTurntableShelf _turntables = new PicassoTurntableShelf();
 
@@ -134,133 +148,157 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		System.Action<PicassoKey> key = OnKey;
 		World.Key = key;
 
-		_window = AddChild( new PicassoWindow( "Workshop", WindowPath, 760f, 520f, 1120f, 800f, true ) );
+		_window = AddChild( new PicassoWindow( "Workshop", WindowPath, 880f, 560f, 1200f, 820f, true ) );
+		_window.AddClass( "picasso-workshop-window" );
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_window.AddClose( fold );
+
+		// The strip: Browse and Your items at the left, the search last (pushed right)
+		_tabs = _window.Strip.AddChild( new PicassoSegmented() );
+		_tabs.AddClass( "ws-tabs" );
+		_tabs.Add( GridView, "Browse", "", "Everything published: try it on, use it, rate it" );
+		_tabs.Add( MineView, "Your items", "", "What you published, your favourites, what you used and your things to publish" );
+		_tabs.Set( GridView, false );
+		System.Action<string> tab = ShowView;
+		_tabs.Changed = tab;
+		_filters = _window.Strip.AddChild( new PicassoWorkshopFilterBar( _workshop ) );
+		_filters.AddClass( "ws-search" );
+
 		var root = _window.Body;
+		// Edge to edge: the kind column's hairline runs the window's height; the parts pad themselves (16)
+		root.AddClass( "flush" );
 		root.AddClass( "picasso-workshop" );
-
 		_browse = root.AddChild<Sandbox.UI.Panel>( "ws-browse" );
-		var bar = _browse.AddChild<Sandbox.UI.Panel>( "ws-bar" );
-		_filters = bar.AddChild( new PicassoWorkshopFilterBar( _workshop ) );
-		// "Most reviewed" stays out while reviews are hidden from the interface
-		var keptOrder = PicassoUiMemory.Get( "workshop/order", PicassoShareRules.Top );
-		_order = keptOrder == PicassoShareRules.Newest ? keptOrder : PicassoShareRules.Top;
-		System.Action sort = OpenSort;
-		_sort = bar.AddChild( new PicassoIconButton( "sort", SortName(), "", sort ) );
-		_sort.AddClass( "ws-sort" );
-		System.Action mine = () => ShowView( MineView );
-		_mineButton = bar.AddChild( new PicassoButton( "Your shares", "ghost", mine ) );
-		_mineButton.AddClass( "ws-mine" );
-		_mineButton.Tooltip = "What you published, your things to publish and your linked computers";
-
-		_controls = _browse.AddChild<Sandbox.UI.Panel>( "ws-controls" );
-		_kind = _controls.AddChild( new PicassoSegmented() );
-		_kind.AddClass( "ws-kinds" );
-		_kind.Add( "", "All", "", "Everything" );
-		_kind.Add( "outfits", "Outfits", "", "Whole looks for a character" );
-		_kind.Add( "effects", "Effects", "", "Effects for your body and for weapons" );
-		_kind.Add( "skins", "Skins", "", "Weapon and cosmetic skins, weapon finishes and view models" );
-		_kind.Add( "poses", "Poses", "", "Poses made joint by joint, with their props" );
-		_kind.Add( "stickers", "Stickers", "", "Sticker designs to place on anything" );
-		// Finishes and View models were kinds of their own: a kept one opens Skins on its chip
-		var keptKind = PicassoUiMemory.Get( "workshop/group", "" );
-		_skinKind = PicassoUiMemory.Get( "workshop/skins", "" );
-		if ( keptKind == "finishes" || keptKind == "viewmodels" )
+		_side = _browse.AddChild<Sandbox.UI.Panel>( "ws-side picasso-scroll" );
+		_content = _browse.AddChild<Sandbox.UI.Panel>( "ws-content" );
+		_head = _content.AddChild<Sandbox.UI.Panel>( "ws-head" );
+		_sorts = _head.AddChild( new PicassoSegmented() );
+		_sorts.AddClass( "ws-sorts" );
+		_sorts.Add( PicassoShareRules.Popular, "Most popular", "", "Used by the most players" );
+		_sorts.Add( PicassoShareRules.Newest, "Most recent", "", "Newest first" );
+		_sorts.Add( PicassoShareRules.Rated, "Top rated", "", "The best review stars, weighed by how many reviewed it" );
+		_sorts.Add( PicassoShareRules.Trending, "Trending", "", "The most votes and uses lately" );
+		var keptOrder = PicassoUiMemory.Get( "workshop/order", PicassoShareRules.Popular );
+		_order = keptOrder == PicassoShareRules.Newest || keptOrder == PicassoShareRules.Rated || keptOrder == PicassoShareRules.Trending ? keptOrder : PicassoShareRules.Popular;
+		_sorts.Set( _order, false );
+		System.Action<string> sorted = SetOrder;
+		_sorts.Changed = sorted;
+		_head.AddChild<Sandbox.UI.Panel>( "ws-spacer" );
+		_periods = _head.AddChild( new PicassoSegmented() );
+		_periods.AddClass( "ws-periods" );
+		_periods.Add( "week", "This week", "", "Published in the last 7 days" );
+		_periods.Add( "month", "This month", "", "Published in the last 30 days" );
+		_periods.Add( "all", "All time", "", "Published at any time" );
+		var keptPeriod = PicassoUiMemory.Get( "workshop/period", "week" );
+		_period = keptPeriod == "month" || keptPeriod == "all" ? keptPeriod : "week";
+		_periods.Set( _period, false );
+		System.Action<string> period = p =>
 		{
-			_skinKind = keptKind;
-			keptKind = "skins";
-		}
-		if ( _skinKind != "skins" && _skinKind != "finishes" && _skinKind != "viewmodels" ) _skinKind = "";
-		_kind.Set( keptKind == "outfits" || keptKind == "effects" || keptKind == "skins" || keptKind == "poses" || keptKind == "stickers" ? keptKind : "", false );
-		System.Action<string> kindPicked = k =>
-		{
-			PicassoUiMemory.Set( "workshop/group", k );
+			_period = p;
+			PicassoUiMemory.Set( "workshop/period", p );
 			TurnTo( 0 );
 		};
-		_kind.Changed = kindPicked;
-		// Under Skins only: which of its three
-		_skinKinds = _controls.AddChild<Sandbox.UI.Panel>( "ws-skin-kinds" );
-		SkinKind( "", "All", "Skins, finishes and view models" );
-		SkinKind( "skins", "Skins", "Weapon and cosmetic skins" );
-		SkinKind( "finishes", "Finishes", "Weapon finishes" );
-		SkinKind( "viewmodels", "View models", "First-person arms skins and effects" );
+		_periods.Changed = period;
+		// The active filters sit over the grid
+		_filters.Chips.Parent = _content;
+		_body = _content.AddChild<Sandbox.UI.Panel>( "ws-body picasso-scroll" );
 
+		var keptGroup = PicassoUiMemory.Get( "workshop/group", "" );
+		_group = GroupIndex( keptGroup ) >= 0 ? keptGroup : "";
+		var keptList = PicassoUiMemory.Get( "workshop/mine", PublishedList );
+		_list = keptList == FavouritesList || keptList == UsedList || keptList == ReadyList ? keptList : PublishedList;
 		_mine = new PicassoWorkshopMine( this, _workshop, _outfits, _effects );
-		_body = _browse.AddChild<Sandbox.UI.Panel>( "ws-body picasso-scroll" );
 
-		var foot = _browse.AddChild<Sandbox.UI.Panel>( "ws-foot" );
-		_count = foot.AddChild( new Sandbox.UI.Label( "" ) );
+		// The footer: how many and which, the pager, then Publish (the primary, bottom right)
+		_foot = _window.Footer.AddChild<Sandbox.UI.Panel>( "ws-foot" );
+		_count = _foot.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "ws-count" );
-		_pager = foot.AddChild( new PicassoPager() );
+		_pager = _foot.AddChild( new PicassoPager() );
 		System.Action<int> turn = TurnTo;
 		_pager.Changed = turn;
-		foot.AddChild<Sandbox.UI.Panel>( "ws-spacer" );
+		_foot.AddChild<Sandbox.UI.Panel>( "ws-spacer" );
 		System.Action publish = () => OpenPublish( "", "" );
-		_publish = foot.AddChild( new PicassoButton( "Publish", "primary", publish ) );
+		_publish = _foot.AddChild( new PicassoButton( "Publish", "primary", publish ) );
 
 		_preview = root.AddChild( new PicassoWorkshopPreview( this, _workshop ) );
+		_window.Footer.AddChild( _preview.Foot );
 		// The list page you left
 		_page = PicassoUiMemory.GetNumber( "workshop/page", 0 );
 		_workshop.Refresh();
 		ShowAgain();
 	}
 
-	// The sort icon's name: what it sorts by now
-	string SortName() => _order == PicassoShareRules.Newest ? "Sort: newest first" : "Sort: most votes first";
-
-	// The sort icon's menu: Top or New, the one in use checked
-	void OpenSort()
-	{
-		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
-		menu.AddHeading( "Sort" );
-		System.Action top = () => SetOrder( PicassoShareRules.Top );
-		menu.Add( _order == PicassoShareRules.Top ? "check" : "", "Top: most votes first", "", true, "", top );
-		System.Action newest = () => SetOrder( PicassoShareRules.Newest );
-		menu.Add( _order == PicassoShareRules.Newest ? "check" : "", "New: newest first", "", true, "", newest );
-	}
-
-	void SetOrder( string order )
+	/// <summary>Orders Browse by <paramref name="order"/> (<see cref="PicassoShareRules"/>: Popular, Newest, Rated, Trending), as its sort tabs do.</summary>
+	public void SetOrder( string order )
 	{
 		if ( order == _order ) return;
+		_sorts.Set( order, false );
 		_order = order;
 		PicassoUiMemory.Set( "workshop/order", order );
-		_sort.Rename( SortName() );
 		TurnTo( 0 );
 	}
 
-	// One chip of the row under Skins
-	List<Sandbox.UI.Label> _skinChips = new List<Sandbox.UI.Label>();
-	List<string> _skinChipKinds = new List<string>();
+	/// <summary>How many kind groups the column offers, All included.</summary>
+	public const int GroupCount = 9;
 
-	void SkinKind( string kind, string label, string hint )
+	/// <summary>The kind group at <paramref name="i"/> in the column ("" is All).</summary>
+	public static string GroupAt( int i )
 	{
-		var chip = _skinKinds.AddChild( new Sandbox.UI.Label( label ) );
-		chip.AddClass( "chip" );
-		chip.AddClass( "plain" );
-		chip.Tooltip = hint;
-		chip.TooltipClass = "picasso-tooltip";
-		System.Action pick = () =>
+		switch ( i )
 		{
-			if ( kind == _skinKind ) return;
-			_skinKind = kind;
-			PicassoUiMemory.Set( "workshop/skins", kind );
-			TurnTo( 0 );
-		};
-		chip.AddEventListener( "onclick", pick );
-		_skinChips.Add( chip );
-		_skinChipKinds.Add( kind );
+			case 1: return "outfits";
+			case 2: return "effects";
+			case 3: return "skins";
+			case 4: return "finishes";
+			case 5: return "viewmodels";
+			case 6: return "poses";
+			case 7: return "stickers";
+			case 8: return "animations";
+		}
+		return "";
 	}
 
-	/// <summary>Opens your linked computers (from Your shares).</summary>
+	// Where group <paramref name="group"/> is in the column; -1 for none
+	static int GroupIndex( string group )
+	{
+		for ( int i = 0; i < GroupCount; i++ )
+			if ( GroupAt( i ) == group ) return i;
+		return -1;
+	}
+
+	// A group's name in the column, and its hint
+	static string GroupName( string group )
+	{
+		if ( group == "" ) return "All";
+		if ( group == "viewmodels" ) return "View models";
+		return char.ToUpperInvariant( group[0] ) + group.Substring( 1 );
+	}
+
+	static string GroupHint( string group )
+	{
+		switch ( group )
+		{
+			case "outfits": return "Whole looks for a character";
+			case "effects": return "Effects for your body and for weapons";
+			case "skins": return "Weapon and cosmetic skins";
+			case "finishes": return "Weapon finishes";
+			case "viewmodels": return "First-person arms skins and effects";
+			case "poses": return "Poses made joint by joint, with their props";
+			case "stickers": return "Sticker designs to place on anything";
+			case "animations": return "Animations for your character";
+		}
+		return "Everything";
+	}
+
+	/// <summary>Opens your linked computers (Your items).</summary>
 	public void OpenDevices()
 	{
 		_workshop.CloudDevicesRefresh();
-		ShowView( DevicesView );
+		ShowList( ComputersList );
 	}
 
 	/// <summary>How many kinds the workshop keeps.</summary>
-	public const int KindCount = 10;
+	public const int KindCount = 11;
 
 	/// <summary>The kind at <paramref name="i"/>, in the order they're offered.</summary>
 	public static string KindAt( int i )
@@ -277,6 +315,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			case 7: return "viewmodel-effect";
 			case 8: return "pose";
 			case 9: return "sticker";
+			case 10: return "animation";
 		}
 		return "";
 	}
@@ -306,7 +345,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	/// <summary>How far (pixels) the camera moves your character from the middle of a <paramref name="width"/> screen, to stand beside the window.</summary>
 	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
 
-	/// <summary>Go back: closes the search's suggestions or filters, the share page, "Your shares" or a profile; false when none was open (the window closes).</summary>
+	/// <summary>Go back: closes the search's suggestions or filters, the item page, or a profile; false when none was open (the window closes).</summary>
 	public bool Back()
 	{
 		if ( _filters.Dismiss() ) return true;
@@ -315,8 +354,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			Pick( null );
 			return true;
 		}
-		if ( _view == GridView ) return false;
-		ShowView( _view == DevicesView ? MineView : GridView );
+		if ( _view != ProfileView ) return false;
+		ShowView( GridView );
 		return true;
 	}
 
@@ -345,8 +384,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	}
 
 	/// <summary>
-	/// The score the grid last showed for share <paramref name="id"/> (<paramref name="now"/> the first time), and
-	/// <paramref name="now"/> remembered as shown: a card made again counts from the old score to the new.
+	/// The score last shown for share <paramref name="id"/> (<paramref name="now"/> the first time), and
+	/// <paramref name="now"/> remembered as shown: a page made again counts from the old score to the new.
 	/// </summary>
 	public float ScoreShown( string id, int now )
 	{
@@ -356,7 +395,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	}
 
 	/// <summary>
-	/// The 3D preview for <paramref name="share"/>'s card (<see cref="PicassoWorkshopApply.PreviewModel"/>), kept across
+	/// The 3D preview for <paramref name="share"/>'s tile (<see cref="PicassoWorkshopApply.PreviewModel"/>), kept across
 	/// rebuilds; null when it has no model this game knows or the model doesn't load.
 	/// </summary>
 	public PicassoTurntable Turntable( PicassoShare share ) => _turntables.Take( share.Id, _apply.PreviewModel( share ) );
@@ -366,6 +405,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		var button = key.Button;
 		if ( (button == "f" && key.Ctrl) || button == "/" )
 		{
+			if ( _view != GridView ) ShowView( GridView );
 			_filters.FocusSearch();
 			key.Used = true;
 			return;
@@ -388,7 +428,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		MoveCursor( _cursor < 0 ? 0 : Math.Clamp( _cursor + step, 0, _cards.Count - 1 ) );
 	}
 
-	// Cards in the grid's first row: as many as share the first card's top
+	// Tiles in the grid's first row: as many as share the first tile's top
 	int Columns()
 	{
 		if ( _cards.Count == 0 ) return 1;
@@ -414,7 +454,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		else if ( bottom > _body.ScrollOffset.y + height ) _body.ScrollOffset = new Vector2( 0f, bottom - height );
 	}
 
-	void ShowView( string view )
+	/// <summary>Shows Browse ("grid") or Your items ("mine"), as the strip's tabs do.</summary>
+	public void ShowView( string view )
 	{
 		_view = view;
 		if ( view != ProfileView ) _author = "";
@@ -422,6 +463,23 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( _preview.Showing is not null ) Pick( null );
 		ShowAgain();
 		_body.ScrollOffset = Vector2.Zero;
+	}
+
+	/// <summary>Shows one of Your items' lists: "published", "favourites", "used", "ready" (or "computers").</summary>
+	public void ShowList( string list )
+	{
+		_list = list;
+		if ( list != ComputersList ) PicassoUiMemory.Set( "workshop/mine", list );
+		ShowView( MineView );
+	}
+
+	/// <summary>Shows Browse's kind group <paramref name="group"/> ("" for All; <see cref="GroupAt"/>), as the kind column does.</summary>
+	public void ShowGroup( string group )
+	{
+		_group = group;
+		PicassoUiMemory.Set( "workshop/group", group );
+		if ( _view != GridView ) _view = GridView;
+		TurnTo( 0 );
 	}
 
 	void TurnTo( int page )
@@ -454,7 +512,12 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( _workshop.Version != _versionShown || _filters.Changes != _filtersShown || character != _characterShown
 			|| _workshop.Loading != _loadingShown || _workshop.ListingError != _errorShown || MyArms() != _armsShown )
 		{
-			if ( _filters.Changes != _filtersShown ) _page = 0;
+			if ( _filters.Changes != _filtersShown )
+			{
+				_page = 0;
+				// Typing a search goes to Browse
+				if ( _view != GridView && _filters.Text.Trim() != "" ) _view = GridView;
+			}
 			ShowAgain();
 		}
 		var linking = _workshop.CloudLinking ? 1 : 0;
@@ -462,12 +525,9 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		{
 			_pendingShown = _workshop.CloudPendingDevices;
 			_linkingShown = linking;
-			// A computer waiting for approval shows on Your shares, where Linked computers are
-			var waiting = linking == 1 && _pendingShown > 0;
-			_mineButton.Text = waiting ? "Your shares (" + _pendingShown + " waiting)" : "Your shares";
 			// With device linking off the server lets a new computer in at once: nothing to approve, so no Linked computers
-			if ( linking == 0 && _view == DevicesView ) ShowView( MineView );
-			else if ( _view == MineView ) ShowAgain();
+			if ( linking == 0 && _list == ComputersList ) _list = PublishedList;
+			if ( _view == MineView ) ShowAgain();
 		}
 		if ( _workshop.Answers != _answersShown )
 		{
@@ -490,12 +550,18 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( reach != _reachShown ) ShowAgain();
 		var consent = _workshop.CloudConsentHost;
 		if ( consent != "" && consent != _consentAsked ) AskConsent( consent );
+		// The words staff allowed came again: the word check every field here holds lets them through
+		if ( _profanity is not null && _allowShown != _workshop.CloudAllowVersion )
+		{
+			_allowShown = _workshop.CloudAllowVersion;
+			_profanity.Allow( _workshop.CloudAllow );
+		}
 		// An outfit tried on ends once you switch character
 		_tryOn.Follow();
 		if ( _acting is not null ) ActWhenHere();
 		if ( _opening != "" ) OpenWhenHere();
 
-		// "Your shares" and profiles load more cards near their end
+		// Your items and profiles load more tiles near their end
 		var height = _body.Box.Rect.Height;
 		if ( _view != GridView && _moreBelow && _body.ScrollSize.y > height && _body.ScrollOffset.y + height >= _body.ScrollSize.y - LoadNearEnd )
 		{
@@ -505,10 +571,10 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		FitCards();
 	}
 
-	// The cards share the body's width evenly, so no strip is left empty on the right: as many columns of at least
-	// CardWidth as fit, each widened to fill. Walks body, grids (or sections holding grids) and cards without allocating,
-	// and only restyles when the width or the number of cards changes.
-	const float CardWidth = 248f;
+	// The tiles share the body's width evenly, so no strip is left empty on the right: as many columns of at least
+	// CardWidth as fit, each widened to fill. Walks body, grids (or sections holding grids) and tiles without allocating,
+	// and only restyles when the width or the number of tiles changes. Featured tiles size themselves.
+	const float CardWidth = 200f;
 	const float CardGap = 16f;
 	float _fitWidth;
 	int _fitCount;
@@ -522,22 +588,24 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		var columns = Math.Max( 1, (int)((inner + CardGap) / (CardWidth + CardGap)) );
 		var width = MathF.Floor( (inner - CardGap * (columns - 1)) / columns );
 		var count = CountCards( _body, 0 );
-		// A rebuilt grid has new card panels even when it holds as many
+		// A rebuilt grid has new tile panels even when it holds as many
 		var first = FirstCard( _body, 0 );
 		if ( width == _fitWidth && count == _fitCount && first == _fitFirst ) return;
 		_fitWidth = width;
 		_fitCount = count;
 		_fitFirst = first;
-		// A card's 1px hairline sits outside its width, so the width set leaves room for it
+		// A tile's 1px hairline sits outside its width, so the width set leaves room for it
 		SizeCards( _body, 0, width - 2f );
 	}
+
+	static bool IsGridCard( Sandbox.UI.Panel panel ) => panel.HasClass( "ws-card" ) && !panel.HasClass( "featured" );
 
 	static Sandbox.UI.Panel FirstCard( Sandbox.UI.Panel at, int depth )
 	{
 		for ( int i = 0; i < at.ChildrenCount; i++ )
 		{
 			var child = at.GetChild( i, false );
-			if ( child.HasClass( "ws-card" ) ) return child;
+			if ( IsGridCard( child ) ) return child;
 			if ( depth < 2 )
 			{
 				var found = FirstCard( child, depth + 1 );
@@ -553,7 +621,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		for ( int i = 0; i < at.ChildrenCount; i++ )
 		{
 			var child = at.GetChild( i, false );
-			if ( child.HasClass( "ws-card" ) ) count++;
+			if ( IsGridCard( child ) ) count++;
 			else if ( depth < 2 ) count += CountCards( child, depth + 1 );
 		}
 		return count;
@@ -564,7 +632,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		for ( int i = 0; i < at.ChildrenCount; i++ )
 		{
 			var child = at.GetChild( i, false );
-			if ( child.HasClass( "ws-card" ) ) child.Style.Width = Sandbox.UI.Length.Pixels( width );
+			if ( IsGridCard( child ) ) child.Style.Width = Sandbox.UI.Length.Pixels( width );
 			else if ( depth < 2 ) SizeCards( child, depth + 1, width );
 		}
 	}
@@ -614,7 +682,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		return _workshop.CheckingOnline ? "checking" : _workshop.CanTryAgain ? "can" : "wait";
 	}
 
-	// The grid while the workshop server doesn't answer: a calm state, a small Try again, Your shares still there
+	// The grid while the workshop server doesn't answer: a calm state, a small Try again, Your items still there
 	void ShowOffline()
 	{
 		_count.Text = "Offline";
@@ -622,14 +690,23 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		empty.AddClass( "ws-offline" );
 		empty.AddChild<Sandbox.UI.Panel>( "ws-badge" );
 		empty.AddChild( new Sandbox.UI.Label( "The workshop is offline" ) ).AddClass( "empty-title" );
-		empty.AddChild( new Sandbox.UI.Label( "The Picasso workshop server isn't answering right now, so browsing, publishing, votes and reviews wait until it's back. Everything else in Picasso works as usual, and so does everything you kept. This comes back by itself." ) ).AddClass( "empty-text" );
+		empty.AddChild( new Sandbox.UI.Label( "The Picasso workshop server isn't answering right now. Everything you kept still works, and this comes back by itself." ) ).AddClass( "empty-text" );
 		var actions = empty.AddChild<Sandbox.UI.Panel>( "ws-offline-actions" );
 		var checking = _workshop.CheckingOnline;
 		System.Action again = _workshop.TryAgain;
 		var retry = actions.AddChild( new PicassoButton( checking ? "Checking…" : "Try again", "secondary", again ) );
 		retry.SetEnabled( _workshop.CanTryAgain, checking ? "Checking whether it's back" : "Checked a moment ago: it checks again by itself" );
 		System.Action mine = () => ShowView( MineView );
-		actions.AddChild( new PicassoButton( "Your shares", "ghost", mine ) );
+		actions.AddChild( new PicassoButton( "Your items", "ghost", mine ) );
+	}
+
+	/// <summary>Whether <paramref name="message"/> (an action's or the workshop's answer) says it worked.</summary>
+	public static bool IsGood( string message )
+	{
+		if ( string.IsNullOrEmpty( message ) ) return false;
+		foreach ( var good in new string[] { "Published", "Saved", "Wearing", "Using", "Holding", "Playing", "Took off", "Forked", "Copied", "Deleted", "Unpublished", "Thanks", "Trying", "Kept", "Stopped", "Showing", "Voted", "Review", "Your review" } )
+			if ( message.StartsWith( good ) ) return true;
+		return message.IndexOf( "” is in your" ) >= 0 || message.IndexOf( "” is on your" ) >= 0 || PicassoWorkshopPublish.Succeeded( message );
 	}
 
 	// A toast for what the workshop or an action said: green for what worked, red for what didn't
@@ -637,9 +714,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	{
 		if ( string.IsNullOrEmpty( message ) ) return;
 		var kind = message.EndsWith( "…" ) || message.StartsWith( PicassoCloudReach.Reason ) ? "info" : "error";
-		foreach ( var good in new string[] { "Published", "Saved", "Wearing", "Using", "Took off", "Forked", "Copied", "Deleted", "Unpublished", "Thanks", "Trying", "Kept", "Stopped", "Showing", "Voted", "Review", "Your review" } )
-			if ( message.StartsWith( good ) ) kind = "ok";
-		if ( message.IndexOf( "” is in your" ) >= 0 || message.IndexOf( "” is on your" ) >= 0 || PicassoWorkshopPublish.Succeeded( message ) ) kind = "ok";
+		if ( IsGood( message ) ) kind = "ok";
 		PicassoToasts.Show( this, message, kind, "", null );
 	}
 
@@ -653,21 +728,25 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_errorShown = _workshop.ListingError;
 		_reachShown = ReachShown();
 		_publish.SetEnabled( _workshop.Online, _workshop.OfflineReason );
-		var skins = _view == GridView && _kind.Value == "skins";
-		_skinKinds.SetClass( "hidden", !skins );
-		for ( int i = 0; i < _skinChips.Count; i++ ) _skinChips[i].SetClass( "on", _skinChipKinds[i] == _skinKind );
 		_armsShown = MyArms();
 
 		var sharing = _preview.Showing is not null;
 		_browse.SetClass( "hidden", sharing );
+		_foot.SetClass( "hidden", sharing );
+		_preview.Foot.SetClass( "hidden", !sharing );
+		_window.Strip.SetClass( "ws-hide", sharing );
 		var grid = _view == GridView;
-		_filters.Parent.SetClass( "hidden", !grid );
-		_controls.SetClass( "hidden", !grid );
+		_tabs.Set( _view == MineView ? MineView : GridView, false );
+		_head.SetClass( "hidden", !grid );
+		_periods.SetClass( "hidden", _order != PicassoShareRules.Trending );
+		_filters.Chips.SetClass( "off", !grid );
+		_side.SetClass( "hidden", _view == ProfileView );
 		var scroll = _body.ScrollOffset;
 		_turntables.Hold();
-		// Items the last showing didn't read may go (a few recent ones stay): the cards below read what they show
+		// Items the last showing didn't read may go (a few recent ones stay): the tiles below read what they show
 		_workshop.SweepItems();
 		_body.DeleteChildren( true );
+		_side.DeleteChildren( true );
 		_cards.Clear();
 		var cursor = _cursor;
 		_cursor = -1;
@@ -678,11 +757,19 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 
 		if ( _view == ProfileView ) ShowProfile();
 		else if ( _view == MineView ) ShowMine();
-		else if ( _view == DevicesView ) ShowDevices();
-		else if ( !_workshop.Online ) ShowOffline();
-		else if ( _workshop.Loading ) Skeletons();
+		else if ( !_workshop.Online )
+		{
+			KindColumn( null );
+			ShowOffline();
+		}
+		else if ( _workshop.Loading )
+		{
+			KindColumn( null );
+			Skeletons();
+		}
 		else if ( _workshop.ListingError != "" && _workshop.Find( new PicassoShareQuery() ).Count == 0 )
 		{
+			KindColumn( null );
 			System.Action retry = _workshop.Refresh;
 			var code = _workshop.CloudDeviceCode;
 			Empty( "Couldn't load the workshop", _workshop.ListingError + (code == "" ? "" : " This computer's code: " + code + "."), "Try again", retry );
@@ -691,11 +778,48 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_body.ScrollOffset = scroll;
 		if ( cursor >= 0 && _cards.Count > 0 ) MoveCursor( Math.Min( cursor, _cards.Count - 1 ) );
 		_turntables.Sweep();
-		// Pose pictures of shares no longer shown (the old cards are gone) are freed; the open share page keeps its own
+		// Pose pictures of shares no longer shown (the old tiles are gone) are freed; the open item page keeps its own
 		var shown = new HashSet<string>();
 		foreach ( var card in _cards ) shown.Add( card.Share.Id );
+		foreach ( var id in _featuredShown ) shown.Add( id );
 		if ( _preview.Showing is not null ) shown.Add( _preview.Showing.Id );
 		PicassoWorkshopCard.ReleasePosePictures( shown );
+	}
+
+	// The featured tiles' shares as last shown (their pose pictures are kept)
+	List<string> _featuredShown = new List<string>();
+
+	// Browse's column: every kind group with how many of it the search finds (null: no counts yet), the one picked
+	// marked; then the "Fits my character" switch
+	void KindColumn( int[] counts )
+	{
+		_side.AddChild( new Sandbox.UI.Label( "Kind" ) ).AddClass( "side-heading" );
+		for ( int i = 0; i < GroupCount; i++ )
+		{
+			var group = GroupAt( i );
+			System.Action pick = () => ShowGroup( group );
+			SideRow( GroupName( group ), counts is null ? "" : counts[i].ToString(), GroupHint( group ), group == _group, pick );
+		}
+		_side.AddChild<Sandbox.UI.Panel>( "side-divider" );
+		var fits = _side.AddChild<Sandbox.UI.Panel>( "side-switch" );
+		fits.AddChild( new Sandbox.UI.Label( "Fits my character" ) ).AddClass( "side-label" );
+		var toggle = fits.AddChild( new PicassoToggle() );
+		toggle.Default = true;
+		toggle.Set( _filters.FitsMine, false );
+		System.Action<bool> changed = _filters.SetFits;
+		toggle.Changed = changed;
+		fits.Tooltip = "Only what fits the character and the arms you play now";
+	}
+
+	// One row of the column: a name, a count at its right, picked or not
+	void SideRow( string name, string count, string hint, bool picked, System.Action pick )
+	{
+		var row = _side.AddChild<Sandbox.UI.Panel>( "side-row" );
+		row.SetClass( "on", picked );
+		PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( name ) ) ).AddClass( "side-label" );
+		if ( count != "" ) row.AddChild( new Sandbox.UI.Label( count ) ).AddClass( "side-count" );
+		row.Tooltip = hint;
+		row.AddEventListener( "onclick", pick );
 	}
 
 	bool Searching() => _filters.Text.Trim() != "";
@@ -705,7 +829,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	{
 		var query = new PicassoShareQuery();
 		_filters.Fill( query );
-		query.Order = _order == MostReviewed ? PicassoShareRules.Top : _order;
+		query.Order = _order;
 		query.Author = _view == ProfileView ? _author : query.Author;
 		if ( _view == GridView && _filters.FitsMine )
 		{
@@ -734,6 +858,9 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		query.Cosmetic = query.Cosmetic.Replace( ' ', '_' );
 		var span = _rules.SpanSeconds( query.Within );
 		query.Since = span > 0 ? System.DateTime.UtcNow.Ticks - _rules.Ticks( span ) : 0;
+		// Trending this week or this month: published in that span (the later of it and the search's own)
+		var period = _view == GridView && _order == PicassoShareRules.Trending ? _rules.SpanSeconds( _period ) : 0;
+		if ( period > 0 ) query.Since = Math.Max( query.Since, System.DateTime.UtcNow.Ticks - _rules.Ticks( period ) );
 		return query;
 	}
 
@@ -760,11 +887,12 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			var missing = Game.ActiveScene.GetSystem<PicassoPoseSystem>().MissingMounts( item );
 			return missing.Count == 0 ? "" : "You need these games mounted to use this pose";
 		}
+		if ( share.Kind == PicassoShareRules.AnimationKind ) return _workshop.AnimationHooks.Missing;
 		if ( share.Kind != PicassoShareRules.OutfitKind ) return "";
 		return PicassoCharacterBinding.Why( share.Model, MyModel() );
 	}
 
-	/// <summary>The kind filter a share falls under: "outfits", "effects", "skins", "finishes", "viewmodels", "poses" or "stickers".</summary>
+	/// <summary>The kind group a share falls under: "outfits", "effects", "skins", "finishes", "viewmodels", "poses", "stickers" or "animations".</summary>
 	public static string GroupOf( string kind )
 	{
 		if ( kind == PicassoShareRules.OutfitKind ) return "outfits";
@@ -773,46 +901,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( kind == PicassoShareRules.ViewModelKind || kind == PicassoShareRules.ViewModelEffectKind ) return "viewmodels";
 		if ( kind == PicassoShareRules.PoseKind ) return "poses";
 		if ( kind == PicassoShareRules.StickerKind ) return "stickers";
+		if ( kind == PicassoShareRules.AnimationKind ) return "animations";
 		return "finishes";
-	}
-
-	// The grid's shares: the query's, in the kind picked (under Skins, the chip picked), most reviewed first when asked
-	// (in place, keeping the order among equals)
-	List<PicassoShare> Found()
-	{
-		var found = _workshop.Find( Query() );
-		var group = _kind.Value;
-		var kept = new List<PicassoShare>();
-		foreach ( var share in found )
-			if ( group == "" || InKind( GroupOf( share.Kind ), group ) ) kept.Add( share );
-		if ( _order != MostReviewed ) return kept;
-		for ( int i = 1; i < kept.Count; i++ )
-		{
-			var share = kept[i];
-			var j = i - 1;
-			while ( j >= 0 && kept[j].Ratings < share.Ratings )
-			{
-				kept[j + 1] = kept[j];
-				j--;
-			}
-			kept[j + 1] = share;
-		}
-		return kept;
-	}
-
-	// Whether a share of <paramref name="shareGroup"/> (GroupOf) shows under the kind tab picked
-	bool InKind( string shareGroup, string group )
-	{
-		if ( group != "skins" ) return shareGroup == group;
-		if ( _skinKind != "" ) return shareGroup == _skinKind;
-		return shareGroup == "skins" || shareGroup == "finishes" || shareGroup == "viewmodels";
-	}
-
-	// The kind picked, in words ("" for All)
-	string KindWords()
-	{
-		var group = _kind.Value == "skins" && _skinKind != "" ? _skinKind : _kind.Value;
-		return group == "viewmodels" ? "view models" : group;
 	}
 
 	void Skeletons()
@@ -822,28 +912,50 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		for ( int i = 0; i < 8; i++ ) grid.AddChild( PicassoWorkshopCard.Skeleton() );
 	}
 
+	// Browse: the column with counts, the Featured strip on the first page of an unsearched list, then the grid's page
 	void ShowShares()
 	{
-		var found = Found();
-		_count.Text = found.Count + (found.Count == 1 ? " share" : " shares");
-		if ( found.Count == 0 )
+		var found = _workshop.Find( Query() );
+		var counts = new int[GroupCount];
+		var kept = new List<PicassoShare>();
+		foreach ( var share in found )
 		{
+			var group = GroupOf( share.Kind );
+			counts[0]++;
+			counts[Math.Max( 0, GroupIndex( group ) )]++;
+			if ( _group == "" || group == _group ) kept.Add( share );
+		}
+		KindColumn( counts );
+		_featuredShown.Clear();
+		if ( kept.Count == 0 )
+		{
+			_count.Text = "0 items";
 			if ( Searching() )
 			{
 				System.Action clear = _filters.Clear;
 				Empty( "No matches", "Nothing matches “" + _filters.Text.Trim() + "”. Take a filter away, or clear the search.", "Clear search", clear );
 				return;
 			}
-			System.Action publish = () => OpenPublish( "", "" );
-			Empty( KindWords() == "" ? "Nothing here yet" : "No " + KindWords() + " yet", "Publish yours, and everyone can try it on.", "Publish", publish );
+			// A kind with nothing yet leads back to everything; an empty workshop points at Publish, bottom right
+			if ( _group != "" && counts[0] > 0 )
+			{
+				System.Action all = () => ShowGroup( "" );
+				Empty( "No " + GroupName( _group ).ToLowerInvariant() + " yet", "Nobody has published one here yet: publish yours, and everyone can try it on.", "Show every kind", all );
+				return;
+			}
+			Empty( _group == "" ? "Nothing here yet" : "No " + GroupName( _group ).ToLowerInvariant() + " yet", "Publish yours with Publish, bottom right, and everyone can try it on.", "", null );
 			return;
 		}
 
-		var pages = (found.Count + CardsAPage - 1) / CardsAPage;
+		var pages = (kept.Count + CardsAPage - 1) / CardsAPage;
 		if ( _page >= pages ) _page = pages - 1;
 		if ( _page < 0 ) _page = 0;
+		var first = _page * CardsAPage;
+		var last = Math.Min( kept.Count, first + CardsAPage );
+		_count.Text = (first + 1) + "-" + last + " of " + kept.Count;
+		if ( _page == 0 && !Searching() && kept.Count >= FeaturedLeast ) Featured( kept );
 		var grid = _body.AddChild<Sandbox.UI.Panel>( "ws-grid" );
-		for ( int i = _page * CardsAPage; i < found.Count && i < (_page + 1) * CardsAPage; i++ ) Card( grid, found[i] );
+		for ( int i = first; i < last; i++ ) Card( grid, kept[i] );
 		PicassoMotion.Stagger( grid );
 		_pager.Set( _page, pages );
 		_pager.SetClass( "hidden", pages <= 1 );
@@ -852,14 +964,103 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	// "Your shares": what you published (with its state), and your things to publish
 	void ShowMine()
 	{
-		BackRow( "Your shares" );
-		_moreBelow = _mine.Show( _body, _shown );
+		var published = MyShares();
+		var favourites = Shelved( _workshop.Shelf.Favourites );
+		var used = Shelved( _workshop.Shelf.Used );
+		_side.AddChild( new Sandbox.UI.Label( "Your items" ) ).AddClass( "side-heading" );
+		System.Action showPublished = () => ShowList( PublishedList );
+		SideRow( "Published", published.Count.ToString(), "What you published, in review and unpublished ones too", _list == PublishedList, showPublished );
+		System.Action showFavourites = () => ShowList( FavouritesList );
+		SideRow( "Favourites", favourites.Count.ToString(), "Shares you marked as favourites", _list == FavouritesList, showFavourites );
+		System.Action showUsed = () => ShowList( UsedList );
+		SideRow( "Used", used.Count.ToString(), "Shares you wore, used or kept a copy of", _list == UsedList, showUsed );
+		System.Action showReady = () => ShowList( ReadyList );
+		SideRow( "Ready to publish", "", "Your outfits, effects, skins, finishes and animations, to publish", _list == ReadyList, showReady );
+		if ( _workshop.CloudLinking )
+		{
+			var waiting = _workshop.CloudPendingDevices;
+			System.Action computers = OpenDevices;
+			SideRow( "Linked computers", waiting > 0 ? waiting.ToString() : "", waiting > 0 ? waiting + " waiting for your approval" : "Every computer you play on, and new ones to approve", _list == ComputersList, computers );
+		}
+
+		if ( _list == ReadyList )
+		{
+			_mine.Show( _body );
+			return;
+		}
+		if ( _list == ComputersList )
+		{
+			ShowDevices();
+			return;
+		}
+		var list = _list == FavouritesList ? favourites : _list == UsedList ? used : published;
+		_count.Text = list.Count + (list.Count == 1 ? " item" : " items");
+		if ( list.Count == 0 )
+		{
+			System.Action browse = () => ShowView( GridView );
+			System.Action ready = () => ShowList( ReadyList );
+			if ( _list == FavouritesList ) Empty( "No favourites yet", "Open a share and press Favourite to keep it here.", "Browse the workshop", browse );
+			else if ( _list == UsedList ) Empty( "Nothing used yet", "What you wear, use or keep a copy of from the workshop shows here.", "Browse the workshop", browse );
+			else if ( !_workshop.Online ) Note( _body, _workshop.OfflineReason + ": what you published shows here once it's back." );
+			else Empty( "Nothing published yet", "Publish one of your things with Publish, bottom right, or from Ready to publish.", "Ready to publish", ready );
+		}
+		else
+		{
+			var grid = _body.AddChild<Sandbox.UI.Panel>( "ws-grid" );
+			for ( int i = 0; i < list.Count; i++ )
+			{
+				if ( i >= _shown )
+				{
+					_moreBelow = true;
+					break;
+				}
+				Card( grid, list[i] );
+			}
+		}
+		// Favourites or used shares that left the workshop: said once, with the way to tidy them away
+		var gone = _list == FavouritesList ? _workshop.Shelf.Favourites.Count - favourites.Count : _list == UsedList ? _workshop.Shelf.Used.Count - used.Count : 0;
+		if ( gone > 0 && !_workshop.Loading && _workshop.Online )
+		{
+			var row = _body.AddChild<Sandbox.UI.Panel>( "ws-gone" );
+			row.AddChild( new Sandbox.UI.Label( gone == 1 ? "1 is no longer in the workshop." : gone + " are no longer in the workshop." ) ).AddClass( "ws-note" );
+			System.Action tidy = () => ForgetGone( _list == FavouritesList ? _workshop.Shelf.Favourites : _workshop.Shelf.Used );
+			row.AddChild( new PicassoButton( "Clear them", "ghost", tidy ) );
+		}
+	}
+
+	// Everything you published here, unpublished and held ones too
+	List<PicassoShare> MyShares()
+	{
+		var query = new PicassoShareQuery();
+		query.Author = _workshop.Me;
+		query.WithUnlisted = true;
+		query.Order = PicassoShareRules.Newest;
+		return _workshop.Find( query );
+	}
+
+	// The shares of a list of ids that are still in the workshop, in the list's order
+	List<PicassoShare> Shelved( List<string> ids )
+	{
+		var shares = new List<PicassoShare>();
+		foreach ( var id in ids )
+		{
+			var share = _workshop.Share( id );
+			if ( share is not null ) shares.Add( share );
+		}
+		return shares;
+	}
+
+	void ForgetGone( List<string> ids )
+	{
+		var gone = new List<string>();
+		foreach ( var id in ids )
+			if ( _workshop.Share( id ) is null ) gone.Add( id );
+		foreach ( var id in gone ) _workshop.ForgetShelved( id );
 	}
 
 	// Your linked computers: this one, the linked ones (remove), the waiting ones (approve with the code they show)
 	void ShowDevices()
 	{
-		BackRow( "Linked computers" );
 		if ( !_workshop.Online )
 		{
 			Note( _body, _workshop.OfflineReason + ": your linked computers show here once it's back." );
@@ -872,7 +1073,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			var waiting = _body.AddChild<Sandbox.UI.Panel>( "ws-device-code" );
 			waiting.AddChild( new Sandbox.UI.Label( "This computer waits for approval. Its code:" ) ).AddClass( "ws-note" );
 			waiting.AddChild( new Sandbox.UI.Label( code ) ).AddClass( "device-code" );
-			waiting.AddChild( new Sandbox.UI.Label( "On a computer you already use, enter it in the Workshop under Your shares, Linked computers." ) ).AddClass( "ws-note" );
+			waiting.AddChild( new Sandbox.UI.Label( "On a computer you already use, enter it in the Workshop under Your items, Linked computers." ) ).AddClass( "ws-note" );
 		}
 		var devices = _workshop.CloudDevices();
 		if ( devices.Count == 0 )
@@ -912,30 +1113,26 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		row.AddChild( new PicassoIconButton( "delete", "Remove this computer", "", remove ) );
 	}
 
-	void BackRow( string title )
-	{
-		var back = _body.AddChild<Sandbox.UI.Panel>( "ws-back" );
-		System.Action goBack = () => ShowView( _view == DevicesView ? MineView : GridView );
-		back.AddChild( new PicassoIconButton( "arrow-left", _view == DevicesView ? "Back to Your shares" : "Back to the Workshop", "Esc", goBack ) );
-		if ( title != "" ) back.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "ws-view-title" );
-	}
-
 	void ShowProfile()
 	{
 		var query = Query();
 		query.Kind = "";
+		query.Order = PicassoShareRules.Newest;
 		query.WithUnlisted = _author == _workshop.Me;
 		var found = _workshop.Find( query );
 		var net = 0;
 		foreach ( var share in found ) net += share.Score();
+		_count.Text = found.Count + (found.Count == 1 ? " item" : " items");
 
-		BackRow( "" );
-		var head = _body.AddChild<Sandbox.UI.Panel>( "ws-profile" );
+		var back = _body.AddChild<Sandbox.UI.Panel>( "ws-back" );
+		System.Action goBack = () => ShowView( GridView );
+		back.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", goBack ) );
+		var head = back.AddChild<Sandbox.UI.Panel>( "ws-profile" );
 		head.AddChild( new PicassoWorkshopAvatar( _author, _authorName, "large" ) );
 		var text = head.AddChild<Sandbox.UI.Panel>( "profile-text" );
 		var title = text.AddChild<Sandbox.UI.Panel>( "profile-title" );
 		PicassoWorkshopAvatar.AddName( title, _author, _authorName, _authorRole, "profile-name" );
-		text.AddChild( new Sandbox.UI.Label( found.Count + (found.Count == 1 ? " share, " : " shares, ") + (net > 0 ? "+" : "") + net + " net votes" ) ).AddClass( "profile-totals" );
+		text.AddChild( new Sandbox.UI.Label( found.Count + (found.Count == 1 ? " item, " : " items, ") + (net > 0 ? "+" : "") + net + " net votes" ) ).AddClass( "profile-totals" );
 		var links = text.AddChild<Sandbox.UI.Panel>( "profile-links" );
 		System.Action steam = OpenSteamProfile;
 		System.Action sbox = OpenSboxProfile;
@@ -1016,14 +1213,14 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		return _body.AddChild<Sandbox.UI.Panel>( "ws-grid" );
 	}
 
-	/// <summary>A card for <paramref name="share"/> in <paramref name="grid"/>.</summary>
+	/// <summary>A tile for <paramref name="share"/> in <paramref name="grid"/>.</summary>
 	public void Card( Sandbox.UI.Panel grid, PicassoShare share )
 	{
 		var picked = _preview.Showing is not null && _preview.Showing.Id == share.Id;
 		_cards.Add( grid.AddChild( new PicassoWorkshopCard( this, share, TagOf( share ), picked ) ) );
 	}
 
-	/// <summary>An empty state in the list: the workshop's art, a title, what to do, and its action.</summary>
+	/// <summary>An empty state in the list: the workshop's art, a title naming the state, why, and the one way out.</summary>
 	public void Empty( string title, string text, string action, System.Action click )
 	{
 		var empty = _body.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
@@ -1036,12 +1233,12 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	static void Note( Sandbox.UI.Panel parent, string text ) => parent.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "ws-note" );
 
 	/// <summary>
-	/// What <paramref name="share"/> is for, in words: "Made for" its character (outfits) or arms (view model shares),
-	/// "Any character" / "Any arms" when it fits all, else its weapon, cosmetic or body part.
+	/// What <paramref name="share"/> is for, in words: "Made for" its character (outfits, animations) or arms (view
+	/// model shares), "Any character" / "Any arms" when it fits all, else its weapon, cosmetic or body part.
 	/// </summary>
 	public string TagOf( PicassoShare share )
 	{
-		if ( share.Kind == PicassoShareRules.OutfitKind ) return share.Model == "" ? "Any character" : "Made for " + PicassoCharacterName.Of( share.Model );
+		if ( share.Kind == PicassoShareRules.OutfitKind || share.Kind == PicassoShareRules.AnimationKind ) return share.Model == "" ? "Any character" : "Made for " + PicassoCharacterName.Of( share.Model );
 		if ( _rules.IsViewModel( share.Kind ) ) return share.Target == "" ? "Any arms" : "Made for " + PicassoCharacterName.Of( share.Target );
 		if ( share.Target != "" ) return _apply.TargetName( share.Target );
 		return share.Part;
@@ -1058,16 +1255,56 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	/// <summary>Whether share <paramref name="id"/> is being tried on.</summary>
 	public bool IsTrying( string id ) => _tryOn.Showing == id;
 
+	/// <summary>
+	/// Tries <paramref name="share"/> on by itself (its page opened with "Show on me" on), without a toast: "" when it is
+	/// on you (or there's nothing to try on), else why not, for the page to show in place. Its item must be here already.
+	/// </summary>
+	public string TryOnQuietly( PicassoShare share )
+	{
+		var item = _workshop.Fetched( share.Id );
+		if ( item is null || IsTrying( share.Id ) || WhyNotFor( share ) != "" || share.Kind == PicassoShareRules.StickerKind ) return "";
+		var said = _tryOn.Start( share, item );
+		return IsGood( said ) ? "" : said;
+	}
+
+	/// <summary>Stops trying on (the item page's "Show on me" turned off).</summary>
+	public void StopTrying() => _tryOn.End();
+
+	/// <summary>Leaves the item page for Browse, searching for <paramref name="token"/> (a tag: "kind:outfit", "effect:halo").</summary>
+	public void SearchFor( string token )
+	{
+		_group = "";
+		PicassoUiMemory.Set( "workshop/group", "" );
+		ShowView( GridView );
+		_filters.Clear();
+		_filters.AddToken( token );
+	}
+
 	/// <summary>Opens the publish wizard on <paramref name="kind"/> ("" to pick) and one of your things of it (<paramref name="choice"/>, "" for the first).</summary>
 	public void OpenPublish( string kind, string choice )
 	{
-		// Publish buttons elsewhere (Weapons, Poses, View model, Stickers) lead here: offline, it says why instead
+		// Publish buttons elsewhere (Weapons, Poses, View model, Stickers, Animations) lead here: offline, it says why instead
 		if ( !_workshop.Online )
 		{
 			Toast( _workshop.OfflineReason + ": publish once it's back." );
 			return;
 		}
 		PicassoWorkshopPublish.Open( this, kind, choice );
+	}
+
+	/// <summary>The word for taking a share of <paramref name="kind"/> (the Steam Workshop's subscribe): Wear, Use or Keep.</summary>
+	public static string WearWord( string kind )
+	{
+		if ( kind == PicassoShareRules.StickerKind ) return "Keep";
+		if ( kind == PicassoShareRules.ViewModelKind || kind == PicassoShareRules.ViewModelEffectKind || kind == PicassoShareRules.PoseKind || kind == PicassoShareRules.AnimationKind ) return "Use";
+		return "Wear";
+	}
+
+	/// <summary>The word for keeping a copy of a share of <paramref name="kind"/> without taking it: Copy (to change, in its editor) or Keep.</summary>
+	public static string CopyWord( string kind )
+	{
+		if ( kind == PicassoShareRules.ViewModelKind || kind == PicassoShareRules.ViewModelEffectKind || kind == PicassoShareRules.PoseKind || kind == PicassoShareRules.AnimationKind ) return "Keep a copy";
+		return "Copy";
 	}
 
 	/// <summary>Opens <paramref name="share"/>'s menu at the mouse.</summary>
@@ -1091,9 +1328,12 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		var itemWhy = _workshop.FetchRefusal( share.Id );
 		var offline = _workshop.OfflineReason;
 		menu.Add( IsTrying( share.Id ) ? "preview-off" : "preview", IsTrying( share.Id ) ? "Stop trying on" : "Try on", "", itemWhy == "" || IsTrying( share.Id ), itemWhy, preview );
-		menu.Add( "add", "Add to my character", "", itemWhy == "", itemWhy, add );
+		menu.Add( "add", WearWord( share.Kind ), "", itemWhy == "", itemWhy, add );
 		menu.Add( "take-off", "Take off", "", itemWhy == "", itemWhy, remove );
-		menu.Add( "fork", "Fork", "", itemWhy == "", itemWhy, fork );
+		if ( share.Kind != PicassoShareRules.StickerKind ) menu.Add( "fork", CopyWord( share.Kind ), "", itemWhy == "", itemWhy, fork );
+		var favourite = _workshop.Shelf.IsFavourite( share.Id );
+		System.Action love = () => _workshop.ToggleFavourite( share.Id );
+		menu.Add( favourite ? "workshop-heart-filled" : "workshop-heart", favourite ? "Remove from favourites" : "Favourite", "", true, "", love );
 		menu.Add( "code", "View code", "", true, "", code );
 		menu.Add( "person", "Author profile", "", true, "", profile );
 		menu.AddSeparator();
@@ -1213,9 +1453,16 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			_workshop.Tell( _tryOn.Start( share, item ) );
 			ShowAgain();
 		}
-		else if ( action == AddAction ) _workshop.Tell( PutOn( share, item ) );
+		else if ( action == AddAction ) Took( share, PutOn( share, item ) );
 		else if ( action == RemoveAction ) _workshop.Tell( Remove( share, item ) );
-		else if ( action == ForkAction ) _workshop.Tell( Fork( share, item ) );
+		else if ( action == ForkAction ) Took( share, Fork( share, item ) );
+	}
+
+	// Says what Wear, Use or Keep a copy did; when it worked, you count among the share's users and it's in Used
+	void Took( PicassoShare share, string said )
+	{
+		_workshop.Tell( said );
+		if ( IsGood( said ) ) _workshop.Used( share.Id );
 	}
 
 	// Puts it on and keeps a copy: every copy is your own, whatever becomes of the share
@@ -1229,7 +1476,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			if ( outfit is null ) return "“" + share.Name + "” couldn't be read.";
 			if ( _workshop.Before( share.Id ) is null ) _workshop.RememberBefore( share.Id, _outfits.Capture( "" ) );
 			_outfits.Wear( outfit );
-			return _outfits.KeepCopy( outfit ) ? "Wearing “" + share.Name + "”, kept in Mine." : "Wearing “" + share.Name + "” (no room to keep it in Mine).";
+			return _outfits.KeepCopy( outfit ) ? "Wearing “" + share.Name + "”, kept in your outfits." : "Wearing “" + share.Name + "” (no room to keep it in your outfits).";
 		}
 		if ( _rules.IsEffect( kind ) )
 		{
@@ -1253,6 +1500,13 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			return poses.Use( item ) ? "Holding “" + share.Name + "”, kept in your poses." : "“" + share.Name + "” couldn't be kept (you may have the most poses).";
 		}
 		if ( kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.Keep( item, share.Name );
+		if ( kind == PicassoShareRules.AnimationKind )
+		{
+			var use = _workshop.AnimationHooks.Use;
+			if ( use is null ) return _workshop.AnimationHooks.Missing + ".";
+			var why = use.Invoke( PicassoWorkshopAnimationAsk.Of( item, share.Name ) );
+			return why != "" ? "“" + share.Name + "” couldn't be used: " + why + "." : "Playing “" + share.Name + "”, kept in your animations.";
+		}
 		if ( kind == PicassoShareRules.SkinKind ) return _apply.WearSkin( item );
 		if ( kind == PicassoShareRules.CosmeticSkinKind ) return _apply.WearCosmeticSkin( item );
 		return _apply.ApplyFinish( item );
@@ -1268,7 +1522,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			if ( before is null ) return "Nothing to take off: you didn't add “" + share.Name + "” since the game started.";
 			_outfits.Wear( before );
 			_workshop.ForgetBefore( share.Id );
-			return "Took off “" + share.Name + "”; it stays in Mine.";
+			return "Took off “" + share.Name + "”; it stays in your outfits.";
 		}
 		if ( _rules.IsEffect( kind ) )
 		{
@@ -1280,6 +1534,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		}
 		if ( _rules.IsViewModel( kind ) ) return "“" + share.Name + "” stays in your view model skins: pick another one in View model.";
 		if ( kind == PicassoShareRules.StickerKind ) return "“" + share.Name + "” stays in your sticker designs: remove it in Stickers.";
+		if ( kind == PicassoShareRules.AnimationKind ) return "“" + share.Name + "” stays in your animations: stop or pick another one in Animations.";
 		return _apply.TakeOff( kind, item );
 	}
 
@@ -1295,6 +1550,13 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			return why != "" ? "“" + share.Name + "” couldn't be kept: " + why + "." : "Kept a copy of “" + share.Name + "” in your view model skins.";
 		}
 		if ( kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.Keep( item, share.Name );
+		if ( kind == PicassoShareRules.AnimationKind )
+		{
+			var keep = _workshop.AnimationHooks.Keep;
+			if ( keep is null ) return _workshop.AnimationHooks.Missing + ".";
+			var why = keep.Invoke( PicassoWorkshopAnimationAsk.Of( item, share.Name ) );
+			return why != "" ? "“" + share.Name + "” couldn't be kept: " + why + "." : "Kept a copy of “" + share.Name + "” in your animations.";
+		}
 		if ( kind == PicassoShareRules.PoseKind )
 		{
 			var at = Game.ActiveScene.GetSystem<PicassoPoseSystem>().Import( item );
@@ -1329,7 +1591,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			if ( code is null )
 			{
 				_outfits.KeepCopy( outfit );
-				return "Forked “" + share.Name + "”: kept in Mine.";
+				return "Forked “" + share.Name + "”: kept in your outfits.";
 			}
 			// The code editor keeps it among your outfits when you save
 			code.OpenOutfit( outfit );

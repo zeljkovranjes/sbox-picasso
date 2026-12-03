@@ -231,7 +231,7 @@ public sealed class PicassoModerationSharesTab : Sandbox.UI.Panel
 		};
 		_window.Client.Ask( "preview", "id=" + share.Id, heard );
 
-		if ( share.Jev is not null ) PicassoModerationReportsTab.ShowJev( _detail, share.Jev );
+		if ( share.Jev is not null ) PicassoModerationUi.Jev( _detail, share.Jev );
 
 		var act = PicassoModerationUi.Box( _pane, "detail-section detail-foot" );
 		PicassoModerationUi.Text( act, "Action", "section-title" );

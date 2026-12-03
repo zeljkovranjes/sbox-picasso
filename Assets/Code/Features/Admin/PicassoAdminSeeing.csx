@@ -1,34 +1,37 @@
 /// <summary>
-/// "What you see", for every player, on their own screen only (kept on their machine): effects quality (High as much as
-/// the host allows, Normal, Low, Off: everyone's, yours too, never more than the host allows), and the other players
-/// here with their effects or skins hidden for you alone, 20 a page. Built into the section of the Server window's
-/// "On my screen" tab (<see cref="PicassoAdminMine"/>).
+/// "On my screen", for every player, on their own screen only (kept on their machine): effects quality (High as much as
+/// the host allows, Normal, Low, Off: everyone's, yours too, never more than the host allows) and, with
+/// <c>players</c>, the other players here with their effects or skins hidden for you alone, 20 a page. Built into a
+/// section of the Server window (the host's Rules, a player's only view; the host hides one player's things for
+/// themselves from that player's page).
 /// </summary>
 public sealed class PicassoAdminSeeing
 {
 	PicassoAdminNavigator _screen;
-	PicassoAdminSegments _quality;
+	PicassoSegmented _quality;
 	Sandbox.UI.Panel _list;
 	PicassoAdminPager _pager;
 	int _page;
 
-	public PicassoAdminSeeing( PicassoAdminNavigator screen, PicassoPropertySection section )
+	public PicassoAdminSeeing( PicassoAdminNavigator screen, PicassoPropertySection section, bool players )
 	{
 		_screen = screen;
 
 		var qualityRow = section.Add( new PicassoPropertyRow( "Effects quality", "quality" ) );
 		qualityRow.AddClass( "wide-row" );
-		_quality = qualityRow.AddChild( new PicassoAdminSegments() );
-		_quality.Add( PicassoAdminView.High, "High", "As much as the host allows" );
-		_quality.Add( PicassoAdminView.Normal, "Normal", "" );
-		_quality.Add( PicassoAdminView.Low, "Low", "" );
-		_quality.Add( PicassoAdminView.Off, "Off", "No effects on your screen" );
+		qualityRow.SetTip( "Shows less of everyone's effects, yours too, on your screen only; never more than the host allows." );
+		_quality = qualityRow.AddChild( new PicassoSegmented() );
+		_quality.Add( PicassoAdminView.High, "High", "", "As much as the host allows" );
+		_quality.Add( PicassoAdminView.Normal, "Normal", "", "" );
+		_quality.Add( PicassoAdminView.Low, "Low", "", "" );
+		_quality.Add( PicassoAdminView.Off, "Off", "", "No effects on your screen" );
 		System.Action<string> quality = value => _screen.Rules.SetQuality( value );
 		_quality.Changed = quality;
-		qualityRow.AddChild( new Sandbox.UI.Label( "Shows less of everyone's effects, yours too; never more than the host allows." ) ).AddClass( "row-hint" );
+		if ( !players ) return;
 
 		var playersRow = section.Add( new PicassoPropertyRow( "Players here", "players" ) );
 		playersRow.AddClass( "wide-row" );
+		playersRow.SetTip( "Hide one player's effects or skins on your screen only." );
 		_list = playersRow.AddChild<Sandbox.UI.Panel>( "admin-list" );
 		_pager = playersRow.AddChild( new PicassoAdminPager() );
 		System.Action<int> picked = page =>
@@ -41,13 +44,14 @@ public sealed class PicassoAdminSeeing
 		_page = PicassoUiMemory.GetNumber( "server/page/seeing", 0 );
 	}
 
-	public bool Turn( int pages ) => _pager.Turn( pages );
+	public bool Turn( int pages ) => _pager is not null && _pager.Turn( pages );
 
 	public void Refresh()
 	{
 		var server = _screen.Rules;
 		var view = server.MyView;
-		_quality.Set( view.Quality );
+		_quality.Set( view.Quality, false );
+		if ( _list is null ) return;
 
 		var others = new List<Connection>();
 		foreach ( var connection in Connection.All )

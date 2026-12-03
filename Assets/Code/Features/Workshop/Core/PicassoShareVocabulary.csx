@@ -21,7 +21,7 @@ public sealed class PicassoShareVocabulary
 
 	public PicassoShareVocabulary()
 	{
-		_kinds.AddRange( new string[] { "outfit", "effect", "weapon-skin", "cosmetic-skin", "weapon-effect", "finish", "sticker" } );
+		_kinds.AddRange( new string[] { "outfit", "effect", "weapon-skin", "cosmetic-skin", "weapon-effect", "finish", "sticker", "pose", "animation" } );
 		_parts.AddRange( new string[] { "head", "face", "torso", "arms", "hands", "legs", "feet" } );
 		_code.AddRange( new string[] { "yes", "no" } );
 		_votes.AddRange( new string[] { "1", "5", "10", "25" } );

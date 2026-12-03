@@ -1,5 +1,5 @@
 /// <summary>
-/// The pager under a long list: chevron icons around the page numbers, a gap of three drawn dots (see <see cref="PicassoAdminPaging.Slots"/>), the current page white and
+/// The pager under a long list: chevron icons around the page numbers, a gap of three drawn 2px squares (see <see cref="PicassoAdminPaging.Slots"/>), the current page white and
 /// underlined, the arrows dimmed at the ends; hidden when everything fits on one page. Picking a page (or the Left/Right keys through
 /// <see cref="Turn"/>) tells <see cref="Picked"/>.
 /// </summary>
@@ -35,7 +35,7 @@ public sealed class PicassoAdminPager : Sandbox.UI.Panel
 			if ( slot == PicassoAdminPaging.Gap )
 			{
 				var gap = AddChild<Sandbox.UI.Panel>( "gap" );
-				for ( int i = 0; i < 3; i++ ) gap.AddChild<Sandbox.UI.Panel>( "dot" );
+				for ( int i = 0; i < 3; i++ ) gap.AddChild<Sandbox.UI.Panel>( "mark" );
 				continue;
 			}
 			var number = slot;

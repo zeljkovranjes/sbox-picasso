@@ -1,17 +1,18 @@
 /// <summary>
-/// Players, like the Moderation window's lists: on the left everyone connected but you (avatar, name, what they wear
-/// or what you set on them, what is held back), 20 a page, searchable by name, with "Set everyone's character" and
-/// "Give everyone back" above; each row shows the model they wear and carries Set character and a menu (also on
-/// right-click: the common actions, until you give them back). Clicking a player shows all their controls on the
-/// right (<see cref="PicassoAdminPlayerDetail"/>); Escape there goes back to nobody picked.
+/// Players, like the Player Model Selector's list: everyone connected but you (avatar, name, what they wear or what you
+/// set on them, what is held back), 20 a page, filtered by the window's search, with "Set everyone's character" and
+/// "Give all back" above. Each row shows the model they wear and carries Set character and More (also on right-click:
+/// the common actions, until you give them back). Clicking a player opens their page one level deeper
+/// (<see cref="PicassoAdminPlayerDetail"/>, with a back arrow); Escape comes back to the list.
 /// </summary>
 public sealed class PicassoAdminPlayers : PicassoAdminScreen
 {
+	Sandbox.UI.Panel _listView;
 	Sandbox.UI.Panel _list;
 	Sandbox.UI.Label _count;
 	PicassoAdminPager _pager;
 	Sandbox.UI.Label _empty;
-	Sandbox.UI.Panel _main;
+	Sandbox.UI.Panel _detailView;
 	PicassoAdminPlayerDetail _detail;
 	string _detailFor = "-";
 	int _page;
@@ -25,24 +26,25 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-players" );
-		AddClass( "split" );
-		var side = AddChild<Sandbox.UI.Panel>( "server-side" );
-		_count = side.AddChild( new Sandbox.UI.Label( "" ) );
-		_count.AddClass( "side-title" );
+		AddClass( "column" );
 
-		var everyone = side.AddChild<Sandbox.UI.Panel>( "admin-for" );
-		System.Action setAll = () => PicassoAdminForceDialog.Open( this, Owner, "", "Everyone" );
-		everyone.AddChild( new PicassoButton( "Set everyone", "secondary", setAll ) ).Tooltip = "Set a character on every player but you, and everyone who joins";
+		_listView = AddChild<Sandbox.UI.Panel>( "players-list picasso-scroll" );
+		var head = _listView.AddChild<Sandbox.UI.Panel>( "admin-for" );
+		_count = head.AddChild( new Sandbox.UI.Label( "" ) );
+		_count.AddClass( "side-title" );
+		head.AddChild<Sandbox.UI.Panel>( "admin-spacer" );
 		System.Action giveAll = () =>
 		{
 			Server.Edits.RevertAll();
 			Server.Edits.Revert( "", "everyone" );
 		};
-		everyone.AddChild( new PicassoButton( "Give all back", "ghost", giveAll ) ).Tooltip = "Every character you set goes back to its player";
+		head.AddChild( new PicassoButton( "Give all characters back", "ghost", giveAll ) ).Tooltip = "Every character you set goes back to its player";
+		System.Action setAll = () => PicassoAdminForceDialog.Open( this, Owner, "", "Everyone" );
+		head.AddChild( new PicassoButton( "Set everyone's character", "secondary", setAll ) ).Tooltip = "Set a character on every player but you, and everyone who joins";
 
-		_list = side.AddChild<Sandbox.UI.Panel>( "admin-list side-list picasso-scroll" );
-		_empty = Kit.Note( side, "" );
-		_pager = side.AddChild( new PicassoAdminPager() );
+		_list = _listView.AddChild<Sandbox.UI.Panel>( "admin-list" );
+		_empty = Kit.Note( _listView, "" );
+		_pager = _listView.AddChild( new PicassoAdminPager() );
 		System.Action<int> picked = page =>
 		{
 			_page = page;
@@ -52,12 +54,25 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		_pager.Picked = picked;
 		_page = PicassoUiMemory.GetNumber( "server/page/players", 0 );
 
-		_main = AddChild<Sandbox.UI.Panel>( "server-main picasso-scroll" );
+		_detailView = AddChild<Sandbox.UI.Panel>( "players-detail picasso-scroll" );
 	}
 
-	public override bool Turn( int pages ) => _pager.Turn( pages );
+	public override bool Turn( int pages ) => Owner.Player == "" && _pager.Turn( pages );
 
-	public override bool Back() => _detail is not null && _detail.IsValid() && _detail.Back();
+	// Escape: the player's page closes its own layer first, then goes back to the list
+	public override bool Back()
+	{
+		if ( Owner.Player == "" ) return false;
+		if ( _detail is not null && _detail.IsValid() && _detail.Back() ) return true;
+		Close();
+		return true;
+	}
+
+	void Close()
+	{
+		Owner.Pick( "", "" );
+		Refresh();
+	}
 
 	public override void Search( string query )
 	{
@@ -69,6 +84,16 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 
 	public override void Refresh()
 	{
+		var picked = Owner.Player;
+		_listView.SetClass( "hidden", picked != "" );
+		_detailView.SetClass( "hidden", picked == "" );
+		if ( picked != "" )
+		{
+			ShowDetail( picked );
+			return;
+		}
+		ShowDetail( "" );
+
 		var players = new List<Connection>();
 		var here = 0;
 		foreach ( var connection in Connection.All )
@@ -86,28 +111,24 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		for ( int i = first; i < players.Count && i < first + PicassoAdminPaging.PerPage; i++ ) Row( players[i] );
 		_pager.Show( _page, PicassoAdminPaging.Pages( players.Count ) );
 
-		var text = players.Count > 0 ? "" : _query != "" ? "No players match \u201c" + _query + "\u201d." : "Players who join show up here, with everything you can do for or about them.";
+		var text = players.Count > 0 ? "" : _query != "" ? "No players match \u201c" + _query + "\u201d." : "Once players join, you can set a character for any of them here, or turn off what they show.";
 		_empty.Text = text;
 		_empty.SetClass( "hidden", text == "" );
-		ShowDetail();
 	}
 
-	// The picked player's controls on the right, made again only when another is picked
-	void ShowDetail()
+	// The picked player's page, made again only when another is picked
+	void ShowDetail( string player )
 	{
-		var player = Owner.Player;
 		if ( player != _detailFor )
 		{
 			_detailFor = player;
-			_main.DeleteChildren( true );
+			_detailView.DeleteChildren( true );
 			_detail = null;
-			if ( player == "" )
+			if ( player != "" )
 			{
-				var state = _main.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
-				state.AddChild( new Sandbox.UI.Label( "Pick a player" ) ).AddClass( "empty-title" );
-				state.AddChild( new Sandbox.UI.Label( "Their controls show here: set their character, turn off what they show or do, block what they wear." ) ).AddClass( "empty-text" );
+				System.Action back = Close;
+				_detail = _detailView.AddChild( new PicassoAdminPlayerDetail( Owner, player, Owner.PlayerName, back ) );
 			}
-			else _detail = _main.AddChild( new PicassoAdminPlayerDetail( Owner, player, Owner.PlayerName ) );
 		}
 		if ( _detail is not null && _detail.IsValid() ) _detail.Refresh();
 	}
@@ -117,7 +138,6 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		var player = PicassoServerRulesSystem.SteamOf( connection );
 		var name = connection.DisplayName ?? "";
 		var row = _list.AddChild( new PicassoAdminListRow( player, "", name, Wears( connection ) + ". " + Summary( player ) ) );
-		row.SetClass( "picked", player == Owner.Player );
 		System.Action open = () =>
 		{
 			Owner.Pick( player, name );
@@ -139,7 +159,7 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		System.Action set = () => PicassoAdminForceDialog.Open( this, Owner, player, name );
 		row.AddAction( "person", "Set their character", set ).SetActive( forced, forced ? "Change the character you set on them" : "Set their character" );
 		System.Action menu = () => Menu( player, name );
-		row.AddAction( "more", "More: mute, hide, reset, block", menu );
+		row.AddAction( "more", "More: give back, mute, hide, block", menu );
 		row.MenuRequested = menu;
 	}
 
@@ -147,7 +167,6 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	{
 		var muted = Server.IsMuted( player, PicassoAdminCapability.Effects );
 		var skins = Server.IsMuted( player, PicassoAdminCapability.WeaponSkins );
-		var paint = Server.IsMuted( player, PicassoAdminCapability.Paint );
 		var publish = Server.IsMuted( player, PicassoAdminCapability.Publish );
 		var menu = Owner.NewMenu();
 		System.Action open = () =>
@@ -155,28 +174,22 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 			Owner.Pick( player, name );
 			Refresh();
 		};
-		menu.Add( "All their controls", true, open );
-		System.Action set = () => PicassoAdminForceDialog.Open( this, Owner, player, name );
-		menu.Add( "Set character", true, set );
+		menu.Add( "Open their page", true, open );
 		System.Action code = () => PicassoAdminForceDialog.Open( this, Owner, player, name ).EditAsCode();
-		menu.Add( "Edit as code", true, code );
+		menu.Add( "Set their look as code", Server.Find( player ) is not null, code );
 		System.Action back = () => Server.Edits.Revert( player, name );
-		menu.Add( "Give character back", Server.Forces.Exactly( player ) is not null, back );
+		menu.Add( "Give their character back", Server.Forces.Exactly( player ) is not null, back );
 		System.Action mute = () => Toggle( player, name, PicassoAdminCapability.Effects, !muted );
-		menu.Add( muted ? "Unmute effects" : "Mute effects", true, mute );
+		menu.Add( muted ? "Show their effects" : "Hide their effects", true, mute );
 		System.Action hideSkins = () => ToggleSkins( player, name, !skins );
-		menu.Add( skins ? "Show skins" : "Hide skins", true, hideSkins );
-		System.Action hidePaint = () => Toggle( player, name, PicassoAdminCapability.Paint, !paint );
-		menu.Add( paint ? "Show paint" : "Hide paint", true, hidePaint );
-		System.Action reset = () => Server.Edits.ResetLook( player, name, PicassoAdminDuration.Forever );
-		menu.Add( "Reset look shown to others", true, reset );
+		menu.Add( skins ? "Show their skins" : "Hide their skins", true, hideSkins );
 		System.Action block = () => Toggle( player, name, PicassoAdminCapability.Publish, !publish );
-		menu.Add( publish ? "Allow publishing" : "Block publishing", true, block );
+		menu.Add( publish ? "Let them publish" : "Stop them publishing", true, block );
 		System.Action giveBack = () => Server.Edits.LiftAll( player, name );
 		menu.Add( "Give everything back", Server.Rules.RestrictionsOf( player, Server.Now ).Count > 0, giveBack );
 	}
 
-	// From the menu: until you give it back (a player's controls offer how long)
+	// From the menu: until you give it back (a player's page offers how long)
 	void Toggle( string player, string name, string what, bool take )
 	{
 		if ( take ) Server.Edits.Restrict( player, name, what, PicassoAdminDuration.Forever );
@@ -224,7 +237,7 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	{
 		var now = Server.Now;
 		var held = Server.Rules.RestrictionsOf( player, now );
-		if ( held.Count == 0 ) return Server.Rules.AuthorOf( player, now ) is not null ? "Their work is hidden as an author" : "Nothing held back";
+		if ( held.Count == 0 ) return Server.Rules.AuthorOf( player, now ) is not null ? "Their workshop shares are hidden" : "Nothing held back";
 		var words = "";
 		var soonest = held[0].Until;
 		foreach ( var restriction in held )

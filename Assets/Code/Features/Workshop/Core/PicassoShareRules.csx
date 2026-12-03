@@ -36,10 +36,22 @@ public sealed class PicassoShareRules
 	public const string PoseKind = "pose";
 	/// <summary>A sticker design: its code as text (Stickers' PicassoStickerCode, starting with "Sticker"), no address in it.</summary>
 	public const string StickerKind = "sticker";
+	/// <summary>An animation: its code as text (Animations' PicassoAnimationCode, first line <c>Animation "Name"</c>); Model = the character it was made on ("" any).</summary>
+	public const string AnimationKind = "animation";
 
+	/// <summary>Most recent first.</summary>
 	public const string Newest = "newest";
+	/// <summary>Most votes (ups less downs) first.</summary>
 	public const string Top = "top";
+	/// <summary>Recent votes and uses first (the last week, newer counting more).</summary>
 	public const string Trending = "trending";
+	/// <summary>Most used first (Wear, Use, Keep a copy: the Steam Workshop's subscribers), then most votes.</summary>
+	public const string Popular = "popular";
+	/// <summary>Best rated first: review stars weighted by how many reviewed it, then most votes.</summary>
+	public const string Rated = "rated";
+
+	/// <summary>The most animations one author may have published (neither unpublished nor deleted).</summary>
+	public const int MostAnimationsEach = 50;
 
 	/// <summary>Picasso's creator (steamcommunity.com/id/chomnr): their name shows in gold with a badge, by Steam id only.</summary>
 	public const string CreatorSteamId = "76561199542962865";
@@ -53,6 +65,10 @@ public sealed class PicassoShareRules
 	const int MostViewModel = 16000;
 	const int MostPose = 48 * 1024;
 	const int MostSticker = 16 * 1024;
+	const int MostAnimation = 48 * 1024;
+	// Rated: an average this many reviews pull towards PriorStars, so one 5-star review doesn't top a hundred 4.8s
+	const float PriorReviews = 3f;
+	const float PriorStars = 3f;
 	const int MostRecordLength = 120 * 1024;
 	const int VotesAtOnce = 10;
 	const int AsksAtOnce = 30;
@@ -172,6 +188,7 @@ public sealed class PicassoShareRules
 			: kind == ViewModelEffectKind ? "view model effect"
 			: kind == PoseKind ? "pose"
 			: kind == StickerKind ? "sticker"
+			: kind == AnimationKind ? "animation"
 			: "thing";
 		if ( !many ) return name;
 		return kind == FinishKind ? "finishes" : name + "s";
@@ -201,6 +218,7 @@ public sealed class PicassoShareRules
 		if ( kind == EffectKind || kind == WeaponEffectKind || kind == FinishKind ) return MostSmall;
 		if ( kind == PoseKind ) return MostPose;
 		if ( kind == StickerKind ) return MostSticker;
+		if ( kind == AnimationKind ) return MostAnimation;
 		return 0;
 	}
 
@@ -216,7 +234,23 @@ public sealed class PicassoShareRules
 		if ( share.Kind == CosmeticSkinKind && share.Target == "" ) return "A cosmetic skin needs the cosmetic it was made on.";
 		if ( share.Kind == StickerKind && !share.Item.StartsWith( "Sticker" ) ) return "That isn't a sticker's code.";
 		if ( share.Kind == StickerKind && (share.Item.IndexOf( "http", System.StringComparison.OrdinalIgnoreCase ) >= 0 || share.Item.Contains( "://" )) ) return "Links aren't allowed: remove it to post.";
+		if ( share.Kind == AnimationKind && !IsAnimationCode( share.Item ) ) return "That isn't an animation's code.";
 		return "";
+	}
+
+	/// <summary>Whether <paramref name="item"/> reads as an animation's code: it starts with the word "Animation".</summary>
+	public bool IsAnimationCode( string item ) => item is not null && item.StartsWith( "Animation" ) && (item.Length == 9 || !char.IsLetterOrDigit( item[9] ) && item[9] != '_');
+
+	/// <summary>
+	/// Why <paramref name="author"/> can't publish another animation, given every share kept (<paramref name="shares"/>):
+	/// they have <see cref="MostAnimationsEach"/> published already; "" when they can.
+	/// </summary>
+	public string AnimationCapRefusal( List<PicassoShare> shares, string author )
+	{
+		var published = 0;
+		foreach ( var kept in shares )
+			if ( kept.Kind == AnimationKind && kept.Author == author && !kept.Hidden ) published++;
+		return published >= MostAnimationsEach ? "You have published " + MostAnimationsEach + " animations, the most allowed: unpublish or delete one first." : "";
 	}
 
 	/// <summary>
@@ -325,6 +359,28 @@ public sealed class PicassoShareRules
 	{
 		if ( order == Top ) list.Sort( ( a, b ) => ByScore( a, b ) );
 		if ( order == Trending ) list.Sort( ( a, b ) => ByTrend( a, b ) );
+		if ( order == Popular ) list.Sort( ( a, b ) => ByUses( a, b ) );
+		if ( order == Rated ) list.Sort( ( a, b ) => ByRating( a, b ) );
+	}
+
+	/// <summary>
+	/// A share's rating for ordering by "Top rated": its review stars pulled towards 3 by three made-up reviews, so a
+	/// share rated by many players outranks one with a single review; 0 with no reviews.
+	/// </summary>
+	public float RatedValue( PicassoShare share ) => share.Ratings <= 0 ? 0f : (share.Rating * share.Ratings + PriorStars * PriorReviews) / (share.Ratings + PriorReviews);
+
+	int ByRating( PicassoShare a, PicassoShare b )
+	{
+		var ra = RatedValue( a );
+		var rb = RatedValue( b );
+		if ( ra != rb ) return ra > rb ? -1 : 1;
+		return ByScore( a, b );
+	}
+
+	static int ByUses( PicassoShare a, PicassoShare b )
+	{
+		if ( a.Uses != b.Uses ) return b.Uses - a.Uses;
+		return ByScore( a, b );
 	}
 
 	static int ByScore( PicassoShare a, PicassoShare b )

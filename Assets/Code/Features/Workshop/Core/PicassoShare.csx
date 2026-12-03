@@ -87,6 +87,9 @@ public sealed class PicassoShare
 	public float Trend { get; set; }
 	public int Reported { get; set; }
 
+	/// <summary>How many players used it (Wear, Use, Keep a copy), each once: the Steam Workshop's subscribers.</summary>
+	public int Uses { get; set; }
+
 	/// <summary>The outfit, effect, skin or finish, as its own JSON; empty in a listing.</summary>
 	public string Item { get; set; } = "";
 
@@ -124,6 +127,7 @@ public sealed class PicassoShare
 		copy.Held = Held;
 		copy.Ups = Ups;
 		copy.Downs = Downs;
+		copy.Uses = Uses;
 		copy.Trend = Trend;
 		copy.AuthorRole = AuthorRole;
 		copy.Rating = Rating;

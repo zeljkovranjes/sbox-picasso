@@ -6,6 +6,12 @@ public sealed class PicassoModerationShare
 {
 	public string Id { get; set; } = "";
 	public string Kind { get; set; } = "";
+	/// <summary>The character an outfit was made on, what a skin was made for, an effect's body part (trying it on needs them).</summary>
+	public string Model { get; set; } = "";
+	public string Target { get; set; } = "";
+	public string Part { get; set; } = "";
+	/// <summary>The automated review's state: "pending", "approved", "held", "denied".</summary>
+	public string ReviewState { get; set; } = "";
 	public string Name { get; set; } = "";
 	public string Description { get; set; } = "";
 	public string Author { get; set; } = "";

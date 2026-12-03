@@ -796,6 +796,17 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		Act( "report", "id=" + id + "&r=" + reason, then );
 	}
 
+	// A use is counted quietly: nothing to tell the player either way
+	public override void Use( string id )
+	{
+		System.Action<string> done = text =>
+		{
+			var reply = Read( text );
+			if ( reply is not null && reply.Error == "" ) _system.HeardUses( id, reply.Uses );
+		};
+		Request( "use", "id=" + id, done );
+	}
+
 	// ---- Reviews
 
 	/// <summary>Share <paramref name="id"/>'s reviews as fetched so far; the first page is asked for once.</summary>
@@ -974,10 +985,18 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 			Role = reply.Role ?? "";
 			Linking = reply.Linking;
 			Waiting = reply.Linking ? reply.Waiting : 0;
+			Allow = reply.Allow;
+			AllowVersion++;
 			_system.Changed();
 		};
 		Request( "whoami", "", done );
 	}
+
+	/// <summary>The words workshop staff allowed (folded), from the last whoami; empty until one answers.</summary>
+	public List<string> Allow { get; private set; } = new List<string>();
+
+	/// <summary>Goes up each time whoami brings the allowed words.</summary>
+	public int AllowVersion { get; private set; }
 
 	// ---- Devices
 

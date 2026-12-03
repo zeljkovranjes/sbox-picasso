@@ -1,14 +1,21 @@
 /// <summary>
-/// A share's page, inside the Workshop window in place of the grid (the back arrow left of its title, or Escape, returns): its kind and name, a
-/// large picture area with Try on, Wear and Copy under it (Wear puts it on and keeps a copy; Copy keeps an editable
-/// copy and opens its editor), what's inside (folded) or its code; beside it the author (click for their profile),
-/// your own share's state ("In review, usually within an hour" / "Live"), the description, the votes, then the ratings
-/// and reviews (<see cref="PicassoWorkshopReviews"/>). Tools in its header: Take off, View code, Report; for your own
-/// share Edit, Unpublish or Publish again, Delete. Rebuilt only when the workshop changes, never per frame; the
-/// reviews (and what you are typing) stay as they are meanwhile.
+/// A share's item page, Steam Workshop style, inside the Workshop window one level below the grid (the back arrow
+/// left of its title, or Escape, returns):
+/// - head: its kind and what it is for over its name; tools at the right (View code, Take off, Report; for your own
+///   Edit, Unpublish or Publish again, Delete);
+/// - left: the big live preview (the item turning in 3D when it has a model; with "Show on me" on, it is also tried on
+///   your character beside the window), the description, its tags (each a search), what's inside (folded) or its code,
+///   then ratings and reviews (<see cref="PicassoWorkshopReviews"/>);
+/// - right: the author with their avatar (their profile on a click), the stars, the votes (thumbs up and down), and
+///   the file's details (kind, made for, users, published, size, code);
+/// - the window's footer: the "Show on me" switch (remembered), then Favourite, Copy or Keep a copy, and Wear or Use
+///   (the Steam Workshop's subscribe), the primary, bottom right.
+/// Rebuilt only when the workshop changes, never per frame; the reviews (and what you are typing) stay as they are.
 /// </summary>
 public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 {
+	const string ShowOnMeKey = "workshop/showonme";
+
 	PicassoWorkshopPage _page;
 	PicassoWorkshopSystem _workshop;
 	PicassoWorkshopContents _contents = new PicassoWorkshopContents();
@@ -18,14 +25,23 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 	Sandbox.UI.Panel _tools;
 	Sandbox.UI.Panel _scroll;
 	Sandbox.UI.Panel _left;
+	Sandbox.UI.Panel _about;
 	Sandbox.UI.Panel _info;
 	PicassoWorkshopReviews _reviews;
+	PicassoToggle _showOnMe;
+	Sandbox.UI.Panel _showOnMeRow;
+	Sandbox.UI.Label _footNote;
+	PicassoButton _favourite;
+	PicassoButton _copy;
+	PicassoButton _wear;
 	PicassoShare _share;
 	bool _withItem;
 	bool _showCode;
 	bool _trying;
 	int _versionShown = -1;
 	string _modelShown = "";
+	// The share "Show on me" tried on by itself already (once per opening)
+	string _autoTried = "";
 	// The big picture's 3D preview, kept across rebuilds of the same share
 	PicassoTurntable _turntable;
 	string _turntableFor = "";
@@ -38,6 +54,9 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 	bool _fetchRefused;
 	int _secondShown;
 
+	/// <summary>The page's row in the window's footer (the page puts it there; shown while a share is).</summary>
+	public Sandbox.UI.Panel Foot { get; private set; }
+
 	public PicassoWorkshopPreview( PicassoWorkshopPage page, PicassoWorkshopSystem workshop )
 	{
 		_page = page;
@@ -47,22 +66,45 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 
 		var head = AddChild<Sandbox.UI.Panel>( "share-head" );
 		System.Action close = () => _page.Pick( null );
-		head.AddChild( new PicassoIconButton( "arrow-left", "Back to the Workshop", "Esc", close ) ).AddClass( "share-back" );
+		head.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", close ) ).AddClass( "share-back" );
 		var titles = head.AddChild<Sandbox.UI.Panel>( "share-titles" );
-		_kind = titles.AddChild( new Sandbox.UI.Label( "" ) );
+		_kind = PicassoText.Clip( titles.AddChild( new Sandbox.UI.Label( "" ) ) );
 		_kind.AddClass( "share-kind" );
-		_name = titles.AddChild( new Sandbox.UI.Label( "" ) );
+		_name = PicassoText.Clip( titles.AddChild( new Sandbox.UI.Label( "" ) ) );
 		_name.AddClass( "share-name" );
 		_tools = head.AddChild<Sandbox.UI.Panel>( "share-tools" );
 
 		_scroll = AddChild<Sandbox.UI.Panel>( "share-scroll picasso-scroll" );
 		var columns = _scroll.AddChild<Sandbox.UI.Panel>( "share-columns" );
-		_left = columns.AddChild<Sandbox.UI.Panel>( "share-left" );
-		var right = columns.AddChild<Sandbox.UI.Panel>( "share-right" );
-		_info = right.AddChild<Sandbox.UI.Panel>( "share-info" );
-		// Reviews are hidden from the interface for now (owner, 2026-11-27); the panel and the server's reviews stay working
-		_reviews = right.AddChild( new PicassoWorkshopReviews( page, workshop ) );
-		_reviews.AddClass( "hidden" );
+		var main = columns.AddChild<Sandbox.UI.Panel>( "share-main" );
+		_left = main.AddChild<Sandbox.UI.Panel>( "share-left" );
+		_about = main.AddChild<Sandbox.UI.Panel>( "share-about" );
+		_reviews = main.AddChild( new PicassoWorkshopReviews( page, workshop ) );
+		_info = columns.AddChild<Sandbox.UI.Panel>( "share-side" );
+
+		// The footer: Show on me at the left; Favourite, Copy and the primary Wear at the right
+		Foot = new Sandbox.UI.Panel();
+		Foot.AddClass( "ws-share-foot" );
+		Foot.AddClass( "hidden" );
+		_showOnMeRow = Foot.AddChild<Sandbox.UI.Panel>( "show-on-me" );
+		_showOnMe = _showOnMeRow.AddChild( new PicassoToggle() );
+		_showOnMe.Default = true;
+		_showOnMe.Set( PicassoUiMemory.GetFlag( ShowOnMeKey, true ), false );
+		System.Action<bool> showOnMe = ShowOnMe;
+		_showOnMe.Changed = showOnMe;
+		_showOnMeRow.AddChild( new Sandbox.UI.Label( "Show on me" ) ).AddClass( "show-on-me-label" );
+		_footNote = PicassoText.Clip( Foot.AddChild( new Sandbox.UI.Label( "" ) ) );
+		_footNote.AddClass( "foot-note" );
+		Foot.AddChild<Sandbox.UI.Panel>( "ws-spacer" );
+		System.Action favourite = () =>
+		{
+			if ( _share is not null ) _workshop.ToggleFavourite( _share.Id );
+		};
+		_favourite = Foot.AddChild( new PicassoButton( "Favourite", "secondary", favourite ) );
+		System.Action copy = () => Do( PicassoWorkshopPage.ForkAction );
+		_copy = Foot.AddChild( new PicassoButton( "Copy", "secondary", copy ) );
+		System.Action wear = () => Do( PicassoWorkshopPage.AddAction );
+		_wear = Foot.AddChild( new PicassoButton( "Wear", "primary", wear ) );
 	}
 
 	/// <summary>The share shown; null for none.</summary>
@@ -118,6 +160,7 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		// The preview steps out before the picture is cleared; another share (or none) gets a new one
 		if ( _turntable is not null && _turntable.IsValid() ) _turntable.Parent = null;
 		_left.DeleteChildren( true );
+		_about.DeleteChildren( true );
 		_info.DeleteChildren( true );
 		_tools.DeleteChildren( true );
 		if ( _share is null )
@@ -138,60 +181,40 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		var tag = _page.TagOf( share );
 		_kind.Text = _rules.KindName( share.Kind, false ) + (tag == "" ? "" : ", " + tag);
 		_name.Text = share.Name;
-		_name.Tooltip = share.Name;
 		Tools( share, mine );
 
-		// Left: the picture, the three actions, what's inside
+		// The big picture
 		var thumb = PicassoWorkshopCard.AddThumb( _left, share, mine );
 		thumb.AddClass( "large" );
 		PicassoWorkshopCard.AddTurntable( thumb, BigTurntable( share ) );
 		if ( share.Kind == PicassoShareRules.PoseKind ) PicassoWorkshopCard.SetPosePicture( thumb, item, share.Id );
 		if ( _rules.IsSkin( share.Kind ) && !string.IsNullOrEmpty( item ) ) PicassoWorkshopCard.AddSkinChips( thumb, _workshop.Apply.SkinMarks( share.Id, item ) );
-		var actions = _left.AddChild<Sandbox.UI.Panel>( "share-actions" );
-		System.Action tryOn = () => Do( PicassoWorkshopPage.PreviewAction );
-		System.Action wear = () => Do( PicassoWorkshopPage.AddAction );
-		System.Action copy = () => Do( PicassoWorkshopPage.ForkAction );
-		// Made for another character: nothing to try on or wear until you switch to it
-		var whyNot = _page.WhyNotFor( share );
-		// View model shares: tried on in first person, used (worn and kept), or kept without wearing
-		var viewModel = _rules.IsViewModel( share.Kind );
-		// Poses: tried on (held, nothing kept), used (held and kept in your poses), or kept
-		var pose = share.Kind == PicassoShareRules.PoseKind;
-		var tryButton = actions.AddChild( new PicassoButton( _trying ? "Stop trying on" : viewModel ? "Try on (view model)" : "Try on", "secondary", tryOn ) );
-		tryButton.Tooltip = viewModel ? "See it on your arms and weapon in the studio; nothing is kept" : pose ? "Hold it on your character; nothing is kept" : "See it on your character; nothing is kept";
-		var wearButton = actions.AddChild( new PicassoButton( viewModel || pose ? "Use" : "Wear", "primary", wear ) );
-		wearButton.Tooltip = viewModel ? "Use it on your arms and keep it in your view model skins" : pose ? "Hold it and keep it in your poses" : "Put it on and keep a copy";
-		if ( share.Kind == PicassoShareRules.StickerKind )
+		if ( _trying )
 		{
-			// A sticker is kept, then placed from Stickers
-			tryButton.SetEnabled( false, "Keep it, then place it from Stickers" );
-			wearButton.Text = "Keep";
-			wearButton.Tooltip = "Keep it in your sticker designs";
+			// One label at the picture's corner: your own share's state ("Live") gives way to it (the side column keeps it)
+			var state = thumb.Children.OfType<Sandbox.UI.Label>().FirstOrDefault( l => l.HasClass( "card-state" ) );
+			if ( state is null ) thumb.AddChild( new Sandbox.UI.Label( "On you now" ) ).AddClass( "card-state" );
+			else state.Text = "On you now";
 		}
-		if ( whyNot != "" && !_trying )
-		{
-			tryButton.SetEnabled( false, whyNot );
-			wearButton.SetEnabled( false, whyNot );
-		}
-		var copyButton = actions.AddChild( new PicassoButton( viewModel || pose ? "Keep" : "Copy", "secondary", copy ) );
-		copyButton.Tooltip = viewModel ? "Keep it in your view model skins without using it" : pose ? "Keep it in your poses without holding it" : "Keep a copy of your own to change";
-		// Its item can't be fetched now (offline, or the download gate's wait): nothing to try on, wear or copy yet
-		if ( item is null && _refusalShown != "" && !_trying )
-		{
-			tryButton.SetEnabled( false, _refusalShown );
-			wearButton.SetEnabled( false, _refusalShown );
-			copyButton.SetEnabled( false, _refusalShown );
-		}
-		if ( pose ) PicassoWorkshopCard.AddMountLogos( _left, share );
-		if ( whyNot != "" ) Note( _left, whyNot + "." );
+		if ( share.Kind == PicassoShareRules.PoseKind ) PicassoWorkshopCard.AddMountLogos( _left, share );
+
+		// What it is: description, tags, what's inside
+		_about.AddChild( new Sandbox.UI.Label( share.Description == "" ? "No description." : share.Description ) ).SetClass( "share-description", true );
+		Tags( share );
 		Inside( share, item );
 
-		// Right: who, state, what it is, votes
+		Side( share, item, mine );
+		Footer( share, item );
+	}
+
+	// The right column: who made it, how it's rated, and the file's details
+	void Side( PicassoShare share, string item, bool mine )
+	{
 		var author = _info.AddChild<Sandbox.UI.Panel>( "share-author" );
 		author.AddChild( new PicassoWorkshopAvatar( share.Author, share.AuthorName, "medium" ) );
-		PicassoWorkshopAvatar.AddName( author, share.Author, share.AuthorName, share.AuthorRole, "author" );
-		PicassoText.Separator( author );
-		author.AddChild( new Sandbox.UI.Label( PicassoWorkshopCard.Age( share.Created ) ) ).AddClass( "age" );
+		var who = author.AddChild<Sandbox.UI.Panel>( "author-text" );
+		PicassoWorkshopAvatar.AddName( who, share.Author, share.AuthorName, share.AuthorRole, "author" );
+		who.AddChild( new Sandbox.UI.Label( "Published " + PicassoWorkshopCard.Age( share.Created ) ) ).AddClass( "age" );
 		author.Tooltip = "Open their profile";
 		System.Action profile = () => _page.ShowAuthor( share.Author, share.AuthorName, share.AuthorRole );
 		author.AddEventListener( "onclick", profile );
@@ -205,13 +228,25 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		}
 		if ( share.Held && mine ) Note( _info, share.ReportsCleared ? "Held back after reports." : "Held back after reports: edit it to clear them (once), or delete it." );
 
-		if ( share.Description != "" ) _info.AddChild( new Sandbox.UI.Label( share.Description ) ).AddClass( "share-description" );
+		var rating = _info.AddChild<Sandbox.UI.Panel>( "share-rating" );
+		PicassoWorkshopCard.AddStars( rating, share );
+		if ( share.Ratings > 0 ) rating.AddChild( new Sandbox.UI.Label( share.Rating.ToString( "0.0" ) ) ).AddClass( "rating-average" );
+
 		var votes = _info.AddChild<Sandbox.UI.Panel>( "share-votes" );
 		var before = _scoreFor == share.Id ? _scoreShown : share.Score();
 		_scoreFor = share.Id;
 		_scoreShown = share.Score();
 		PicassoWorkshopCard.AddVotes( votes, _workshop, share, "large", before );
 		votes.AddChild( new Sandbox.UI.Label( share.Ups + " up, " + share.Downs + " down" ) ).AddClass( "share-counts" );
+
+		var details = _info.AddChild<Sandbox.UI.Panel>( "share-details" );
+		Detail( details, "Kind", _rules.KindName( share.Kind, false ) );
+		var tag = _page.TagOf( share );
+		if ( tag != "" ) Detail( details, "For", tag );
+		Detail( details, "Users", PicassoWorkshopCard.Count( share.Uses ) );
+		Detail( details, "Published", new System.DateTime( share.Created, System.DateTimeKind.Utc ).ToLocalTime().ToString( "d MMM yyyy" ) );
+		Detail( details, "Size", item is null ? "Not fetched yet" : Math.Max( 1, (item.Length + 1023) / 1024 ) + " KB" );
+		Detail( details, "Code", share.HasCode ? "Yes" : "No" );
 	}
 
 	// The same share keeps its preview, and a new model for it (yours changed, or a style switch) glitches in; another
@@ -254,20 +289,21 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		base.OnDeleted();
 	}
 
+	// The head's icon tools: View code, Take off, Report; for your own share Edit, Unpublish or Publish again, Delete
 	void Tools( PicassoShare share, bool mine )
 	{
-		System.Action remove = () => Do( PicassoWorkshopPage.RemoveAction );
 		System.Action code = () =>
 		{
 			_showCode = !_showCode;
 			Build();
 		};
-		var takeOff = _tools.AddChild( new PicassoIconButton( "take-off", "Take off what Wear put on", "", remove ) );
+		var codeButton = _tools.AddChild( new PicassoIconButton( "code", _showCode ? "Show what's inside" : "View code", "", code ) );
+		codeButton.Active = _showCode;
+		System.Action remove = () => Do( PicassoWorkshopPage.RemoveAction );
+		var takeOff = _tools.AddChild( new PicassoIconButton( "take-off", "Take off what " + PicassoWorkshopPage.WearWord( share.Kind ) + " put on", "", remove ) );
 		if ( _refusalShown != "" ) takeOff.SetEnabled( false, _refusalShown );
 		// Changing your share, and reporting, need the workshop server
 		var offline = _workshop.OfflineReason;
-		var codeButton = _tools.AddChild( new PicassoIconButton( "code", _showCode ? "Show what's inside" : "View code", "", code ) );
-		codeButton.Active = _showCode;
 		if ( mine )
 		{
 			System.Action edit = () => PicassoWorkshopPublish.Edit( _page, share );
@@ -295,18 +331,18 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 	{
 		if ( item is null )
 		{
-			Note( _left, _workshop.IsFetching( share.Id ) ? "Fetching what's inside…" : _refusalShown != "" ? _refusalShown + ": what's inside shows once it can be fetched." : "What's inside couldn't be fetched: it may have been taken down." );
+			Note( _about, _workshop.IsFetching( share.Id ) ? "Fetching what's inside…" : _refusalShown != "" ? _refusalShown + ": what's inside shows once it can be fetched." : "What's inside couldn't be fetched: it may have been taken down." );
 			return;
 		}
 		if ( _showCode )
 		{
 			var text = _contents.Code( share, item );
-			var view = _left.AddChild( new PicassoPropertySection( "Code", true ) );
+			var view = _about.AddChild( new PicassoPropertySection( "Code", true ) );
 			var box = view.Content.AddChild<Sandbox.UI.Panel>( "side-code" );
 			box.AddChild( new Sandbox.UI.Label( text == "" ? "No code in it." : text ) ).AddClass( "code-text" );
 			return;
 		}
-		var details = _left.AddChild( new PicassoPropertySection( "What's inside", false ) );
+		var details = _about.AddChild( new PicassoPropertySection( "What's inside", false ) );
 		foreach ( var line in _contents.Details( share, item, _workshop.Apply ) ) details.Content.AddChild( new Sandbox.UI.Label( line ) ).AddClass( "detail" );
 	}
 

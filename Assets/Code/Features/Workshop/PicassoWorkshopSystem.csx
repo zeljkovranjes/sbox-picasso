@@ -63,6 +63,90 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// <summary>The line to weapons and skins.</summary>
 	public PicassoWorkshopApply Apply { get; private set; } = new PicassoWorkshopApply();
 
+	/// <summary>The line to Animations (it sets the hooks when it starts).</summary>
+	public PicassoWorkshopAnimationHooks AnimationHooks { get; private set; } = new PicassoWorkshopAnimationHooks();
+
+	List<string> _noWords = new List<string>();
+
+	/// <summary>The words cloud workshop staff allowed (folded), from whoami; empty off the cloud and until it answers.</summary>
+	public List<string> CloudAllow => Cloud is not null ? Cloud.Allow : _noWords;
+
+	/// <summary>Goes up each time the cloud brings the allowed words (holders of a word check call <c>Allow</c> again).</summary>
+	public int CloudAllowVersion => Cloud is not null ? Cloud.AllowVersion : 0;
+
+	/// <summary>A courtesy word check that lets the words staff allowed through, as the server does.</summary>
+	public PicassoProfanity NewProfanity()
+	{
+		var profanity = new PicassoProfanity( new PicassoProfanityWords() );
+		profanity.Allow( CloudAllow );
+		return profanity;
+	}
+
+	const string ShelfPath = "picasso/workshop-mine.txt";
+	PicassoShareShelf _shelf;
+
+	/// <summary>Your favourites and what you used (<c>picasso/workshop-mine.txt</c>, read on first use).</summary>
+	public PicassoShareShelf Shelf
+	{
+		get
+		{
+			if ( _shelf is not null ) return _shelf;
+			_shelf = new PicassoShareShelf();
+			try
+			{
+				if ( FileSystem.Data.FileExists( ShelfPath ) ) _shelf.Read( FileSystem.Data.ReadAllText( ShelfPath ) );
+			}
+			catch ( System.Exception e )
+			{
+				Log.Warning( "Picasso workshop: couldn't read " + ShelfPath + ": " + e.Message );
+			}
+			return _shelf;
+		}
+	}
+
+	/// <summary>Marks or unmarks share <paramref name="id"/> as a favourite (kept at once); true when it is one now.</summary>
+	public bool ToggleFavourite( string id )
+	{
+		var on = Shelf.ToggleFavourite( id );
+		SaveShelf();
+		Version++;
+		return on;
+	}
+
+	/// <summary>
+	/// You used share <paramref name="id"/> (Wear, Use, Keep a copy): it goes first in your Used list, and the workshop
+	/// counts you once among its users (never on your own share).
+	/// </summary>
+	public void Used( string id )
+	{
+		Shelf.NoteUsed( id );
+		SaveShelf();
+		var share = Share( id );
+		if ( share is not null && share.Author != Me && share.IsListed() && Online ) _store?.Use( id );
+		Version++;
+	}
+
+	/// <summary>Takes share <paramref name="id"/> off your favourites and Used (it left the workshop).</summary>
+	public void ForgetShelved( string id )
+	{
+		Shelf.Forget( id );
+		SaveShelf();
+		Version++;
+	}
+
+	void SaveShelf()
+	{
+		try
+		{
+			FileSystem.Data.CreateDirectory( "picasso" );
+			FileSystem.Data.WriteAllText( ShelfPath, _shelf.Write() );
+		}
+		catch ( System.Exception e )
+		{
+			Log.Warning( "Picasso workshop: couldn't write " + ShelfPath + ": " + e.Message );
+		}
+	}
+
 	/// <summary>The server's rules as the workshop asks them (the server-rules feature sets its own).</summary>
 	public PicassoWorkshopPolicy Policy
 	{
@@ -1027,6 +1111,14 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 			share.Downs = downs;
 		}
 		if ( voter == Me ) KeepVote( id, vote );
+		Version++;
+	}
+
+	/// <summary>Heard how many players use share <paramref name="id"/> now.</summary>
+	public void HeardUses( string id, int uses )
+	{
+		if ( !_byId.ContainsKey( id ) ) return;
+		_byId[id].Uses = uses;
 		Version++;
 	}
 

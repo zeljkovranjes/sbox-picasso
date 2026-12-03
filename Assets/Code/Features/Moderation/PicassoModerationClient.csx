@@ -49,6 +49,44 @@ public sealed class PicassoModerationClient
 		_workshop.CloudRequest( op, query, heard );
 	}
 
+	/// <summary>Asks <c>mod do=queue</c> with <paramref name="query"/> and reads its page (<see cref="PicassoModerationQueueReply"/>).</summary>
+	public void AskQueue( string query, System.Action<PicassoModerationQueueReply> done )
+	{
+		if ( _workshop is null )
+		{
+			done.Invoke( ReadQueue( "" ) );
+			return;
+		}
+		System.Action<string> heard = text => done.Invoke( ReadQueue( text ) );
+		_workshop.CloudRequest( "mod", "do=queue" + (string.IsNullOrEmpty( query ) ? "" : "&" + query), heard );
+	}
+
+	/// <summary>A queue page's JSON read; a refusal, a rate limit or no answer leaves Ok false with the words in Error.</summary>
+	public static PicassoModerationQueueReply ReadQueue( string text )
+	{
+		PicassoModerationQueueReply reply = null;
+		if ( !string.IsNullOrEmpty( text ) )
+		{
+			try
+			{
+				reply = Json.Deserialize<PicassoModerationQueueReply>( text );
+			}
+			catch ( System.Exception e )
+			{
+				Log.Warning( "Picasso moderation: couldn't read the queue: " + e.Message );
+			}
+		}
+		if ( reply is null )
+		{
+			reply = new PicassoModerationQueueReply();
+			reply.Error = PicassoModerationWords.Refusal( false, "", 0 );
+			return reply;
+		}
+		if ( !reply.Ok ) reply.Error = PicassoModerationWords.Refusal( true, reply.Error, reply.Wait );
+		if ( reply.Items is null ) reply.Items = new List<PicassoModerationEntry>();
+		return reply;
+	}
+
 	/// <summary>An answer's JSON read; a refusal, a rate limit or no answer at all leaves Ok false with the words in Error.</summary>
 	public static PicassoModerationReply Read( string text )
 	{

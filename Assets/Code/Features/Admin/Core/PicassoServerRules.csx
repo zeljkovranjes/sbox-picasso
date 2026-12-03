@@ -23,6 +23,7 @@ public sealed class PicassoServerRules
 	public const int LeastWorkshopMost = 100;
 	public const int MostWorkshopMost = 10000;
 	public const int MostCloudUrl = 200;
+	public const int MostSceneOverrides = 200;
 
 	/// <summary>Capabilities turned off for everyone but the host.</summary>
 	public List<string> Off { get; set; } = new List<string>();
@@ -61,6 +62,53 @@ public sealed class PicassoServerRules
 
 	/// <summary>Which player models may be worn here (sources, animals and birds, what is turned off).</summary>
 	public PicassoAdminModelRules Models { get; set; } = new PicassoAdminModelRules();
+
+	/// <summary>How much each player but the host may put in a scene with the world editor.</summary>
+	public PicassoAdminSceneCaps SceneCaps { get; set; } = new PicassoAdminSceneCaps();
+
+	/// <summary>Players with their own world editor limits.</summary>
+	public List<PicassoAdminSceneOverride> SceneOverrides { get; set; } = new List<PicassoAdminSceneOverride>();
+
+	/// <summary>
+	/// <paramref name="player"/>'s limit of <paramref name="kind"/> (<see cref="PicassoAdminSceneCaps"/>) in one scene:
+	/// their own when the host set one, else the server's; <see cref="PicassoAdminSceneCaps.Unlimited"/> for the host.
+	/// </summary>
+	public int SceneCap( string kind, string player, bool isHost )
+	{
+		if ( isHost ) return PicassoAdminSceneCaps.Unlimited;
+		var own = SceneOverrideOf( player );
+		var value = own is null ? PicassoAdminSceneCaps.Unset : own.Caps.Get( kind );
+		return value != PicassoAdminSceneCaps.Unset ? value : SceneCaps.Get( kind );
+	}
+
+	/// <summary>The host's own limits for <paramref name="player"/>, or null.</summary>
+	public PicassoAdminSceneOverride SceneOverrideOf( string player )
+	{
+		foreach ( var own in SceneOverrides )
+			if ( own.Player == player ) return own;
+		return null;
+	}
+
+	/// <summary>
+	/// Sets <paramref name="player"/>'s own limit of <paramref name="kind"/> (<see cref="PicassoAdminSceneCaps.Unset"/>
+	/// gives them the server's again; an override with nothing left goes); false when nothing changed or the list is full.
+	/// </summary>
+	public bool SetSceneCapFor( string player, string name, string kind, int value )
+	{
+		if ( string.IsNullOrEmpty( player ) ) return false;
+		var own = SceneOverrideOf( player );
+		if ( own is null )
+		{
+			if ( value == PicassoAdminSceneCaps.Unset || SceneOverrides.Count >= MostSceneOverrides ) return false;
+			own = new PicassoAdminSceneOverride();
+			own.Player = player;
+			SceneOverrides.Add( own );
+		}
+		own.PlayerName = Cut( name );
+		var changed = own.Caps.Set( kind, value, true );
+		if ( own.Caps.IsBlank() ) SceneOverrides.Remove( own );
+		return changed;
+	}
 
 	// ---- Asking
 
@@ -386,6 +434,21 @@ public sealed class PicassoServerRules
 		if ( Blocks is null ) Blocks = new List<PicassoAdminBlock>();
 		if ( Authors is null ) Authors = new List<PicassoAdminAuthorFilter>();
 
+		if ( SceneCaps is null ) SceneCaps = new PicassoAdminSceneCaps();
+		SceneCaps.Tidy( false );
+		if ( SceneOverrides is null ) SceneOverrides = new List<PicassoAdminSceneOverride>();
+		for ( int i = SceneOverrides.Count - 1; i >= 0; i-- )
+		{
+			var own = SceneOverrides[i];
+			if ( own is null || string.IsNullOrEmpty( own.Player ) || own.Caps is null || i >= MostSceneOverrides )
+			{
+				SceneOverrides.RemoveAt( i );
+				continue;
+			}
+			own.PlayerName = Cut( own.PlayerName );
+			own.Caps.Tidy( true );
+			if ( own.Caps.IsBlank() ) SceneOverrides.RemoveAt( i );
+		}
 		for ( int i = Off.Count - 1; i >= 0; i-- )
 			if ( !PicassoAdminCapability.IsKnown( Off[i] ) || Off.IndexOf( Off[i] ) != i ) Off.RemoveAt( i );
 		for ( int i = Restrictions.Count - 1; i >= 0; i-- )

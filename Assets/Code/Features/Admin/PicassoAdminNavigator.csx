@@ -26,6 +26,9 @@ public sealed class PicassoAdminNavigator
 	/// <summary>The window's: a fresh right-click menu at the mouse.</summary>
 	public System.Func<PicassoContextMenu> MenuMaker { get; set; }
 
+	/// <summary>The window's footer: a screen puts its primary action here (bottom right, primary last); emptied when the tab changes.</summary>
+	public Sandbox.UI.Panel Footer { get; set; }
+
 	/// <summary>The player picked in Players (Steam id, "" for none) and their name.</summary>
 	public string Player { get; private set; } = "";
 	public string PlayerName { get; private set; } = "";

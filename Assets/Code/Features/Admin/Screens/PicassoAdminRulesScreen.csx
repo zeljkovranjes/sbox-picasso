@@ -1,16 +1,25 @@
 /// <summary>
-/// Rules: what every player but the host may do and show, in two columns of sections that open on demand: What players
-/// can do and Weapons and skins on the left, Effects (with the budget table) and Workshop on the right. Advanced
-/// settings wait behind "More settings". Every change applies at once to everyone here and is kept on this machine.
+/// Rules, the host's first tab, laid out like the Player Model Selector's server page: one column of short sections,
+/// each a few plain switches (their one line of help in the tooltip) and one quiet note saying what they share.
+/// - Players can: the seven things most hosts turn off.
+/// - Player models: where models may come from, animals, birds.
+/// - Effects: how much of everyone's effects each player shows (Custom shows its three numbers).
+/// - Advanced (folded): the switches that refine those, the longest script and the publishing rate.
+/// - Advanced: workshop (folded): reports, held shares, the cloud workshop's address and the shares kept.
+/// - On my screen (folded): your own effects quality.
+/// A switch that needs another one on hides while that one is off. Every change applies at once to everyone here and is
+/// kept on this machine; sections remember whether you left them open.
 /// </summary>
 public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 {
 	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
 	// Parallel lists: iterating a Dictionary whose values are script objects is unavailable to scripts
 	List<string> _switchKeys = new List<string>();
-	List<PicassoAdminSwitch> _switches = new List<PicassoAdminSwitch>();
-	PicassoAdminSegments _budget;
-	Sandbox.UI.Panel _table;
+	List<PicassoToggle> _switches = new List<PicassoToggle>();
+	PicassoDropdown _models;
+	PicassoToggle _animals;
+	PicassoToggle _birds;
+	PicassoSegmented _budget;
 	PicassoDropdown _layers;
 	PicassoDropdown _lights;
 	PicassoDropdown _sprites;
@@ -18,14 +27,15 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	PicassoDropdown _publishLimit;
 	PicassoDropdown _publishMinutes;
 	PicassoDropdown _reports;
+	List<string> _capKinds = new List<string>();
+	List<PicassoDropdown> _caps = new List<PicassoDropdown>();
 	PicassoDropdown _heldHours;
 	PicassoDropdown _workshopMost;
 	Sandbox.UI.TextEntry _cloudUrl;
 	Sandbox.UI.Label _cloudStatus;
 	string _cloudShown = "-";
+	PicassoAdminSeeing _seeing;
 	Sandbox.UI.Label _empty;
-	Sandbox.UI.Panel _left;
-	Sandbox.UI.Panel _right;
 	PicassoAdminRows Kit;
 
 	PicassoServerRulesSystem Server => Kit.Server;
@@ -34,18 +44,27 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 	{
 		Kit = new PicassoAdminRows( owner );
 		AddClass( "admin-rules" );
-		AddClass( "columns" );
+		AddClass( "column" );
 		AddClass( "picasso-scroll" );
-		_left = AddChild<Sandbox.UI.Panel>( "server-column" );
-		_right = AddChild<Sandbox.UI.Panel>( "server-column" );
-		BuildPlayers();
-		BuildWeapons();
+
+		var players = Section( "Players can", true );
+		foreach ( var what in PicassoAdminCapability.Main() ) Capability( players, what );
+		Kit.SectionNote( players, "Off applies at once to everyone but you. Nothing is deleted: it all comes back when you turn it on." );
+
+		BuildModels();
 		BuildEffects();
+		BuildScenes();
+		BuildAdvanced();
 		BuildWorkshop();
-		_empty = Kit.Note( _left, "" );
+
+		var mine = Section( "On my screen", false );
+		_seeing = new PicassoAdminSeeing( owner, mine, false );
+
+		_empty = Kit.Note( this, "" );
+		_empty.AddClass( "hidden" );
 	}
 
-	void BuildPlayers()
+	void BuildModels()
 	{
 		var section = Section( _left, "What players can do", true );
 		Capability( section, PicassoAdminCapability.Look );
@@ -58,125 +77,139 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 
 	void BuildEffects()
 	{
-		var section = Section( _right, "Effects", true );
-		Capability( section, PicassoAdminCapability.Effects );
-
-		var budgetRow = section.Add( new PicassoPropertyRow( "Effects each player shows", "budget" ) );
-		budgetRow.AddClass( "wide-row" );
-		_budget = budgetRow.AddChild( new PicassoAdminSegments() );
-		_budget.Add( PicassoAdminBudget.Low, "Low", "" );
-		_budget.Add( PicassoAdminBudget.Normal, "Normal", "" );
-		_budget.Add( PicassoAdminBudget.High, "High", "" );
-		_budget.Add( PicassoAdminBudget.Custom, "Custom", "" );
+		var section = Section( "Effects", true );
+		var row = section.Add( new PicassoPropertyRow( "Effects each player shows", "budget" ) );
+		row.AddClass( "wide-row" );
+		row.SetTip( "Past it, a player's last layers and lights wait and their sprites thin out. It also scales every other effect limit." );
+		_budget = row.AddChild( new PicassoSegmented() );
+		Level( PicassoAdminBudget.Low, "Low" );
+		Level( PicassoAdminBudget.Normal, "Normal" );
+		Level( PicassoAdminBudget.High, "High" );
+		_budget.Add( PicassoAdminBudget.Custom, "Custom", "", "Set the layers, lights and sprites yourself" );
 		System.Action<string> level = value => Server.Edits.SetBudget( value );
 		_budget.Changed = level;
-		_table = budgetRow.AddChild<Sandbox.UI.Panel>( "budget-table" );
-		PicassoAdminHelp.Add( budgetRow, "How much of everyone's effects each player shows.", "Effects: how much of everyone's effects players see. Past it, a player's last layers and lights wait and their sprites thin out. The level also scales every other effect limit (script time, sprites moved, traces, decals, models, lights): Low by half, High double, Custom by its sprites, never past double. Flashing and reach limits never change. Nothing is taken from their look; players can see less on their own screen, never more." );
 
 		System.Action<string> custom = value => SetCustom();
-		_layers = Kit.DropdownRow( section, "Custom layers", "Layers each player shows (up to 32).", Numbers( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 } ), Words( new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 }, "" ), PicassoAdminBudget.NormalLayers.ToString(), custom );
-		_lights = Kit.DropdownRow( section, "Custom lights", "Lights each player shows (up to 8).", Numbers( new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 } ), Words( new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }, "" ), PicassoAdminBudget.NormalLights.ToString(), custom );
-		_sprites = Kit.DropdownRow( section, "Custom sprites", "Sprites out at once per player (up to 2,000).", Numbers( new List<int> { 0, 50, 100, 150, 250, 400, 600, 800, 1000, 1500, 2000 } ), Words( new List<int> { 0, 50, 100, 150, 250, 400, 600, 800, 1000, 1500, 2000 }, "" ), PicassoAdminBudget.NormalSprites.ToString(), custom );
-
-		Kit.MoreRow( section );
-		Kit.Advanced( Capability( section, PicassoAdminCapability.Scripts ) );
-		System.Action<string> script = value => Server.Edits.SetScriptKb( int.Parse( value ) );
-		_scriptKb = Kit.DropdownRow( section, "Longest script that runs", "", Numbers( new List<int> { 2, 4, 8, 12, 16 } ), Words( new List<int> { 2, 4, 8, 12, 16 }, " KB" ), PicassoServerRules.MostScriptKb.ToString(), script );
-		PicassoAdminHelp.Add( _scriptKb.Parent, "A longer script shows what it built without running.", "A longer one shows what it built when saved, with nothing of it running. Scripts never run on the host for others." );
-		Kit.Advanced( _scriptKb );
-		Kit.Advanced( Capability( section, PicassoAdminCapability.WorkshopEffects ) );
+		var layers = new List<int> { 0, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32 };
+		_layers = Kit.DropdownRow( section, "Layers", "Effect layers each player shows at once.", Numbers( layers ), Words( layers, "" ), PicassoAdminBudget.NormalLayers.ToString(), custom );
+		var lights = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+		_lights = Kit.DropdownRow( section, "Lights", "Lights each player's effects may cast.", Numbers( lights ), Words( lights, "" ), PicassoAdminBudget.NormalLights.ToString(), custom );
+		var sprites = new List<int> { 0, 50, 100, 150, 250, 400, 600, 800, 1000, 1500, 2000 };
+		_sprites = Kit.DropdownRow( section, "Sprites", "Sprites each player's effects show at once.", Numbers( sprites ), Words( sprites, "" ), PicassoAdminBudget.NormalSprites.ToString(), custom );
+		Kit.SectionNote( section, "Your own effects always show in full. Players can see less on their own screen, never more." );
 	}
 
-	void BuildWeapons()
+	// The world editor's limits per player in one scene; one player's own on their page
+	void BuildScenes()
 	{
-		var section = Section( _left, "Weapons and skins", false );
-		Capability( section, PicassoAdminCapability.WeaponSkins );
-		Capability( section, PicassoAdminCapability.Finishes );
-		Capability( section, PicassoAdminCapability.WeaponEffects );
+		var section = Section( "World editor", true );
+		var values = new List<string>();
+		var labels = new List<string>();
+		foreach ( var value in PicassoAdminSceneCaps.Choices() )
+		{
+			values.Add( value.ToString() );
+			labels.Add( PicassoAdminSceneCaps.Words( value ) );
+		}
+		var defaults = new PicassoAdminSceneCaps();
+		foreach ( var kind in PicassoAdminSceneCaps.Kinds() )
+		{
+			System.Action<string> changed = value => Server.Edits.SetSceneCap( kind, int.Parse( value ) );
+			var dropdown = Kit.DropdownRow( section, PicassoAdminSceneCaps.Title( kind ), "The most " + PicassoAdminSceneCaps.Title( kind ).ToLowerInvariant() + " one player may have in a scene.", values, labels, defaults.Get( kind ).ToString(), changed );
+			_capKinds.Add( kind );
+			_caps.Add( dropdown );
+		}
+		Kit.SectionNote( section, "Limits per player in one scene. You have none. Give one player more from their page, or look at them in the world and use the Picasso prompt." );
+	}
+
+	void Level( string level, string title )
+	{
+		_budget.Add( level, title, "", PicassoAdminBudget.Of( level, 0, 0, 0 ).Words() );
+	}
+
+	void BuildAdvanced()
+	{
+		var section = Section( "Advanced", false );
+		foreach ( var what in PicassoAdminCapability.More() ) Capability( section, what );
+		System.Action<string> script = value => Server.Edits.SetScriptKb( int.Parse( value ) );
+		var kb = new List<int> { 2, 4, 8, 12, 16 };
+		_scriptKb = Kit.DropdownRow( section, "Longest effect script", "A longer script shows what it built when saved, with nothing of it running.", Numbers( kb ), Words( kb, " KB" ), PicassoServerRules.MostScriptKb.ToString(), script );
+		System.Action<string> rate = value => SetRate();
+		var limits = new List<int> { 1, 2, 3, 5, 10, 20, 50 };
+		_publishLimit = Kit.DropdownRow( section, "Publishes per player", "How many shares each player but you may publish in the time below.", Numbers( limits ), Words( limits, "" ), "3", rate );
+		var minutes = new List<int> { 1, 5, 10, 15, 30, 60 };
+		_publishMinutes = Kit.DropdownRow( section, "Counted over", "The minutes those publishes are counted over.", Numbers( minutes ), Words( minutes, " min" ), "10", rate );
+		Kit.SectionNote( section, "Each switch here refines one above and hides while that one is off." );
 	}
 
 	void BuildWorkshop()
 	{
-		var section = Section( _right, "Workshop", false );
-		Capability( section, PicassoAdminCapability.Publish );
-		Capability( section, PicassoAdminCapability.Vote );
-		Capability( section, PicassoAdminCapability.Report );
-		Capability( section, PicassoAdminCapability.WorkshopItems );
-
-		Kit.MoreRow( section );
-		System.Action<string> rate = value => SetRate();
-		_publishLimit = Kit.DropdownRow( section, "Publishes per player", "How many shares each player but you may publish in the time below.", Numbers( new List<int> { 1, 2, 3, 5, 10, 20, 50 } ), Words( new List<int> { 1, 2, 3, 5, 10, 20, 50 }, "" ), "3", rate );
-		Kit.Advanced( _publishLimit );
-		_publishMinutes = Kit.DropdownRow( section, "Counted over", "The minutes the publishes above are counted over.", Numbers( new List<int> { 1, 5, 10, 15, 30, 60 } ), Words( new List<int> { 1, 5, 10, 15, 30, 60 }, " min" ), "10", rate );
-		Kit.Advanced( _publishMinutes );
+		var section = Section( "Advanced: workshop", false );
 		System.Action<string> reports = value => Server.Edits.SetReportsToUnlist( int.Parse( value ) );
-		_reports = Kit.DropdownRow( section, "Reports to hold a share", "Players who must report a share before it leaves the workshop for you to look at.", Numbers( new List<int> { 1, 2, 3, 5, 10, 20, 50 } ), Words( new List<int> { 1, 2, 3, 5, 10, 20, 50 }, "" ), "5", reports );
-		Kit.Advanced( _reports );
+		var counts = new List<int> { 1, 2, 3, 5, 10, 20, 50 };
+		_reports = Kit.DropdownRow( section, "Reports that hide a share", "Players who must report a share before it leaves this server's workshop, for you to look at in Blocked, Reports.", Numbers( counts ), Words( counts, "" ), "5", reports );
 		System.Action<string> hours = value => Server.Edits.SetHeldHours( int.Parse( value ) );
 		var held = new List<int> { 0, 1, 6, 12, 24, 48, 72, 168, 720 };
 		var heldWords = Words( held, " h" );
 		heldWords[0] = "Never";
-		_heldHours = Kit.DropdownRow( section, "Delete held shares after", "A held share you don't restore is deleted after this long.", Numbers( held ), heldWords, "24", hours );
-		Kit.Advanced( _heldHours );
+		_heldHours = Kit.DropdownRow( section, "Delete hidden shares after", "A share hidden by reports that you don't restore is deleted after this long.", Numbers( held ), heldWords, "24", hours );
 		BuildCloud( section );
+		Kit.SectionNote( section, "Picasso's shared workshop works out of the box; its own staff look after it." );
 	}
 
 	// The cloud workshop every server shares (the URL synced to everyone), or none: the workshop this host keeps
 	void BuildCloud( PicassoPropertySection section )
 	{
-		var row = section.Add( new PicassoPropertyRow( "Cloud workshop", "cloud" ) );
+		var row = section.Add( new PicassoPropertyRow( "Workshop server address", "cloud" ) );
 		row.AddClass( "wide-row" );
-		// Rarely changed: waits behind the section's "More settings" like the other workshop numbers
-		row.AddClass( "advanced" );
+		row.SetTip( "Empty: this server keeps its own workshop. Another address: your own workshop server." );
 		_cloudUrl = row.AddChild( new Sandbox.UI.TextEntry() );
 		_cloudUrl.AddClass( "picasso-field" );
 		_cloudUrl.MaxLength = PicassoServerRules.MostCloudUrl;
 		_cloudUrl.Placeholder = "Empty: this server keeps its own workshop";
 		var buttons = row.AddChild<Sandbox.UI.Panel>( "cloud-buttons" );
-		System.Action test = () =>
-		{
-			var workshop = Kit.Owner.GameScene.GetSystem<PicassoWorkshopSystem>();
-			if ( workshop is null ) return;
-			_cloudStatus.Text = "Asking…";
-			System.Action<string> heard = words => _cloudStatus.Text = words;
-			workshop.TestCloud( _cloudUrl.Text ?? "", heard );
-		};
-		buttons.AddChild( new PicassoButton( "Test", "secondary", test ) );
-		System.Action use = () => Server.Edits.SetCloudUrl( _cloudUrl.Text ?? "" );
-		buttons.AddChild( new PicassoButton( "Use", "primary", use ) );
 		System.Action reset = () =>
 		{
 			_cloudUrl.Text = PicassoWorkshopSystem.DefaultCloudUrl;
 			Server.Edits.SetCloudUrl( PicassoWorkshopSystem.DefaultCloudUrl );
 		};
-		buttons.AddChild( new PicassoButton( "Picasso's workshop", "ghost", reset ) );
+		buttons.AddChild( new PicassoButton( "Use Picasso's workshop", "ghost", reset ) );
+		System.Action test = () =>
+		{
+			var workshop = Kit.Owner.GameScene.GetSystem<PicassoWorkshopSystem>();
+			if ( workshop is null ) return;
+			_cloudStatus.Text = "Asking the server";
+			System.Action<string> heard = words => _cloudStatus.Text = words;
+			workshop.TestCloud( _cloudUrl.Text ?? "", heard );
+		};
+		buttons.AddChild( new PicassoButton( "Test address", "secondary", test ) );
+		System.Action use = () => Server.Edits.SetCloudUrl( _cloudUrl.Text ?? "" );
+		buttons.AddChild( new PicassoButton( "Use address", "primary", use ) );
 		_cloudStatus = row.AddChild( new Sandbox.UI.Label( "" ) );
 		_cloudStatus.AddClass( "row-hint" );
-		PicassoAdminHelp.Add( row, "Picasso's shared workshop works out of the box.", "Picasso's shared workshop works out of the box. Set another address to use your own workshop server, or clear it so this server keeps its workshop itself." );
 
 		System.Action<string> most = value => Server.Edits.SetWorkshopMost( int.Parse( value ) );
 		var kept = new List<int> { 500, 1000, 2000, 5000, 10000 };
-		_workshopMost = Kit.DropdownRow( section, "Shares this server keeps", "When this server keeps its own workshop: past this many, the oldest shares go.", Numbers( kept ), Words( kept, "" ), "2000", most );
-		Kit.Advanced( _workshopMost );
+		_workshopMost = Kit.DropdownRow( section, "Shares this server keeps", "Only while this server keeps its own workshop: past this many, the oldest shares go.", Numbers( kept ), Words( kept, "" ), "2000", most );
 	}
 
-	PicassoPropertySection Section( Sandbox.UI.Panel parent, string title, bool open )
+	PicassoPropertySection Section( string title, bool open )
 	{
-		var section = parent.AddChild( new PicassoPropertySection( title, open ) );
+		var section = AddChild( new PicassoPropertySection( title, open ) );
 		_sections.Add( section );
 		return section;
 	}
 
-	PicassoAdminSwitch Capability( PicassoPropertySection section, string what )
+	void Capability( PicassoPropertySection section, string what )
 	{
 		System.Action<bool> changed = on => Server.Edits.SetOn( what, on );
 		var toggle = Kit.SwitchRow( section, PicassoAdminCapability.Title( what ), PicassoAdminCapability.Hint( what ), true, changed );
 		_switchKeys.Add( what );
 		_switches.Add( toggle );
-		return toggle;
 	}
 
 	public override bool Back() => Kit.CloseDropdowns();
+
+	public override bool Turn( int pages ) => false;
 
 	void SetCustom()
 	{
@@ -194,14 +227,20 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		for ( int i = 0; i < _switches.Count; i++ )
 		{
 			var what = _switchKeys[i];
-			_switches[i].Set( !rules.Off.Contains( what ) );
+			_switches[i].Set( !rules.Off.Contains( what ), false );
+			// A switch whose own needs are off hides: it would change nothing
 			var needs = PicassoAdminCapability.Needs( what );
 			var also = PicassoAdminCapability.AlsoNeeds( what );
-			var blocker = needs != "" && !rules.IsOn( needs ) ? needs : also != "" && !rules.IsOn( also ) ? also : "";
-			_switches[i].Disable( blocker == "" ? "" : "Turn on " + PicassoAdminCapability.Noun( blocker ) + " first." );
+			var waits = (needs != "" && !rules.IsOn( needs )) || (also != "" && !rules.IsOn( also ));
+			_switches[i].Parent.SetClass( "off", waits );
 		}
 
-		_budget.Set( rules.Budget );
+		var models = rules.Models;
+		_models.Set( models.Mode, false );
+		_animals.Set( models.Animals, false );
+		_birds.Set( models.Birds, false );
+
+		_budget.Set( rules.Budget, false );
 		var custom = rules.Budget == PicassoAdminBudget.Custom;
 		_layers.Parent.SetClass( "off", !custom );
 		_lights.Parent.SetClass( "off", !custom );
@@ -209,49 +248,30 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 		_layers.Set( rules.Layers.ToString(), false );
 		_lights.Set( rules.Lights.ToString(), false );
 		_sprites.Set( rules.Sprites.ToString(), false );
-		ShowTable( rules );
 
 		_scriptKb.Set( rules.ScriptKb.ToString(), false );
+		_scriptKb.Parent.SetClass( "off", !rules.IsOn( PicassoAdminCapability.Scripts ) || !rules.IsOn( PicassoAdminCapability.Effects ) );
 		_publishLimit.Set( rules.PublishLimit.ToString(), false );
 		_publishMinutes.Set( rules.PublishMinutes.ToString(), false );
 		_reports.Set( rules.ReportsToUnlist.ToString(), false );
 		_heldHours.Set( rules.HeldHours.ToString(), false );
 		_workshopMost.Set( rules.WorkshopMost.ToString(), false );
+		_workshopMost.Parent.SetClass( "off", rules.CloudUrl != "" );
 		// The address field follows the rules only when they change, so typing isn't overwritten
 		if ( rules.CloudUrl != _cloudShown )
 		{
 			_cloudShown = rules.CloudUrl;
 			_cloudUrl.Text = rules.CloudUrl;
-			_cloudStatus.Text = rules.CloudUrl == "" ? "This server keeps its own workshop." : "In use.";
+			_cloudStatus.Text = rules.CloudUrl == "" ? "This server keeps its own workshop." : rules.CloudUrl == PicassoWorkshopSystem.DefaultCloudUrl ? "Picasso's shared workshop, in use." : "In use.";
 		}
-	}
-
-	// Low / Normal / High / Custom with their layers, lights and sprites; the level in use is marked
-	void ShowTable( PicassoServerRules rules )
-	{
-		_table.DeleteChildren( true );
-		TableLine( "", "Layers", "Lights", "Sprites", false ).AddClass( "head" );
-		TableLevel( rules, PicassoAdminBudget.Low, "Low" );
-		TableLevel( rules, PicassoAdminBudget.Normal, "Normal" );
-		TableLevel( rules, PicassoAdminBudget.High, "High" );
-		TableLevel( rules, PicassoAdminBudget.Custom, "Custom" );
-	}
-
-	void TableLevel( PicassoServerRules rules, string level, string title )
-	{
-		var budget = PicassoAdminBudget.Of( level, rules.Layers, rules.Lights, rules.Sprites );
-		TableLine( title, budget.Layers.ToString(), budget.Lights.ToString(), budget.Sprites.ToString(), rules.Budget == level );
-	}
-
-	Sandbox.UI.Panel TableLine( string a, string b, string c, string d, bool picked )
-	{
-		var line = _table.AddChild<Sandbox.UI.Panel>( "table-line" );
-		line.SetClass( "picked", picked );
-		line.AddChild( new Sandbox.UI.Label( a ) ).AddClass( "cell-name" );
-		line.AddChild( new Sandbox.UI.Label( b ) ).AddClass( "cell" );
-		line.AddChild( new Sandbox.UI.Label( c ) ).AddClass( "cell" );
-		line.AddChild( new Sandbox.UI.Label( d ) ).AddClass( "cell" );
-		return line;
+		var sceneCaps = rules.SceneCaps;
+		var scenesOn = rules.IsOn( PicassoAdminCapability.Scenes );
+		for ( int i = 0; i < _caps.Count; i++ )
+		{
+			_caps[i].Set( sceneCaps.Get( _capKinds[i] ).ToString(), false );
+			_caps[i].Parent.SetClass( "off", !scenesOn );
+		}
+		_seeing.Refresh();
 	}
 
 	public override void Search( string query )

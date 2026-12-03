@@ -1,12 +1,10 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Server window: the body of a floating PicassoWindow, laid out like the Moderation window. Black glass,
-// hairlines, uppercase monospace labels; white for what you touch or have picked, the rest dimmer. Under the title
-// bar the tabs and the search; the tab under them, mostly a side column (360px) beside a main pane. Sizes in px at
-// 1080p on the 4/8 spacing scale. Colours are the theme's tokens: the rules sit in the `picasso-theme` mixin, included
-// once per theme (PicassoThemeApply.scss).
-
-$side-w: 360px;
+// The Server window: the body of a floating PicassoWindow. Black glass, hairlines, uppercase monospace labels; white
+// for what you touch or have picked, the rest dimmer. Under the title bar the tabs and the search; the open tab under
+// them, one column. Sizes in px at 1080p on the 4/8 spacing scale. Colours are the theme's tokens: the rules sit in the
+// `picasso-theme` mixin, included once per theme (PicassoThemeApply.scss). Switches, dropdowns, segments and sections
+// are the shared controls (PicassoControls.scss).
 
 .picasso-admin-host
 {
@@ -23,7 +21,36 @@ $side-w: 360px;
 .server-shell
 {
 	&.dragging .server-window { pointer-events: none; }
-	.server-close { flex-shrink: 0; }
+
+	// The window's strip: the tabs at the left, the search last (pushed right)
+	.server-bar
+	{
+		align-items: center;
+		gap: 16px;
+
+		// A player has no tabs: only the search
+		&.player { justify-content: flex-end; }
+	}
+
+	.server-tab-holder
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		flex-direction: row;
+	}
+
+	.server-tabs
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		width: auto;
+		min-width: 0;
+		border-bottom-width: 0;
+
+		.cell { min-width: 0; padding: 0 12px; }
+	}
+	.server-search { width: 200px; flex-shrink: 0; border-bottom-width: 0; }
 }
 
 .server-window
@@ -38,56 +65,7 @@ $side-w: 360px;
 
 	.hidden { display: none; }
 
-	// ---- Tabs and search
-
-	.server-bar
-	{
-		flex-shrink: 0;
-		flex-direction: row;
-		align-items: center;
-		gap: 16px;
-		padding: 0 16px 0 0;
-		border-bottom: 1px solid $line;
-	}
-
-	// The tabs (rebuilt for the role) share the row with the search
-	.server-tab-holder
-	{
-		flex-grow: 1;
-		flex-shrink: 1;
-		min-width: 0;
-		flex-direction: row;
-	}
-
-	// The segmented control is full width and won't shrink on its own: here it shares the row with the search
-	.server-tabs
-	{
-		flex-grow: 1;
-		flex-shrink: 1;
-		width: auto;
-		min-width: 0;
-		border-bottom-width: 0;
-
-		// Each tab as wide as its name (ON MY SCREEN is the longest), the slack shared out
-		.cell { min-width: 0; flex-basis: auto; padding: 0 10px; }
-	}
-	.server-search { width: 180px; flex-shrink: 0; border-bottom-width: 0; }
-
-	// One sentence under the tabs: what to do on the open tab
-	.server-help
-	{
-		flex-shrink: 0;
-		padding: 8px 16px 0 16px;
-		font-family: $font-body;
-		font-size: $fs-body;
-		line-height: 18px;
-		color: $text-2;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	// ---- The open tab
+	// ---- The open tab: one column, scrolling where it is long
 
 	.server-body
 	{
@@ -96,84 +74,40 @@ $side-w: 360px;
 		flex-direction: column;
 	}
 
-	.server-body > .admin-screen, .history-body > .admin-screen
+	.server-body > .admin-screen, .blocked-body > .admin-screen
 	{
 		flex-grow: 1;
 		min-height: 0;
 		flex-direction: column;
 	}
 
-	// One column (Log): scrolls, padded
-	.server-body > .admin-screen.column, .history-body > .admin-screen.column
-	{
-		overflow-y: scroll;
-		padding: 12px 24px 16px 24px;
-		gap: 12px;
-	}
+	.admin-screen.picasso-scroll { overflow-y: scroll; }
+	.admin-screen.column { padding: 8px 16px 16px 16px; gap: 8px; }
+	.admin-screen.column > * { flex-shrink: 0; }
 
-	// Two columns of sections (Rules): the whole tab scrolls
-	.server-body > .admin-screen.columns, .history-body > .admin-screen.columns
+	// Players: the list, or one player's page in its place
+	.players-list, .players-detail
 	{
-		flex-direction: row;
-		align-items: flex-start;
-		overflow-y: scroll;
-		padding: 8px 8px 16px 8px;
-	}
-
-	.server-column
-	{
-		width: 50%;
-		flex-shrink: 0;
+		flex-grow: 1;
+		min-height: 0;
 		flex-direction: column;
-		padding: 0 16px;
-		gap: 12px;
+		gap: 8px;
+		overflow-y: scroll;
 	}
+	.players-list > *, .players-detail > * { flex-shrink: 0; }
 
-	// A side column beside a main pane (Players, Models, Reports, Held back now)
-	.server-body > .admin-screen.split, .history-body > .admin-screen.split { flex-direction: row; }
-
-	// History: its filters (Held back now, Reports, Log) over the list they pick
-	.server-body > .admin-screen.admin-history { flex-direction: column; }
-	.admin-history > .history-filters
-	{
-		padding: 0 16px;
-
-		.segment { flex-grow: 0; padding: 0 16px; }
-	}
-	.history-body
+	// Blocked: its chips over the list they pick, the primary action bottom right
+	.admin-blocked { padding: 0; }
+	.blocked-chips { flex-shrink: 0; padding: 0 16px; }
+	.blocked-filters { .cell { min-width: 0; padding: 0 12px; } }
+	.blocked-body
 	{
 		flex-grow: 1;
 		min-height: 0;
 		flex-direction: column;
 	}
 
-	// Overview and On my screen: one column, kept readable on the wide window
-	.admin-home > *, .admin-mine > * { max-width: 640px; flex-shrink: 0; }
-
-	.server-side
-	{
-		width: $side-w;
-		flex-shrink: 0;
-		flex-direction: column;
-		gap: 12px;
-		min-height: 0;
-		padding: 12px 16px;
-		border-right: 1px solid $line;
-		overflow-y: scroll;
-	}
-
-	.server-main
-	{
-		flex-grow: 1;
-		min-width: 0;
-		min-height: 0;
-		flex-direction: column;
-		gap: 12px;
-		padding: 12px 24px 16px 24px;
-		overflow-y: scroll;
-	}
-
-	.server-side > *, .server-main > *, .server-column > * { flex-shrink: 0; }
+	.admin-spacer { flex-grow: 1; }
 
 	.side-title
 	{
@@ -187,44 +121,18 @@ $side-w: 360px;
 		text-overflow: ellipsis;
 	}
 
-	// The Players list fills the side column and scrolls on its own
-	.admin-players .server-side { overflow-y: hidden; }
-	.admin-players .side-list { flex-shrink: 1; flex-grow: 1; min-height: 0; overflow-y: scroll; }
-
 	.picasso-empty { padding: 48px 24px; align-items: center; }
 
 	.admin-note
 	{
-		font-size: 13px;
-		line-height: 20px;
+		font-size: $fs-body;
+		line-height: 18px;
 		color: $text-2;
-	}
-
-	// A one-sentence hint; the help icon after it holds the whole text in its tooltip
-	.admin-hint
-	{
-		width: 100%;
-		flex-direction: row;
-		align-items: center;
-		gap: 6px;
-		padding-bottom: 6px;
-
-		.hint-text { flex-shrink: 1; min-width: 0; font-size: $fs-body; line-height: 18px; color: $text-2; }
-
-		.help-icon
-		{
-			width: 16px;
-			height: 16px;
-			flex-shrink: 0;
-			background-tint: $text-2;
-
-			&:hover { background-tint: $text; }
-		}
 	}
 
 	.admin-error { font-size: $fs-body; color: $red-text; }
 
-	// ---- Editor controls, sized for this window
+	// ---- Sections and rows, sized for this window
 
 	.picasso-section
 	{
@@ -267,142 +175,81 @@ $side-w: 360px;
 	.wide-row
 	{
 		.row-label { width: 100%; }
-		.admin-segments, .admin-list, .budget-table, .admin-pager, .picasso-field { width: 100%; }
+		.picasso-segmented, .admin-list, .admin-pager, .picasso-field { width: 100%; }
 	}
 
-	.cloud-buttons { flex-direction: row; gap: 8px; padding: 8px 0; }
-
-	// "More settings": the rows after it wait until it is clicked, or a search finds them
-	.more-row
-	{
-		cursor: pointer;
-
-		.row-label { color: $text; text-decoration: underline; }
-	}
-
-	.advanced { display: none; }
-	.show-advanced .advanced, .searching .advanced { display: flex; }
-	.show-advanced .advanced.hidden, .searching .advanced.hidden, .advanced.off { display: none; }
-	.searching .more-row { display: none; }
-
-	// ---- Switch: a small circle at the row's end, hollow off, filled white on; a 32px hit area
-
-	.admin-switch
-	{
-		position: relative;
-		width: $hit;
-		height: $hit;
-		flex-shrink: 0;
-		justify-content: flex-end;
-		align-items: center;
-		cursor: pointer;
-
-		.knob
-		{
-			width: 9px;
-			height: 9px;
-			border-radius: 5px;
-			border: 1px solid $line-strong;
-			transition: background-color $t-base $ease-out, border-color $t-base $ease-out;
-		}
-
-		&:hover .knob { border-color: $text; }
-
-		&.on .knob { background-color: $accent; border-color: $accent; }
-
-		&.disabled { opacity: 0.35; cursor: default; }
-	}
-
-	// ---- Segmented control; "views" stand in a column at the side, the picked one with a line on its left
-
-	.admin-segments
-	{
-		flex-direction: row;
-		flex-shrink: 0;
-		border-bottom: 1px solid $line;
-
-		&.wrap { flex-wrap: wrap; }
-	}
-
-	.segment
-	{
-		flex-grow: 1;
-		height: $row;
-		padding: 0 8px;
-		justify-content: center;
-		align-items: center;
-		font-family: $font-ui;
-		font-weight: 500;
-		font-size: $fs-label;
-		letter-spacing: $track;
-		text-transform: uppercase;
-		white-space: nowrap;
-		color: $text;
-		opacity: 0.5;
-		border-bottom: 1px solid rgba( $accent, 0 );
-		margin-bottom: -1px;
-		cursor: pointer;
-		transition: opacity 300ms $ease-sine, border-color 500ms $ease-quint;
-
-		&:hover { opacity: 1; transition: opacity 175ms $ease-out; }
-		&.picked { opacity: 1; border-bottom-color: $accent; }
-	}
-
-	.admin-segments.views
-	{
-		flex-direction: column;
-		border-bottom-width: 0;
-
-		.segment
-		{
-			justify-content: flex-start;
-			padding: 0 12px;
-			margin-bottom: 0;
-			border-bottom-width: 0;
-			border-left: 1px solid rgba( $accent, 0 );
-
-			&:hover { background-color: $bg-raised; }
-			&.picked { border-left-color: $accent; background-color: $bg-raised; }
-		}
-	}
+	.cloud-buttons { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 
 	.admin-for
 	{
 		flex-direction: row;
 		align-items: center;
-		gap: 12px;
-		flex-shrink: 0;
-
-		.for-label
-		{
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.admin-segments { flex-grow: 1; }
-		// A row of buttons (Set everyone, Give all back) shares the width
-		> .picasso-button-text { flex-grow: 1; flex-basis: 0; }
+		gap: 8px;
 	}
 
-	.admin-add, .admin-models-allow, .admin-models-add { flex-direction: column; gap: 8px; flex-shrink: 0; }
-	.admin-add-buttons { flex-direction: row; gap: 8px; justify-content: flex-end; }
-	.admin-field { height: $row; flex-shrink: 0; border-bottom: 1px solid $line; }
+	// ---- One level deeper (a player's page, Block something): the back arrow 8px before the title
 
-	// "From" puts its four choices on their own line under the name
-	.admin-models .picasso-row.stacked
+	.detail-top
 	{
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		flex-shrink: 0;
+
+		.detail-back { flex-shrink: 0; }
+		.detail-head { flex-grow: 1; min-width: 0; }
+		.detail-title { font-size: $fs-name; }
+	}
+
+	.admin-detail { flex-direction: column; gap: 12px; flex-shrink: 0; }
+
+	.detail-head
+	{
+		border-left-width: 0;
+		border-bottom-width: 0;
+		padding-left: 0;
+		.avatar { width: 40px; height: 40px; border-radius: 20px; }
+		.row-title { font-size: $fs-name; }
+		&:hover { background-color: transparent; }
+	}
+
+	.detail-model
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 12px;
+
+		.detail-model-picture { width: 64px; height: 64px; flex-shrink: 0; background-size: cover; background-position: center; background-color: $bg-raised; border: 1px solid $line; }
+		.detail-model-side { flex-grow: 1; min-width: 0; flex-direction: column; gap: 8px; }
+		.detail-model-name { min-width: 0; font-size: $fs-body; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	}
+
+	.detail-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+
+	// ---- Block something / Allow a model
+
+	.admin-add { padding: 8px 0 0 0; }
+	.admin-add > .detail-top { padding: 0 16px; }
+	.add-form
+	{
+		flex-grow: 1;
+		min-height: 0;
 		flex-direction: column;
-		align-items: stretch;
-		height: auto;
 		gap: 8px;
 		padding: 8px 0;
 		.admin-segments { width: 100%; }
 	}
+	.add-find
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: 8px;
+		> .picasso-suggest { flex-grow: 1; min-width: 0; }
+	}
+	.add-reason, .add-duration { flex-direction: column; gap: 8px; }
+	.admin-field { height: $row; flex-shrink: 0; border-bottom: 1px solid $line; }
 
-	// What Add will turn off or list, with its picture
+	// What will be added, with its picture
 	.admin-chosen
 	{
 		flex-direction: row;
@@ -423,15 +270,13 @@ $side-w: 360px;
 		flex-direction: row;
 		align-items: center;
 		flex-shrink: 0;
-		min-height: 44px;
+		min-height: 40px;
 		padding: 4px 0 4px 8px;
 		gap: 8px;
 		border-bottom: 1px solid $line;
-		border-left: 1px solid rgba( $accent, 0 );
 		transition: background-color $t-fast $ease-out;
 
 		&:hover { background-color: $bg-raised; }
-		&.picked { background-color: $bg-raised; border-left-color: $accent; }
 		&.off .row-title { color: $text-2; }
 
 		.row-lead { flex-shrink: 0; justify-content: center; align-items: center; }
@@ -450,8 +295,8 @@ $side-w: 360px;
 		// A model's thumbnail, a cosmetic's icon, a game's logo
 		.row-picture
 		{
-			width: 36px;
-			height: 36px;
+			width: 32px;
+			height: 32px;
 			background-size: cover;
 			background-position: center;
 			background-color: $bg-raised;
@@ -491,7 +336,7 @@ $side-w: 360px;
 
 		.row-detail
 		{
-			font-size: 13px;
+			font-size: $fs-body;
 			color: $text-2;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -512,46 +357,7 @@ $side-w: 360px;
 			background-color: $bg-raised;
 			border: 1px solid $line;
 		}
-
-		.game-logo
-		{
-			width: 72px;
-			height: 32px;
-			flex-shrink: 0;
-			justify-content: center;
-			align-items: center;
-			background-size: contain;
-			background-position: center;
-			background-repeat: no-repeat;
-		}
-
-		.game-initials { font-family: $font-ui; font-size: $fs-label; color: $text-2; }
 	}
-
-	// ---- A player's controls
-
-	.admin-detail { flex-direction: column; gap: 12px; flex-shrink: 0; }
-
-	.detail-head
-	{
-		border-left-width: 0;
-		padding-left: 0;
-		.avatar { width: 48px; height: 48px; border-radius: 24px; }
-		.row-title { font-size: $fs-name; }
-		&:hover { background-color: transparent; }
-	}
-
-	.detail-model
-	{
-		flex-direction: row;
-		align-items: center;
-		gap: 12px;
-
-		.detail-model-picture { width: 64px; height: 64px; flex-shrink: 0; background-size: cover; background-position: center; background-color: $bg-raised; border: 1px solid $line; }
-		.detail-model-name { flex-grow: 1; min-width: 0; font-size: $fs-body; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	}
-
-	.detail-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 
 	// ---- Icon button: 32×32, a 16px glyph at 60%, full on hover
 
@@ -609,46 +415,8 @@ $side-w: 360px;
 		.arrow .picasso-icon { width: 16px; height: 16px; background-tint: $text-2; }
 		.arrow:hover .picasso-icon { background-tint: $text; }
 		.gap { gap: 3px; }
-		.gap .dot { width: 3px; height: 3px; border-radius: 50%; background-color: $text-2; }
-	}
-
-	// ---- Overview: two numbers that open their tabs
-
-	.admin-stats { flex-direction: row; gap: 12px; flex-shrink: 0; }
-
-	.admin-stat
-	{
-		flex-grow: 1;
-		flex-basis: 0;
-		flex-direction: column;
-		padding: 12px;
-		border: 1px solid $line;
-		cursor: pointer;
-		transition: background-color $t-fast $ease-out;
-
-		&:hover { background-color: $bg-raised; }
-
-		.stat-number { font-family: $font-ui; font-size: $fs-display; line-height: 24px; font-variant-numeric: tabular-nums; }
-		.stat-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	}
-
-	// ---- Budget table
-
-	.budget-table { flex-direction: column; padding: 8px 0; }
-
-	.table-line
-	{
-		flex-direction: row;
-		height: 32px;
-		align-items: center;
-		border-left: 1px solid rgba( $accent, 0 );
-		padding-left: 8px;
-
-		&.head .cell, &.head .cell-name { color: $text-2; }
-		&.picked { border-left-color: $accent; .cell-name { color: $text; } }
-
-		.cell-name { width: 112px; flex-shrink: 0; font-family: $font-ui; font-size: $fs-label; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-		.cell { flex-grow: 1; flex-basis: 0; min-width: 0; justify-content: flex-end; padding-right: 12px; font-family: $font-ui; font-size: $fs-label; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		// Skipped pages: three 2px squares (no dot characters or round dots as separators)
+		.gap .mark { width: 2px; height: 2px; flex-shrink: 0; background-color: $text-2; }
 	}
 }
 }

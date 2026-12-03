@@ -21,6 +21,9 @@ public static class PicassoWorkshopRulesTests
 		Inserts( failures, rules );
 		ViewModels( failures, rules );
 		Stickers( failures, rules );
+		Animations( failures, rules );
+		Uses( failures );
+		Shelf( failures );
 		return failures;
 	}
 
@@ -65,6 +68,60 @@ public static class PicassoWorkshopRulesTests
 		sticker.Item = "Sticker.Name( \"a://b\" );";
 		if ( rules.Refusal( sticker ) == "" ) failures.Add( "Sticker: :// allowed" );
 		if ( new PicassoShareSearch().KindOf( "stickers" ) != PicassoShareRules.StickerKind ) failures.Add( "Sticker: kind:stickers not read" );
+	}
+
+	// Animations: code starting with the word "Animation", 48 KB at most, 50 published per author (unpublished ones aside)
+	static void Animations( List<string> failures, PicassoShareRules rules )
+	{
+		var animation = Share( "a", PicassoShareRules.AnimationKind, "me", 1 );
+		animation.Item = "Animation \"Wave\"\nKey( 0 );";
+		if ( rules.Refusal( animation ) != "" ) failures.Add( "Animation: its code refused" );
+		animation.Item = "Animations are fun";
+		if ( rules.Refusal( animation ) == "" ) failures.Add( "Animation: a longer first word allowed" );
+		animation.Item = "Animation" + new string( ' ', 48 * 1024 - 9 );
+		if ( rules.Refusal( animation ) != "" ) failures.Add( "Animation: 48 KB refused" );
+		animation.Item += " ";
+		if ( rules.Refusal( animation ) == "" ) failures.Add( "Animation: over 48 KB allowed" );
+		var kept = new List<PicassoShare>();
+		for ( int i = 0; i < 50; i++ ) kept.Add( Share( "k" + i, PicassoShareRules.AnimationKind, "me", i ) );
+		kept.Add( Share( "other", PicassoShareRules.AnimationKind, "you", 1 ) );
+		if ( rules.AnimationCapRefusal( kept, "me" ) == "" ) failures.Add( "Animation: a 51st allowed" );
+		if ( rules.AnimationCapRefusal( kept, "you" ) != "" ) failures.Add( "Animation: another author's cap counted" );
+		kept[0].Hidden = true;
+		if ( rules.AnimationCapRefusal( kept, "me" ) != "" ) failures.Add( "Animation: an unpublished one counted against the cap" );
+	}
+
+	// Uses: one per player, never the author's, counted in the share and the trend; forgotten with the share
+	static void Uses( List<string> failures )
+	{
+		var tally = new PicassoShareTally();
+		var share = Share( "u", PicassoShareRules.EffectKind, "author", 1 );
+		var now = 100 * 10000000L;
+		if ( !tally.Use( share, "p1", now ) || tally.Use( share, "p1", now ) || tally.Use( share, "author", now ) ) failures.Add( "Uses: not once per player, or the author's counted" );
+		tally.Use( share, "p2", now );
+		if ( share.Uses != 2 || share.Trend < 1.9f ) failures.Add( "Uses: count " + share.Uses + ", trend " + share.Trend );
+		var reloaded = new PicassoShareTally();
+		var shares = new List<PicassoShare>();
+		shares.Add( share );
+		var saved = tally.AllUses();
+		saved.Add( saved[0] );
+		reloaded.Load( null, null, saved, shares );
+		reloaded.Count( share, now );
+		if ( share.Uses != 2 ) failures.Add( "Uses: a saved duplicate counted twice" );
+	}
+
+	// Favourites and used: newest first, toggled, capped, written and read back, unreadable lines skipped
+	static void Shelf( List<string> failures )
+	{
+		var shelf = new PicassoShareShelf();
+		if ( !shelf.ToggleFavourite( "a" ) || !shelf.ToggleFavourite( "b" ) || shelf.Favourites[0] != "b" ) failures.Add( "Shelf: favourites not newest first" );
+		if ( shelf.ToggleFavourite( "a" ) || shelf.IsFavourite( "a" ) ) failures.Add( "Shelf: a second toggle didn't take it off" );
+		for ( int i = 0; i < PicassoShareShelf.Most + 5; i++ ) shelf.NoteUsed( "u" + i );
+		shelf.NoteUsed( "u" + PicassoShareShelf.Most );
+		if ( shelf.Used.Count != PicassoShareShelf.Most || shelf.Used[0] != "u" + PicassoShareShelf.Most ) failures.Add( "Shelf: used not capped or not moved to the front" );
+		var read = new PicassoShareShelf();
+		read.Read( shelf.Write() + "X nope\nF bad id\nF \n" );
+		if ( read.Favourites.Count != 1 || read.Favourites[0] != "b" || read.Used.Count != PicassoShareShelf.Most || read.Used[0] != shelf.Used[0] ) failures.Add( "Shelf: didn't read back as written" );
 	}
 
 	static PicassoShare Share( string id, string kind, string author, long created )
@@ -296,6 +353,16 @@ public static class PicassoWorkshopRulesTests
 		if ( list[0].Id != "high" || list[1].Id != "mid" ) failures.Add( "Top didn't put the most votes first" );
 		rules.Sort( list, PicassoShareRules.Trending );
 		if ( list[0].Id != "mid" ) failures.Add( "Trending didn't put the trend first" );
+		low.Uses = 9;
+		rules.Sort( list, PicassoShareRules.Popular );
+		if ( list[0].Id != "low" || list[1].Id != "high" ) failures.Add( "Popular didn't put the most used first, then the most votes" );
+		// One 5-star review is below twenty at 4.5; no reviews is last
+		low.Rating = 5f;
+		low.Ratings = 1;
+		mid.Rating = 4.5f;
+		mid.Ratings = 20;
+		rules.Sort( list, PicassoShareRules.Rated );
+		if ( list[0].Id != "mid" || list[1].Id != "low" || list[2].Id != "high" ) failures.Add( "Top rated didn't weigh how many reviewed it" );
 	}
 
 	// Insert by halving puts every share where the old walk from the front did (ties: after those already in), in any

@@ -32,6 +32,9 @@ public class PicassoWorkshopStore
 	public virtual void Vote( string id, int vote ) { }
 	public virtual void Report( string id, string reason ) { }
 
+	/// <summary>Counts you once among share <paramref name="id"/>'s users (Wear, Use, Keep a copy).</summary>
+	public virtual void Use( string id ) { }
+
 	/// <summary>Stops: nothing more is asked or heard (another store takes over).</summary>
 	public virtual void Close() { }
 }

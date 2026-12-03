@@ -270,6 +270,35 @@ public sealed class PicassoServerRulesEdits
 
 	static string KeyRefusal( string kind ) => "That isn't valid here. " + PicassoAdminModelRule.KeyHint( kind ) + ".";
 
+	// ---- The world editor
+
+	/// <summary>Sets everyone's limit of <paramref name="kind"/> (<see cref="PicassoAdminSceneCaps"/>) in one scene; -1 lifts it.</summary>
+	public void SetSceneCap( string kind, int value )
+	{
+		if ( !_system.IsHost || !Rules.SceneCaps.Set( kind, value, false ) ) return;
+		_system.Commit( "Set the world editor limit", "everyone", PicassoAdminSceneCaps.Title( kind ) + ": " + PicassoAdminSceneCaps.Words( Rules.SceneCaps.Get( kind ) ) );
+	}
+
+	/// <summary>
+	/// Sets <paramref name="player"/>'s own limit of <paramref name="kind"/>: a number, -1 Unlimited, or -2 to give
+	/// them the server's again.
+	/// </summary>
+	public void SetSceneCapFor( string player, string name, string kind, int value )
+	{
+		if ( !_system.IsHost || !Rules.SetSceneCapFor( player, name, kind, value ) ) return;
+		_system.Commit( "Set their world editor limit", name, PicassoAdminSceneCaps.Title( kind ) + ": " + PicassoAdminSceneCaps.Words( value ) );
+	}
+
+	/// <summary>Gives <paramref name="player"/> no limits in the world editor (<paramref name="unlimited"/>) or the server's again.</summary>
+	public void SetSceneUnlimitedFor( string player, string name, bool unlimited )
+	{
+		if ( !_system.IsHost ) return;
+		var changed = false;
+		foreach ( var kind in PicassoAdminSceneCaps.Kinds() )
+			if ( Rules.SetSceneCapFor( player, name, kind, unlimited ? PicassoAdminSceneCaps.Unlimited : PicassoAdminSceneCaps.Unset ) ) changed = true;
+		if ( changed ) _system.Commit( unlimited ? "Gave unlimited world editor limits" : "Gave the server's world editor limits back", name, "" );
+	}
+
 	// ---- Set characters
 
 	/// <summary>

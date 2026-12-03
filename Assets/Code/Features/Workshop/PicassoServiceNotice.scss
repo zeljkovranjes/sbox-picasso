@@ -102,14 +102,14 @@ $notice-pad: 8px;
 	// The docks along the bottom move up while the notice shows
 	&.service-notice-1
 	{
-		.callout-host, .window-host, .code-host { bottom: 41px; }
-		.page-host, .toolbar, .picasso-toasts { bottom: 65px; }
+		.workspace-host, .window-host, .code-host { bottom: 41px; }
+		.toolbar, .picasso-toasts { bottom: 65px; }
 	}
 
 	&.service-notice-2
 	{
-		.callout-host, .window-host, .code-host { bottom: 69px; }
-		.page-host, .toolbar, .picasso-toasts { bottom: 93px; }
+		.workspace-host, .window-host, .code-host { bottom: 69px; }
+		.toolbar, .picasso-toasts { bottom: 93px; }
 	}
 }
 

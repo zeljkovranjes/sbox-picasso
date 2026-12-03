@@ -191,6 +191,12 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			// Stickers publish from the Stickers tool (PicassoWorkshopStickers.Publish): the design it offered
 			if ( PicassoWorkshopStickers.OfferedCode() != "" ) Choice( PicassoWorkshopStickers.OfferedChoice, PicassoWorkshopStickers.OfferedName() );
 		}
+		else if ( kind == PicassoShareRules.AnimationKind )
+		{
+			var hooks = _workshop.AnimationHooks;
+			var names = hooks.NameAt;
+			for ( int i = 0; names is not null && i < hooks.Saved(); i++ ) Choice( i.ToString(), names.Invoke( i ) );
+		}
 		else if ( _rules.IsSkin( kind ) )
 		{
 			var targets = kind == PicassoShareRules.SkinKind ? _apply.SkinnedWeapons() : _apply.SkinnedCosmetics();
@@ -225,6 +231,11 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		if ( kind == PicassoShareRules.ViewModelKind ) return _viewModels is null ? "" : _viewModels.SkinName( Index( choice ) );
 		if ( kind == PicassoShareRules.PoseKind ) return Game.ActiveScene.GetSystem<PicassoPoseSystem>().NameAt( Index( choice ) );
 		if ( kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.OfferedName();
+		if ( kind == PicassoShareRules.AnimationKind )
+		{
+			var names = _workshop.AnimationHooks.NameAt;
+			return names is null ? "" : names.Invoke( Index( choice ) );
+		}
 		if ( _rules.IsSkin( kind ) )
 		{
 			var bar = choice.LastIndexOf( '|' );
@@ -303,6 +314,17 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			share.Items = string.Join( "|", pose.Mounts );
 		}
 		else if ( kind == PicassoShareRules.StickerKind ) share.Item = PicassoWorkshopStickers.OfferedCode();
+		else if ( kind == PicassoShareRules.AnimationKind )
+		{
+			// Its code as kept, and the character it was made on ("" for any)
+			var hooks = _workshop.AnimationHooks;
+			var code = hooks.CodeAt;
+			var model = hooks.ModelAt;
+			if ( code is null ) return null;
+			share.Item = code.Invoke( Index( choice ) ) ?? "";
+			share.Model = model is null ? "" : model.Invoke( Index( choice ) ) ?? "";
+			if ( share.Item == "" ) return null;
+		}
 		else if ( _rules.IsSkin( kind ) )
 		{
 			var bar = choice.LastIndexOf( '|' );

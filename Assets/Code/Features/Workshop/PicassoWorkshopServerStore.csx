@@ -115,5 +115,10 @@ public sealed class PicassoWorkshopServerStore : PicassoWorkshopStore
 		if ( Reachable() ) Net.Report( id, reason );
 	}
 
+	public override void Use( string id )
+	{
+		if ( Reachable() ) Net.Use( id );
+	}
+
 	public override void Close() => _asked = true;
 }

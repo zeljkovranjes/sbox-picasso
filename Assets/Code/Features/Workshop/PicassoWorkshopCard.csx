@@ -1,33 +1,31 @@
 /// <summary>
-/// One share as a roomy card in the Workshop window's grid: a picture area (the item itself slowly turning in 3D when
-/// the share has a model this game knows, <see cref="PicassoTurntable"/>; else its kind's art, its kind and
-/// initials), its name, the author (admins red, moderators green), then its score between ▲ and ▼ (your vote lit;
-/// again takes it back, the other switches it; the score counts to its new value, <see cref="PicassoLiveNumber"/>).
-/// Your own shares say "In review" until the server approves them. Hover brightens the hairline; the keyboard's place
-/// and the open share keep the corners. A click opens its share page, a right-click its menu.
+/// One share as a Steam Workshop style tile in the Workshop window's grid: its picture (the item itself slowly turning
+/// in 3D when the share has a model this game knows, <see cref="PicassoTurntable"/>; a pose's own picture; else its
+/// kind's art and initials) with its kind and what it is for over it, then its title, the author with their avatar
+/// (admins red, moderators green), its review stars with how many reviewed it, and how many players use it. A
+/// featured tile (<c>featured</c>, the strip on top of Browse) is wider and adds the description. Your own shares say
+/// "In review" until the server approves them; your favourites show a heart. Hover brightens the hairline; the
+/// keyboard's place and the open share keep the corners. A click opens its page, a right-click its menu.
 /// </summary>
 public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 {
 	PicassoWorkshopPage _page;
 	PicassoShare _share;
-	Sandbox.UI.Panel _votes;
 
 	/// <summary>The share it shows.</summary>
 	public PicassoShare Share => _share;
 
 	/// <param name="tag">What it is for, in words; "" for nothing.</param>
 	/// <param name="picked">Whether its share page is open.</param>
-	public PicassoWorkshopCard( PicassoWorkshopPage page, PicassoShare share, string tag, bool picked )
+	/// <param name="featured">A wide tile for the featured strip.</param>
+	public PicassoWorkshopCard( PicassoWorkshopPage page, PicassoShare share, string tag, bool picked, bool featured )
 	{
 		_page = page;
 		_share = share;
 		AddClass( "ws-card" );
+		SetClass( "featured", featured );
 		SetClass( "picked", picked );
 		SetClass( "unlisted", !share.IsListed() );
-		// A faint edge glow for the best-liked (the menu's mood stylesheet): cyan from a score of 10, gold from 25
-		var score = share.Score();
-		SetClass( "rarity-gold", score >= 25 );
-		SetClass( "rarity-cyan", score >= 10 && score < 25 );
 		var workshop = page.Workshop;
 		var mine = share.Author == workshop.Me;
 
@@ -39,41 +37,35 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 			SetPosePicture( thumb, workshop.ItemOf( share.Id ), share.Id );
 			AddMountLogos( thumb, share );
 		}
-		if ( tag != "" ) thumb.AddChild( new Sandbox.UI.Label( tag ) ).AddClass( "card-tag" );
+		if ( tag != "" ) PicassoText.Clip( thumb.AddChild( new Sandbox.UI.Label( tag ) ) ).AddClass( "card-tag" );
 		// A skin's Script and Stickers chips, once its item is here (cards never fetch a skin's item themselves)
 		if ( share.Kind == PicassoShareRules.SkinKind || share.Kind == PicassoShareRules.CosmeticSkinKind )
 		{
 			var item = workshop.Fetched( share.Id );
 			if ( !string.IsNullOrEmpty( item ) ) AddSkinChips( thumb, workshop.Apply.SkinMarks( share.Id, item ) );
 		}
+		if ( workshop.Shelf.IsFavourite( share.Id ) )
+		{
+			var heart = PicassoIcons.Add( thumb, "workshop-heart-filled" );
+			heart.AddClass( "card-favourite" );
+			heart.Tooltip = "In your favourites";
+		}
 
 		var body = AddChild<Sandbox.UI.Panel>( "card-body" );
-		var name = body.AddChild( new Sandbox.UI.Label( share.Name ) );
-		name.AddClass( "card-name" );
-		name.Tooltip = share.Name;
+		PicassoText.Clip( body.AddChild( new Sandbox.UI.Label( share.Name ) ) ).AddClass( "card-name" );
 		var by = body.AddChild<Sandbox.UI.Panel>( "card-by" );
 		by.AddChild( new PicassoWorkshopAvatar( share.Author, share.AuthorName, "small" ) );
 		PicassoWorkshopAvatar.AddName( by, share.Author, share.AuthorName, share.AuthorRole, "card-author" );
-		by.AddChild( new Sandbox.UI.Label( Age( share.Created ) ) ).AddClass( "card-age" );
+		if ( featured && share.Description != "" ) PicassoText.Clamp( body.AddChild( new Sandbox.UI.Label( share.Description ) ), 2, 20f ).AddClass( "card-description" );
 
 		var meta = body.AddChild<Sandbox.UI.Panel>( "card-meta" );
-		_votes = AddVotes( meta, workshop, share, "small", page.ScoreShown( share.Id, share.Score() ) );
+		AddStars( meta, share );
 		meta.AddChild<Sandbox.UI.Panel>( "card-spacer" );
-		// The stars are hidden from the interface for now (owner, 2026-11-27); the rating data stays
-		var rating = meta.AddChild<Sandbox.UI.Panel>( "card-rating hidden" );
-		PicassoIcons.Add( rating, "star" ).SetClass( "on", share.Ratings > 0 );
-		rating.AddChild( new Sandbox.UI.Label( share.Ratings > 0 ? share.Rating.ToString( "0.0" ) : "-" ) ).AddClass( "rating-average" );
-		rating.AddChild( new Sandbox.UI.Label( "(" + share.Ratings + ")" ) ).AddClass( "rating-count" );
-		rating.Tooltip = share.Ratings == 0 ? "No reviews yet" : share.Rating.ToString( "0.0" ) + " stars from " + share.Ratings + (share.Ratings == 1 ? " review" : " reviews");
+		AddUses( meta, share );
 
 		foreach ( var corner in new string[] { "tl", "tr", "bl", "br" } ) AddChild<Sandbox.UI.Panel>( "corner " + corner );
 
-		System.Action open = () =>
-		{
-			// The vote buttons are the card's too: a vote doesn't open the share
-			if ( _votes.HasHovered ) return;
-			_page.Pick( _share );
-		};
+		System.Action open = () => _page.Pick( _share );
 		AddEventListener( "onclick", open );
 	}
 
@@ -81,6 +73,39 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 	{
 		base.OnRightClick( e );
 		_page.ShowMenu( _share );
+	}
+
+	/// <summary>
+	/// Five stars for <paramref name="share"/>'s review average (rounded to whole stars) and how many reviewed it, or a
+	/// faint row with "No reviews"; the tooltip has the exact average.
+	/// </summary>
+	public static Sandbox.UI.Panel AddStars( Sandbox.UI.Panel parent, PicassoShare share )
+	{
+		var stars = parent.AddChild<Sandbox.UI.Panel>( "ws-stars" );
+		var lit = share.Ratings > 0 ? (int)MathF.Round( share.Rating ) : 0;
+		for ( int i = 0; i < 5; i++ ) PicassoIcons.Add( stars, i < lit ? "star-filled" : "star-outline" ).SetClass( "on", i < lit );
+		stars.AddChild( new Sandbox.UI.Label( share.Ratings > 0 ? "(" + Count( share.Ratings ) + ")" : "No reviews" ) ).AddClass( "stars-count" );
+		stars.Tooltip = share.Ratings == 0 ? "No reviews yet" : share.Rating.ToString( "0.0" ) + " stars from " + share.Ratings + (share.Ratings == 1 ? " review" : " reviews");
+		return stars;
+	}
+
+	/// <summary>How many players use <paramref name="share"/> (Wear, Use, Keep a copy), with the users icon.</summary>
+	public static Sandbox.UI.Panel AddUses( Sandbox.UI.Panel parent, PicassoShare share )
+	{
+		var uses = parent.AddChild<Sandbox.UI.Panel>( "ws-uses" );
+		PicassoIcons.Add( uses, "workshop-users" );
+		uses.AddChild( new Sandbox.UI.Label( Count( share.Uses ) ) ).AddClass( "uses-count" );
+		uses.Tooltip = share.Uses == 1 ? "1 player uses it" : share.Uses + " players use it";
+		return uses;
+	}
+
+	/// <summary>A count in few characters: 999, 1.2k, 12k, 1.2M.</summary>
+	public static string Count( int count )
+	{
+		if ( count < 1000 ) return count.ToString();
+		if ( count < 10000 ) return (count / 1000f).ToString( "0.#" ) + "k";
+		if ( count < 1000000 ) return count / 1000 + "k";
+		return (count / 1000000f).ToString( "0.#" ) + "M";
 	}
 
 	/// <summary>
@@ -268,7 +293,7 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 
 	static string BadgeOf( string kind )
 	{
-		if ( kind == PicassoShareRules.PoseKind ) return "poses";
+		if ( kind == PicassoShareRules.PoseKind || kind == PicassoShareRules.AnimationKind ) return "poses";
 		if ( kind == PicassoShareRules.OutfitKind ) return "customize";
 		if ( kind == PicassoShareRules.EffectKind ) return "effects";
 		if ( kind == PicassoShareRules.WeaponEffectKind ) return "effects";

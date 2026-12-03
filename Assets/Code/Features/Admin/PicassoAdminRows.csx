@@ -1,12 +1,16 @@
 /// <summary>
 /// Builds the rows the admin screens share, from the editor controls (<see cref="PicassoPropertySection"/>,
-/// <see cref="PicassoPropertyRow"/>, <see cref="PicassoDropdown"/>): settings with a switch or a dropdown (right-click
-/// resets them), "More settings", quiet notes. Each screen keeps one, with the page's navigator and rules.
+/// <see cref="PicassoPropertyRow"/>, <see cref="PicassoToggle"/>, <see cref="PicassoDropdown"/>): settings with an
+/// on/off switch or a dropdown, their one line of help in the name's tooltip (double-click or right-click resets them),
+/// and quiet notes. Each screen keeps one, with the page's navigator and rules.
 /// </summary>
 public sealed class PicassoAdminRows
 {
 	// The screen's dropdowns, closed by Back and when another opens
 	List<PicassoDropdown> _dropdowns = new List<PicassoDropdown>();
+
+	// Every setting's dropdown, px at 1080p: wide enough for "Mounted games" and "Until lifted"
+	const float DropdownWidth = 192f;
 
 	public PicassoAdminRows( PicassoAdminNavigator owner )
 	{
@@ -33,25 +37,21 @@ public sealed class PicassoAdminRows
 	}
 
 	/// <summary>
-	/// A setting with a switch: its name, the switch on the right, a one-line hint below. Right-click resets it to
-	/// <paramref name="byDefault"/>.
+	/// A setting with an on/off switch at the row's end (a click anywhere on the row flips it); <paramref name="hint"/>
+	/// is its tooltip. Right-click or double-click resets it to <paramref name="byDefault"/>.
 	/// </summary>
-	public PicassoAdminSwitch SwitchRow( PicassoPropertySection section, string title, string hint, bool byDefault, System.Action<bool> changed )
+	public PicassoToggle SwitchRow( PicassoPropertySection section, string title, string hint, bool byDefault, System.Action<bool> changed )
 	{
 		var row = section.Add( new PicassoPropertyRow( title, "switch" ) );
-		var toggle = row.AddChild( new PicassoAdminSwitch() );
+		var toggle = row.AddToggle();
+		toggle.Default = byDefault;
 		toggle.Changed = changed;
-		Hint( row, hint );
+		Tip( row, hint );
 		System.Action<PicassoPropertyRow> menu = r =>
 		{
 			var context = Owner.NewMenu();
-			System.Action reset = () =>
-			{
-				toggle.Set( byDefault );
-				var told = toggle.Changed;
-				if ( told is not null ) told( byDefault );
-			};
-			context.Add( byDefault ? "Reset (on)" : "Reset (off)", toggle.Disabled == "" && toggle.On != byDefault, reset );
+			System.Action reset = () => toggle.Set( byDefault, true );
+			context.Add( byDefault ? "Reset (on)" : "Reset (off)", toggle.Value != byDefault, reset );
 		};
 		row.MenuRequested = menu;
 		return toggle;
@@ -62,18 +62,18 @@ public sealed class PicassoAdminRows
 	{
 		var row = section.Add( new PicassoPropertyRow( title, "choice" ) );
 		var dropdown = row.AddDropdown();
+		// One width for every setting's dropdown, set here: the core dropdown grows from a 0 basis, which a stylesheet
+		// width doesn't override
+		dropdown.Style.Width = Sandbox.UI.Length.Pixels( DropdownWidth );
+		dropdown.Style.MinWidth = Sandbox.UI.Length.Pixels( DropdownWidth );
+		dropdown.Style.MaxWidth = Sandbox.UI.Length.Pixels( DropdownWidth );
+		dropdown.Style.FlexGrow = 0;
+		dropdown.Style.FlexShrink = 0;
 		for ( int i = 0; i < values.Count; i++ ) dropdown.Add( values[i], labels[i] );
 		dropdown.Default = byDefault;
 		dropdown.Changed = changed;
-		Hint( row, hint );
-		var index = _dropdowns.Count;
-		System.Action<PicassoDropdown> opened = d =>
-		{
-			for ( int i = 0; i < _dropdowns.Count; i++ )
-				if ( i != index && _dropdowns[i].IsValid() && _dropdowns[i].IsOpen ) _dropdowns[i].Close();
-		};
-		dropdown.Opened = opened;
-		_dropdowns.Add( dropdown );
+		Tip( row, hint );
+		Keep( dropdown );
 		System.Action<PicassoPropertyRow> menu = r =>
 		{
 			var context = Owner.NewMenu();
@@ -84,24 +84,17 @@ public sealed class PicassoAdminRows
 		return dropdown;
 	}
 
-	/// <summary>
-	/// A "More settings" row: rows marked with <see cref="Advanced"/> show only once it is clicked (or while searching).
-	/// </summary>
-	public void MoreRow( PicassoPropertySection section )
+	/// <summary>A dropdown made elsewhere, closed with the others (Back, or when another opens).</summary>
+	public void Keep( PicassoDropdown dropdown )
 	{
-		var row = section.Add( new PicassoPropertyRow( "More settings", "more" ) );
-		row.AddClass( "more-row" );
-		System.Action toggle = () =>
+		var index = _dropdowns.Count;
+		System.Action<PicassoDropdown> opened = d =>
 		{
-			section.SetClass( "show-advanced", !section.HasClass( "show-advanced" ) );
+			for ( int i = 0; i < _dropdowns.Count; i++ )
+				if ( i != index && _dropdowns[i].IsValid() && _dropdowns[i].IsOpen ) _dropdowns[i].Close();
 		};
-		row.AddEventListener( "onclick", toggle );
-	}
-
-	/// <summary>Marks the row holding <paramref name="control"/> as advanced (behind "More settings").</summary>
-	public void Advanced( Sandbox.UI.Panel control )
-	{
-		if ( control is not null && control.Parent is not null ) control.Parent.AddClass( "advanced" );
+		dropdown.Opened = opened;
+		_dropdowns.Add( dropdown );
 	}
 
 	/// <summary>A quiet line of text at the end of <paramref name="parent"/>.</summary>
@@ -112,10 +105,17 @@ public sealed class PicassoAdminRows
 		return note;
 	}
 
-	static void Hint( PicassoPropertyRow row, string hint )
+	/// <summary>A quiet line closing <paramref name="section"/>: what its rows have in common, said once.</summary>
+	public Sandbox.UI.Label SectionNote( PicassoPropertySection section, string text )
 	{
-		if ( string.IsNullOrEmpty( hint ) ) return;
-		row.Tooltip = hint;
-		row.AddChild( new Sandbox.UI.Label( hint ) ).AddClass( "row-hint" );
+		var note = section.Content.AddChild( new Sandbox.UI.Label( text ) );
+		note.AddClass( "admin-note" );
+		note.AddClass( "section-note" );
+		return note;
+	}
+
+	static void Tip( PicassoPropertyRow row, string hint )
+	{
+		if ( !string.IsNullOrEmpty( hint ) ) row.SetTip( hint );
 	}
 }

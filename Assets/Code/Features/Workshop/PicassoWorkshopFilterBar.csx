@@ -1,11 +1,11 @@
 /// <summary>
-/// The workshop's search at the top of the page: one field where free words and filters (<c>author:… kind:…
+/// The workshop's search in the window's strip: one field where free words and filters (<c>author:… kind:…
 /// effect:halo</c>, see <see cref="PicassoShareSearch"/>) are typed, with suggestions as you type (↑ ↓ move, Enter or
-/// Tab takes one, the typed part underlined), the active filters as chips (each with a remove button, "Clear all"), and a
-/// filter button that opens the filter sheet: quick filters, then every key to start typing. "Fits my character" (on
-/// by default, kept in <c>workshop/formodel</c>) is a quick filter of its own: it hides outfits made on another
-/// character and view model skins for other arms, and shows as a chip while on. Filtering runs over the listing you
-/// hold: nothing is sent.
+/// Tab takes one, the typed part underlined), and a filter button that opens the filter sheet under it: quick filters,
+/// then every key to start typing. The active filters show as chips (<see cref="Chips"/>, which the page puts over the
+/// grid), each with a remove button, and "Clear all". "Fits my character" (on by default, kept in
+/// <c>workshop/formodel</c>) is the page's switch in the kind column: it hides outfits made on another character and
+/// view model skins for other arms. Filtering runs over the listing you hold: nothing is sent.
 /// </summary>
 public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 {
@@ -16,7 +16,7 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 	Sandbox.UI.Panel _chips;
 	Sandbox.UI.Panel _suggestions;
 	Sandbox.UI.Panel _sheet;
-	Sandbox.UI.Label _fitsQuick;
+	PicassoIconButton _clearButton;
 	List<PicassoShareSuggestion> _found = new List<PicassoShareSuggestion>();
 	List<PicassoShareToken> _tokens = new List<PicassoShareToken>();
 	string _shownText = "";
@@ -32,6 +32,9 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 	/// <summary>"Fits my character": only what fits the character and the arms you play now.</summary>
 	public bool FitsMine => _fits;
 
+	/// <summary>The active filters as chips (the page places them over the grid; hidden while there are none).</summary>
+	public Sandbox.UI.Panel Chips => _chips;
+
 	public PicassoWorkshopFilterBar( PicassoWorkshopSystem workshop )
 	{
 		_workshop = workshop;
@@ -42,10 +45,13 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		PicassoIcons.Add( field, "search" );
 		_box = field.AddChild( new PicassoWorkshopSearchBox() );
 		_box.AddClass( "picasso-search" );
-		_box.Placeholder = "Search names, authors, effects…";
+		_box.Placeholder = "Search the workshop";
 		System.Action<PicassoKey> key = OnKey;
 		_box.KeyTyped = key;
 		field.AddChild( new Sandbox.UI.Label( "Ctrl+F" ) ).AddClass( "picasso-kbd" );
+		System.Action clear = Clear;
+		_clearButton = field.AddChild( new PicassoIconButton( "clear", "Clear the search", "", clear ) );
+		_clearButton.AddClass( "search-clear" );
 		System.Action toggle = ToggleSheet;
 		_filterButton = row.AddChild( new PicassoIconButton( "filter", "Filters", "", toggle ) );
 
@@ -67,15 +73,6 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		_sheet.AddClass( "hidden" );
 		_sheet.AddChild( new Sandbox.UI.Label( "Quick filters" ) ).AddClass( "sheet-heading" );
 		var quick = _sheet.AddChild<Sandbox.UI.Panel>( "quick" );
-		_fitsQuick = quick.AddChild( new Sandbox.UI.Label( "Fits my character" ) );
-		_fitsQuick.AddClass( "chip" );
-		_fitsQuick.AddClass( "plain" );
-		_fitsQuick.SetClass( "on", _fits );
-		_fitsQuick.Tooltip = "Only what fits the character and the arms you play now";
-		_fitsQuick.TooltipClass = "picasso-tooltip";
-		System.Action fits = () => SetFits( !_fits );
-		_fitsQuick.AddEventListener( "onclick", fits );
-		Quick( quick, "This character", "character:this" );
 		Quick( quick, "Weapon I hold", "weapon:held" );
 		Quick( quick, "What I wear", "cosmetic:worn" );
 		Quick( quick, "Has code", "code:yes" );
@@ -130,8 +127,6 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		if ( on == _fits ) return;
 		_fits = on;
 		PicassoUiMemory.Set( "workshop/formodel", on ? "on" : "off" );
-		_fitsQuick.SetClass( "on", on );
-		ShowTokens();
 		Changes++;
 	}
 
@@ -162,15 +157,8 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 	{
 		_tokens = _search.Tokens( Text );
 		_chips.DeleteChildren( true );
+		_clearButton.SetClass( "hidden", Text == "" );
 		var any = false;
-		if ( _fits )
-		{
-			any = true;
-			var fits = _chips.AddChild<Sandbox.UI.Panel>( "chip" );
-			fits.AddChild( new Sandbox.UI.Label( "Fits my character" ) );
-			System.Action off = () => SetFits( false );
-			fits.AddChild( new PicassoIconButton( "remove", "Show what fits other characters too", "", off ) );
-		}
 		foreach ( var token in _tokens )
 		{
 			if ( token.Key == "" || token.Value == "" ) continue;
@@ -185,11 +173,7 @@ public sealed class PicassoWorkshopFilterBar : Sandbox.UI.Panel
 		if ( !any ) return;
 		var clear = _chips.AddChild( new Sandbox.UI.Label( "Clear all" ) );
 		clear.AddClass( "chip-clear" );
-		System.Action clearAll = () =>
-		{
-			_box.Text = "";
-			SetFits( false );
-		};
+		System.Action clearAll = () => _box.Text = "";
 		clear.AddEventListener( "onclick", clearAll );
 	}
 

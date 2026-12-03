@@ -95,6 +95,21 @@ public static class PicassoModerationUi
 		return row;
 	}
 
+	/// <summary>The automated review's block: risk, confidence, each noul, the model and its verdict.</summary>
+	public static void Jev( Sandbox.UI.Panel parent, PicassoModerationJev jev )
+	{
+		var section = Box( parent, "detail-section" );
+		Text( section, "Automated review", "section-title" );
+		// Scores only when the model gave some (a staff or word-list decision has none)
+		if ( !string.IsNullOrEmpty( jev.Model ) )
+		{
+			Meter( section, "RISK", jev.Risk );
+			Meter( section, "CONFIDENCE", jev.Confidence );
+		}
+		foreach ( var noul in jev.Nouls ) Meter( section, (noul.Name ?? "").ToUpperInvariant(), noul.Percent );
+		Text( section, PicassoModerationWords.JevLine( jev ), "row-meta" );
+	}
+
 	/// <summary>A toast over the menu; <paramref name="undo"/> null for none.</summary>
 	public static void Toast( Sandbox.UI.Panel anyPanel, string text, string kind, System.Action undo )
 	{

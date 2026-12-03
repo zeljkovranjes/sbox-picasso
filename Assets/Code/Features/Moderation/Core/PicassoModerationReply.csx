@@ -15,10 +15,13 @@ public sealed class PicassoModerationReply
 
 	// whoami
 	public string Role { get; set; } = "";
-	/// <summary>Device links waiting for this staff member's approval.</summary>
+	/// <summary>whoami: device links waiting for this staff member's approval; count: things waiting for staff.</summary>
 	public int Waiting { get; set; }
+	/// <summary>count: things denied lately.</summary>
+	public int Denied { get; set; }
 
-	public List<PicassoModerationEntry> Entries { get; set; } = new List<PicassoModerationEntry>();
+	/// <summary>The workshop's automatic rules (<c>auto</c>).</summary>
+	public PicassoModerationAuto Auto { get; set; }
 	public List<PicassoModerationReporter> Reporters { get; set; } = new List<PicassoModerationReporter>();
 	public List<PicassoModerationShare> Shares { get; set; } = new List<PicassoModerationShare>();
 	public string Item { get; set; } = "";

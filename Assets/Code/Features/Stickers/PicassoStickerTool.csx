@@ -442,7 +442,8 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		menu.Add( "edit", "Edit design", "", true, "", () => OpenEditor( design is null ? "" : design.Name ) );
 		// Shared through the workshop (greyed while the Picasso workshop is offline)
 		var offline = PicassoWorkshopSystem.OfflineWhy();
-		menu.Add( "upload", "Publish to the workshop", "", design is not null && offline == "", design is null ? "This sticker's design can't be read" : offline, () => PicassoWorkshopStickers.Publish( design.Name, new PicassoStickerCode().Write( design, "Sticker" ) ) );
+		System.Action publish = () => { PicassoWorkshopStickers.Publish( design.Name, new PicassoStickerCode().Write( design, "Sticker" ) ); };
+		menu.Add( "upload", "Publish to the workshop", "", design is not null && offline == "", design is null ? "This sticker's design can't be read" : offline, publish );
 		menu.AddSeparator();
 		menu.Add( "delete", "Remove", "Delete", true, "", Remove );
 	}

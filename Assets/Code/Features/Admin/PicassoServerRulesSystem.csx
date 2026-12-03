@@ -105,7 +105,15 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 			_hosting = true;
 			var inherited = _net is not null && _net.IsValid() ? _net.Rules : "";
 			if ( inherited != "" && Networking.IsActive ) Read( inherited );
-			else Apply( _store.LoadRules(), false );
+			else
+			{
+				// Model paths saved by an earlier version, as the games name them today (saved again when any moved)
+				var saved = _store.LoadRules();
+				var models = Scene.GetSystem<PicassoModelsSystem>();
+				System.Func<string, string> current = null;
+				if ( models is not null ) current = models.CurrentPath;
+				Apply( saved, current is not null && saved.Models.Migrate( current ) );
+			}
 			_unsent = true;
 			// Characters set by a previous host stay (their parts' texts are already on the players' objects)
 			var forces = _net is not null && _net.IsValid() ? _net.Forces ?? "" : "";
@@ -439,6 +447,66 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 
 	/// <summary>The model a player's body shows, as the model selector describes it (null while it isn't here, or unknown).</summary>
 	public System.Func<Connection, PicassoAdminModelPick> ModelOf { get; set; }
+
+	// ---- The world editor (Scenes)
+
+	/// <summary>
+	/// <paramref name="who"/>'s limit of <paramref name="kind"/> (<see cref="PicassoAdminSceneCaps"/> kinds) in one scene:
+	/// <see cref="PicassoAdminSceneCaps.Unlimited"/> (-1) for the host, else their own limit when the host set one, else
+	/// the server's. Sandbox admins are the Scenes feature's to exempt.
+	/// </summary>
+	public int SceneCap( string kind, Connection who ) => _rules.SceneCap( kind, SteamOf( who ), IsHostOf( who ) );
+
+	/// <summary>The limit of <paramref name="kind"/> for the player with Steam id <paramref name="steamId"/> (the host's: Unlimited).</summary>
+	public int SceneCapOf( string kind, string steamId )
+	{
+		var connection = Find( steamId );
+		return _rules.SceneCap( kind, steamId ?? "", connection is not null && IsHostOf( connection ) );
+	}
+
+	/// <summary>
+	/// A player's scenes for their page in the Server window (Steam id in, the list out): installed by the Scenes
+	/// feature, so this system never names its types; null while it isn't here.
+	/// </summary>
+	public System.Func<string, List<PicassoAdminSceneInfo>> ScenesOf { get; set; }
+
+	/// <summary>Opens the world editor on a scene by its id: installed by the Scenes feature; null while it isn't here.</summary>
+	public System.Action<string> SceneOpener { get; set; }
+
+	/// <summary>Opens the menu's Server window (installed by <c>PicassoAdminMenuLink</c>); null while the menu isn't here.</summary>
+	public System.Action ServerOpener { get; set; }
+
+	/// <summary>
+	/// The player the world prompt asked for, held until a Server window on screen takes it (<see cref="TakePlayerAsked"/>);
+	/// "" for none. See <see cref="OpenPlayerControls"/>.
+	/// </summary>
+	public string PlayerAsked { get; private set; } = "";
+
+	/// <summary>
+	/// The host: opens the Server window on <paramref name="steamId"/>'s page (their limits, scenes and switches), as the
+	/// world prompt over a player asks. Nothing on other machines; dropped at once when nothing can open the window, so
+	/// it can never reopen a page later.
+	/// </summary>
+	public void OpenPlayerControls( string steamId )
+	{
+		if ( !IsHost || string.IsNullOrEmpty( steamId ) ) return;
+		var open = ServerOpener;
+		if ( open is null )
+		{
+			PlayerAsked = "";
+			return;
+		}
+		PlayerAsked = steamId;
+		open();
+	}
+
+	/// <summary>A Server window on screen shows <see cref="PlayerAsked"/>: returns it and forgets it.</summary>
+	public string TakePlayerAsked()
+	{
+		var asked = PlayerAsked;
+		PlayerAsked = "";
+		return asked;
+	}
 
 	// ---- Players
 

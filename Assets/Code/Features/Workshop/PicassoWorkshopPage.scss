@@ -1,15 +1,17 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Workshop: a floating window (PicassoWindow, its frame in PicassoWindow.scss) holding the browse view (one bar:
-// search, sort, Your shares; the kinds, with Skins' chips; a grid of roomy cards, a footer with Publish) or a share's page (picture and actions beside the
-// details, votes, ratings and reviews). Black glass, hairlines, monospace capitals for labels; white for what you touch
-// or have picked; admins in red, moderators in green (name and a plain mono label). Sizes in px at 1080p, 4/8 scale.
+// The Workshop, laid out like the Steam Workshop in a PicassoWindow (its frame, strip and footer in PicassoWindow.scss):
+// the strip holds Browse / Your items and the search; the body (flush) is the kind column at the left and the content
+// (sort tabs, filters, Featured, the grid of tiles) or the item page; the footer counts, pages and publishes, or holds
+// the item page's Show on me, Favourite, Copy and Wear. Black glass, hairlines, mono capitals for labels; white for
+// what you touch or have picked; admins red, moderators green. Spacing 4/8/12/16/24/32 at 1080p.
 
-$card-w: 248px;
-$card-h: 292px;
-$thumb-h: 148px;
-$pad: 24px;
-$share-left: 360px;
+$side-w: 192px;
+$card-w: 200px;
+$card-h: 268px;
+$thumb-h: 150px;
+$featured-h: 300px;
+$share-side: 288px;
 
 // The page covers the screen without taking the mouse; only its window does
 .picasso-workshop-host
@@ -24,102 +26,58 @@ $share-left: 360px;
 
 @mixin picasso-theme
 {
-	.picasso-workshop
+	// ---- The strip: tabs at the left, the search pushed right; hidden on an item page
+	.picasso-workshop-window
 	{
-		flex-direction: column;
-		color: $text;
-		font-family: $font-body;
-		font-weight: 500;
-		font-size: $fs-body;
+		.window-strip.ws-hide { display: none; }
+		.window-footer .hidden { display: none; }
 
-		.hidden { display: none; }
-
-		.ws-browse { flex-grow: 1; flex-direction: column; min-height: 0; }
-
-		.ws-bar
+		.ws-tabs
 		{
-			flex-shrink: 0;
-			flex-direction: row;
-			align-items: flex-start;
-			gap: 16px;
-			padding: 16px $pad 0 $pad;
-		}
-
-		.ws-bar .filter-bar { flex-grow: 1; flex-shrink: 1; min-width: 200px; margin-bottom: 0; }
-		.ws-sort, .ws-mine { flex-shrink: 0; }
-
-		.ws-controls
-		{
-			flex-shrink: 0;
-			flex-direction: column;
-			gap: 12px;
-			padding: 12px $pad 16px $pad;
-			border-bottom: 1px solid $line;
-		}
-
-		// Every kind reads whole
-		.ws-kinds
-		{
-			align-self: flex-start;
 			flex-shrink: 0;
 			width: auto;
 			.cells { width: auto; }
-			.cell { flex-grow: 0; flex-basis: auto; padding: 0 12px; }
+			.cell { flex-grow: 0; flex-basis: auto; padding: 0 $s-3; }
 		}
-		// Under Skins: Skins, Finishes, View models; the rest at half strength, the picked one white over a strong line
-		.ws-skin-kinds
+
+		.ws-search
 		{
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: 8px;
-			.chip { color: $text-2; }
-			.chip:hover { color: $text; }
-			.chip.on { color: $text; border-color: $line-strong; }
-		}
-		.ws-spacer { flex-grow: 1; }
-
-		.ws-badge
-		{
-			width: 48px;
-			height: 48px;
-			flex-shrink: 0;
-			background-image: url( "/ui/badges/workshop.svg" );
-			background-size: contain;
-			background-repeat: no-repeat;
-			background-tint: $icon-tint-2;
+			position: relative;
+			margin-left: auto;
+			width: 360px;
+			flex-shrink: 1;
+			min-width: 200px;
+			flex-direction: column;
 		}
 
-		// ---- Search: the field, the filter button, chips, suggestions, the filter sheet
-
-		.filter-bar { position: relative; flex-shrink: 0; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-		.search-row { flex-direction: row; align-items: center; gap: 8px; }
+		.search-row { flex-direction: row; align-items: center; gap: $s-2; }
 		.search-row .picasso-search-field { flex-grow: 1; }
-		// The filter button's icon lines up with the column's right edge (its hit area reaches into the gap beyond)
-		.search-row > .picasso-icon-button:last-child { margin-right: -8px; }
+		.search-clear { width: 28px; height: 28px; flex-shrink: 0; &.hidden { display: none; } }
 
-		.suggestions
+		// Suggestions and the filter sheet drop down under the field, over the grid
+		.suggestions, .filter-sheet
 		{
 			position: absolute;
 			top: 36px;
-			left: 0;
-			right: 36px;
+			right: 0;
 			flex-direction: column;
-			padding: 4px 0;
 			background-color: $bg-solid;
-			border: 1px solid $line;
+			border: 1px solid $frame;
 			z-index: 50;
 		}
+		.suggestions { left: 0; padding: $s-1 0; }
+		.filter-sheet { width: 360px; gap: $s-2; padding: $s-3 $s-4 $s-4 $s-4; &.hidden { display: none; } }
+		.suggestions.hidden { display: none; }
 
 		.suggestion
 		{
 			flex-direction: row;
 			flex-shrink: 0;
 			height: $hit;
-			padding: 0 12px;
+			padding: 0 $s-3;
 			align-items: center;
 			font-family: $font-ui;
-			font-size: 13px;
+			font-size: $fs-label;
 			color: $text-2;
 			cursor: pointer;
 			border-left: 1px solid rgba( $accent, 0 );
@@ -127,58 +85,6 @@ $share-left: 360px;
 			&:hover { background-color: $bg-raised; color: $text; }
 			&.on { background-color: $bg-raised; color: $text; border-left-color: $accent; }
 			.match { color: $text; font-weight: 700; text-decoration: underline; }
-		}
-
-		.chips, .quick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
-
-		.chip
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 4px;
-			height: 28px;
-			padding: 0 0 0 8px;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: 0.04em;
-			color: $text;
-			border: 1px solid $line;
-			cursor: pointer;
-			transition: border-color $t-fast $ease-out;
-
-			max-width: 240px;
-			&:hover { border-color: $line; }
-			&.plain { padding: 0 8px; }
-			// A quick filter that is on ("Fits my character")
-			&.plain.on { border-color: $line-strong; }
-			.picasso-icon-button { width: 28px; height: 28px; flex-shrink: 0; }
-			// A long name or tag: cut with an ellipsis, the whole on hover
-			.label { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-		}
-
-		.chip-clear
-		{
-			height: 28px;
-			padding: 0 8px;
-			align-items: center;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 500;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-			cursor: pointer;
-
-			&:hover { color: $text; }
-		}
-
-		.filter-sheet
-		{
-			flex-direction: column;
-			gap: 8px;
-			padding: 12px 0 16px 0;
-			border-top: 1px solid $line;
-			border-bottom: 1px solid $line;
 		}
 
 		.sheet-heading
@@ -191,14 +97,150 @@ $share-left: 360px;
 			color: $text-2;
 		}
 
-		// ---- Body: scrolls with a thin bar; roomy cards in a wrapping grid
+		// ---- The item page's footer: Show on me at the left, then a note, then the actions
+		.ws-foot, .ws-share-foot { flex-grow: 1; flex-direction: row; align-items: center; gap: $s-2; min-width: 0; }
+		.ws-spacer { flex-grow: 1; }
+		.ws-count { flex-shrink: 0; font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.show-on-me { flex-direction: row; align-items: center; gap: $s-2; flex-shrink: 0; &.off { opacity: 0.4; pointer-events: none; } }
+		.show-on-me-label { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; }
+		.foot-note { flex-shrink: 1; min-width: 0; margin-left: $s-2; font-size: $fs-body; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.picasso-button.on { border-bottom-color: $accent; color: $text; }
+	}
+
+	.picasso-workshop
+	{
+		flex-direction: column;
+		color: $text;
+		font-family: $font-body;
+		font-weight: 500;
+		font-size: $fs-body;
+
+		.hidden { display: none; }
+		.ws-spacer { flex-grow: 1; }
+
+		// ---- Browse and Your items: the column at the left, the content beside it
+		.ws-browse { flex-grow: 1; flex-direction: row; min-height: 0; }
+
+		.ws-side
+		{
+			width: $side-w;
+			flex-shrink: 0;
+			flex-direction: column;
+			padding: $s-4 $s-2 $s-4 $s-4;
+			border-right: 1px solid $line;
+		}
+
+		.side-heading
+		{
+			flex-shrink: 0;
+			margin-bottom: $s-2;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		// A row: the name, its count at the right; picked: white with a 1px line at its left
+		.side-row
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: $row;
+			padding: 0 $s-2;
+			border-left: 1px solid rgba( $accent, 0 );
+			color: $text-2;
+			cursor: pointer;
+			transition: color $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { color: $text; background-color: $bg-raised; }
+			&.on { color: $text; border-left-color: $accent; }
+		}
+
+		.side-label { flex-grow: 1; min-width: 0; font-size: $fs-body; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		.side-count { flex-shrink: 0; font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
+		.side-row.on .side-count { color: $text; }
+		.side-divider { flex-shrink: 0; height: 1px; margin: $s-3 0; background-color: $line; }
+		.side-switch { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-2; min-height: $row; padding: 0 $s-2; .side-label { color: $text; } }
+
+		.ws-content { flex-grow: 1; min-width: 0; flex-direction: column; }
+
+		// Sort tabs at the left, Trending's span at the right
+		.ws-head
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-4;
+			padding: $s-2 $s-4 0 $s-4;
+		}
+
+		.ws-sorts, .ws-periods
+		{
+			flex-shrink: 0;
+			width: auto;
+			.cells { width: auto; }
+			.cell { flex-grow: 0; flex-basis: auto; padding: 0 $s-3; }
+		}
+
+		// The active filters, over the grid
+		.chips
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: $s-2;
+			padding: $s-2 $s-4 0 $s-4;
+			&.hidden, &.off { display: none; }
+		}
+
+		.quick { flex-direction: row; flex-wrap: wrap; align-items: center; gap: $s-2; }
+
+		.chip
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-1;
+			height: 28px;
+			padding: 0 0 0 $s-2;
+			max-width: 240px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: 0.04em;
+			color: $text;
+			border: 1px solid $line;
+			cursor: pointer;
+
+			&.plain { padding: 0 $s-2; color: $text-2; }
+			&.plain:hover { color: $text; }
+			.picasso-icon-button { width: 28px; height: 28px; flex-shrink: 0; }
+			.label { min-width: 0; flex-shrink: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+		}
+
+		.chip-clear
+		{
+			height: 28px;
+			padding: 0 $s-2;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			cursor: pointer;
+
+			&:hover { color: $text; }
+		}
 
 		.ws-body
 		{
 			flex-grow: 1;
 			min-height: 0;
 			flex-direction: column;
-			padding: 16px $pad $pad $pad;
+			padding: $s-4;
 		}
 
 		.ws-section-title
@@ -207,54 +249,40 @@ $share-left: 360px;
 			flex-direction: row;
 			align-items: center;
 			height: $row;
-			margin: 16px 0 8px 0;
+			margin-bottom: $s-2;
 
-			.label
-			{
-				font-family: $font-ui;
-				font-size: $fs-label;
-				font-weight: 400;
-				letter-spacing: $track;
-				text-transform: uppercase;
-				color: $text-2;
-				min-width: 0;
-				white-space: nowrap;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
+			.label { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		}
 
-		.ws-grid { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; gap: 16px; }
+		.ws-featured { flex-shrink: 0; flex-direction: row; gap: $s-4; margin-bottom: $s-5; }
+		.ws-grid { flex-shrink: 0; flex-direction: row; flex-wrap: wrap; gap: $s-4; margin-bottom: $s-5; }
+		.ws-note { flex-shrink: 0; padding: $s-2 0; font-size: $fs-body; line-height: 20px; color: $text-2; }
+		.ws-gone { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-3; }
 
-		.ws-note { flex-shrink: 0; padding: 8px 0; font-size: $fs-body; line-height: 20px; color: $text-2; }
-
-		.ws-foot
+		.ws-badge
 		{
+			width: 48px;
+			height: 48px;
 			flex-shrink: 0;
-			flex-direction: row;
-			align-items: center;
-			gap: 16px;
-			height: 56px;
-			padding: 0 $pad;
-			border-top: 1px solid $line;
+			background-image: url( "/ui/badges/workshop.svg" );
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-tint: $icon-tint-2;
 		}
-
-		.ws-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
 		.picasso-empty
 		{
 			flex-direction: column;
 			align-items: center;
-			gap: 12px;
-			padding: 64px 24px;
+			gap: $s-3;
+			padding: $s-8 $s-5;
 
 			.empty-title { font-size: $fs-display; color: $text; }
 			.empty-text { max-width: 420px; font-size: $fs-body; line-height: 20px; color: $text-2; text-align: center; }
-			// Offline: Try again (secondary) and Your shares side by side
-			.ws-offline-actions { flex-direction: row; align-items: center; gap: 12px; }
+			.ws-offline-actions { flex-direction: row; align-items: center; gap: $s-3; }
 		}
 
-		// ---- A card in a hairline frame: picture, name, author, votes and stars; hover and the keyboard bring in corners
+		// ---- A tile: picture, title, author, stars and users, in a hairline frame; hover and the keyboard bring in corners
 
 		.ws-card
 		{
@@ -281,6 +309,17 @@ $share-left: 360px;
 			}
 
 			&.unlisted .card-thumb { opacity: 0.55; }
+
+			// Featured: wide, a taller picture, the description under the author
+			&.featured
+			{
+				flex-grow: 1;
+				flex-basis: 0;
+				width: auto;
+				min-width: 0;
+				height: $featured-h;
+				.card-thumb { height: 176px; }
+			}
 		}
 
 		.card-thumb
@@ -292,42 +331,25 @@ $share-left: 360px;
 			justify-content: center;
 			align-items: center;
 			overflow: hidden;
+			background-color: $bg-sunken;
 			border-bottom: 1px solid $line;
 
-			&.large { height: 270px; border: 1px solid $line; }
+			&.large { height: 360px; border: 1px solid $line; }
+			&.large.no-picture { height: 160px; }
 			&.large .card-art { width: 72px; height: 72px; }
 			// The item itself turns here (PicassoTurntable): the kind's art and initials step aside
 			&.has-turntable .card-art, &.has-turntable .card-initials { display: none; }
 		}
 
 		// A pose's own picture over the kind's art; the games it needs as small logos in a corner
-		.card-pose
-		{
-			position: absolute;
-			left: 0;
-			top: 0;
-			right: 0;
-			bottom: 0;
-			background-size: contain;
-			background-repeat: no-repeat;
-			background-position: center;
-			background-color: $bg-sunken;
-		}
-
-		.card-mounts
-		{
-			position: absolute;
-			left: 6px;
-			bottom: 6px;
-			flex-direction: row;
-			gap: 4px;
-		}
+		.card-pose { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-size: contain; background-repeat: no-repeat; background-position: center; background-color: $bg-sunken; }
+		.card-mounts { position: absolute; left: $s-2; bottom: $s-2; flex-direction: row; gap: $s-1; }
 
 		.card-mount
 		{
 			height: 20px;
 			min-width: 48px;
-			padding: 0 4px;
+			padding: 0 $s-1;
 			align-items: center;
 			background-size: contain;
 			background-repeat: no-repeat;
@@ -352,16 +374,7 @@ $share-left: 360px;
 			transition: transform $t-enter $ease-out;
 		}
 
-		.card-initials
-		{
-			position: absolute;
-			right: 8px;
-			bottom: 6px;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			letter-spacing: $track;
-			color: $text-2;
-		}
+		.card-initials { position: absolute; right: $s-2; bottom: $s-2; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; color: $text-2; }
 
 		.card-kind, .card-state, .card-tag
 		{
@@ -374,26 +387,17 @@ $share-left: 360px;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
+			background-color: rgba( $bg-solid, 0.7 );
 			border: 1px solid $line;
 		}
 
-		.card-kind { left: 8px; top: 8px; }
-		.card-tag { right: 8px; top: 8px; max-width: 120px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-		.card-state { left: 8px; bottom: 8px; color: $text; border-color: $line-strong; }
+		.card-kind { left: $s-2; top: $s-2; }
+		.card-tag { right: $s-2; top: $s-2; max-width: 50%; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.card-state { left: $s-2; bottom: $s-2; color: $text; border-color: $line-strong; }
+		.card-favourite { position: absolute; right: $s-2; bottom: $s-2; width: 16px; height: 16px; background-tint: $text; }
 		// What a skin holds beyond a plain look (Script, Stickers), under its kind
-		.card-chips { position: absolute; left: 8px; top: 34px; flex-direction: row; gap: 4px; }
-		.card-chip
-		{
-			height: 20px;
-			padding: 0 6px;
-			align-items: center;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text;
-			border: 1px solid $line;
-		}
+		.card-chips { position: absolute; left: $s-2; top: 32px; flex-direction: row; gap: $s-1; }
+		.card-chip { height: 20px; padding: 0 6px; align-items: center; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text; border: 1px solid $line; }
 
 		.corner
 		{
@@ -411,50 +415,37 @@ $share-left: 360px;
 			&.br { right: -4px; bottom: -4px; border-right: 1px solid $accent; border-bottom: 1px solid $accent; }
 		}
 
-		.card-body { flex-grow: 1; flex-direction: column; justify-content: space-between; padding: 12px 12px 8px 12px; overflow: hidden; }
-
-		.card-name
-		{
-			font-size: $fs-name;
-			line-height: 20px;
-			letter-spacing: $track-name;
-			color: $text;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.card-by, .share-author { flex-direction: row; align-items: center; gap: 8px; overflow: hidden; }
-
-		.card-author
-		{
-			flex-shrink: 1;
-			font-size: $fs-body;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.card-age { flex-shrink: 0; font-size: $fs-body; color: $text-2; }
-		.card-meta { flex-direction: row; align-items: center; margin-left: -8px; }
+		.card-body { flex-grow: 1; flex-direction: column; gap: $s-2; padding: $s-3; overflow: hidden; }
+		.card-name { flex-shrink: 0; min-width: 0; font-size: $fs-name; line-height: 20px; letter-spacing: $track-name; color: $text; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.card-by, .share-author { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-2; overflow: hidden; }
+		.card-author { flex-shrink: 1; min-width: 0; font-size: $fs-body; color: $text-2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.card-description { flex-shrink: 1; min-height: 0; font-size: $fs-body; line-height: 20px; color: $text-2; }
+		.card-meta { flex-shrink: 0; flex-direction: row; align-items: center; margin-top: auto; }
 		.card-spacer { flex-grow: 1; }
 
-		.card-rating
+		// Stars: five, the lit ones white; the count beside them
+		.ws-stars
 		{
 			flex-direction: row;
 			flex-shrink: 0;
 			align-items: center;
-			gap: 4px;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			color: $text;
-			.rating-count { color: $text-2; }
-			.picasso-icon { width: 16px; height: 16px; background-tint: $text-3; }
+			gap: 2px;
+			.picasso-icon { width: 12px; height: 12px; background-tint: $text-3; }
 			.picasso-icon.on { background-tint: $text; }
+			.stars-count { margin-left: $s-1; font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
 		}
 
-		// ---- Votes: ▲ score ▼; your vote lit
+		.ws-uses
+		{
+			flex-direction: row;
+			flex-shrink: 0;
+			align-items: center;
+			gap: $s-1;
+			.picasso-icon { width: 14px; height: 14px; background-tint: $text-2; }
+			.uses-count { font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
+		}
+
+		// ---- Votes: thumbs up, the score, thumbs down; your vote lit
 
 		.ws-votes
 		{
@@ -468,7 +459,6 @@ $share-left: 360px;
 			.picasso-icon-button.active .picasso-icon { background-tint: $text; }
 		}
 
-		.card-skeleton-gap { flex-grow: 1; }
 		.ws-card.skeleton { cursor: default; &:hover { border-color: $line; } }
 		.skeleton-line { height: 12px; background-color: $bg-raised; animation: picasso-pulse 1.2s $ease-io infinite alternate; }
 		.skeleton-line.short { width: 60%; }
@@ -485,7 +475,7 @@ $share-left: 360px;
 			border-radius: 50%;
 			overflow: hidden;
 
-			&.small { width: 24px; height: 24px; font-size: 11px; }
+			&.small { width: 20px; height: 20px; font-size: 10px; }
 			&.medium { width: 32px; height: 32px; font-size: 11px; }
 			&.large { width: 64px; height: 64px; font-size: 15px; }
 			.initials { font-family: $font-ui; font-weight: 500; color: $text-2; }
@@ -499,51 +489,31 @@ $share-left: 360px;
 			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-kbd;
-			font-weight: 700;
 			letter-spacing: $track;
 			text-transform: uppercase;
 		}
 
-		// ---- Profiles
+		// ---- Profiles: the back arrow at the far left, 8px before the author's head
 
-		.ws-profile
-		{
-			flex-shrink: 0;
-			flex-direction: row;
-			gap: 12px;
-			align-items: center;
-			padding: 8px 0 12px 0;
-			border-bottom: 1px solid $line;
-		}
-
-		.profile-text { flex-grow: 1; flex-direction: column; gap: 4px; overflow: hidden; }
-		.profile-title { flex-direction: row; align-items: center; gap: 8px; }
-
-		.profile-name
-		{
-			font-size: $fs-name;
-			line-height: 20px;
-			font-weight: 500;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
+		.ws-back { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-2; margin-bottom: $s-5; padding-bottom: $s-4; border-bottom: 1px solid $line; }
+		.ws-profile { flex-grow: 1; flex-direction: row; gap: $s-3; align-items: center; }
+		.profile-text { flex-grow: 1; flex-direction: column; gap: $s-1; overflow: hidden; }
+		.profile-title { flex-direction: row; align-items: center; gap: $s-2; }
+		.profile-name { font-size: $fs-name; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 		.profile-totals { font-family: $font-ui; font-size: $fs-label; color: $text-2; }
-		.profile-links { flex-direction: row; align-items: center; gap: 4px; margin-top: 4px; }
-		.profile-link { flex-direction: column; gap: 4px; margin-top: 4px; .profile-link-text { width: 100%; } }
-		.ws-back { flex-shrink: 0; flex-direction: row; margin-bottom: 4px; }
+		.profile-links { flex-direction: row; align-items: center; gap: $s-1; margin-top: $s-1; }
+		.profile-link { flex-direction: column; gap: $s-1; margin-top: $s-1; .profile-link-text { width: 100%; } }
 
-		// ---- Mine: your things in sections, a row each
+		// ---- Ready to publish: your things in folding sections, a row each
 
 		.mine-row
 		{
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 12px;
+			gap: $s-3;
 			min-height: 44px;
-			padding: 4px 0 4px 8px;
+			padding: $s-1 0 $s-1 $s-2;
 			border-bottom: 1px solid $line;
 			transition: background-color $t-fast $ease-out;
 
@@ -551,36 +521,21 @@ $share-left: 360px;
 		}
 
 		.mine-text { flex-grow: 1; flex-direction: column; overflow: hidden; }
-
-		.mine-name
-		{
-			font-size: $fs-body;
-			font-weight: 500;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		.mine-note { font-size: 13px; color: $text-2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.mine-name { font-size: $fs-body; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+		.mine-note { font-size: $fs-body; color: $text-2; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 		.mine-actions { flex-direction: row; flex-shrink: 0; }
-		.picasso-section .section-rows { padding: 0 0 12px 0; gap: 0; }
+		.picasso-section .section-rows { padding: 0 0 $s-3 0; gap: 0; }
 
-		.mod { color: $mod-green; }
-		.role-label.admin { color: $admin-red; }
-
-		// ---- Devices
-		.ws-device { flex-shrink: 0; flex-direction: row; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; border-bottom: 1px solid $line; }
-		.device-text { flex-direction: column; flex-grow: 1; min-width: 0; gap: 4px; }
+		// ---- Linked computers
+		.ws-device { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-3; min-height: 56px; padding: $s-2 0; border-bottom: 1px solid $line; }
+		.device-text { flex-direction: column; flex-grow: 1; min-width: 0; gap: $s-1; }
 		.device-key { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.device-state { font-size: $fs-body; color: $text-2; }
 		.device-pin { width: 140px; height: $row; font-family: $font-ui; }
-		.ws-device-code { flex-shrink: 0; flex-direction: column; gap: 4px; padding: 16px; margin: 8px 0 16px 0; border: 1px solid $line; }
+		.ws-device-code { flex-shrink: 0; flex-direction: column; gap: $s-1; padding: $s-4; margin: $s-2 0 $s-4 0; border: 1px solid $line; }
 		.device-code { font-family: $font-ui; font-size: 32px; line-height: 40px; letter-spacing: 0.2em; color: $text; }
-		// The back arrow at the far left, the view's title 8px right of it
-		.ws-back { flex-shrink: 0; flex-direction: row; align-items: center; gap: 8px; margin-bottom: 8px; }
-		.ws-view-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
-		// ---- A share's page in the window
+		// ---- An item page in the window: head, then the main column and the side column
 
 		.ws-share { flex-grow: 1; flex-direction: column; min-height: 0; }
 
@@ -589,86 +544,106 @@ $share-left: 360px;
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 8px;
+			gap: $s-2;
 			height: 64px;
-			padding: 0 $pad 0 16px;
+			padding: 0 $s-4;
 			border-bottom: 1px solid $line;
 		}
 
-		.share-titles { flex-grow: 1; flex-direction: column; gap: 2px; overflow: hidden; }
-		.share-kind { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.share-titles { flex-grow: 1; min-width: 0; flex-direction: column; gap: 2px; }
+		.share-kind { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.share-name { font-size: $fs-display; line-height: 24px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
-		.share-tools { flex-direction: row; flex-shrink: 0; gap: 4px; }
+		.share-tools { flex-direction: row; flex-shrink: 0; gap: $s-1; }
 
-		.share-scroll { flex-grow: 1; min-height: 0; flex-direction: column; padding: $pad; }
-		.share-columns { flex-shrink: 0; flex-direction: row; gap: 32px; align-items: flex-start; }
-		.share-left { width: $share-left; flex-shrink: 0; flex-direction: column; gap: 16px; }
-		.share-right { flex-grow: 1; min-width: 0; flex-direction: column; gap: 24px; }
-		.share-info { flex-shrink: 0; flex-direction: column; gap: 12px; }
-		.share-actions { flex-direction: row; gap: 8px; }
-		.share-actions .picasso-button { flex-grow: 1; }
+		.share-scroll { flex-grow: 1; min-height: 0; flex-direction: column; padding: $s-4; }
+		.share-columns { flex-shrink: 0; flex-direction: row; gap: $s-5; align-items: flex-start; }
+		.share-main { flex-grow: 1; min-width: 0; flex-direction: column; gap: $s-5; }
+		.share-left { flex-shrink: 0; flex-direction: column; gap: $s-3; }
+		.share-about { flex-shrink: 0; flex-direction: column; gap: $s-3; }
+		.share-description { flex-shrink: 0; font-size: $fs-name; line-height: 22px; color: $text; }
+		.share-tags { flex-direction: row; flex-wrap: wrap; gap: $s-2; }
 
-		.share-author { flex-shrink: 0; cursor: pointer; padding: 4px 0; &:hover .author { text-decoration: underline; } }
+		.share-tag
+		{
+			height: 24px;
+			max-width: 200px;
+			padding: 0 $s-2;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			border: 1px solid $line;
+			cursor: pointer;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+
+			&:hover { color: $text; border-color: $line-strong; }
+		}
+
+		.share-side { width: $share-side; flex-shrink: 0; flex-direction: column; gap: $s-4; }
+		.share-author { cursor: pointer; padding: $s-1 0; &:hover .author { text-decoration: underline; } }
+		.author-text { flex-direction: column; min-width: 0; gap: 2px; }
 		.share-author .author { font-size: $fs-name; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.share-author .age { font-size: $fs-body; color: $text-2; }
 		.share-state { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; &.live { color: $text; } }
-		.share-description { flex-shrink: 0; font-size: $fs-name; line-height: 22px; color: $text; }
-		.share-votes { flex-direction: row; align-items: center; gap: 12px; margin-left: -8px; }
+		.share-rating { flex-direction: row; align-items: center; gap: $s-2; .ws-stars .picasso-icon { width: 16px; height: 16px; } }
+		.rating-average { font-family: $font-ui; font-size: $fs-name; color: $text; }
+		.share-votes { flex-direction: row; align-items: center; gap: $s-3; margin-left: -8px; }
 		.share-counts { font-size: $fs-body; color: $text-2; }
 
-		.detail { font-size: $fs-body; line-height: 20px; color: $text-2; padding: 2px 0 2px 12px; }
-		.side-code { flex-direction: column; padding: 8px; border: 1px solid $line; }
-		.code-text { font-family: $font-ui; font-size: 13px; line-height: 18px; white-space: pre-wrap; color: $text; }
+		// The file's details: a name and a value a row, between hairlines
+		.share-details { flex-direction: column; border-top: 1px solid $line; }
+		.detail-row { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-3; height: $row; border-bottom: 1px solid $line; }
+		.detail-name { width: 88px; flex-shrink: 0; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.detail-value { flex-grow: 1; min-width: 0; font-size: $fs-body; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+		.detail { font-size: $fs-body; line-height: 20px; color: $text-2; padding: 2px 0 2px $s-3; }
+		.side-code { flex-direction: column; padding: $s-2; border: 1px solid $line; }
+		.code-text { font-family: $font-ui; font-size: $fs-label; line-height: 18px; white-space: pre-wrap; color: $text; }
 
 		// ---- Ratings and reviews
 
-		.ws-reviews { flex-shrink: 0; flex-direction: column; gap: 16px; padding-top: 24px; border-top: 1px solid $line; }
+		.ws-reviews { flex-shrink: 0; flex-direction: column; gap: $s-4; padding-top: $s-5; border-top: 1px solid $line; }
 		.ws-heading { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
-		.reviews-summary { flex-direction: row; gap: 32px; align-items: center; }
-		.summary-average { flex-direction: column; align-items: flex-start; gap: 4px; flex-shrink: 0; width: 120px; }
+		.reviews-summary { flex-direction: row; gap: $s-6; align-items: center; }
+		.summary-average { flex-direction: column; align-items: flex-start; gap: $s-1; flex-shrink: 0; width: 120px; }
 		.summary-average .average { font-family: $font-ui; font-size: 40px; line-height: 44px; color: $text; }
 		.summary-average .count { font-size: $fs-body; color: $text-2; }
 		.summary-bars { flex-grow: 1; flex-direction: column; gap: 6px; max-width: 360px; }
-		.bar-row { flex-direction: row; align-items: center; gap: 8px; height: 16px; }
+		.bar-row { flex-direction: row; align-items: center; gap: $s-2; height: 16px; }
 		.bar-stars, .bar-count { width: 24px; flex-shrink: 0; font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
 		.bar-count { text-align: right; justify-content: flex-end; }
 		.bar-track { flex-grow: 1; height: 6px; background-color: $bg-raised; }
 		.bar-fill { height: 100%; background-color: $text; }
 
-		.ws-stars
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			gap: 2px;
-			.picasso-icon { width: 16px; height: 16px; background-tint: $text-3; }
-			.picasso-icon.on { background-tint: $text; }
-		}
-
-		.ws-review-form { flex-shrink: 0; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid $line; }
+		.ws-review-form { flex-shrink: 0; flex-direction: column; gap: $s-3; padding: $s-4; border: 1px solid $line; }
 		.form-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; }
-		.form-body { flex-direction: column; gap: 12px; }
-		.form-stars { flex-direction: row; flex-shrink: 0; height: 32px; gap: 4px; margin: 0; padding: 0; align-items: center; }
+		.form-body { flex-direction: column; gap: $s-3; }
+		.form-stars { flex-direction: row; flex-shrink: 0; height: 32px; gap: $s-1; margin: 0; padding: 0; align-items: center; }
 		.form-stars .picasso-icon-button { width: 32px; height: 32px; margin: 0; padding: 0; justify-content: center; align-items: center; opacity: 0.3; transform: none; }
 		.form-stars .picasso-icon-button:active { transform: none; }
 		.form-stars .picasso-icon-button .picasso-icon { width: 20px; height: 20px; }
 		.form-stars .picasso-icon-button:hover { opacity: 0.7; }
 		.form-stars .picasso-icon-button.active { opacity: 1; }
 		.form-stars .picasso-icon-button.active::after { display: none; }
-		.review-field { flex-shrink: 0; min-height: 96px; width: 100%; padding: 8px; align-items: flex-start; font-size: $fs-body; line-height: 20px; white-space: normal; }
-		.form-foot { flex-shrink: 0; flex-direction: row; align-items: center; gap: 16px; }
+		.review-field { flex-shrink: 0; min-height: 96px; width: 100%; padding: $s-2; align-items: flex-start; font-size: $fs-body; line-height: 20px; white-space: normal; }
+		.form-foot { flex-shrink: 0; flex-direction: row; align-items: center; gap: $s-4; }
 		.form-counter { font-family: $font-ui; font-size: $fs-label; color: $text-2; &.over { color: $red-text; } }
 		.form-caps { font-size: $fs-body; color: $text-2; }
 
 		.reviews-list { flex-shrink: 0; flex-direction: column; }
-		.review { flex-shrink: 0; flex-direction: column; gap: 8px; padding: 16px 0; border-bottom: 1px solid $line; }
-		.review-head { flex-direction: row; align-items: center; gap: 8px; }
+		.review { flex-shrink: 0; flex-direction: column; gap: $s-2; padding: $s-4 0; border-bottom: 1px solid $line; }
+		.review-head { flex-direction: row; align-items: center; gap: $s-2; }
 		.review-name { min-width: 0; font-size: $fs-body; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.review-date, .review-state { font-size: $fs-body; color: $text-2; }
 		.review-state { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; }
-		.review-text { font-size: $fs-body; line-height: 20px; color: $text; padding-left: 32px; }
+		.review-text { font-size: $fs-body; line-height: 20px; color: $text; padding-left: $s-6; }
 		.review-text.rating-only { color: $text-2; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; }
-		.reviews-more { align-self: flex-start; margin-top: 8px; }
+		.reviews-more { align-self: flex-start; margin-top: $s-2; }
 	}
 
 	// The courtesy word check: a muted red line on the field, the reason under it (here and in the publish modals)

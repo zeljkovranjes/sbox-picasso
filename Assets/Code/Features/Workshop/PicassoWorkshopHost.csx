@@ -103,7 +103,7 @@ public sealed class PicassoWorkshopHost
 		// Kept to the rules here: anyone can send anything
 		share.Name = _rules.Name( share.Name );
 		share.Description = _rules.Description( share.Description );
-		share.Model = share.Kind == PicassoShareRules.OutfitKind || share.Kind == PicassoShareRules.PoseKind ? _rules.Tidy( share.Model, 256 ) : "";
+		share.Model = share.Kind == PicassoShareRules.OutfitKind || share.Kind == PicassoShareRules.PoseKind || share.Kind == PicassoShareRules.AnimationKind ? _rules.Tidy( share.Model, 256 ) : "";
 		share.Target = _rules.HasTarget( share.Kind ) ? _rules.Tidy( share.Target, 256 ) : "";
 		share.Part = _rules.IsEffect( share.Kind ) ? _rules.Tidy( share.Part, 16 ) : "";
 		share.Item = share.Item ?? "";
@@ -113,6 +113,7 @@ public sealed class PicassoWorkshopHost
 		if ( refusal == "" ) refusal = _rules.Refusal( share );
 		if ( refusal == "" && share.Kind == PicassoShareRules.PoseKind && PicassoWorkshopContents.ReadPose( share.Item ) is null ) refusal = "That pose can't be read, or it breaks the pose limits.";
 		if ( refusal == "" && share.Kind == PicassoShareRules.StickerKind && PicassoWorkshopStickers.Read( share.Item ) is null ) refusal = "That sticker's code can't be read.";
+		if ( refusal == "" && share.Kind == PicassoShareRules.AnimationKind && Library.Ready ) refusal = _rules.AnimationCapRefusal( Library.Shares, author );
 		if ( refusal == "" && !Library.Ready ) refusal = "The workshop is still getting ready: try again in a few seconds.";
 		if ( refusal != "" )
 		{
@@ -296,6 +297,12 @@ public sealed class PicassoWorkshopHost
 			return;
 		}
 
+		var capped = share.Kind == PicassoShareRules.AnimationKind ? _rules.AnimationCapRefusal( Library.Shares, share.Author ) : "";
+		if ( capped != "" )
+		{
+			net.Answered( share.Author, capped );
+			return;
+		}
 		share.Hidden = false;
 		Library.Save();
 		Announce( net, share );
@@ -344,6 +351,22 @@ public sealed class PicassoWorkshopHost
 
 		Library.SaveSoon( RealTime.Now );
 		net.Scored( id, share.Ups, share.Downs, voter, Library.Tally.VoteOf( id, voter ) );
+	}
+
+	/// <summary>
+	/// <paramref name="caller"/> used share <paramref name="id"/> (Wear, Use, Keep a copy): counted once per player, never
+	/// on their own or an unlisted share; everyone hears the new count.
+	/// </summary>
+	public void Use( PicassoWorkshopNet net, string id, Connection caller )
+	{
+		if ( caller is null ) return;
+		var user = caller.SteamId.ToString();
+		if ( !_votes.Allows( user, RealTime.Now ) || Policy.Refusal( "vote", caller ) != "" ) return;
+		var share = Library.Find( id );
+		if ( share is null || !share.IsListed() || Blocked( share ) ) return;
+		if ( !Library.Tally.Use( share, user, System.DateTime.UtcNow.Ticks ) ) return;
+		Library.SaveSoon( RealTime.Now );
+		net.Used( id, share.Uses );
 	}
 
 	/// <summary>

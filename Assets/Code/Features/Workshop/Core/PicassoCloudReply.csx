@@ -22,6 +22,8 @@ public sealed class PicassoCloudReply
 	public int Waiting { get; set; }
 	/// <summary>hello, whoami: whether the server holds new devices for approval (DEVICE_LINKING); true when it doesn't say.</summary>
 	public bool Linking { get; set; } = true;
+	/// <summary>whoami: the words workshop staff allowed (folded), for the game's own word check.</summary>
+	public List<string> Allow { get; set; } = new List<string>();
 
 	// devices
 	public List<PicassoCloudDevice> Devices { get; set; } = new List<PicassoCloudDevice>();
@@ -59,6 +61,8 @@ public sealed class PicassoCloudReply
 	public int Ups { get; set; }
 	public int Downs { get; set; }
 	public int Vote { get; set; }
+	/// <summary>A use's answer: how many players use the share now.</summary>
+	public int Uses { get; set; }
 	public bool Held { get; set; }
 
 	/// <summary>The share a refused publish would duplicate (its id and name), so it can be opened.</summary>
@@ -110,5 +114,8 @@ public sealed class PicassoCloudReply
 		if ( Missing.Count > 64 ) Missing.RemoveRange( 64, Missing.Count - 64 );
 		if ( Histogram is null ) Histogram = new List<int>();
 		if ( Histogram.Count > 5 ) Histogram.RemoveRange( 5, Histogram.Count - 5 );
+		if ( Allow is null ) Allow = new List<string>();
+		Allow.RemoveAll( x => string.IsNullOrEmpty( x ) || x.Length > 32 );
+		if ( Allow.Count > 200 ) Allow.RemoveRange( 200, Allow.Count - 200 );
 	}
 }

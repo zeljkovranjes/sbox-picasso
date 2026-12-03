@@ -95,52 +95,55 @@ public static class PicassoAdminCapability
 	/// <summary>A second capability <paramref name="what"/> needs on ("" for none): weapon effects need weapon skins too.</summary>
 	public static string AlsoNeeds( string what ) => what == WeaponEffects ? WeaponSkins : "";
 
-	/// <summary>The setting's name on the admin page; "" for an unknown key.</summary>
+	/// <summary>
+	/// The setting's name in the Server window, read after "Players can" (the Rules list's heading) or about one player;
+	/// "" for an unknown key.
+	/// </summary>
 	public static string Title( string what )
 	{
 		switch ( what )
 		{
 			case "look": return "Change their look";
 			case "cosmetics": return "Wear cosmetics";
-			case "cosmeticskins": return "Colour cosmetics";
-			case "paint": return "Paint";
+			case "cosmeticskins": return "Recolour cosmetics";
+			case "paint": return "Paint their character";
 			case "effects": return "Wear effects";
-			case "scripts": return "Effects run scripts";
-			case "workshopeffects": return "Effects from the workshop";
-			case "weaponskins": return "Custom weapon skins";
-			case "finishes": return "Custom finishes";
-			case "weaponeffects": return "Weapon effects";
-			case "emotes": return "Emotes and poses";
-			case "poseprops": return "Props while posing";
+			case "scripts": return "Run effect scripts";
+			case "workshopeffects": return "Wear workshop effects";
+			case "weaponskins": return "Use weapon skins";
+			case "finishes": return "Use custom finishes";
+			case "weaponeffects": return "Use weapon effects";
+			case "emotes": return "Emote and pose";
+			case "poseprops": return "Hold props in poses";
 			case "publish": return "Publish to the workshop";
-			case "vote": return "Vote";
-			case "report": return "Report";
+			case "vote": return "Vote on shares";
+			case "report": return "Report shares";
 			case "workshopitems": return "Use workshop items";
 		}
 		return "";
 	}
 
-	/// <summary>What the setting does when it is off, one line for the admin page.</summary>
+	/// <summary>What turning the setting off does, one line (the row's tooltip in the Server window).</summary>
 	public static string Hint( string what )
 	{
 		switch ( what )
 		{
-			case "look": return "Off: others see the character as it comes, without Customize's changes.";
+			case "look": return "Off: others see their character as it comes, without Customize's changes.";
 			case "cosmetics": return "Off: others see no cosmetics on them.";
-			case "cosmeticskins": return "Off: cosmetics show their stock colours.";
+			case "cosmeticskins": return "Off: cosmetics show their own colours.";
 			case "paint": return "Off: others see no paint on them.";
 			case "effects": return "Off: others see none of their effects, weapon effects included.";
-			case "scripts": return "Off, or longer than allowed: an effect shows what it built when saved, nothing runs.";
+			case "scripts": return "Off: an effect shows what it built when it was saved, and nothing of its script runs.";
 			case "workshopeffects": return "Off: effects taken from the workshop don't show.";
 			case "weaponskins": return "Off: weapons show as they come.";
-			case "finishes": return "Off: weapon skins show without custom finishes (stock gold, chrome … stay).";
+			case "finishes": return "Off: weapon skins show without custom finishes; the game's own finishes stay.";
 			case "weaponeffects": return "Off: weapons show without their effects.";
 			case "emotes": return "Off: others see no emotes or poses from them.";
 			case "poseprops": return "Off: others see no props with their poses.";
-			case "publish": return "Off: publishing is refused.";
-			case "vote": return "Off: votes are refused.";
-			case "report": return "Off: reports are refused.";
-			case "workshopitems": return "Off: workshop items can't be fetched, worn or added.";
+			case "publish": return "Off: they can't publish to the workshop from here.";
+			case "vote": return "Off: they can't vote on workshop shares from here.";
+			case "report": return "Off: they can't report workshop shares from here.";
+			case "workshopitems": return "Off: they can't fetch, wear or add workshop items here.";
 		}
 		return "";
 	}

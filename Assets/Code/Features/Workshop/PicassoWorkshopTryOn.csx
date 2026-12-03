@@ -7,6 +7,7 @@
 /// - Skins and finishes go through <see cref="PicassoWorkshopApply.TryOn"/>.
 /// - View model skins and effects show on your view model, which stands on the menu's stage in your place
 ///   (<c>PicassoViewModelSystem.TryOnCode</c>, while <c>StageWanted</c>).
+/// - Animations play on your character through Animations' hooks (<see cref="PicassoWorkshopAnimationHooks.Preview"/>).
 /// </summary>
 public sealed class PicassoWorkshopTryOn
 {
@@ -19,6 +20,7 @@ public sealed class PicassoWorkshopTryOn
 	bool _skin;
 	bool _viewModel;
 	bool _pose;
+	bool _animation;
 	// The watch's model switches when an outfit was tried on: another model ends it (it was made for the last one)
 	int _switches;
 
@@ -62,6 +64,7 @@ public sealed class PicassoWorkshopTryOn
 		if ( share.Kind == PicassoShareRules.OutfitKind ) return StartOutfit( share, item );
 		if ( _rules.IsViewModel( share.Kind ) ) return StartViewModel( share, item );
 		if ( share.Kind == PicassoShareRules.PoseKind ) return StartPose( share, item );
+		if ( share.Kind == PicassoShareRules.AnimationKind ) return StartAnimation( share, item );
 
 		_skin = true;
 		var answer = _apply.TryOn( share.Kind, item );
@@ -127,6 +130,22 @@ public sealed class PicassoWorkshopTryOn
 		return "Trying on “" + share.Name + "”.";
 	}
 
+	// An animation: played on your character until End; nothing is kept
+	string StartAnimation( PicassoShare share, string item )
+	{
+		var hooks = Game.ActiveScene.GetSystem<PicassoWorkshopSystem>().AnimationHooks;
+		var why = hooks.Missing;
+		if ( why == "" && hooks.Why is not null ) why = hooks.Why.Invoke( item );
+		if ( why == "" ) why = hooks.Preview.Invoke( PicassoWorkshopAnimationAsk.Of( item, share.Name ) );
+		if ( why != "" )
+		{
+			Showing = "";
+			return "“" + share.Name + "” can't play: " + why + ".";
+		}
+		_animation = true;
+		return "Trying on “" + share.Name + "”.";
+	}
+
 	/// <summary>Takes off what was tried on.</summary>
 	public void End()
 	{
@@ -155,6 +174,8 @@ public sealed class PicassoWorkshopTryOn
 		_viewModel = false;
 		if ( _pose ) Game.ActiveScene.GetSystem<PicassoPoseSystem>().StopTryOn();
 		_pose = false;
+		if ( _animation ) Game.ActiveScene.GetSystem<PicassoWorkshopSystem>().AnimationHooks.StopPreview?.Invoke();
+		_animation = false;
 		Showing = "";
 	}
 }

@@ -174,6 +174,34 @@ public sealed class PicassoAdminModelRules
 		return removed;
 	}
 
+	/// <summary>
+	/// Brings the model rules' paths to today's through <paramref name="current"/> (the models feature's
+	/// <c>PicassoModelPaths</c>): a rule moved to its model's new path, or dropped when "" (the model is gone) or when a
+	/// rule for the new path is already there. True when anything changed.
+	/// </summary>
+	public bool Migrate( System.Func<string, string> current )
+	{
+		var changed = MigrateList( Bans, current );
+		if ( MigrateList( Allowed, current ) ) changed = true;
+		return changed;
+	}
+
+	static bool MigrateList( List<PicassoAdminModelRule> rules, System.Func<string, string> current )
+	{
+		var changed = false;
+		for ( int i = rules.Count - 1; i >= 0; i-- )
+		{
+			var rule = rules[i];
+			if ( rule is null || rule.Kind != "model" ) continue;
+			var now = PicassoAdminModelRule.Normal( "model", current( rule.Key ) );
+			if ( now == rule.Key ) continue;
+			changed = true;
+			if ( now == "" || Exactly( rules, "model", now ) is not null ) rules.RemoveAt( i );
+			else rule.Key = now;
+		}
+		return changed;
+	}
+
 	/// <summary>Keeps rules read from disk or the network within bounds: anyone can send anything.</summary>
 	public void Tidy()
 	{

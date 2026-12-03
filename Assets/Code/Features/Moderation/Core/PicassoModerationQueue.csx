@@ -1,6 +1,6 @@
 /// <summary>
-/// The reports queue the window walks with J/K: the entries most urgent first and the one picked, kept near its place
-/// when an entry leaves (dismissed, deleted). Engine-free.
+/// The moderation queue the window walks with J/K: the entries (most urgent first while waiting, as the server sends
+/// them when denied) and the one picked, kept near its place when an entry leaves (approved, denied). Engine-free.
 /// </summary>
 public sealed class PicassoModerationQueue
 {
@@ -11,10 +11,10 @@ public sealed class PicassoModerationQueue
 
 	public PicassoModerationEntry Current => Picked >= 0 && Picked < Entries.Count ? Entries[Picked] : null;
 
-	/// <summary>A page of entries arrived: sorted most urgent first, the first picked.</summary>
-	public void Fill( List<PicassoModerationEntry> entries )
+	/// <summary>A page of entries arrived: sorted most urgent first when <paramref name="bySeverity"/>, the first picked.</summary>
+	public void Fill( List<PicassoModerationEntry> entries, bool bySeverity )
 	{
-		Entries = PicassoModerationWords.BySeverity( entries );
+		Entries = bySeverity ? PicassoModerationWords.BySeverity( entries ) : new List<PicassoModerationEntry>( entries ?? new List<PicassoModerationEntry>() );
 		Picked = Entries.Count > 0 ? 0 : -1;
 	}
 

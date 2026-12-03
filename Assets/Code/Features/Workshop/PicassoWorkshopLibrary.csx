@@ -176,7 +176,7 @@ public sealed class PicassoWorkshopLibrary
 			_rules.Insert( _shares, share );
 			if ( share.Fingerprint == "" ) _unconverted++;
 		}
-		Tally.Load( saved.Votes, saved.Reports, _shares );
+		Tally.Load( saved.Votes, saved.Reports, saved.Uses, _shares );
 		var now = System.DateTime.UtcNow.Ticks;
 		foreach ( var share in _shares ) Tally.Count( share, now );
 
@@ -201,6 +201,7 @@ public sealed class PicassoWorkshopLibrary
 		saved.Shares = _shares;
 		saved.Votes = Tally.AllVotes();
 		saved.Reports = Tally.AllReports();
+		saved.Uses = Tally.AllUses();
 		FileSystem.Data.CreateDirectory( LibraryFolder );
 		FileSystem.Data.WriteAllText( LibraryPath, Json.Serialize( saved ) );
 	}

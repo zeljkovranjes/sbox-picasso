@@ -35,6 +35,10 @@ public sealed class PicassoWorkshopNet : Component
 	[Rpc.Host]
 	public void Vote( string id, int vote ) => Workshop.Host.Vote( this, id, vote, Rpc.Caller );
 
+	/// <summary>The caller used share <paramref name="id"/> (Wear, Use, Keep a copy): counted once per player.</summary>
+	[Rpc.Host]
+	public void Use( string id ) => Workshop.Host.Use( this, id, Rpc.Caller );
+
 	/// <summary>Rename and redescribe the caller's share <paramref name="id"/>.</summary>
 	[Rpc.Host]
 	public void Edit( string id, string name, string description ) => Workshop.Host.Edit( this, id, name, description, Rpc.Caller );
@@ -93,6 +97,10 @@ public sealed class PicassoWorkshopNet : Component
 	/// <summary>Share <paramref name="id"/>'s votes now, after <paramref name="voter"/> voted <paramref name="vote"/>.</summary>
 	[Rpc.Broadcast]
 	public void Scored( string id, int ups, int downs, string voter, int vote ) => Workshop.HeardScore( id, ups, downs, voter, vote );
+
+	/// <summary>How many players use share <paramref name="id"/> now.</summary>
+	[Rpc.Broadcast]
+	public void Used( string id, int uses ) => Workshop.HeardUses( id, uses );
 
 	/// <summary><paramref name="voter"/>'s votes: the ids they voted up and down, comma separated.</summary>
 	[Rpc.Broadcast]

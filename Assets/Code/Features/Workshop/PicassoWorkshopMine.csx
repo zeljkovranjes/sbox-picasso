@@ -1,10 +1,9 @@
 /// <summary>
-/// The Workshop's Mine tab, owned by <see cref="PicassoWorkshopPage"/>, in folding sections: what you published here
-/// (cards, unpublished and held ones too), the outfits kept for this character (keep what you wear now, wear, publish,
-/// forget), your effects (publish as an effect or for weapons), your weapon skins, cosmetic skins and finishes
-/// (publish), and, while the server links computers, your linked computers (how many wait, and the way to them).
-/// Publishing opens the wizard on that thing; while the workshop is offline every publish icon is off with
-/// the reason, and the rest (keep, wear, delete) works as ever.
+/// "Ready to publish" under Your items, owned by <see cref="PicassoWorkshopPage"/>, in folding sections: the outfits
+/// kept for this character (keep what you wear now, wear, publish, forget), your effects (publish as an effect or for
+/// weapons), your weapon skins, cosmetic skins and finishes, and your animations (publish). Publishing opens the
+/// wizard on that thing; while the workshop is offline every publish icon is off with the reason, and the rest (keep,
+/// wear, delete) works as ever. What you published, your favourites and what you used are the page's own lists.
 /// </summary>
 public sealed class PicassoWorkshopMine
 {
@@ -14,8 +13,6 @@ public sealed class PicassoWorkshopMine
 	PicassoEffectsSystem _effects;
 	PicassoWorkshopApply _apply;
 	Sandbox.UI.Panel _list;
-	int _left;
-	bool _more;
 
 	public PicassoWorkshopMine( PicassoWorkshopPage page, PicassoWorkshopSystem workshop, PicassoOutfitSystem outfits, PicassoEffectsSystem effects )
 	{
@@ -26,49 +23,38 @@ public sealed class PicassoWorkshopMine
 		_apply = workshop.Apply;
 	}
 
-	/// <summary>
-	/// Fills <paramref name="list"/> with the tab's sections, at most <paramref name="most"/> published cards (the page
-	/// loads more as you scroll near the end); true when there are more.
-	/// </summary>
-	public bool Show( Sandbox.UI.Panel list, int most )
+	/// <summary>Fills <paramref name="list"/> with your things to publish, a folding section per kind.</summary>
+	public void Show( Sandbox.UI.Panel list )
 	{
 		_list = list;
-		_left = most;
-		_more = false;
 		if ( !_workshop.Online ) Note( list, _workshop.OfflineReason + ": publishing waits until it's back. Everything of yours below still works." );
-		ShowPublished();
 		ShowOutfits();
 		ShowEffects();
 		ShowSkins( "Weapon skins", PicassoShareRules.SkinKind, _apply.WeaponsUnavailable, _apply.SkinnedWeapons() );
 		ShowSkins( "Cosmetic skins", PicassoShareRules.CosmeticSkinKind, _apply.CosmeticsUnavailable, _apply.SkinnedCosmetics() );
 		ShowFinishes();
-		ShowComputers();
-		return _more;
+		ShowAnimations();
 	}
 
-	// Everything you published here, unpublished and held ones too, each opening its item page
-	void ShowPublished()
+	// Your saved animations (Animations' own list), each to publish
+	void ShowAnimations()
 	{
-		var query = new PicassoShareQuery();
-		query.Author = _workshop.Me;
-		query.WithUnlisted = true;
-		var found = _workshop.Find( query );
-		var section = Section( "Published by you", found.Count, true );
-		if ( found.Count == 0 )
+		var hooks = _workshop.AnimationHooks;
+		var count = hooks.Saved();
+		var section = Section( "Animations", count, false );
+		if ( !hooks.Ready )
 		{
-			Note( section, _workshop.Online ? "Nothing yet: publish one of your things below, or press Publish." : "Nothing heard yet: your shares show here once the workshop is back." );
+			Note( section, hooks.Missing + "." );
 			return;
 		}
-		var grid = section.AddChild<Sandbox.UI.Panel>( "ws-grid" );
-		foreach ( var share in found )
+		if ( count == 0 ) Note( section, "No animations yet. Make one in Animations." );
+		var names = hooks.NameAt;
+		for ( int i = 0; i < count; i++ )
 		{
-			if ( _left <= 0 )
-			{
-				_more = true;
-				return;
-			}
-			_left--;
-			_page.Card( grid, share );
+			var choice = i.ToString();
+			var row = Row( section, names is null ? "Animation " + (i + 1) : names.Invoke( i ), "" );
+			System.Action publish = () => _page.OpenPublish( PicassoShareRules.AnimationKind, choice );
+			Publish( row, "upload", "Publish it", publish );
 		}
 	}
 
@@ -164,18 +150,6 @@ public sealed class PicassoWorkshopMine
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.FinishKind, choice );
 			Publish( row, "upload", "Publish it", publish );
 		}
-	}
-
-	// Your workshop account's computers, while the server asks to approve a new one (else there's nothing to do there)
-	void ShowComputers()
-	{
-		if ( !_workshop.CloudLinking ) return;
-		var waiting = _workshop.CloudPendingDevices;
-		var section = Section( "Linked computers", waiting, waiting > 0 );
-		var row = Row( section, "Your linked computers", waiting > 0 ? waiting + " waiting for approval" : "Every computer you play on, and new ones to approve" );
-		System.Action open = _page.OpenDevices;
-		var button = row.AddChild( new PicassoButton( "Open", "secondary", open ) );
-		button.SetEnabled( _workshop.Online, _workshop.OfflineReason );
 	}
 
 	void KeepNow()
