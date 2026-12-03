@@ -1,0 +1,77 @@
+/// <summary>
+/// Turns a body's eyes to look at a point (photo mode's "eyes follow the camera"), after its animation and any pose's
+/// bone overrides: each eye bone (a child of "head" whose name has "eye") turns from where it looks now to the point,
+/// kept within <see cref="MostDegrees"/> of where the head faces so the eyes never roll back. Read once per model.
+/// </summary>
+public sealed class PicassoEyesFollow
+{
+	/// <summary>How far the eyes turn from where the head faces, at most, in degrees.</summary>
+	public const float MostDegrees = 35f;
+
+	Model _model;
+	int _head = -1;
+	List<int> _eyes = new List<int>();
+	// Each eye's looking direction in its own space (the model's forward at its bind pose), and the head's
+	List<Vector3> _eyeLook = new List<Vector3>();
+	Vector3 _headLook;
+
+	/// <summary>Turns <paramref name="body"/>'s eyes to <paramref name="point"/> (world) for this frame.</summary>
+	public void Look( SkinnedModelRenderer body, Vector3 point )
+	{
+		var model = body.Model;
+		if ( model is null || body.SceneModel is null ) return;
+		if ( model != _model ) Read( model );
+		if ( _head < 0 || _eyes.Count == 0 ) return;
+
+		var scene = body.SceneModel;
+		var head = scene.GetBoneWorldTransform( _head );
+		var facing = (head.Rotation * _headLook).Normal;
+		var limit = MathF.Cos( MostDegrees * MathF.PI / 180f );
+		for ( int i = 0; i < _eyes.Count; i++ )
+		{
+			var eye = scene.GetBoneWorldTransform( _eyes[i] );
+			var wanted = (point - eye.Position).Normal;
+			// Past the limit: as far towards the point as the limit lets
+			var cos = Vector3.Dot( wanted, facing );
+			if ( cos < limit )
+			{
+				var side = (wanted - facing * cos).Normal;
+				var sin = MathF.Sqrt( MathF.Max( 0f, 1f - limit * limit ) );
+				wanted = (facing * limit + side * sin).Normal;
+			}
+			var now = (eye.Rotation * _eyeLook[i]).Normal;
+			var turned = Turn( now, wanted ) * eye.Rotation;
+			scene.SetBoneWorldTransform( _eyes[i], new Transform( eye.Position, turned, eye.Scale ) );
+		}
+	}
+
+	void Read( Model model )
+	{
+		_model = model;
+		_head = -1;
+		_eyes.Clear();
+		_eyeLook.Clear();
+		for ( int b = 0; b < model.BoneCount; b++ )
+			if ( model.GetBoneName( b ).ToLowerInvariant() == "head" ) _head = b;
+		if ( _head < 0 ) return;
+
+		// The model faces +x at its bind pose
+		var forward = new Vector3( 1f, 0f, 0f );
+		_headLook = model.GetBoneTransform( _head ).Rotation.Inverse * forward;
+		for ( int b = 0; b < model.BoneCount; b++ )
+		{
+			if ( model.GetBoneParent( b ) != _head || !model.GetBoneName( b ).ToLowerInvariant().Contains( "eye" ) ) continue;
+			_eyes.Add( b );
+			_eyeLook.Add( model.GetBoneTransform( b ).Rotation.Inverse * forward );
+		}
+	}
+
+	// The shortest turn taking direction a onto b (both unit length)
+	static Rotation Turn( Vector3 a, Vector3 b )
+	{
+		var axis = Vector3.Cross( a, b );
+		var dot = Math.Clamp( Vector3.Dot( a, b ), -1f, 1f );
+		if ( axis.Length < 0.0001f ) return Rotation.Identity;
+		return Rotation.FromAxis( axis.Normal, MathF.Acos( dot ) * 180f / MathF.PI );
+	}
+}

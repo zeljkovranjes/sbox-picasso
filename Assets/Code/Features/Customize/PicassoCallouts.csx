@@ -179,6 +179,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		{
 			case "Head": return PicassoPaintParts.Face;
 			case "Face": return PicassoPaintParts.Face;
+			case "Eyes": return PicassoPaintParts.Face;
 			case "Torso": return PicassoPaintParts.Chest;
 			case "Arms": return PicassoPaintParts.Arms;
 			case "Hands": return PicassoPaintParts.Hands;
@@ -438,6 +439,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			// right on the line from flicking between sides.
 			var spine = SpineAt( pelvis, head, world.z );
 			var centre = (camera.PointToScreenPixels( spine ).x - origin.x) * scale;
+			if ( part.KeepsColumn ) continue;
 			if ( _columns[i] > 0 && _anchors[i].x < centre - margin ) _columns[i] = -1;
 			else if ( _columns[i] < 0 && _anchors[i].x > centre + margin ) _columns[i] = 1;
 		}
@@ -664,6 +666,14 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 
 		// A part this model gives nothing to adjust is dimmed and doesn't open; picking (the Dresser's shelves) has
 		// something on every shelf
+		// The Eyes only on a model whose eyes can be changed: elsewhere no callout at all
+		for ( int i = 0; i < count; i++ )
+			if ( _parts[i].EditsEyes && !PicassoEyesView.Supports( body ) )
+			{
+				_points[i] = "";
+				_points[i + count] = "";
+			}
+
 		// A part without a callout here hands its body groups to the one taking the rest
 		_options.Absent.Clear();
 		for ( int i = 0; i < count; i++ )

@@ -22,6 +22,16 @@ public sealed class PicassoLook
 	/// </summary>
 	public List<PicassoBodyAmount> Body { get; set; } = new List<PicassoBodyAmount>();
 
+	/// <summary>Your eyes: iris colour, white, glow, sizes and pattern (see <see cref="PicassoEyes"/>); unset keeps your avatar's.</summary>
+	public PicassoEyes Eyes { get; set; } = new PicassoEyes();
+
+	/// <summary>The eyes, made on first ask (a look read from older JSON has none).</summary>
+	public PicassoEyes EyesOrNew()
+	{
+		if ( Eyes is null ) Eyes = new PicassoEyes();
+		return Eyes;
+	}
+
 	/// <summary>The amount set on body dial <paramref name="dial"/>, 0 when untouched (clamped to -1..1, as sent by anyone).</summary>
 	public float BodyAmount( string dial )
 	{
@@ -131,6 +141,7 @@ public sealed class PicassoLook
 		get
 		{
 			if ( BodyGroups.Count > 0 || Skin != "" || Morphs.Count > 0 || (Body is not null && Body.Count > 0) ) return true;
+			if ( Eyes is not null && Eyes.IsSet() ) return true;
 			for ( int i = 0; i < Paints.Count; i++ )
 				if ( Paints[i].IsSet() ) return true;
 			return false;
@@ -146,5 +157,6 @@ public sealed class PicassoLook
 		Paints.Clear();
 		if ( Body is null ) Body = new List<PicassoBodyAmount>();
 		else Body.Clear();
+		EyesOrNew().Clear();
 	}
 }

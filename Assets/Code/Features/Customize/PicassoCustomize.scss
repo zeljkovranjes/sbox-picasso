@@ -127,6 +127,16 @@
 			padding: 8px 16px 16px 16px;
 		}
 
+		// The panel's primary action, bottom right
+		.part-footer
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			justify-content: flex-end;
+			padding: 12px 16px 16px 16px;
+			border-top: 1px solid $line;
+		}
+
 		// A body group's looks under its name
 		.style-block
 		{
@@ -245,6 +255,62 @@
 			transition: opacity $t-base $ease-sine;
 
 			&:hover { opacity: 1; }
+		}
+	}
+
+	// The Eyes part: the view switch under the header
+	.picasso-part-panel .eyes-view
+	{
+		flex-shrink: 0;
+		padding: 8px 16px 0 16px;
+	}
+
+	.picasso-part-panel .eye-right, .picasso-part-panel .style-title
+	{
+		&.hidden { display: none; }
+	}
+
+	.picasso-part-panel .eye-right { flex-direction: column; }
+
+	// An eye colour row: hollow "own" first, colours, then the any-colour square; picked ringed in the accent
+	.picasso-eye-swatches
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 4px 0 12px 0;
+
+		.swatch
+		{
+			width: 24px;
+			height: 24px;
+			flex-shrink: 0;
+			border-radius: 12px;
+			border: 1px solid $line;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out;
+
+			&:hover { transform: scale( 1.1 ); }
+			&.picked { border: 2px solid $accent; }
+
+			// Own: hollow
+			&.own
+			{
+				background-color: transparent;
+				border: 1px solid $line-strong;
+				&.picked { border: 2px solid $accent; }
+			}
+		}
+
+		.colour-pick
+		{
+			width: 24px;
+			height: 24px;
+			border: 1px solid $line;
+
+			&.picked { border: 2px solid $accent; }
+			.swatch-strike { top: 10px; width: 30px; }
 		}
 	}
 

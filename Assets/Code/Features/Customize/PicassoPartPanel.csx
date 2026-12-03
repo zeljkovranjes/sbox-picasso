@@ -23,6 +23,13 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 	int _changesAtOpen;
 	PicassoIconButton _revert;
 	bool _revertShown;
+	// The Eyes part: its rows, and the view it keeps (Eyes only or Eyes and body)
+	PicassoEyesRows _eyesRows;
+	PicassoEyesView _view;
+	bool _eyesOnly;
+	const string ViewMemory = "eyes/view";
+	PicassoButton _publish;
+	bool _publishable = true;
 
 	/// <summary>The part's body dials this model has bones for (their handles go on the body).</summary>
 	public List<PicassoBodyDial> Dials { get; private set; } = new List<PicassoBodyDial>();
@@ -47,8 +54,13 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		System.Action close = () => { if ( Closed is not null ) Closed(); };
 		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) );
 
+		// The Eyes part: how you see them while you work, right under the header
+		var eyes = part.EditsEyes && PicassoEyesView.Supports( body );
+		if ( eyes ) ViewSwitch( AddChild<Sandbox.UI.Panel>( "eyes-view" ) );
+
 		var rows = AddChild<Sandbox.UI.Panel>( "part-rows picasso-scroll" );
 		var model = body.Model;
+		if ( eyes ) _eyesRows = new PicassoEyesRows( looks, rows );
 
 		var rig = looks.RigOf( model );
 		if ( rig is not null )
@@ -77,6 +89,18 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			paint.Content.AddChild( new PicassoPartPaint( part, looks, parts ) );
 		}
 
+		// The Eyes part's one action: your eyes as a Workshop preset
+		if ( eyes )
+		{
+			var footer = AddChild<Sandbox.UI.Panel>( "part-footer" );
+			System.Action publish = () =>
+			{
+				var menu = Game.ActiveScene.GetAllComponents<PicassoMenu>().FirstOrDefault();
+				if ( menu is not null ) menu.OpenPublish( "eyes", "yours" );
+			};
+			_publish = footer.AddChild( new PicassoButton( "Publish eyes", "primary", publish ) );
+		}
+
 		if ( !rows.HasChildren )
 		{
 			var empty = rows.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
@@ -84,6 +108,34 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			empty.AddChild( new Sandbox.UI.Label( "This model has no looks or proportions for this part." ) ).AddClass( "empty-text" );
 		}
 		PicassoMotion.Stagger( rows );
+	}
+
+	// "Eyes only" or "Eyes and body", remembered
+	void ViewSwitch( Sandbox.UI.Panel row )
+	{
+		_view = new PicassoEyesView();
+		var segments = row.AddChild( new PicassoSegmented() );
+		segments.Add( "eyes", "Eyes only", "", "Hide your body and everything you wear and hold, while you work on the eyes" );
+		segments.Add( "body", "Eyes and body", "", "Your whole character" );
+		var start = PicassoUiMemory.Get( ViewMemory, "body" );
+		_eyesOnly = start == "eyes";
+		segments.Set( start, false );
+		System.Action<string> pick = value =>
+		{
+			_eyesOnly = value == "eyes";
+			PicassoUiMemory.Set( ViewMemory, value );
+		};
+		segments.Changed = pick;
+	}
+
+	/// <summary>Whether the Eyes part shows the eyes alone now.</summary>
+	public bool EyesOnly => _view is not null && _view.EyesOnly;
+
+	/// <summary>Shows the eyes alone (true) or with the body, as its switch does.</summary>
+	public void ShowEyesOnly( bool eyesOnly )
+	{
+		_eyesOnly = eyesOnly;
+		foreach ( var segments in Descendants.OfType<PicassoSegmented>() ) segments.Set( eyesOnly ? "eyes" : "body", false );
 	}
 
 	// A body group's looks as tiles under its name (a group named as the part itself, the citizen's Head, is its "Look")
@@ -184,9 +236,28 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 	{
 		base.Tick();
 		_rows.Sync();
+		if ( _eyesRows is not null ) _eyesRows.Sync();
+		if ( _view is not null ) _view.Show( Game.ActiveScene.GetSystem<PicassoCharacterWatch>().Body, _eyesOnly );
+		// Nothing to publish while the eyes are your avatar's
+		if ( _publish is not null )
+		{
+			var eyesSet = _looks.Look.Eyes is not null && _looks.Look.Eyes.IsSet();
+			if ( eyesSet != _publishable )
+			{
+				_publishable = eyesSet;
+				_publish.SetEnabled( eyesSet, "Change your eyes first: they are your avatar's" );
+			}
+		}
 		var changed = _looks.Changes != _changesAtOpen;
 		if ( changed == _revertShown ) return;
 		_revertShown = changed;
 		_revert.SetClass( "shown", changed );
+	}
+
+	public override void OnDeleted()
+	{
+		base.OnDeleted();
+		// Everything drawn again when the Eyes part closes, the page goes or the menu closes
+		if ( _view is not null ) _view.Restore();
 	}
 }

@@ -46,6 +46,15 @@ public sealed class PicassoCalloutPart
 	/// <summary>Whether the part's panel holds the skin tone (it colours the whole body).</summary>
 	public bool EditsSkin { get; set; }
 
+	/// <summary>Whether the part's panel holds the eyes (iris, white, glow, sizes, pattern; see <see cref="PicassoEyes"/>).</summary>
+	public bool EditsEyes { get; set; }
+
+	/// <summary>
+	/// Whether the label stays in its own <see cref="Column"/> however the body turns: for a part on the body's middle
+	/// line (torso, eyes), which has no side of its own, so its label doesn't jump across the body.
+	/// </summary>
+	public bool KeepsColumn { get; set; }
+
 	/// <summary>Whether the part's panel holds the face shapes (the model's morphs).</summary>
 	public bool EditsFace { get; set; }
 

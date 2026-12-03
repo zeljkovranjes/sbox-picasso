@@ -18,6 +18,15 @@ public sealed class PicassoLookSystem : GameObjectSystem
 
 	// Puts the look on your body; one more for each other player whose look is shown
 	PicassoLookWearer _wearer = new PicassoLookWearer();
+	// The eye materials every wearer shares (Picasso's eye shader, one per head's eye material)
+	PicassoEyeMaterials _eyeMaterials = new PicassoEyeMaterials();
+	// The eyes view keeping your body to its eyes (Customize's and Paint's Eyes only), and when it last said so: one
+	// not kept up for a second is let go (its owner closed without putting the body back)
+	PicassoEyesView _eyesView;
+	float _eyesViewSeen;
+	// Photo mode's eyes following the camera: when it last asked (it asks every frame), and what turns them
+	float _followAsked = -100f;
+	PicassoEyesFollow _follow = new PicassoEyesFollow();
 	List<PicassoLookWearer> _remotes = new List<PicassoLookWearer>();
 
 	// Paints effects put over a body's look for a while (Skin.Part in an effect; see PicassoEffectsSystem), by whose
@@ -39,6 +48,60 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// <summary>Bumped by every save and every look loaded or put on, so the network knows to send it again.</summary>
 	public int Changes { get; private set; }
 
+	// ---- Customising someone else's character (co-editing, PicassoCustomizeTogether)
+
+	// Your own look, kept aside while Look holds the owner's as a working copy; null when you aren't a guest
+	PicassoLook _guestOwn;
+	int _guestEdits;
+
+	/// <summary>Whether <see cref="Look"/> is another player's look you customise with them (a working copy).</summary>
+	public bool IsGuest => _guestOwn is not null;
+
+	/// <summary>Called with the working copy's JSON at each save while you are a guest (instead of writing your file).</summary>
+	public System.Action<string> GuestSaved { get; set; }
+
+	/// <summary>When the working copy was last saved (RealTime), or a pending save; the owner's newer look waits for a pause.</summary>
+	public float GuestSavedAt { get; private set; } = -100f;
+	public bool SavePending => _saveAt > 0f;
+
+	/// <summary>The look others get from you: your own, also while you customise someone else's.</summary>
+	public PicassoLook SharedLook => _guestOwn ?? Look;
+
+	/// <summary>
+	/// Starts customising another player's character: <paramref name="ownerLook"/> (a copy) becomes the look every
+	/// Customize control edits, shown on your body here only; your own look is kept aside, unsent and unsaved.
+	/// </summary>
+	public void BeginGuest( PicassoLook ownerLook )
+	{
+		if ( ownerLook is null ) return;
+		StopTryOn();
+		if ( _guestOwn is null ) _guestOwn = Look;
+		RestMorphs( Look );
+		Look = Json.Deserialize<PicassoLook>( Json.Serialize( ownerLook ) ) ?? new PicassoLook();
+		_saveAt = 0f;
+		_guestEdits++;
+	}
+
+	/// <summary>The owner's newer look while you are a guest (between your edits): the working copy follows it.</summary>
+	public void GuestRefresh( PicassoLook ownerLook )
+	{
+		if ( _guestOwn is null || ownerLook is null ) return;
+		RestMorphs( Look );
+		Look = Json.Deserialize<PicassoLook>( Json.Serialize( ownerLook ) ) ?? new PicassoLook();
+		_guestEdits++;
+	}
+
+	/// <summary>Your own look back (the session ended, or you left).</summary>
+	public void EndGuest()
+	{
+		if ( _guestOwn is null ) return;
+		RestMorphs( Look );
+		Look = _guestOwn;
+		_guestOwn = null;
+		_saveAt = 0f;
+		Changes++;
+	}
+
 	public PicassoLookSystem( Scene scene ) : base( scene )
 	{
 		// After the animation has posed the body, so set face shapes win
@@ -50,6 +113,169 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		// reading bones later in the frame
 		Listen( GameObjectSystem.Stage.UpdateBones, 50, Shape, "PicassoLookShape" );
 	}
+
+	/// <summary>
+	/// Your character's eyes turn to look at the camera this frame (photo mode calls it every frame while it should;
+	/// it stops by itself half a second after the last call). Local only.
+	/// </summary>
+	public void FollowCameraWithEyes()
+	{
+		_followAsked = RealTime.Now;
+	}
+
+	/// <summary>
+	/// Dresses <paramref name="eye"/> (a rigid copy over <paramref name="body"/>'s eyes, Paint's eye paint) as the body's
+	/// eyes look now: the eye material in use (Picasso's, or the shown head's own) and the eye attributes (colours, sizes,
+	/// white, glow, pattern). Cheap when nothing changed; call once a frame while it shows.
+	/// </summary>
+	public void DressEyes( SkinnedModelRenderer body, ModelRenderer eye )
+	{
+		if ( body is null || !body.IsValid() || body.Model is null || eye is null || !eye.IsValid() ) return;
+		var model = body.Model;
+		var source = _eyeMaterials.SourceOf( model, body.MaterialGroup ?? "", HeadChoiceOf( body ) );
+		var look = LookOf( "" );
+		var needs = body == Body && look is not null && look.Eyes is not null && look.Eyes.IsSet() && look.Eyes.NeedsShader();
+		var material = needs ? _eyeMaterials.For( source ) ?? source : source;
+		if ( eye.MaterialOverride != material ) eye.MaterialOverride = material;
+
+		var from = body.Attributes;
+		var to = eye.Attributes;
+		to.Set( "eye_color", from.GetVector4( "eye_color", Vector4.Zero ) );
+		to.Set( "eye_size", from.GetFloat( "eye_size", 1f ) );
+		to.Set( "eye_pupil_size", from.GetFloat( "eye_pupil_size", 1f ) );
+		to.Set( "eye_sclera", from.GetVector4( "eye_sclera", Vector4.Zero ) );
+		to.Set( "eye_glow", from.GetVector4( "eye_glow", Vector4.Zero ) );
+		to.Set( "eye_seed", from.GetFloat( "eye_seed", -1f ) );
+		to.Set( "eye_color_right", from.GetVector4( "eye_color_right", Vector4.Zero ) );
+	}
+
+	// The shown head choice's name ("male_head_01"), or "" (a body group named "head")
+	static string HeadChoiceOf( SkinnedModelRenderer body )
+	{
+		foreach ( var group in body.Model.BodyParts )
+		{
+			if ( group.Name.ToLowerInvariant() != "head" ) continue;
+			var shown = body.GetBodyGroup( group.Name );
+			var index = 0;
+			foreach ( var option in group.Choices )
+			{
+				if ( index == shown ) return option.Name ?? "";
+				index++;
+			}
+		}
+		return "";
+	}
+
+	/// <summary>Your look's eyes as JSON (a Workshop "eyes" share), or "" when they are your avatar's.</summary>
+	public string ExportEyes()
+	{
+		var eyes = Look.Eyes;
+		return eyes is null || !eyes.IsSet() ? "" : Json.Serialize( eyes );
+	}
+
+	/// <summary>
+	/// Eyes read from <paramref name="json"/> (a share), checked: colours only as "#rrggbb" (anything else is dropped),
+	/// numbers kept to their limits; null when it isn't eyes.
+	/// </summary>
+	public static PicassoEyes ReadEyes( string json )
+	{
+		if ( string.IsNullOrEmpty( json ) ) return null;
+		// Read field by field from plain JSON (deserializing into a script type fails when a running script calls this)
+		System.Text.Json.Nodes.JsonObject node = null;
+		try
+		{
+			node = System.Text.Json.Nodes.JsonNode.Parse( json ) as System.Text.Json.Nodes.JsonObject;
+		}
+		catch ( Exception e )
+		{
+			Log.Info( $"Picasso: shared eyes didn't read: {e.Message}" );
+			return null;
+		}
+		if ( node is null ) return null;
+
+		// Set raw, then kept to the limits through the getters
+		var read = new PicassoEyes();
+		read.GlowStrength = Number( node, "GlowStrength", read.GlowStrength );
+		read.IrisSize = Number( node, "IrisSize", read.IrisSize );
+		read.PupilSize = Number( node, "PupilSize", read.PupilSize );
+		read.Pattern = Number( node, "Pattern", read.Pattern );
+
+		var eyes = new PicassoEyes();
+		eyes.Colour = Hex( Field( node, "Colour" ) );
+		eyes.RightColour = Hex( Field( node, "RightColour" ) );
+		eyes.Sclera = Hex( Field( node, "Sclera" ) );
+		eyes.Glow = Hex( Field( node, "Glow" ) );
+		eyes.GlowStrength = read.Strength();
+		eyes.IrisSize = read.Iris();
+		eyes.PupilSize = read.Pupil();
+		eyes.Pattern = read.PatternSeed();
+		return eyes;
+	}
+
+	// A JSON field as text ("" when missing)
+	static string Field( System.Text.Json.Nodes.JsonObject node, string name )
+	{
+		var value = node[name];
+		return value is null ? "" : value.ToString();
+	}
+
+	// A JSON field as a number, or <paramref name="fallback"/> when missing or not a number
+	static float Number( System.Text.Json.Nodes.JsonObject node, string name, float fallback )
+	{
+		var field = node[name];
+		if ( field is null ) return fallback;
+		var value = (float)fallback;
+		try
+		{
+			value = (float)field.GetValue<double>();
+		}
+		catch ( Exception )
+		{
+			return fallback;
+		}
+		return float.IsFinite( value ) ? value : fallback;
+	}
+
+	// A colour kept only as "#rrggbb", lower case; "" for anything else
+	static string Hex( string text ) => PicassoEyes.Rgb( text ) is null ? "" : "#" + text.TrimStart( '#' ).ToLowerInvariant();
+
+	/// <summary>Shows <paramref name="eyes"/> on your body over your look, saving nothing (null stops; see <see cref="TryOn"/>).</summary>
+	public void TryOnEyes( PicassoEyes eyes )
+	{
+		if ( eyes is null )
+		{
+			StopTryOn();
+			return;
+		}
+		var look = Json.Deserialize<PicassoLook>( Json.Serialize( Look ) ) ?? new PicassoLook();
+		look.EyesOrNew().CopyFrom( eyes );
+		TryOn( look );
+	}
+
+	/// <summary>Puts <paramref name="eyes"/> in your look and saves it (null: your avatar's eyes).</summary>
+	public void WearEyes( PicassoEyes eyes )
+	{
+		StopTryOn();
+		if ( eyes is null ) Look.EyesOrNew().Clear();
+		else Look.EyesOrNew().CopyFrom( eyes );
+		Save();
+	}
+
+	/// <summary>Whether <paramref name="model"/> has eyes Customize can change (a citizen eye material).</summary>
+	public bool HasEyes( Model model ) => _eyeMaterials.HasEyes( model );
+
+	/// <summary>
+	/// <paramref name="view"/> keeps your body to its eyes this frame (<see cref="PicassoEyesView.Show"/> calls it every
+	/// frame); null lets it go.
+	/// </summary>
+	public void KeepEyesView( PicassoEyesView view )
+	{
+		_eyesView = view;
+		_eyesViewSeen = RealTime.Now;
+	}
+
+	/// <summary>The eyes view keeping your body to its eyes, or null.</summary>
+	public PicassoEyesView EyesView => _eyesView;
 
 	/// <summary>How much taller your look's proportions make your body (1 as made): the camera frames by it.</summary>
 	public float Growth => _wearer.Growth;
@@ -78,6 +304,11 @@ public sealed class PicassoLookSystem : GameObjectSystem
 
 		var body = MergeRoot( Body );
 		if ( body.IsValid() && body.Model is not null ) _wearer.Shape( body, _tryOn ?? Look, RigOf( body.Model ) );
+
+		// Photo mode: your eyes on the camera, after the shape (the drawn body's own eye bones)
+		var drawn = Body;
+		var camera = Scene.Camera;
+		if ( RealTime.Now - _followAsked < 0.5f && drawn.IsValid() && camera.IsValid() ) _follow.Look( drawn, camera.WorldPosition );
 		for ( int i = 0; i < _remotes.Count; i++ )
 		{
 			var remote = _remotes[i];
@@ -129,8 +360,16 @@ public sealed class PicassoLookSystem : GameObjectSystem
 				_redresses = watch.Redresses;
 				_wearer.Rewritten();
 			}
+			if ( _eyesView is not null && RealTime.Now - _eyesViewSeen > 1f )
+			{
+				var lost = _eyesView;
+				_eyesView = null;
+				lost.Restore();
+			}
+			_wearer.EyeMaterials = _eyeMaterials;
+			_wearer.EyesOnly = _eyesView is not null && _eyesView.EyesOnly && _eyesView.Body == body;
 			if ( _tryOn is not null ) _wearer.Wear( body, Shown( "", _tryOn, -1 - _tryOnVersion ) );
-			else _wearer.Wear( body, Shown( "", Look, Changes ) );
+			else _wearer.Wear( body, Shown( "", Look, Changes * 64 + _guestEdits ) );
 		}
 
 		// Other players: only those on screen and near enough (see PicassoAppearanceSight); the rest keep what they had
@@ -169,6 +408,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		if ( look is null || sight is null || !body.IsValid() ) return;
 
 		var wearer = new PicassoLookWearer();
+		wearer.EyeMaterials = _eyeMaterials;
 		wearer.Id = id;
 		wearer.Body = body;
 		wearer.Look = look;
@@ -274,6 +514,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		shown.Skin = look.Skin;
 		shown.Morphs = look.Morphs;
 		shown.Body = look.Body;
+		shown.Eyes = look.Eyes;
 		shown.Paints = new List<PicassoPaint>();
 		foreach ( var kept in look.Paints ) shown.Paints.Add( kept );
 		foreach ( var over in _effectPaints[id] )
@@ -330,6 +571,14 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// </summary>
 	public void Save()
 	{
+		if ( _guestOwn is not null )
+		{
+			// A guest's working copy goes to its owner, never to your file or to the network as yours
+			_guestEdits++;
+			GuestSavedAt = RealTime.Now;
+			if ( GuestSaved is not null ) GuestSaved.Invoke( Json.Serialize( Look ) );
+			return;
+		}
 		Changes++;
 		if ( _character is null ) return;
 		var json = Json.Serialize( Look );
@@ -345,6 +594,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	// nothing carries over). A look tried on was for the last one, so it stops.
 	void SwitchTo( string character )
 	{
+		EndGuest();
 		Save();
 		_tryOn = null;
 		_tryOnJson = "";

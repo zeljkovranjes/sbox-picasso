@@ -6,6 +6,7 @@
 /// Outfit.Name( "Night runner" );  Outfit.Character( "models/citizen/citizen.vmdl" );  Outfit.Created( "638…" );
 /// Look.Skin( "skin02" );  Look.BodyGroup( "head", 1 );  Look.Morph( "brow_raise", 0.4 );
 /// Look.Colour( "face", Finish.Gold, 0.12, 0.8 );                 // part, finish, hue, tint
+/// Look.Body( "height", 0.5 );  Look.Eyes( "#3a6ea5", 1.1, 0.9 );  Look.EyeRight( "#6d8065" );  Look.EyeWhite( "#f2e3c4" );  Look.EyeGlow( "#ffd400", 0.6 );  Look.EyePattern( 42 );
 /// var hat = Wear( "models/citizen_clothes/hat/beanie/beanie.clothing" );
 /// hat.Move( 0.5, 0, -1 );  hat.Turn( 0, 15, 0 );  hat.Size( 1.1 );
 /// hat.Colour( Finish.Clay, "#e11103", 1 );  hat.Part( "beanie_trim", Finish.Chrome, 0.1, 0.5 );
@@ -48,6 +49,8 @@ public sealed class PicassoAppearanceReader
 	PicassoPaint _lastPaint;
 	// Item brush strokes are kept as item code (the weapons' skin code), read and written by this
 	PicassoItemSkinSource _itemCode = new PicassoItemSkinSource();
+	// The body proportions Look.Body names
+	PicassoBodyDials _dials = new PicassoBodyDials();
 	PicassoPaintTools _brushes = new PicassoPaintTools();
 	// The view model's statements, read by its own code into one look, written back as its code
 	PicassoViewModelCode _viewModelCode = new PicassoViewModelCode();
@@ -255,9 +258,56 @@ public sealed class PicassoAppearanceReader
 				SetPaint( look.Paint( part ), args, 1 );
 				return;
 			}
+			case "Body":
+			{
+				Count( member, args, 2, "Look.Body( proportion, amount )" );
+				var dial = Text( args, 0 );
+				if ( _dials.Find( dial ) is null ) Fail( args[0], $"No body proportion called \"{dial}\": {DialNames()}" );
+				var amount = Float( args, 1 );
+				if ( amount < -1f || amount > 1f ) Fail( args[1], "A body proportion goes from -1 to 1" );
+				look.SetBodyAmount( dial, amount );
+				return;
+			}
+			case "Eyes":
+			{
+				Count( member, args, 3, "Look.Eyes( colour, iris, pupil )" );
+				var eyes = look.EyesOrNew();
+				eyes.Colour = EyeColour( args[0], true );
+				eyes.IrisSize = Between( args, 1, PicassoEyes.LeastIris, PicassoEyes.MostIris, "The iris size" );
+				eyes.PupilSize = Between( args, 2, PicassoEyes.LeastPupil, PicassoEyes.MostPupil, "The pupil size" );
+				return;
+			}
+			case "EyeRight":
+			{
+				Count( member, args, 1, "Look.EyeRight( colour )" );
+				look.EyesOrNew().RightColour = EyeColour( args[0], true );
+				return;
+			}
+			case "EyeWhite":
+			{
+				Count( member, args, 1, "Look.EyeWhite( colour )" );
+				look.EyesOrNew().Sclera = EyeColour( args[0], true );
+				return;
+			}
+			case "EyeGlow":
+			{
+				Count( member, args, 2, "Look.EyeGlow( colour, strength )" );
+				var eyes = look.EyesOrNew();
+				eyes.Glow = EyeColour( args[0], true );
+				eyes.GlowStrength = Fraction( args, 1, "A glow's strength" );
+				return;
+			}
+			case "EyePattern":
+			{
+				Count( member, args, 1, "Look.EyePattern( pattern )" );
+				var pattern = Float( args, 0 );
+				if ( pattern < 0f || pattern > PicassoEyes.MostPattern ) Fail( args[0], "An eye pattern goes from 0 to 100" );
+				look.EyesOrNew().Pattern = pattern;
+				return;
+			}
 		}
 
-		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph or Colour" );
+		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph, Colour, Body, Eyes, EyeRight, EyeWhite, EyeGlow or EyePattern" );
 	}
 
 	PicassoCosmetic Wear( PicassoFxToken at, List<PicassoAppearanceValue> args )
@@ -1042,6 +1092,31 @@ public sealed class PicassoAppearanceReader
 		var number = Float( args, index );
 		if ( number < 0f || number > 1f ) Fail( args[index], what + " goes from 0 to 1" );
 		return number;
+	}
+
+	// A number from <paramref name="least"/> to <paramref name="most"/>
+	float Between( List<PicassoAppearanceValue> args, int index, float least, float most, string what )
+	{
+		var number = Float( args, index );
+		if ( number < least || number > most ) Fail( args[index], $"{what} goes from {least} to {most}" );
+		return number;
+	}
+
+	// An eye colour: "#rrggbb" (or "" when <paramref name="none"/> allows it, for your avatar's own), kept lower case
+	string EyeColour( PicassoAppearanceValue value, bool none )
+	{
+		if ( value.Kind != PicassoAppearanceValue.KindText ) Fail( value, "An eye colour is written \"#rrggbb\"" );
+		if ( none && value.Text == "" ) return "";
+		if ( PicassoEyes.Rgb( value.Text ) is null || !value.Text.StartsWith( "#" ) ) Fail( value, "An eye colour is written \"#rrggbb\"" );
+		return value.Text.ToLowerInvariant();
+	}
+
+	// The body proportions' names, for a mistake's message
+	string DialNames()
+	{
+		var names = new List<string>();
+		foreach ( var dial in _dials.All ) names.Add( dial.Name );
+		return string.Join( ", ", names );
 	}
 
 	int Whole( List<PicassoAppearanceValue> args, int index )

@@ -64,6 +64,7 @@ public sealed class PicassoPartOptions
 	public bool Editable( PicassoCalloutPart part, SkinnedModelRenderer body )
 	{
 		var model = body.Model;
+		if ( part.EditsEyes ) return PicassoEyesView.Supports( body );
 		return part.Paint != "" || BodyGroups( part, model ).Count > 0 || HasSkin( part, model ) || Face( part, body ).Count > 0;
 	}
 

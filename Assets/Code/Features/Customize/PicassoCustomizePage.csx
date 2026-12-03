@@ -26,6 +26,9 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 	float _grewAt;
 	// Framed by this page: the camera goes home when it closes
 	bool _framed;
+	// "Reset to original" resets your own character everywhere: hidden while you customise someone else's
+	Sandbox.UI.Panel _reset;
+	bool _resetHidden;
 
 	// Taller than this and the camera stands back; how much room round the body, and how long the growth must settle
 	const float FrameAbove = 1.03f;
@@ -45,12 +48,17 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 		AddClass( "picasso-customize" );
 		// A part closing flies back to the whole body: home, or framed for its growth
 		System.Action back = FrameWhole;
-		_callouts = Stage.AddChild( new PicassoCallouts( scene, settings, looks, new PicassoCalloutParts(), null, focusCamera, back, hideCosmetics ) );
+		var parts = new PicassoCalloutParts();
+		parts.AddEyes();
+		_callouts = Stage.AddChild( new PicassoCallouts( scene, settings, looks, parts, null, focusCamera, back, hideCosmetics ) );
 
 		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
 		BarTools.AddChild( new PicassoIconButton( "code", "Edit your look as code", "", code ) );
 		System.Action reset = () => PicassoOriginals.ResetCharacter( _scene, this );
-		BarTools.AddChild( new PicassoButton( "Reset to original", "ghost", reset ) ).Tooltip = "Your character as its model was made, body paint off (Undo in the toast)";
+		_reset = BarTools.AddChild( new PicassoButton( "Reset to original", "ghost", reset ) );
+		_reset.Tooltip = "Your character as its model was made, body paint off (Undo in the toast)";
+		// Customise together (co-editing): invite a player near you, or see whose character you customise
+		BarTools.AddChild( new PicassoCoEditButton( "customize" ) );
 	}
 
 	/// <summary>The 3D view's mouse and keys while the page is open: none of its own (the handles and panels take theirs).</summary>
@@ -95,6 +103,11 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 	public override void Tick()
 	{
 		base.Tick();
+		if ( _looks.IsGuest != _resetHidden )
+		{
+			_resetHidden = _looks.IsGuest;
+			_reset.Style.Display = _resetHidden ? DisplayMode.None : DisplayMode.Flex;
+		}
 
 		// The Body dock, once there is a body to read (the menu builds the page again for another character)
 		if ( _dock is null )

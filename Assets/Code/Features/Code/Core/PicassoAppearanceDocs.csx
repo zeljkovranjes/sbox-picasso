@@ -48,6 +48,24 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Look, "Look.Colour", "Colour", "Look.Colour( part, finish, hue, tint )",
 			$"Colours a piece of your skin ({string.Join( ", ", catalog.LookParts )}): a finish (Finish.None for the skin itself), a hue round the colour wheel from 0 to 1 (or a colour such as \"#e11103\", whose hue is taken) blended in by tint, from 0 (the finish's own colour) to 1. Add .Motion( … ) to move it.",
 			"Look.Colour( \"chest\", Finish.Gold, 0.12, 0.8 );\nLook.Colour( \"face\", Finish.None, \"#e11103\", 0.5 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.Body", "Body", "Look.Body( proportion, amount )",
+			"Changes one of your body's proportions from -1 (the least) to 1 (the most); 0 is the model as made: height, head, neck, shoulders, chest, waist, hips, arm_length, arm_thickness, hands, leg_length, leg_thickness, feet.",
+			"Look.Body( \"height\", 0.5 );\nLook.Body( \"head\", -0.2 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.Eyes", "Eyes", "Look.Eyes( colour, iris, pupil )",
+			"Your eyes: the iris colour (\"#rrggbb\", or \"\" for your avatar's), the iris size from 0.6 to 1.6 and the pupil size from 0.5 to 2 (1 as made).",
+			"Look.Eyes( \"#3a6ea5\", 1.1, 0.9 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeRight", "EyeRight", "Look.EyeRight( colour )",
+			"Gives your right eye its own iris colour (\"#rrggbb\"), so each eye has its own; leave it out for both alike.",
+			"Look.Eyes( \"#3a6ea5\", 1, 1 );\nLook.EyeRight( \"#6d8065\" );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeWhite", "EyeWhite", "Look.EyeWhite( colour )",
+			"The colour of the whites of your eyes (\"#rrggbb\"; \"\" for the eye's own).",
+			"Look.EyeWhite( \"#f2e3c4\" );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeGlow", "EyeGlow", "Look.EyeGlow( colour, strength )",
+			"Makes your irises glow in a colour (\"#rrggbb\"), from 0 (not at all) to 1 (brightly).",
+			"Look.EyeGlow( \"#ffd400\", 0.6 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyePattern", "EyePattern", "Look.EyePattern( pattern )",
+			"The pattern of fibres and flecks in your irises, from 0 to 100; leave it out for the eye's own.",
+			"Look.EyePattern( 42 );" );
 
 		Add( PicassoFxDoc.KindFunction, Cosmetics, "Wear", "Wear", "var name = Wear( item );",
 			"Puts on a cosmetic (a clothing item's path) and names it, so the lines below can move, turn, size and colour it. Cosmetics are worn in the order written.",

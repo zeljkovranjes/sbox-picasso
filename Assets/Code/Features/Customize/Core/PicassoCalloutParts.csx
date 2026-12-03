@@ -37,6 +37,8 @@ public sealed class PicassoCalloutParts
 		torso.EditsSkin = true;
 		torso.BodyGroups.AddRange( new string[] { "chest", "torso", "body", "shirt", "jacket" } );
 		torso.TakesOtherGroups = true;
+		// On the middle line: its label stays right
+		torso.KeepsColumn = true;
 		torso.FocusDistance = 60f;
 		torso.LooksStraight = true;
 		torso.Paint = "chest";
@@ -78,6 +80,23 @@ public sealed class PicassoCalloutParts
 		part.LooksStraight = true;
 		part.Paint = piece;
 		part.FocusDown = down;
+	}
+
+	/// <summary>
+	/// Customize's Eyes: on the eyes, in the right column (the Face stands left of the same point), a front-only part
+	/// the camera comes close and straight on to. Shown only on a model whose eyes can be changed. The Dresser's shelves
+	/// don't have it.
+	/// </summary>
+	public void AddEyes()
+	{
+		var eyes = Add( "Eyes", 1, 2f, 0.5f, new string[] { "eyes" }, new string[0] );
+		eyes.FrontOnly = true;
+		eyes.EditsEyes = true;
+		eyes.LooksStraight = true;
+		// Between the eyes, on the middle line: its label stays right
+		eyes.KeepsColumn = true;
+		eyes.FocusDistance = 16f;
+		eyes.FocusPoints.Add( "eyes" );
 	}
 
 	/// <summary>

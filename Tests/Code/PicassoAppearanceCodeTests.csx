@@ -62,6 +62,19 @@ public static class PicassoAppearanceCodeTests
 		var feet = look.Paint( "feet" );
 		feet.Finish = "Matte black";
 		feet.Speed = 3f;
+		// Body proportions and eyes travel too (the proportions were once dropped by code)
+		look.SetBodyAmount( "height", 0.5f );
+		look.SetBodyAmount( "arm_thickness", -1f / 3f );
+		look.SetBodyAmount( "head", 0.000012345f );
+		var eyes = look.EyesOrNew();
+		eyes.Colour = "#3a6ea5";
+		eyes.IrisSize = 1.1f;
+		eyes.PupilSize = 0.9f;
+		eyes.Sclera = "#f2e3c4";
+		eyes.RightColour = "#6d8065";
+		eyes.Glow = "#ffd400";
+		eyes.GlowStrength = 0.6f;
+		eyes.Pattern = 42f;
 
 		var beanie = new PicassoCosmetic();
 		beanie.Item = "models/citizen_clothes/hat/beanie/beanie.clothing";
@@ -259,6 +272,12 @@ public static class PicassoAppearanceCodeTests
 		Mistake( failures, catalog, "Look.Colour( \"chest\", Finish.Platinum, 0.1, 0.2 );", "Platinum", "No finish" );
 		Mistake( failures, catalog, "Look.Colour( \"tail\", Finish.Gold, 0.1, 0.2 );", "\"tail\"", "No piece" );
 		Mistake( failures, catalog, "Look.Morph( \"a\", 2 );", "2", "0 to 1" );
+		Mistake( failures, catalog, "Look.Body( \"tail\", 0.5 );", "\"tail\"", "No body proportion" );
+		Mistake( failures, catalog, "Look.Body( \"height\", 1.5 );", "1.5", "-1 to 1" );
+		Mistake( failures, catalog, "Look.Eyes( \"blue\", 1, 1 );", "\"blue\"", "#rrggbb" );
+		Mistake( failures, catalog, "Look.Eyes( \"#3a6ea5\", 3, 1 );", "3, 1", "iris size" );
+		Mistake( failures, catalog, "Look.EyeGlow( \"#ffd400\", 2 );", "2", "0 to 1" );
+		Mistake( failures, catalog, "Look.EyePattern( 101 );", "101", "0 to 100" );
 		Mistake( failures, catalog, "hat.Move( 1, 2, 3 );", "hat", "Nothing called" );
 		Mistake( failures, catalog, "var hat = Wear( \"a\" );\nhat.Spin( 1 );", "Spin", "no 'Spin'" );
 		Mistake( failures, catalog, "var hat = Wear( \"a\" );\nhat.Move( 1, 2 );", "Move", "Takes 3" );
@@ -389,6 +408,10 @@ public static class PicassoAppearanceCodeTests
 		foreach ( var choice in look.BodyGroups ) text.Append( $"group [{choice.Group}] {choice.Choice}\n" );
 		foreach ( var morph in look.Morphs ) text.Append( $"morph [{morph.Morph}] {Bits( morph.Weight )}\n" );
 		foreach ( var paint in look.Paints ) text.Append( "look " + Paint( paint ) + "\n" );
+		foreach ( var amount in look.Body ) text.Append( $"body [{amount.Dial}] {Bits( amount.Amount )}\n" );
+		var eyes = look.Eyes ?? new PicassoEyes();
+		if ( eyes.IsSet() )
+			text.Append( $"eyes [{eyes.Colour}] [{eyes.RightColour}] {Bits( eyes.Iris() )} {Bits( eyes.Pupil() )} [{eyes.Sclera}] [{eyes.Glow}] {Bits( eyes.Strength() )} {Bits( eyes.PatternSeed() )}\n" );
 		foreach ( var cosmetic in outfit.Cosmetics )
 		{
 			text.Append( $"cosmetic [{cosmetic.Item}] avatar {cosmetic.Avatar} {Bits( cosmetic.Forward )} {Bits( cosmetic.Left )} {Bits( cosmetic.Up )} {Bits( cosmetic.Pitch )} {Bits( cosmetic.Yaw )} {Bits( cosmetic.Roll )} {Bits( cosmetic.Scale )} {Paint( cosmetic.Paint )}\n" );

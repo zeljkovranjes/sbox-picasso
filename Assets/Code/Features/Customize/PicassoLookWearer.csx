@@ -52,6 +52,17 @@ public sealed class PicassoLookWearer
 	// Poses the body's bones to the look's proportions, after the animation (see Shape)
 	PicassoBodyMorpher _morpher = new PicassoBodyMorpher( new PicassoBodyDials() );
 
+	// The look's eyes on the body (see PicassoEyesWear), and the shown head choice's name they are fitted to
+	PicassoEyesWear _eyes = new PicassoEyesWear();
+	string _headChoiceFor = null;
+	string _headChoiceName = "";
+
+	/// <summary>The eye materials shared by every wearer (the system's).</summary>
+	public PicassoEyeMaterials EyeMaterials { get; set; } = new PicassoEyeMaterials();
+
+	/// <summary>Whether only the eyes of the body are drawn (Customize's and Paint's Eyes only view; your own body only).</summary>
+	public bool EyesOnly { get; set; }
+
 	public PicassoLookWearer()
 	{
 		Pieces();
@@ -87,7 +98,8 @@ public sealed class PicassoLookWearer
 			_avatarSkin = null;
 			_rewritten = false;
 		}
-		else if ( _rewritten )
+		var rewritten = _rewritten;
+		if ( rewritten )
 		{
 			_rewritten = false;
 			Rebase( body, look );
@@ -124,6 +136,39 @@ public sealed class PicassoLookWearer
 		}
 
 		ApplyPaint( body, look );
+
+		// The eyes, fitted to the head shown; Eyes only ending gives the face and pieces their paints back
+		if ( _eyes.Wear( body, look.Eyes, HeadChoiceName( body ), EyesOnly, rewritten, EyeMaterials ) ) Repaint( body );
+	}
+
+	// The shown head choice's name ("male_head_01"), or "" without a head group; found again only when it changes
+	string HeadChoiceName( SkinnedModelRenderer body )
+	{
+		var choice = _headGroup != "" ? body.GetBodyGroup( _headGroup ) : -1;
+		var key = (body.Model.ResourcePath ?? "") + ":" + choice;
+		if ( key == _headChoiceFor ) return _headChoiceName;
+		_headChoiceFor = key;
+		_headChoiceName = "";
+		if ( choice < 0 ) return "";
+		foreach ( var group in body.Model.BodyParts )
+		{
+			if ( group.Name != _headGroup ) continue;
+			var index = 0;
+			foreach ( var option in group.Choices )
+			{
+				if ( index == choice ) _headChoiceName = option.Name ?? "";
+				index++;
+			}
+		}
+		return _headChoiceName;
+	}
+
+	// The face's and the pieces' paints go over the body again (after Eyes only cleared their slots)
+	void Repaint( SkinnedModelRenderer body )
+	{
+		if ( _facePaint.Made is not null && _facePaintedOn.IsValid() ) _facePaintedOn.SetMaterialOverride( _facePaint.Made, FaceTarget );
+		for ( int i = 0; i < _pieces.Count; i++ ) _pieces[i].Rewritten();
+		_headPiece.Rewritten();
 	}
 
 	/// <summary>
@@ -150,6 +195,7 @@ public sealed class PicassoLookWearer
 		_capturedModel = null;
 		_rewritten = false;
 		_morpher.Forget();
+		_eyes.Release();
 	}
 
 	// The model on the body changed: the paints made for the last one come off (its copies, its overrides)

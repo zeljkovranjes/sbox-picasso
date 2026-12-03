@@ -58,13 +58,29 @@ public sealed class PicassoAppearanceWriter
 		var morphs = look.Morphs ?? new List<PicassoMorphWeight>();
 		var paints = look.Paints ?? new List<PicassoPaint>();
 		var skin = look.Skin ?? "";
-		if ( skin == "" && bodyGroups.Count == 0 && morphs.Count == 0 && paints.Count == 0 ) return;
+		var body = look.Body ?? new List<PicassoBodyAmount>();
+		var eyes = look.Eyes;
+		var eyesSet = eyes is not null && eyes.IsSet();
+		if ( skin == "" && bodyGroups.Count == 0 && morphs.Count == 0 && paints.Count == 0 && body.Count == 0 && !eyesSet ) return;
 
-		Section( "Look: skin, body groups, face morphs (0 to 1), part colours (part, finish, hue 0 to 1, tint 0 to 1; .Motion( motion, speed, palette ) moves them)" );
+		Section( "Look: skin, body groups, face morphs (0 to 1), part colours (part, finish, hue 0 to 1, tint 0 to 1; .Motion( motion, speed, palette ) moves them), body proportions (-1 to 1), eyes" );
 		if ( skin != "" ) Line( "Look.Skin( " + Text( skin ) + " );" );
 		foreach ( var choice in bodyGroups ) Line( "Look.BodyGroup( " + Text( choice.Group ) + ", " + choice.Choice + " );" );
 		foreach ( var morph in morphs ) Line( "Look.Morph( " + Text( morph.Morph ) + ", " + Number( morph.Weight ) + " );" );
 		foreach ( var paint in paints ) Line( "Look.Colour( " + Text( paint.Part ) + ", " + Colour( paint ) + " )" + Motion( paint ) + ";" );
+		foreach ( var amount in body )
+			if ( amount is not null ) Line( "Look.Body( " + Text( amount.Dial ?? "" ) + ", " + Number( amount.Amount ) + " );" );
+		if ( eyesSet ) WriteEyes( eyes );
+	}
+
+	// The eyes: colour and sizes on one line, the white, glow and pattern only when set
+	void WriteEyes( PicassoEyes eyes )
+	{
+		Line( "Look.Eyes( " + Text( eyes.ColourRgb() is null ? "" : eyes.Colour ) + ", " + Number( eyes.Iris() ) + ", " + Number( eyes.Pupil() ) + " );" );
+		if ( eyes.RightRgb() is not null ) Line( "Look.EyeRight( " + Text( eyes.RightColour ) + " );" );
+		if ( eyes.ScleraRgb() is not null ) Line( "Look.EyeWhite( " + Text( eyes.Sclera ) + " );" );
+		if ( eyes.GlowRgb() is not null ) Line( "Look.EyeGlow( " + Text( eyes.Glow ) + ", " + Number( eyes.Strength() ) + " );" );
+		if ( eyes.PatternSeed() >= 0f ) Line( "Look.EyePattern( " + Number( eyes.PatternSeed() ) + " );" );
 	}
 
 	// Your s&box avatar's own items are worn with .Avatar(), and those taken off are written Avatar.TakeOff( item )
