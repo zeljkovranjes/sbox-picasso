@@ -65,12 +65,27 @@ public sealed class PicassoCosmeticEditor
 	/// <summary>The colour panel: a click on the picked item picks its part there instead of another cosmetic.</summary>
 	public PicassoCosmeticPainter Painter { get; set; }
 
-	/// <summary>Picks the cosmetic at <paramref name="index"/>, or none with -1.</summary>
+	/// <summary>The cosmetic under the mouse this frame (-1 for none): what a click would pick.</summary>
+	public int Hovered { get; private set; } = -1;
+
+	/// <summary>Why the last pick was refused (someone else is editing it while you dress together), "" for none; the page shows it and clears it.</summary>
+	public string Refused { get; set; } = "";
+
+	/// <summary>
+	/// Picks the cosmetic at <paramref name="index"/> of those edited (<see cref="PicassoDresserSystem.Editing"/>), or
+	/// none with -1. One someone else is editing (dressing together) isn't picked: <see cref="Refused"/> says who has it.
+	/// </summary>
 	public void Pick( int index )
 	{
 		if ( _operation is not null ) Cancel();
-		Picked = index >= 0 && index < _dresser.Cosmetics.Worn.Count ? index : -1;
-		_dresser.Outline( Picked );
+		var held = index >= 0 && index != Picked ? _dresser.HeldWords( index ) : "";
+		if ( held != "" )
+		{
+			Refused = held;
+			return;
+		}
+		Picked = index >= 0 && index < _dresser.Editing.Count ? index : -1;
+		_dresser.EditingOutline( Picked, Hovered );
 		_pickChanged();
 	}
 
@@ -80,15 +95,15 @@ public sealed class PicassoCosmeticEditor
 	/// </summary>
 	public void Tick( bool inWorld )
 	{
-		if ( Picked >= _dresser.Cosmetics.Worn.Count ) Pick( -1 );
-		_dresser.Outline( Picked );
+		if ( Picked >= _dresser.Editing.Count ) Pick( -1 );
 
 		var camera = _scene.Camera;
 		if ( camera is null || !camera.IsValid() )
 		{
 			if ( _operation is not null ) Cancel();
 			_hovered = PicassoTransformGizmo.None;
-			_dresser.Hover( -1 );
+			Hovered = -1;
+			_dresser.EditingOutline( Picked, -1 );
 			_lines.Hide();
 			return;
 		}
@@ -106,8 +121,8 @@ public sealed class PicassoCosmeticEditor
 		else _hovered = framed && inWorld ? _gizmo.HandleAt( _frame, camera, mouse ) : PicassoTransformGizmo.None;
 
 		// What a click would pick: the cosmetic under the mouse, while no handle and no operation is
-		var hover = inWorld && _operation is null && _hovered == PicassoTransformGizmo.None && !_picking ? _dresser.CosmeticAt( camera.ScreenPixelToRay( mouse ) ) : -1;
-		_dresser.Hover( hover );
+		Hovered = inWorld && _operation is null && _hovered == PicassoTransformGizmo.None && !_picking ? _dresser.EditingCosmeticAt( camera.ScreenPixelToRay( mouse ) ) : -1;
+		_dresser.EditingOutline( Picked, Hovered );
 
 		if ( !framed )
 		{
@@ -117,27 +132,31 @@ public sealed class PicassoCosmeticEditor
 		_gizmo.Draw( _lines, _frame, camera, _hovered, _operation );
 	}
 
-	/// <summary>Removes the gizmo's lines and the hover outline (the Dresser closed).</summary>
+	/// <summary>Removes the gizmo's lines and the outlines (the Dresser closed).</summary>
 	public void Clear()
 	{
-		_dresser.Hover( -1 );
+		_dresser.EditingOutline( -1, -1 );
 		_lines.Destroy();
 	}
 
-	/// <summary>Whether the cosmetic at <paramref name="index"/> can be moved, turned and sized now: one riding a bone (not clothes bending with the body), placed.</summary>
+	/// <summary>Whether the edited cosmetic at <paramref name="index"/> can be moved, turned and sized now: one riding a bone (not clothes bending with the body), placed.</summary>
 	public bool Movable( int index )
 	{
-		var on = _dresser.WornAt( index );
+		var on = _dresser.EditingAt( index );
 		return on is not null && on.Pinned && on.Placed && on.Object is not null && on.Object.IsValid();
 	}
+
+	/// <summary>Where the gizmo's middle is now (the picked item's joint), for the cursor others see; false when nothing movable is picked.</summary>
+	public bool Framed => Frame();
+	public Vector3 Pivot => _frame.Pivot;
 
 	// The picked item's frame now (one riding a bone only: clothes bending with the body can't be moved); false for none
 	bool Frame()
 	{
-		var body = _dresser.Body;
+		var body = _dresser.EditingBody;
 		if ( !Movable( Picked ) || body is null || !body.IsValid() ) return false;
 
-		var on = _dresser.WornAt( Picked );
+		var on = _dresser.EditingAt( Picked );
 		_frame.Pivot = on.Pivot;
 		_frame.Axes = on.Heading;
 		_frame.Scale = on.Size;
@@ -176,7 +195,7 @@ public sealed class PicassoCosmeticEditor
 		var camera = _scene.Camera;
 		if ( camera is null || (Mouse.Position - _pressedAt).Length > ClickPixels ) return;
 		if ( Painter is not null && Painter.TakeClick() ) return;
-		Pick( _dresser.CosmeticAt( camera.ScreenPixelToRay( Mouse.Position ) ) );
+		Pick( _dresser.EditingCosmeticAt( camera.ScreenPixelToRay( Mouse.Position ) ) );
 	}
 
 	/// <summary>A key over the menu; true when it was used.</summary>
@@ -213,13 +232,14 @@ public sealed class PicassoCosmeticEditor
 	bool KeyAtRest( PicassoKey key )
 	{
 		var name = key.Button;
-		if ( key.Ctrl && name == "z" )
+		// Undo is the owner's while you dress someone else (their Dresser notes your edits)
+		if ( key.Ctrl && name == "z" && !_dresser.Guest )
 		{
 			if ( key.Shift ) Redo();
 			else Undo();
 			return true;
 		}
-		if ( key.Ctrl && name == "y" )
+		if ( key.Ctrl && name == "y" && !_dresser.Guest )
 		{
 			Redo();
 			return true;
@@ -238,7 +258,7 @@ public sealed class PicassoCosmeticEditor
 
 		if ( name == "f" && !key.Ctrl && !key.Alt && !key.Shift )
 		{
-			SetFree( !_dresser.Cosmetics.Worn[Picked].Free );
+			SetFree( !_dresser.Editing[Picked].Free );
 			return true;
 		}
 		if ( key.Shift && name == "d" )
@@ -262,7 +282,7 @@ public sealed class PicassoCosmeticEditor
 	// The picked cosmetic's pose as the gizmo edits it
 	PicassoGizmoPose Pose()
 	{
-		var c = _dresser.Cosmetics.Worn[Picked];
+		var c = _dresser.Editing[Picked];
 		var pose = new PicassoGizmoPose();
 		pose.Offset = new Vector3( c.Forward, c.Left, c.Up );
 		pose.Turn = Rotation.From( c.Pitch, c.Yaw, c.Roll );
@@ -274,7 +294,7 @@ public sealed class PicassoCosmeticEditor
 	{
 		if ( Picked < 0 ) return;
 
-		var c = _dresser.Cosmetics.Worn[Picked];
+		var c = _dresser.Editing[Picked];
 		c.Forward = pose.Offset.x;
 		c.Left = pose.Offset.y;
 		c.Up = pose.Offset.z;
@@ -330,7 +350,7 @@ public sealed class PicassoCosmeticEditor
 	void Reset( string key )
 	{
 		Remember( Snapshot() );
-		var c = _dresser.Cosmetics.Worn[Picked];
+		var c = _dresser.Editing[Picked];
 		if ( key == "g" )
 		{
 			c.Forward = 0f;
@@ -349,7 +369,8 @@ public sealed class PicassoCosmeticEditor
 
 	void Duplicate()
 	{
-		if ( !_dresser.CanWear ) return;
+		// Someone else's outfit gets new items from the catalog only
+		if ( !_dresser.CanWear || _dresser.Guest ) return;
 
 		Remember( Snapshot() );
 		var copy = Json.Deserialize<PicassoCosmetic>( Json.Serialize( _dresser.Cosmetics.Worn[Picked] ) );
@@ -360,10 +381,16 @@ public sealed class PicassoCosmeticEditor
 		Pick( _dresser.Cosmetics.Worn.Count - 1 );
 	}
 
-	/// <summary>Takes the picked cosmetic off.</summary>
+	/// <summary>Takes the picked cosmetic off (dressing someone else: asks them to).</summary>
 	public void TakeOff()
 	{
 		if ( Picked < 0 ) return;
+		if ( _dresser.Guest )
+		{
+			_dresser.SendTakeOff( Picked );
+			Pick( -1 );
+			return;
+		}
 
 		Remember( Snapshot() );
 		_dresser.TakeOff( Picked );
@@ -372,13 +399,15 @@ public sealed class PicassoCosmeticEditor
 	}
 
 	/// <summary>
-	/// Places the picked cosmetic freely, or by auto-fit again, where it shows now (one undo step); false when nothing
-	/// that can be is picked (an item not known here). Clothes placed freely ride a bone and stop bending with the body.
+	/// Places the picked cosmetic freely, or by auto-fit again, where it shows now (one undo step; dressing someone else,
+	/// it asks them to); false when nothing that can be is picked (an item not known here). Clothes placed freely ride a
+	/// bone and stop bending with the body.
 	/// </summary>
 	public bool SetFree( bool free )
 	{
 		if ( Picked < 0 || _operation is not null || !_dresser.CanPlaceFreely( Picked ) ) return false;
-		if ( _dresser.Cosmetics.Worn[Picked].Free == free ) return true;
+		if ( _dresser.Editing[Picked].Free == free ) return true;
+		if ( _dresser.Guest ) return _dresser.SendFree( Picked, free );
 		Remember( Snapshot() );
 		_dresser.SetFree( Picked, free );
 		_changed();
@@ -392,6 +421,8 @@ public sealed class PicassoCosmeticEditor
 
 	void Remember( string snapshot )
 	{
+		// Dressing someone else: their Dresser keeps the undo
+		if ( _dresser.Guest ) return;
 		_undo.Add( snapshot );
 		if ( _undo.Count > MostUndo ) _undo.RemoveAt( 0 );
 		_redo.Clear();

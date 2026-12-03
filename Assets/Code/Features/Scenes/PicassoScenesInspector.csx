@@ -90,6 +90,7 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		PicassoText.Clip( line );
 		_note = AddChild( new Sandbox.UI.Label( "" ) );
 		_note.AddClass( "scenes-note" );
+		if ( !paint && kind != PicassoSceneRules.Light ) BuildOriginal( o, item );
 		StudioSwitch( this );
 
 		if ( !paint ) BuildLook( item, character );
@@ -155,6 +156,28 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		return swatch;
 	}
 
+	// "Finish": Edit opens the finish panel (live: every change is set, one undo step while you work) and a clear icon takes it off.
+	// The popover sits at the button's place, not on it, so the inspector rebuilding under a change keeps it open.
+	void FinishRow( Sandbox.UI.Panel parent, string code, System.Action<string> set )
+	{
+		var row = parent.AddChild( new PicassoPropertyRow( "Finish", "finish" ) );
+		row.SetTip( "Metal, roughness, iridescence and moving layers. A finish shows instead of the material." );
+		var tools = row.AddControl( new Sandbox.UI.Panel() );
+		tools.AddClass( "scenes-finish-tools" );
+		Sandbox.UI.Panel edit = null;
+		System.Action open = () =>
+		{
+			var rect = edit.Box.Rect;
+			var popover = PicassoPopover.At( this, new Vector2( rect.Left, rect.Bottom ) );
+			var host = popover.AddChild<Sandbox.UI.Panel>( "scenes-finish-host picasso-scroll" );
+			host.AddChild( PicassoFinishPanel.ForCode( code, set ) );
+		};
+		edit = tools.AddChild( new PicassoButton( code == "" ? "Add finish" : "Edit finish", "ghost", open ) );
+		if ( code == "" ) return;
+		System.Action clear = () => { set.Invoke( "" ); };
+		tools.AddChild( new PicassoIconButton( "clear", "Clear finish", "", clear ) ).AddClass( "scenes-edge" );
+	}
+
 	PicassoDropdown Choice( Sandbox.UI.Panel parent, string title )
 	{
 		var row = parent.AddChild( new PicassoPropertyRow( title, "dropdown" ) );
@@ -206,6 +229,12 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 			_editor.SetEach( "Material", change );
 		};
 		material.Changed = setMaterial;
+		System.Action<string> setFinish = code =>
+		{
+			System.Action<PicassoSceneItem> change = it => { it.Finish = code; };
+			_editor.SetEach( "Finish", change );
+		};
+		FinishRow( look, item.Finish, setFinish );
 		var copy = look.AddChild<Sandbox.UI.Panel>( "scenes-row-actions" );
 		System.Action eyedrop = () => { _editor.SetMode( PicassoScenesEditor.CopyMaterial ); };
 		copy.AddChild( new PicassoIconButton( "eyedropper", "Copy another prop's material", "", eyedrop ) );
@@ -305,6 +334,13 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		System.Action<string> play = value => { Animate( value ); };
 		animation.Changed = play;
 		if ( item.AnimationName != "" ) section.AddChild( new Sandbox.UI.Label( "Playing " + item.AnimationName ) ).AddClass( "scenes-help" );
+		if ( _editor.Picked.Count > 1 && (o.Animation ?? "") != "" )
+		{
+			// Characters picked together restart their animations on one beat (each keeps its own animation)
+			var together = section.AddChild<Sandbox.UI.Panel>( "scenes-row-actions" );
+			System.Action sync = () => { _editor.PlayTogether(); };
+			together.AddChild( new PicassoButton( "Play together", "ghost", sync ) ).Tooltip = "Restarts every picked character's animation at the same moment, in step for everyone";
+		}
 
 		if ( item.Kind == PicassoSceneRules.Entity )
 		{
@@ -450,6 +486,47 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		System.Action none = () => { _editor.SetText( "No effects", "fx", "", "" ); };
 		var remove = row.AddChild( new PicassoButton( "None", "ghost", none ) );
 		remove.SetEnabled( (o.Effects ?? "") != "", "It has no effects" );
+
+		// Its own effects (a thruster's flame, a lamp's light: recolour, off, or a Picasso effect in their place) and its
+		// behaviour ("When … then …"): WeaponRuntime's panel, saved in the thing's design
+		if ( PicassoSceneRules.IsCharacter( o.Item().Kind ) ) return;
+		System.Action<string> own = design =>
+		{
+			System.Action<PicassoSceneItem> change = it => { it.OwnFx = design; };
+			_editor.SetEach( "Own effects", change );
+		};
+		section.AddChild( PicassoEffectsEntityPanel.For( o.GameObject, o.Item().OwnFx, own ) );
+	}
+
+	// Back to original (as it was before Picasso changed it), and "Use this look for every … I spawn" with its Clear
+	void BuildOriginal( PicassoSceneObject o, PicassoSceneItem item )
+	{
+		var row = AddChild<Sandbox.UI.Panel>( "scenes-row-actions" );
+		System.Action back = () => { _editor.BackToOriginal(); };
+		var restore = row.AddChild( new PicassoIconButton( "restore", "Back to original", "", back ) );
+		var changed = false;
+		for ( int i = 0; i < _editor.Picked.Count; i++ )
+			if ( PicassoScenesSystem.IsChanged( _system.ObjectOf( _editor.Picked[i] ) ) ) changed = true;
+		restore.SetEnabled( changed, "It is as it was made" );
+		var ident = PicassoScenesSystem.IdentOf( o );
+		if ( _editor.Picked.Count != 1 || !PicassoSceneDefaults.SafeIdent( ident ) ) return;
+		var what = PicassoSceneRules.CleanName( item.Name ) == "" ? "one" : item.Name;
+		System.Action keep = () =>
+		{
+			var why = _system.UseAsDefault( o );
+			PicassoToasts.Show( this, why == "" ? "Every " + what + " you spawn will look like this" : why, why == "" ? "info" : "error", "", null );
+			Rebuild();
+		};
+		var use = row.AddChild( new PicassoButton( _system.HasDefault( ident ) ? "Update default" : "Use for every one I spawn", "ghost", keep ) );
+		use.Tooltip = "Every " + what + " you spawn from now on gets this look";
+		if ( !_system.HasDefault( ident ) ) return;
+		System.Action clear = () =>
+		{
+			_system.ClearDefault( ident );
+			PicassoToasts.Show( this, "New ones come out as made", "info", "", null );
+			Rebuild();
+		};
+		row.AddChild( new PicassoIconButton( "clear", "Clear default", "", clear ) );
 	}
 
 	void BuildCosmetics( PicassoSceneObject o )
@@ -586,6 +663,11 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		Switch( section, "Hidden", edit.Hidden, "Hidden for everyone on this server", hide );
 		System.Action<string> tint = hex => { MapEdit( key, "Tint", e => { e.Tint = hex; } ); };
 		Swatch( section, "Tint", edit.Tint, tint );
+		if ( go is not null && go.Components.Get<ModelRenderer>() is not null )
+		{
+			System.Action<string> finish = code => { MapEdit( key, "Finish", e => { e.Finish = code; } ); };
+			FinishRow( section, edit.Finish, finish );
+		}
 		if ( go is not null && go.Components.Get<Light>() is not null )
 		{
 			System.Action<bool> lit = on => { MapEdit( key, "Light", e => { e.LightOn = on; } ); };
@@ -626,6 +708,8 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 			_editor.SetEach( on ? "Freeze" : "Unfreeze", change );
 		};
 		menu.Add( "pin", item.Frozen ? "Unfreeze" : "Freeze", "", true, "", freeze );
+		System.Action back = () => { _editor.BackToOriginal(); };
+		menu.Add( "restore", "Back to original", "", PicassoScenesSystem.IsChanged( o ), "It is as it was made", back );
 		System.Action pin = () => { Pin( !o.Pinned ); };
 		menu.Add( o.Pinned ? "unlock" : "lock", o.Pinned ? "Unlock" : "Lock", "", true, "", pin );
 		if ( !PicassoSceneRules.IsCharacter( item.Kind ) && item.Kind != PicassoSceneRules.Entity ) return;

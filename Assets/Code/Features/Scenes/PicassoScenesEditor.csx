@@ -49,6 +49,7 @@ public sealed class PicassoScenesEditor
 	List<float> _startScales = new List<float>();
 	List<string> _startRecords = new List<string>();
 	List<PicassoScenesStep> _undo = new List<PicassoScenesStep>();
+	float _keptAt = -10f;
 	List<PicassoScenesStep> _redo = new List<PicassoScenesStep>();
 	// A stroke being painted: its dabs (world tenths, normal thousandths), the last dab, what it rides, its live decals
 	bool _painting;
@@ -104,6 +105,9 @@ public sealed class PicassoScenesEditor
 	/// <summary>Told when the picks change (the inspector rebuilds), and with words to show in place.</summary>
 	public System.Action PickChanged { get; set; }
 	public System.Action<string> Told { get; set; }
+
+	/// <summary>A panel of the page's, for toasts with an action (Back to original's Undo).</summary>
+	public Sandbox.UI.Panel ToastHost { get; set; }
 
 	void Tell( string text )
 	{
@@ -852,6 +856,7 @@ public sealed class PicassoScenesEditor
 	/// <summary>Sets one heavy text (look, anim, fx, skin, cos) on every picked object it fits (one undo step).</summary>
 	public void SetText( string label, string field, string text, string name )
 	{
+		_startStamp = _system.HostMs;
 		var step = new PicassoScenesStep();
 		step.Label = label;
 		step.SceneId = _system.Working;
@@ -895,7 +900,23 @@ public sealed class PicassoScenesEditor
 
 	void SendText( string key, string field, string text, string name )
 	{
-		_system.Send( "op=text;id=" + PicassoSceneText.Escape( key ) + ";f=" + field + ";t=" + PicassoSceneText.Escape( text ) + ";n=" + PicassoSceneText.Escape( name ?? "" ) + ";", Answer() );
+		// An animation carries one start for everything picked now, so characters started together play in step
+		var start = field == "anim" ? "st=" + _startStamp + ";" : "";
+		_system.Send( "op=text;id=" + PicassoSceneText.Escape( key ) + ";f=" + field + ";t=" + PicassoSceneText.Escape( text ) + ";n=" + PicassoSceneText.Escape( name ?? "" ) + ";" + start, Answer() );
+	}
+
+	long _startStamp;
+
+	/// <summary>Restarts the picked characters' animations on one shared beat (Play together).</summary>
+	public void PlayTogether()
+	{
+		var start = _system.HostMs;
+		for ( int i = 0; i < Picked.Count; i++ )
+		{
+			var o = _system.ObjectOf( Picked[i] );
+			if ( o is null || (o.Animation ?? "") == "" ) continue;
+			_system.Send( "op=anim.start;id=" + PicassoSceneText.Escape( o.Key ) + ";st=" + start + ";", Answer() );
+		}
 	}
 
 	/// <summary>Sends the picked prop's cosmetics as shown now (after the gizmo or the inspector changed them).</summary>
@@ -1140,9 +1161,38 @@ public sealed class PicassoScenesEditor
 	void Keep( PicassoScenesStep step )
 	{
 		if ( step.Keys.Count == 0 ) return;
+		// A finish being worked on (its panel sends a change every 0.2 s) is one step: the first before, the latest after
+		var now = RealTime.Now;
+		var last = _undo.Count > 0 ? _undo[_undo.Count - 1] : null;
+		if ( (step.Label == "Finish" || step.Label == "Own effects") && last is not null && last.Label == step.Label && now - _keptAt < 2f && string.Join( ",", last.Keys ) == string.Join( ",", step.Keys ) )
+		{
+			_keptAt = now;
+			for ( int i = 0; i < last.Afters.Count && i < step.Afters.Count; i++ ) last.Afters[i] = step.Afters[i];
+			_redo.Clear();
+			return;
+		}
+		_keptAt = now;
 		_undo.Add( step );
 		while ( _undo.Count > MostUndo ) _undo.RemoveAt( 0 );
 		_redo.Clear();
+	}
+
+	/// <summary>Puts the picked things back as they were before Picasso changed them: one undo step, an Undo toast.</summary>
+	public void BackToOriginal()
+	{
+		var all = new PicassoScenesStep();
+		all.Label = "Back to original";
+		all.SceneId = _system.Working;
+		for ( int i = 0; i < Picked.Count; i++ )
+		{
+			var step = _system.Restore( _system.ObjectOf( Picked[i] ) );
+			if ( step is null ) continue;
+			for ( int j = 0; j < step.Keys.Count; j++ ) all.Add( step.Keys[j], step.Ops[j], step.Fields[j], step.Befores[j], step.Afters[j] );
+		}
+		if ( all.Keys.Count == 0 ) return;
+		Keep( all );
+		System.Action undo = Undo;
+		if ( ToastHost is not null ) PicassoToasts.Show( ToastHost, "Back to original", "info", "Undo", undo );
 	}
 
 	public void Undo()

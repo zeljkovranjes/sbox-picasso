@@ -29,6 +29,17 @@ public sealed class PicassoSceneObject : Component, IPhysgunEvent, IToolgunEvent
 	[Sync( SyncFlags.FromHost )] public string LockedBy { get; set; } = "";
 	[Sync( SyncFlags.FromHost )] public string LockedName { get; set; } = "";
 	[Sync( SyncFlags.FromHost )] public int Revision { get; set; }
+	/// <summary>When its animation started, in the host's clock (ms, <see cref="PicassoScenesSystem.HostMs"/>): characters started together share it and play in step.</summary>
+	[Sync( SyncFlags.FromHost )] public long AnimStart { get; set; }
+	/// <summary>
+	/// The thing as it was before Picasso changed anything (a light record, captured by the host when it was adopted or
+	/// spawned): "Back to original" goes back to it. Its own colour property (a balloon's <c>Prop.Tint</c>) as it was is
+	/// <see cref="OriginalTint"/>.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public string Original { get; set; } = "";
+	[Sync( SyncFlags.FromHost )] public string OriginalTint { get; set; } = "";
+	/// <summary>Who spawned the thing (their connection's id, "" when unknown): its rules and destructive actions are theirs.</summary>
+	[Sync( SyncFlags.FromHost )] public string Spawner { get; set; } = "";
 
 	/// <summary>The object's id as text (what requests name it by).</summary>
 	public string Key => GameObject.Id.ToString();

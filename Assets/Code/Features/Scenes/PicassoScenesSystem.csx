@@ -57,6 +57,14 @@ public sealed class PicassoScenesSystem : GameObjectSystem
 
 	public bool IsHost => !Networking.IsActive || Networking.IsHost;
 
+	long _hostMsSeen;
+	long _hostOffset;
+
+	public static long UtcMs() => System.DateTime.UtcNow.Ticks / 10000;
+
+	/// <summary>The host's clock (UTC ms) as this machine reckons it.</summary>
+	public long HostMs => UtcMs() + _hostOffset;
+
 	public PicassoSceneNet Net => _net is not null && _net.IsValid() ? _net : null;
 
 	/// <summary>Your Steam id ("" before there is a connection).</summary>
@@ -96,8 +104,15 @@ public sealed class PicassoScenesSystem : GameObjectSystem
 			Shares = PicassoSceneShares.Read( _sharesText );
 			Changes++;
 		}
+		if ( net is not null && net.HostMs != _hostMsSeen )
+		{
+			// The host's clock against ours (the one-way delay is left in: well under a beat)
+			_hostMsSeen = net.HostMs;
+			_hostOffset = IsHost ? 0 : net.HostMs - UtcMs();
+		}
 		if ( IsHost ) Host.Tick( now );
 		Shots();
+		SendDefaults();
 		View.Tick();
 		World.Tick();
 		Presence.Tick( now );
@@ -236,6 +251,139 @@ public sealed class PicassoScenesSystem : GameObjectSystem
 	}
 
 	/// <summary>Opens the Scenes editor on object <paramref name="key"/> (the prompt's key).</summary>
+	// ---- Defaults: "Use this look for every … I spawn" (this player's, kept in a file, sent to the host)
+
+	const string DefaultsPath = "picasso/spawn-defaults.txt";
+	PicassoSceneDefaults _defaults;
+	PicassoSceneNet _defaultsSentTo;
+
+	/// <summary>Your defaults per kind of thing (read from your file the first time).</summary>
+	public PicassoSceneDefaults Defaults
+	{
+		get
+		{
+			if ( _defaults is not null ) return _defaults;
+			var text = FileSystem.Data.FileExists( DefaultsPath ) ? FileSystem.Data.ReadAllText( DefaultsPath ) : "";
+			_defaults = PicassoSceneDefaults.Read( text );
+			return _defaults;
+		}
+	}
+
+	// Once per host (and again after a reconnect): every default you keep, so your spawns get theirs
+	void SendDefaults()
+	{
+		var net = Net;
+		if ( net is null || net == _defaultsSentTo || Connection.Local is null ) return;
+		_defaultsSentTo = net;
+		var defaults = Defaults;
+		for ( int i = 0; i < defaults.Idents.Count; i++ ) Send( DefaultFields( defaults.Idents[i], defaults.Designs[i] ), null );
+	}
+
+	static string DefaultFields( string ident, string design ) => "op=default.set;i=" + PicassoSceneText.Escape( ident ) + ";d=" + PicassoSceneText.Escape( design ) + ";";
+
+	/// <summary>Keeps <paramref name="o"/>'s design as the look for every one of its kind you spawn from now on; why not, or "".</summary>
+	public string UseAsDefault( PicassoSceneObject o )
+	{
+		var item = o.Item();
+		item.Look = o.Look ?? "";
+		item.Animation = o.Animation ?? "";
+		item.Effects = o.Effects ?? "";
+		item.Skin = o.Skin ?? "";
+		item.Cosmetics = o.Cosmetics ?? "";
+		item.PaintCode = o.PaintCode ?? "";
+		var ident = IdentOf( o );
+		var design = PicassoSceneText.WriteItem( PicassoSceneDefaults.DesignOf( item ), true );
+		var why = Defaults.Set( ident, design );
+		if ( why != "" ) return why;
+		FileSystem.Data.WriteAllText( DefaultsPath, Defaults.Write() );
+		Send( DefaultFields( ident, design ), null );
+		return "";
+	}
+
+	/// <summary>What kind of thing <paramref name="o"/> is, as its defaults are kept: the same for every copy spawned.</summary>
+	public static string IdentOf( PicassoSceneObject o )
+	{
+		if ( o is null || !o.IsValid() ) return "";
+		var ident = PicassoScenesHost.IdentOf( o.GameObject );
+		return ident != "" ? ident : o.Item().Source;
+	}
+
+	/// <summary>New spawns of <paramref name="ident"/> come out as made again.</summary>
+	public void ClearDefault( string ident )
+	{
+		Defaults.Clear( ident );
+		FileSystem.Data.WriteAllText( DefaultsPath, Defaults.Write() );
+		Send( "op=default.clear;i=" + PicassoSceneText.Escape( ident ) + ";", null );
+	}
+
+	/// <summary>Whether you keep a default for <paramref name="ident"/>.</summary>
+	public bool HasDefault( string ident ) => Defaults.Of( ident ) != "";
+
+	// ---- Back to original
+
+	static readonly string[] TextFields = new string[] { "look", "anim", "fx", "skin", "cos", "paint" };
+
+	/// <summary>
+	/// Puts <paramref name="o"/> back as it was before Picasso changed it (its captured original: design gone, its own
+	/// physics back; where it stands now stays). Returns the step that undoes it (null when there was nothing to do).
+	/// </summary>
+	public PicassoScenesStep Restore( PicassoSceneObject o )
+	{
+		if ( o is null || (o.Original ?? "") == "" ) return null;
+		var step = new PicassoScenesStep();
+		step.Label = "Back to original";
+		step.SceneId = o.SceneId;
+		var before = o.Record;
+		var original = PicassoSceneText.ReadItem( o.Original );
+		var item = o.Item();
+		var after = item.Copy();
+		PicassoSceneDefaults.CopyDesign( original, after );
+		after.Frozen = original.Frozen;
+		after.Gravity = original.Gravity;
+		after.Solid = original.Solid;
+		after.Paused = original.Paused;
+		after.Scale = original.Scale;
+		var afterText = PicassoSceneText.WriteItem( after, false );
+		if ( afterText != before )
+		{
+			step.Add( o.Key, "set", "", before, afterText );
+			Send( "op=set;id=" + PicassoSceneText.Escape( o.Key ) + ";item=" + PicassoSceneText.Escape( afterText ) + ";", null );
+		}
+		for ( int i = 0; i < TextFields.Length; i++ )
+		{
+			var field = TextFields[i];
+			var text = PicassoScenesEditor.TextOf( o, field );
+			if ( text == "" ) continue;
+			step.Add( o.Key, "text", field, text, "" );
+			Send( "op=text;id=" + PicassoSceneText.Escape( o.Key ) + ";f=" + field + ";t=;n=;", null );
+		}
+		return step.Keys.Count > 0 ? step : null;
+	}
+
+	/// <summary>Plays a step of "set" and "text" changes forwards or back (an Undo from a toast outside the editor).</summary>
+	public void Replay( PicassoScenesStep step, bool back )
+	{
+		if ( step is null ) return;
+		for ( int j = 0; j < step.Keys.Count; j++ )
+		{
+			var i = back ? step.Keys.Count - 1 - j : j;
+			var record = back ? step.Befores[i] : step.Afters[i];
+			var key = PicassoSceneText.Escape( step.Keys[i] );
+			if ( step.Ops[i] == "set" ) Send( "op=set;id=" + key + ";item=" + PicassoSceneText.Escape( record ) + ";", null );
+			else if ( step.Ops[i] == "text" ) Send( "op=text;id=" + key + ";f=" + step.Fields[i] + ";t=" + PicassoSceneText.Escape( record ) + ";n=;", null );
+		}
+	}
+
+	/// <summary>Whether <paramref name="o"/> differs from its original (Back to original has something to do).</summary>
+	public static bool IsChanged( PicassoSceneObject o )
+	{
+		if ( o is null || (o.Original ?? "") == "" ) return false;
+		var item = o.Item();
+		var original = PicassoSceneText.ReadItem( o.Original );
+		return PicassoSceneRules.IsDesigned( item ) || (o.Look ?? "") != "" || (o.Animation ?? "") != "" || (o.Effects ?? "") != "" || (o.Skin ?? "") != ""
+			|| (o.Cosmetics ?? "") != "" || (o.PaintCode ?? "") != "" || item.Frozen != original.Frozen || item.Scale != original.Scale;
+	}
+
 	public void OpenOn( string key )
 	{
 		Wanted = key ?? "";

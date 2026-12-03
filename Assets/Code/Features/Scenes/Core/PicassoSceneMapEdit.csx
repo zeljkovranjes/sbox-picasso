@@ -20,6 +20,7 @@ public sealed class PicassoSceneMapEdit
 	public float Scale { get; set; } = 1f;
 	public string Tint { get; set; } = "";
 	public string Material { get; set; } = "";
+	public string Finish { get; set; } = "";
 	public bool LightOn { get; set; } = true;
 	public string LightColour { get; set; } = "";
 	public float Brightness { get; set; } = -1f;
@@ -31,7 +32,7 @@ public sealed class PicassoSceneMapEdit
 	}
 
 	/// <summary>Whether it changes nothing (then it can go).</summary>
-	public bool IsEmpty => !Hidden && !Moved && Tint == "" && Material == "" && LightOn && LightColour == "" && Brightness < 0f;
+	public bool IsEmpty => !Hidden && !Moved && Tint == "" && Material == "" && Finish == "" && LightOn && LightColour == "" && Brightness < 0f;
 
 	public string Write()
 	{
@@ -46,6 +47,7 @@ public sealed class PicassoSceneMapEdit
 		item.Scale = Scale;
 		item.Tint = Tint;
 		item.Material = Material;
+		item.Finish = Finish;
 		var flags = (Hidden ? "H" : "") + (Moved ? "M" : "") + (LightOn ? "L" : "") + ".";
 		return "key=" + PicassoSceneText.Escape( Key ) + ";n=" + PicassoSceneText.Escape( Name ) + ";e=" + flags + ";lc=" + PicassoSceneText.Escape( LightColour )
 			+ ";lb=" + PicassoSceneText.Number( Brightness, 100f ) + ";" + PicassoSceneText.WriteItem( item, false );
@@ -78,6 +80,7 @@ public sealed class PicassoSceneMapEdit
 		edit.Scale = item.Scale;
 		edit.Tint = item.Tint;
 		edit.Material = item.Material;
+		edit.Finish = item.Finish;
 		return edit;
 	}
 }

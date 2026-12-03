@@ -65,6 +65,7 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		_editor.PickChanged = picked;
 		System.Action<string> told = Tell;
 		_editor.Told = told;
+		_editor.ToastHost = this;
 		System.Action<string> add = OpenAdd;
 		_editor.AddAt = add;
 		_editor.Snap = PicassoUiMemory.GetFlag( Memory + "snap", false );

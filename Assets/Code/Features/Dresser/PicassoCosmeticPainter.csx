@@ -153,21 +153,26 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		SetClass( "hidden", index < 0 );
 		if ( index < 0 ) return;
 
-		_skins.Show( index );
+		// Skins are kept per player: dressing someone else, only the item's own colours are edited
+		_skins.SetClass( "hidden", _dresser.Guest );
+		if ( !_dresser.Guest ) _skins.Show( index );
 		Refresh();
 	}
+
+	// Whether one of the item's skins shows in place of its own colours (never while dressing someone else)
+	bool Skinned => !_dresser.Guest && _skins.SkinActive;
 
 	// The paint being changed: the picked part's own (made from the whole item's on its first change), or the whole item's
 	PicassoPaint Paint()
 	{
-		var cosmetic = _dresser.Cosmetics.Worn[_index];
+		var cosmetic = _dresser.Editing[_index];
 		return _part == Whole ? cosmetic.Paint : cosmetic.PartPaint( _part );
 	}
 
 	// The paint shown: the picked part's colour as it shows now, or the whole item's
 	PicassoPaint Shown()
 	{
-		var cosmetic = _dresser.Cosmetics.Worn[_index];
+		var cosmetic = _dresser.Editing[_index];
 		return _part == Whole ? cosmetic.Paint : cosmetic.PaintOf( _part );
 	}
 
@@ -284,7 +289,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	void UseWhole()
 	{
 		if ( _part == Whole ) return;
-		_dresser.Cosmetics.Worn[_index].ClearPart( _part );
+		_dresser.Editing[_index].ClearPart( _part );
 		Edited();
 	}
 
@@ -292,10 +297,10 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	// finish's own colour to the hue's, and whether the picked part has its own colour
 	void Refresh()
 	{
-		if ( _index < 0 || _index >= _dresser.Cosmetics.Worn.Count ) return;
-		_own.SetClass( "hidden", _skins.SkinActive );
+		if ( _index < 0 || _index >= _dresser.Editing.Count ) return;
+		_own.SetClass( "hidden", Skinned );
 
-		var on = _dresser.WornAt( _index );
+		var on = _dresser.EditingAt( _index );
 		if ( on is not null ) ShowParts( on );
 
 		var paint = Shown();
@@ -312,7 +317,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		_tint.Knob.Style.BackgroundColor = colour;
 		_tint.Bar.Style.Set( "background-image", $"linear-gradient( to right, {Css( _colours.Own( finish ) )}, {Css( _colours.Hue( paint.Hue ) )} )" );
 
-		var own = _part != Whole && _dresser.Cosmetics.Worn[_index].FindPart( _part ) is not null;
+		var own = _part != Whole && _dresser.Editing[_index].FindPart( _part ) is not null;
 		_useWhole.SetClass( "hidden", !own );
 		if ( on is not null && !on.PartsColour ) _part = Whole;
 	}
@@ -327,7 +332,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	public bool TakeClick()
 	{
 		if ( _index < 0 || HasClass( "hidden" ) ) return false;
-		if ( _skins.SkinActive ) return _skins.TakeClick();
+		if ( Skinned ) return _skins.TakeClick();
 		if ( _partNames.Count <= 2 ) return false;
 
 		var part = PartUnderMouse();
@@ -340,14 +345,14 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	{
 		var camera = _scene.Camera;
 		if ( camera is null || !camera.IsValid() ) return "";
-		return _dresser.PartAt( _index, camera.ScreenPixelToRay( Mouse.Position ) );
+		return _dresser.EditingPartAt( _index, camera.ScreenPixelToRay( Mouse.Position ) );
 	}
 
 	/// <summary>Opens the picked cosmetic's colour picker (the 3D context menu's Colour, the worn list's colour icon).</summary>
 	public void PickColour()
 	{
 		if ( _index < 0 ) return;
-		if ( _skins.SkinActive ) _skins.OpenPicker();
+		if ( Skinned ) _skins.OpenPicker();
 		else OpenPicker();
 	}
 
@@ -357,8 +362,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		if ( _index < 0 || HasClass( "hidden" ) ) return;
 		// A cosmetic just put on is built a frame later: its parts show once it is there
 		if ( _partsFor == "" ) Show( _index );
-		_own.SetClass( "hidden", _skins.SkinActive );
-		if ( _skins.SkinActive )
+		_own.SetClass( "hidden", Skinned );
+		if ( Skinned )
 		{
 			Light( "" );
 			return;
@@ -373,7 +378,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 
 	void Light( string part )
 	{
-		var on = _index >= 0 ? _dresser.WornAt( _index ) : null;
+		var on = _index >= 0 ? _dresser.EditingAt( _index ) : null;
 		if ( on is not null ) on.Lit = part;
 	}
 

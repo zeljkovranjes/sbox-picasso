@@ -356,6 +356,9 @@
 				.dresser-row-name { color: $text; }
 			}
 
+			// Someone else is editing it (dressing together): dimmed; its tooltip says who
+			&.held { opacity: 0.5; }
+
 			.dresser-row-tool:last-child { margin-right: -8px; }
 		}
 

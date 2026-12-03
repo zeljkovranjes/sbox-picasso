@@ -77,6 +77,21 @@ public static class PicassoSceneRules
 	/// Makes <paramref name="item"/> safe in place (numbers clamped, bad colours, paths and texts emptied); returns why it
 	/// has to be dropped ("" to keep it): an unknown kind, a source that can't be spawned, a stroke without dabs.
 	/// </summary>
+	/// <summary>
+	/// <see cref="Clean"/> for a thing adopted from the game (a balloon, a car, a mounted NPC): its source names what it
+	/// is (its default's identity) and may not be one Picasso can spawn, but everything else is made safe all the same.
+	/// </summary>
+	public static string CleanAdopted( PicassoSceneItem item )
+	{
+		if ( item is null || !IsKind( item.Kind ) ) return "Unknown kind of object.";
+		var source = item.Source ?? "";
+		if ( SafeSource( item.Kind, source ) ) return Clean( item );
+		item.Source = item.Kind == Npc ? "npc:models/citizen/citizen.vmdl" : item.Kind == Entity ? "entity:adopted.prefab" : "prop:models/dev/box.vmdl";
+		var bad = Clean( item );
+		item.Source = source.Length <= PicassoSceneDefaults.MostIdent ? source : "";
+		return bad;
+	}
+
 	public static string Clean( PicassoSceneItem item )
 	{
 		if ( item is null || !IsKind( item.Kind ) ) return "Unknown kind of object.";
@@ -93,6 +108,8 @@ public static class PicassoSceneRules
 
 		item.Tint = SafeColour( item.Tint ) ? item.Tint : "";
 		item.Material = SafePath( item.Material, ".vmat" ) ? item.Material : "";
+		item.Finish = PicassoFinishCode.Safe( item.Finish ?? "" );
+		item.OwnFx = PicassoFxEntityDesign.Safe( item.OwnFx ?? "" );
 		item.Weapon = IsCharacter( item.Kind ) && PicassoSceneCatalog.IsWeapon( item.Weapon ) ? item.Weapon : "";
 		// A character's skin dresses its weapon; anything else with a model wears it itself
 		var skinned = item.Weapon != "" || item.Kind == Prop || item.Kind == Ragdoll || item.Kind == Entity;
@@ -218,6 +235,44 @@ public static class PicassoSceneRules
 		if ( type == "entity" ) return SafePath( path, ".sent" ) || SafePath( path, ".prefab" );
 		if ( type == "mountprefab" ) return SafeMount( path );
 		return false;
+	}
+
+	/// <summary>
+	/// The thing as it was made: <paramref name="item"/>'s kind, source, name, place and physics, with nothing of a
+	/// design (no tint, material, finish, own-effect change, weapon, code, look, animation, effects, cosmetics or paint).
+	/// What "Back to original" goes back to for a thing Picasso spawned.
+	/// </summary>
+	public static PicassoSceneItem Plain( PicassoSceneItem item )
+	{
+		var plain = new PicassoSceneItem();
+		plain.Kind = item.Kind;
+		plain.Source = item.Source;
+		plain.Name = item.Name;
+		plain.X = item.X;
+		plain.Y = item.Y;
+		plain.Z = item.Z;
+		plain.Pitch = item.Pitch;
+		plain.Yaw = item.Yaw;
+		plain.Roll = item.Roll;
+		plain.Scale = item.Scale;
+		plain.Frozen = item.Frozen;
+		plain.Gravity = item.Gravity;
+		plain.Solid = item.Solid;
+		plain.Paused = item.Paused;
+		plain.LightColour = item.LightColour;
+		plain.Brightness = item.Brightness;
+		plain.Radius = item.Radius;
+		plain.Colour = item.Colour;
+		plain.Size = item.Size;
+		plain.Decal = item.Decal;
+		return plain;
+	}
+
+	/// <summary>Whether <paramref name="item"/> carries any design (what <see cref="Plain"/> leaves out).</summary>
+	public static bool IsDesigned( PicassoSceneItem item )
+	{
+		return item.Tint != "" || item.Material != "" || item.Finish != "" || item.OwnFx != "" || item.Weapon != "" || item.Skin != ""
+			|| item.Look != "" || item.Animation != "" || item.Effects != "" || item.Cosmetics != "" || item.PaintCode != "";
 	}
 
 	/// <summary>"" (its own idle), "emote:id", "pose:" and a pose, or an animation's code, each within its cap.</summary>

@@ -59,12 +59,32 @@ public sealed class PicassoScenesPrompt
 			else if ( net is not null ) net.Act( picasso.Key, "use" );
 		}
 
+		// The hint and its keys only while a tool is in hand (physgun, toolgun), never a gun; using things stays
+		if ( !PicassoWorldHints.Allowed( _system.Scene ) )
+		{
+			if ( _panel is not null && _panel.IsValid() ) _panel.Hide();
+			return;
+		}
+
 		var key = PicassoMenuKeyBinding.Label();
 		var top = _target.WorldPosition + Vector3.Up * 8f;
 		var renderer = _target.Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants );
 		if ( renderer is not null ) top = renderer.Bounds.Center + Vector3.Up * (renderer.Bounds.Size.z * 0.5f);
 		var screen = camera.PointToScreenPixels( top );
-		Panel().Show( screen, _name, _player != "" ? "Picasso controls" : "Modify with Picasso", "Shift + " + key );
+		var panel = Panel();
+		panel.Show( screen, _name, _player != "" ? "Picasso controls" : "Modify with Picasso", "Shift + " + key );
+		// A changed thing also offers Back to original (Shift + Backspace), with Undo in a toast
+		var changed = picasso is not null && PicassoScenesSystem.IsChanged( picasso );
+		panel.ShowSecond( changed ? "Back to original" : "", "Shift + Backspace" );
+		if ( changed && Input.Keyboard.Down( "shift" ) && Input.Keyboard.Pressed( "backspace" ) )
+		{
+			var step = _system.Restore( picasso );
+			if ( step is not null && panel.Panel is not null )
+			{
+				System.Action undo = () => { _system.Replay( step, true ); };
+				PicassoToasts.Show( panel.Panel, "Back to original", "info", "Undo", undo );
+			}
+		}
 
 		if ( !Input.Keyboard.Down( "shift" ) || !PicassoMenuKeyBinding.Pressed() ) return;
 		if ( _player != "" )

@@ -9,6 +9,9 @@ public sealed class PicassoSceneNet : Component
 {
 	[Sync( SyncFlags.FromHost )] public string Shares { get; set; } = "";
 
+	/// <summary>The host's clock (UTC ms), written every second: what animation starts count in on every machine.</summary>
+	[Sync( SyncFlags.FromHost )] public long HostMs { get; set; }
+
 	/// <summary>The World's changes to the map's own objects (<see cref="PicassoSceneMapEdits"/>' text).</summary>
 	[Sync( SyncFlags.FromHost )] public string World { get; set; } = "";
 

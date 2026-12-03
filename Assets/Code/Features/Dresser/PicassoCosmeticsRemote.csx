@@ -7,6 +7,8 @@ public sealed class PicassoCosmeticsRemote
 {
 	public string Id { get; set; } = "";
 	public SkinnedModelRenderer Body { get; set; }
+	/// <summary>Goes up whenever a new worn list is heard (a co-editing guest's Dresser follows it).</summary>
+	public int Version { get; set; }
 	public List<PicassoCosmetic> Worn { get; set; } = new List<PicassoCosmetic>();
 	public PicassoCosmeticRack Rack { get; set; }
 	public PicassoAppearanceSight Sight { get; set; }

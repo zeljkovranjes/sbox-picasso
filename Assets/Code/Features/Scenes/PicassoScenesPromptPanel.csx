@@ -12,6 +12,10 @@ public sealed class PicassoScenesPromptPanel : PanelComponent
 	Sandbox.UI.Label _name;
 	Sandbox.UI.Label _action;
 	Sandbox.UI.Label _key;
+	Sandbox.UI.Panel _second;
+	Sandbox.UI.Label _secondAction;
+	Sandbox.UI.Label _secondKey;
+	string _shownSecond = "";
 	string _shownName = "";
 	string _shownAction = "";
 	string _shownKey = "";
@@ -37,6 +41,12 @@ public sealed class PicassoScenesPromptPanel : PanelComponent
 		_action.AddClass( "scenes-prompt-action" );
 		_key = row.AddChild( new Sandbox.UI.Label( "" ) );
 		_key.AddClass( "scenes-prompt-key" );
+		_second = words.AddChild<Sandbox.UI.Panel>( "scenes-prompt-row" );
+		_secondAction = _second.AddChild( new Sandbox.UI.Label( "" ) );
+		_secondAction.AddClass( "scenes-prompt-action" );
+		_secondKey = _second.AddChild( new Sandbox.UI.Label( "" ) );
+		_secondKey.AddClass( "scenes-prompt-key" );
+		_second.Style.Display = DisplayMode.None;
 	}
 
 	/// <summary>Shows the prompt with its reticle at <paramref name="screen"/> (screen pixels).</summary>
@@ -66,6 +76,16 @@ public sealed class PicassoScenesPromptPanel : PanelComponent
 			_shown = true;
 			_holder.SetClass( "shown", true );
 		}
+	}
+
+	/// <summary>A second action under the first ("Back to original" and its keys); "" hides it.</summary>
+	public void ShowSecond( string action, string key )
+	{
+		if ( _second is null || action == _shownSecond ) return;
+		_shownSecond = action;
+		_secondAction.Text = action;
+		_secondKey.Text = key;
+		_second.Style.Display = action == "" ? DisplayMode.None : DisplayMode.Flex;
 	}
 
 	/// <summary>Whether the prompt shows now.</summary>

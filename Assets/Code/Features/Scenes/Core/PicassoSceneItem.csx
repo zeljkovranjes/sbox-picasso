@@ -34,6 +34,10 @@ public sealed class PicassoSceneItem
 	public string Tint { get; set; } = "";
 	/// <summary>A material path (.vmat) drawn over the whole model; "" for its own.</summary>
 	public string Material { get; set; } = "";
+	/// <summary>Finish code (metal, roughness, iridescence, animated layers; <see cref="PicassoFinishCode"/>); wins over <see cref="Material"/>.</summary>
+	public string Finish { get; set; } = "";
+	/// <summary>The thing's own effects (a thruster's flame, its particles and lights) as WeaponRuntime's entity-effect design: "" as made.</summary>
+	public string OwnFx { get; set; } = "";
 
 	/// <summary>An NPC's weapon: a world model from <see cref="PicassoSceneCatalog"/>; "" for none.</summary>
 	public string Weapon { get; set; } = "";

@@ -134,6 +134,8 @@ public static class PicassoSceneText
 		Add( b, "f", (item.Frozen ? "F" : "") + (item.Pinned ? "P" : "") + (item.Gravity ? "G" : "") + (item.Solid ? "C" : "") + (item.Paused ? "Z" : "") + "." );
 		Add( b, "tint", item.Tint );
 		Add( b, "mat", item.Material );
+		Add( b, "fin", item.Finish );
+		Add( b, "ofx", item.OwnFx );
 		Add( b, "wpn", item.Weapon );
 		Add( b, "an", item.AnimationName );
 		if ( item.Kind == PicassoSceneRules.Light )
@@ -189,6 +191,8 @@ public static class PicassoSceneText
 		}
 		item.Tint = Get( f, "tint" );
 		item.Material = Get( f, "mat" );
+		item.Finish = Get( f, "fin" );
+		item.OwnFx = Get( f, "ofx" );
 		item.Weapon = Get( f, "wpn" );
 		item.Skin = Get( f, "skin" );
 		item.AnimationName = Get( f, "an" );

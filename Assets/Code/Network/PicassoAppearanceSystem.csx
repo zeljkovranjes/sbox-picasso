@@ -320,7 +320,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 				if ( looks.Character == "" ) return null;
 				var look = new PicassoAppearanceLook();
 				look.Character = looks.Character;
-				look.Look = looks.Look;
+				look.Look = looks.SharedLook;
 				return Json.Serialize( look );
 			case CosmeticsSection:
 				var dresser = Dresser;

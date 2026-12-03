@@ -1,0 +1,188 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Editing together: the bar button, its popover, and the overlay (invites, news, members' names by their cursors)
+@mixin picasso-theme
+{
+	.coedit-button
+	{
+		flex-direction: row;
+		align-items: center;
+
+		.coedit-count
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			margin-left: -6px;
+			padding-right: $s-1;
+		}
+
+		.coedit-count:empty { display: none; }
+		&.active .picasso-icon-button { opacity: 1; }
+	}
+
+	.coedit-panel
+	{
+		flex-direction: column;
+		gap: $s-2;
+		width: 320px;
+		padding: $s-4;
+
+		.coedit-title { font-family: $font-ui; font-size: $fs-name; color: $text; }
+
+		.coedit-help
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: normal;
+		}
+
+		.coedit-label
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			margin-top: $s-2;
+		}
+
+		.coedit-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			min-height: $row;
+			flex-shrink: 0;
+			border-bottom: 1px solid $line;
+		}
+
+		.coedit-mark
+		{
+			width: 8px;
+			height: 8px;
+			border-radius: 4px;
+			flex-shrink: 0;
+			&.empty { border: 1px solid $line-strong; }
+		}
+
+		.coedit-row-name
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.coedit-row-note
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			text-align: right;
+			flex-shrink: 0;
+		}
+
+		.coedit-edge { margin-right: -8px; }
+		.coedit-foot { flex-direction: row; justify-content: flex-end; margin-top: $s-2; }
+	}
+
+	.picasso-coedit-screen
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+	}
+
+	.coedit-tags { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+
+	.coedit-tag
+	{
+		position: absolute;
+		flex-direction: column;
+		padding: 2px $s-1;
+		background-color: $bg-panel;
+		opacity: 0;
+		transition: opacity $t-fast $ease-out;
+		&.shown { opacity: 1; }
+
+		.coedit-tag-name { font-family: $font-body; font-size: $fs-body; white-space: nowrap; }
+
+		.coedit-tag-part
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			white-space: nowrap;
+			&.empty { display: none; }
+		}
+	}
+
+	.coedit-top
+	{
+		position: absolute;
+		top: 72px;
+		left: 0;
+		right: 0;
+		flex-direction: column;
+		align-items: center;
+		gap: $s-2;
+	}
+
+	.coedit-news
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		color: $text;
+		padding: $s-1 $s-3;
+		background-color: $bg-panel;
+		border-left: 1px solid $line-strong;
+		opacity: 0;
+		transition: opacity $t-base $ease-out;
+		&.shown { opacity: 1; }
+	}
+
+	.coedit-invites { flex-direction: column; gap: $s-2; }
+
+	.coedit-invite
+	{
+		flex-direction: column;
+		gap: $s-3;
+		width: 420px;
+		padding: $s-4;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		pointer-events: all;
+
+		.coedit-invite-words
+		{
+			font-family: $font-body;
+			font-size: $fs-name;
+			color: $text;
+			white-space: normal;
+		}
+
+		.coedit-invite-row { flex-direction: row; align-items: center; gap: $s-3; }
+		.coedit-invite-row .picasso-icon-button:first-child { margin-left: -8px; }
+		.coedit-grow { flex-grow: 1; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

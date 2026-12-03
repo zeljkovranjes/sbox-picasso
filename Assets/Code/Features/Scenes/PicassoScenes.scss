@@ -128,6 +128,10 @@
 
 		// ---- Right dock: the inspector, the brush
 
+		// Finish: its button and clear icon at the row's right edge
+		.scenes-finish-tools { flex-direction: row; align-items: center; justify-content: flex-end; flex-grow: 1; gap: $s-2; }
+		.scenes-finish-tools .scenes-edge { margin-right: -8px; }
+
 		// A switch row's name gets the room the switch leaves (Studio light, Frozen, Collision, Paused, Locked)
 		.picasso-row.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
 		.scenes-inspector, .scenes-brush { flex-direction: column; gap: $s-3; }
@@ -475,6 +479,15 @@
 		color: $text;
 		padding: 0 $s-1;
 		border-bottom: 1px solid $line-strong;
+	}
+
+	// The finish panel's popover: it is tall with every section open, so it scrolls
+	.scenes-finish-host
+	{
+		width: 380px;
+		max-height: 640px;
+		overflow-y: scroll;
+		flex-direction: column;
 	}
 }
 

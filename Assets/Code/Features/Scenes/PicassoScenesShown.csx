@@ -11,6 +11,12 @@ public sealed class PicassoScenesShown
 	public PicassoSceneItem Item { get; set; }
 	public string LookShown { get; set; } = "";
 	public string AnimationShown { get; set; } = "";
+	public long AnimStartShown { get; set; }
+	public string OwnFxShown { get; set; } = "";
+	/// <summary>Held still while someone edits it: its animated bodies and their own playback rates.</summary>
+	public bool Held { get; set; }
+	public List<SkinnedModelRenderer> HeldBodies { get; set; } = new List<SkinnedModelRenderer>();
+	public List<float> HeldRates { get; set; } = new List<float>();
 	public string DabsShown { get; set; } = "";
 	public string EffectsShown { get; set; } = "";
 	public string SkinShown { get; set; }

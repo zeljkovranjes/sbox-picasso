@@ -30,6 +30,9 @@ public sealed class PicassoScenesHost
 	List<int> _settleFrames = new List<int>();
 	PicassoSceneShares _shares = new PicassoSceneShares();
 	PicassoSceneMapEdits _world = new PicassoSceneMapEdits();
+	float _clockAt = -10f;
+	float _heldAt = -10f;
+	HashSet<string> _held = new HashSet<string>();
 	bool _started;
 	bool _sharesDirty;
 	bool _worldDirty;
@@ -58,6 +61,11 @@ public sealed class PicassoScenesHost
 		var net = _system.Net;
 		if ( net is null ) return;
 		if ( !_started ) Start( net );
+		if ( now - _clockAt >= 1f )
+		{
+			_clockAt = now;
+			net.HostMs = PicassoScenesSystem.UtcMs();
+		}
 
 		for ( int i = _spawning.Count - 1; i >= 0; i-- )
 		{
@@ -79,7 +87,7 @@ public sealed class PicassoScenesHost
 		{
 			var go = _settling[i];
 			var o = go.IsValid() ? go.Components.Get<PicassoSceneObject>() : null;
-			if ( o is not null ) ApplyHost( go, o.Item() );
+			if ( o is not null ) ApplyHost( go, o.Item(), o.LockedBy != "", o.OriginalTint );
 			_settleFrames[i]--;
 			if ( o is null || _settleFrames[i] <= 0 )
 			{
@@ -88,11 +96,29 @@ public sealed class PicassoScenesHost
 			}
 		}
 
+		// Being edited (someone holds its lock): frozen and still while held, its own state back when let go
+		if ( now - _heldAt >= 0.1f )
+		{
+			_heldAt = now;
+			for ( int i = 0; i < _system.Objects.Count; i++ )
+			{
+				var o = _system.Objects[i];
+				if ( !o.IsValid() ) continue;
+				var held = o.LockedBy != "";
+				var key = o.Key;
+				if ( held == _held.Contains( key ) ) continue;
+				if ( held ) _held.Add( key );
+				else _held.Remove( key );
+				ApplyHost( o.GameObject, o.Item(), held, o.OriginalTint );
+			}
+		}
+
 		Touches( now );
 		if ( now - _checkedAt >= 1f )
 		{
 			_checkedAt = now;
 			CheckLocks( now );
+			NewSpawns();
 			_requests.Prune( now );
 			_drags.Prune( now );
 			_cursors.Prune( now );
@@ -212,6 +238,10 @@ public sealed class PicassoScenesHost
 			case "spawn": return Spawn( caller, serial, f );
 			case "adopt": return Adopt( caller, id, PicassoSceneText.Get( f, "scene" ) );
 			case "map": return Map( caller, f );
+			case "default.set": return SetDefault( caller, PicassoSceneText.Get( f, "i" ), PicassoSceneText.Get( f, "d" ) );
+			case "default.clear":
+				if ( _defaults.ContainsKey( steam ) ) _defaults[steam].Clear( PicassoSceneText.Get( f, "i" ) );
+				return Ok( "" );
 			case "history.revert":
 				if ( !caller.IsHost ) return No( "Only the server owner can put changes back." );
 				return Revert( History.Find( (int)PicassoSceneText.Whole( id, 0 ) ) );
@@ -251,7 +281,14 @@ public sealed class PicassoScenesHost
 		{
 			case "move": return Move( caller, o, PicassoSceneText.ReadItem( PicassoSceneText.Get( f, "item" ) ) );
 			case "set": return Set( caller, o, PicassoSceneText.ReadItem( PicassoSceneText.Get( f, "item" ) ) );
-			case "text": return Text( caller, o, PicassoSceneText.Get( f, "f" ), PicassoSceneText.Get( f, "t" ), PicassoSceneText.Get( f, "n" ) );
+			case "text":
+				var answer = Text( caller, o, PicassoSceneText.Get( f, "f" ), PicassoSceneText.Get( f, "t" ), PicassoSceneText.Get( f, "n" ) );
+				if ( answer.StartsWith( "r=ok" ) && PicassoSceneText.Get( f, "f" ) == "anim" ) o.AnimStart = StartOf( PicassoSceneText.Get( f, "st" ) );
+				return answer;
+			case "anim.start":
+				// Play together: the picked characters restart on one shared beat
+				o.AnimStart = StartOf( PicassoSceneText.Get( f, "st" ) );
+				return Ok( o.Key );
 			case "delete":
 				Record( caller, o, "delete", "", "Deleted " + NameOf( o ), FullRecord( o ), "" );
 				o.GameObject.Destroy();
@@ -489,9 +526,11 @@ public sealed class PicassoScenesHost
 		o.MakerName = caller.DisplayName ?? "";
 		o.SceneId = spawn.Share.Id;
 		Write( o, spawn.Item );
+		o.Original = PicassoSceneText.WriteItem( PicassoSceneRules.Plain( spawn.Item ), false );
+		o.Spawner = caller.Id.ToString();
 		o.Revision = 1;
 		go.NetworkSpawn( true, null );
-		ApplyHost( go, spawn.Item );
+		ApplyHost( go, spawn.Item, false, "" );
 		_settling.Add( go );
 		_settleFrames.Add( 3 );
 		Record( caller, o, "spawn", "", "Placed " + NameOf( o ), "", Snapshot( o ) );
@@ -602,16 +641,33 @@ public sealed class PicassoScenesHost
 		var ownable = go.Components.Get<Ownable>();
 		if ( !super && ownable is not null && ownable.Owner is not null && ownable.Owner.IsHost ) return No( "This belongs to the server owner." );
 
+		if ( go.Components.Get<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) is null ) return No( "There's nothing to see on this to change." );
+
+		// What it is and how it stands now: its original, captured before anything changes
 		var item = new PicassoSceneItem();
 		var npc = go.Components.Get<Sandbox.Npcs.BaseNpc>( FindMode.EverythingInSelfAndDescendants );
 		var ragdoll = go.Components.Get<ModelPhysics>();
 		var prop = go.Components.Get<Prop>();
-		var path = prop is not null && prop.Model is not null ? prop.Model.ResourcePath ?? "" : "";
 		item.Kind = npc is not null ? PicassoSceneRules.Entity : ragdoll is not null ? PicassoSceneRules.Ragdoll : PicassoSceneRules.Prop;
-		item.Source = npc is not null ? "" : path.StartsWith( "mount://" ) ? "mount:" + path : path != "" ? "prop:" + path : "";
+		item.Source = IdentOf( go );
 		item.Name = PicassoSceneRules.CleanName( npc is not null ? npc.DisplayName : go.Name );
 		var rigid = go.Components.Get<Rigidbody>();
 		item.Frozen = rigid is not null && !rigid.MotionEnabled;
+		item.Gravity = rigid is null || rigid.Gravity;
+		item.Solid = false;
+		foreach ( var collider in go.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
+			if ( !collider.IsTrigger && collider.Enabled ) item.Solid = true;
+		if ( go.Components.Get<Collider>( FindMode.EverythingInSelf ) is null ) item.Solid = true;
+		item.Paused = npc is not null && !npc.Enabled;
+		var place = go.WorldTransform;
+		item.X = place.Position.x;
+		item.Y = place.Position.y;
+		item.Z = place.Position.z;
+		var angles = place.Rotation.Angles();
+		item.Pitch = angles.pitch;
+		item.Yaw = angles.yaw;
+		item.Roll = angles.roll;
+		item.Scale = place.Scale.x;
 		var capKey = PicassoSceneRules.CapKey( item.Kind );
 		var full = PicassoSceneRules.CapRefusal( capKey, _system.CountOf( share.Owner, capKey ), CapFor( capKey, share, caller ) );
 		if ( full != "" ) return No( full );
@@ -622,10 +678,135 @@ public sealed class PicassoScenesHost
 		o.MakerName = caller.DisplayName ?? "";
 		o.SceneId = share.Id;
 		o.Record = PicassoSceneText.WriteItem( item, false );
+		o.Original = o.Record;
+		o.OriginalTint = prop is not null ? Hex( prop.Tint ) : "";
+		var spawner = ownable is not null ? ownable.Owner : null;
+		o.Spawner = spawner is not null ? spawner.Id.ToString() : "";
 		o.Revision = 1;
 		go.Network.Refresh();
 		Record( caller, o, "spawn", "", "Started editing " + NameOf( o ), "", Snapshot( o ) );
 		return Ok( o.Key );
+	}
+
+	// ---- Defaults: "Use this look for every … I spawn"
+
+	// Each player's defaults as their machine sent them (kept for the session; their file is the lasting copy)
+	Dictionary<string, PicassoSceneDefaults> _defaults = new Dictionary<string, PicassoSceneDefaults>();
+	// Spawned things already looked at, so each spawn gets its default once
+	List<GameObject> _seen = new List<GameObject>();
+	HashSet<System.Guid> _seenIds = new HashSet<System.Guid>();
+	bool _seenStarted;
+
+	public const string SpawnsSceneName = "My spawns";
+
+	/// <summary>Probes: how many defaults the host keeps for <paramref name="steam"/>, and how many spawns got one.</summary>
+	public int DefaultsOf( string steam ) => _defaults.ContainsKey( steam ) ? _defaults[steam].Idents.Count : 0;
+	public int DefaultsApplied { get; private set; }
+
+	string SetDefault( Connection caller, string ident, string design )
+	{
+		var steam = caller.SteamId.ToString();
+		if ( !_defaults.ContainsKey( steam ) ) _defaults[steam] = new PicassoSceneDefaults();
+		var why = _defaults[steam].Set( ident, design );
+		return why == "" ? Ok( "" ) : No( why );
+	}
+
+	// Things players spawned since the last look (the spawn menu, tools): the spawner's default for that thing goes on,
+	// through the same checks and caps as their own edits, in their "My spawns" scene
+	void NewSpawns()
+	{
+		for ( int i = _seen.Count - 1; i >= 0; i-- )
+		{
+			if ( _seen[i].IsValid() ) continue;
+			_seen.RemoveAt( i );
+		}
+		if ( _seenIds.Count > _seen.Count + 256 )
+		{
+			_seenIds.Clear();
+			foreach ( var go in _seen ) _seenIds.Add( go.Id );
+		}
+		var first = !_seenStarted;
+		_seenStarted = true;
+		foreach ( var ownable in Scene.GetAllComponents<Ownable>() )
+		{
+			if ( !ownable.IsValid() ) continue;
+			var go = ownable.GameObject.Root;
+			if ( go is null || !go.IsValid() || _seenIds.Contains( go.Id ) ) continue;
+			_seenIds.Add( go.Id );
+			_seen.Add( go );
+			// What stood here before the host looked keeps its own look
+			if ( first || go.Components.Get<PicassoSceneObject>() is not null ) continue;
+			var owner = ownable.Owner;
+			if ( owner is null ) continue;
+			var steam = owner.SteamId.ToString();
+			if ( !_defaults.ContainsKey( steam ) ) continue;
+			var design = _defaults[steam].Of( IdentOf( go ) );
+			if ( design != "" ) ApplyDefault( owner, go, design );
+		}
+	}
+
+	void ApplyDefault( Connection owner, GameObject go, string design )
+	{
+		var steam = owner.SteamId.ToString();
+		var share = _shares.OwnedBy( steam ).FirstOrDefault( s => s.Name == SpawnsSceneName );
+		if ( share is null )
+		{
+			var made = NewScene( owner, SpawnsSceneName );
+			if ( !made.StartsWith( "r=ok" ) ) return;
+			share = _shares.Find( PicassoSceneText.Get( PicassoSceneText.Fields( made ), "id" ) );
+			if ( share is null ) return;
+		}
+		var adopted = Adopt( owner, go.Id.ToString(), share.Id );
+		if ( !adopted.StartsWith( "r=ok" ) ) return;
+		var o = go.Components.Get<PicassoSceneObject>();
+		if ( o is null ) return;
+		var wanted = PicassoSceneText.ReadItem( design );
+		var item = o.Item();
+		PicassoSceneDefaults.CopyDesign( wanted, item );
+		Set( owner, o, item );
+		string[] fields = new string[] { "look", "anim", "fx", "skin", "cos", "paint" };
+		for ( int i = 0; i < fields.Length; i++ )
+		{
+			var text = TextField( wanted, fields[i] );
+			if ( text != "" ) Text( owner, o, fields[i], text, fields[i] == "anim" ? wanted.AnimationName : "" );
+		}
+		DefaultsApplied++;
+	}
+
+	/// <summary>One of an item's heavy texts by its request field name ("look", "anim", "fx", "skin", "cos", "paint", "dabs").</summary>
+	public static string TextField( PicassoSceneItem item, string field )
+	{
+		if ( field == "look" ) return item.Look ?? "";
+		if ( field == "anim" ) return item.Animation ?? "";
+		if ( field == "fx" ) return item.Effects ?? "";
+		if ( field == "skin" ) return item.Skin ?? "";
+		if ( field == "cos" ) return item.Cosmetics ?? "";
+		if ( field == "paint" ) return item.PaintCode ?? "";
+		return item.Dabs ?? "";
+	}
+
+	/// <summary>
+	/// A spawned thing's identity, the same for every copy the spawn menu or a tool makes: its prefab
+	/// ("entity:…prefab", NPCs, vehicles, balloons, thrusters), else its model ("prop:…vmdl" or "mount:…"); "" for none.
+	/// </summary>
+	public static string IdentOf( GameObject go )
+	{
+		if ( go is null || !go.IsValid() ) return "";
+		var prefab = go.PrefabInstanceSource ?? "";
+		if ( prefab.EndsWith( ".prefab" ) && !prefab.Contains( ";" ) ) return "entity:" + prefab;
+		var prop = go.Components.Get<Prop>();
+		var path = prop is not null && prop.Model is not null ? prop.Model.ResourcePath ?? "" : "";
+		if ( path == "" ) return "";
+		return path.StartsWith( "mount://" ) ? "mount:" + path : "prop:" + path;
+	}
+
+	/// <summary>A colour as "#rrggbb".</summary>
+	public static string Hex( Color c )
+	{
+		var r = (int)MathF.Round( Math.Clamp( c.r, 0f, 1f ) * 255f );
+		var g = (int)MathF.Round( Math.Clamp( c.g, 0f, 1f ) * 255f );
+		var b = (int)MathF.Round( Math.Clamp( c.b, 0f, 1f ) * 255f );
+		return "#" + r.ToString( "x2" ) + g.ToString( "x2" ) + b.ToString( "x2" );
 	}
 
 	string Move( Connection caller, PicassoSceneObject o, PicassoSceneItem to )
@@ -647,6 +828,8 @@ public sealed class PicassoScenesHost
 		item.Name = incoming.Name;
 		item.Tint = incoming.Tint;
 		item.Material = incoming.Material;
+		item.Finish = incoming.Finish;
+		item.OwnFx = incoming.OwnFx;
 		item.Frozen = incoming.Frozen;
 		item.Gravity = incoming.Gravity;
 		item.Solid = incoming.Solid;
@@ -657,16 +840,22 @@ public sealed class PicassoScenesHost
 		item.Radius = incoming.Radius;
 		item.Colour = incoming.Colour;
 		item.Size = incoming.Size;
-		var source = item.Source;
-		var bad = PicassoSceneRules.Clean( item );
-		// Adopted objects may carry a source that can't be spawned again; their edits still hold
-		if ( bad != "" && source != "" ) return No( bad );
-		item.Source = source;
+		// Adopted things may carry a source Picasso can't spawn (what they are); the rest is made safe all the same
+		var bad = PicassoSceneRules.CleanAdopted( item );
+		if ( bad != "" ) return No( bad );
 		Write( o, item );
 		o.Revision++;
-		ApplyHost( o.GameObject, item );
+		ApplyHost( o.GameObject, item, o.LockedBy != "", o.OriginalTint );
 		Record( caller, o, "set", "", "Changed " + NameOf( o ), before, Snapshot( o ) );
 		return Ok( o.Key );
+	}
+
+	// A start the editor asked for (so characters started together share one), kept within 10 s of now
+	static long StartOf( string asked )
+	{
+		var now = PicassoScenesSystem.UtcMs();
+		var start = PicassoSceneText.Whole( asked, 0 );
+		return start > 0 && Math.Abs( start - now ) <= 10000 ? start : now;
 	}
 
 	string Text( Connection caller, PicassoSceneObject o, string field, string text, string name )
@@ -892,21 +1081,42 @@ public sealed class PicassoScenesHost
 
 	// ---- What the host does to the object itself (physics, behaviour, Sandbox's light)
 
-	public static void ApplyHost( GameObject go, PicassoSceneItem item )
+	/// <summary>
+	/// The host's part of <paramref name="item"/> on <paramref name="go"/>: physics, behaviour, the thing's own colour
+	/// property, Sandbox's light. While <paramref name="held"/> (someone is editing it) it is frozen still and its AI is
+	/// off whatever the item says; let go, the item's own state comes back (frozen only if pinned so).
+	/// <paramref name="originalTint"/>: its own colour property as it was ("" for none), put back when the item has no tint.
+	/// </summary>
+	public static void ApplyHost( GameObject go, PicassoSceneItem item, bool held, string originalTint )
 	{
 		if ( !go.IsValid() ) return;
+		var frozen = item.Frozen || held;
+		var paused = item.Paused || held;
 		var rigid = go.Components.Get<Rigidbody>();
 		if ( rigid is not null )
 		{
-			rigid.MotionEnabled = !item.Frozen;
+			// A vehicle or a thrown prop stops where it is
+			if ( frozen && rigid.MotionEnabled )
+			{
+				rigid.Velocity = Vector3.Zero;
+				rigid.AngularVelocity = Vector3.Zero;
+			}
+			rigid.MotionEnabled = !frozen;
 			rigid.Gravity = item.Gravity;
 		}
 		var ragdoll = go.Components.Get<ModelPhysics>();
-		if ( ragdoll is not null ) ragdoll.MotionEnabled = !item.Frozen;
+		if ( ragdoll is not null ) ragdoll.MotionEnabled = !frozen;
 		foreach ( var collider in go.Components.GetAll<Collider>( FindMode.EverythingInSelf ) )
 			if ( !collider.IsTrigger ) collider.Enabled = item.Solid;
-		foreach ( var npc in go.Components.GetAll<Sandbox.Npcs.BaseNpc>( FindMode.EverythingInSelfAndDescendants ) ) npc.Enabled = !item.Paused;
-		foreach ( var agent in go.Components.GetAll<NavMeshAgent>( FindMode.EverythingInSelfAndDescendants ) ) agent.Enabled = !item.Paused;
+		foreach ( var npc in go.Components.GetAll<Sandbox.Npcs.BaseNpc>( FindMode.EverythingInSelfAndDescendants ) ) npc.Enabled = !paused;
+		foreach ( var agent in go.Components.GetAll<NavMeshAgent>( FindMode.EverythingInSelfAndDescendants ) ) agent.Enabled = !paused;
+		// Its own colour property (a balloon's), set the game's way so the game's own uses of it (its pop) match
+		var prop = go.Components.Get<Prop>();
+		if ( prop is not null )
+		{
+			if ( item.Tint != "" ) prop.Tint = PicassoScenesView.ColourOf( item.Tint, prop.Tint );
+			else if ( originalTint != "" ) prop.Tint = PicassoScenesView.ColourOf( originalTint, prop.Tint );
+		}
 		var light = go.Components.Get<PointLightEntity>();
 		if ( light is not null )
 		{

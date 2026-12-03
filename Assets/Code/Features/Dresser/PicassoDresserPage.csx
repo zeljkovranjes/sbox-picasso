@@ -102,13 +102,22 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	PicassoSlider _roll;
 	PicassoSlider _size;
 	float _numbersAt;
-	// The Dresser's Changes count and the pick the worn list last showed: changes made elsewhere show at once
+	// What the worn list last showed (the edited list's version, whose it was, the pick): changes made elsewhere show at once
 	int _shownChanges = -1;
 	int _shownPick = -2;
+	bool _shownGuest;
 
 	int _pose;
 	bool _unsaved;
 	float _changedAt;
+	// Dressing someone else (a guest, Features/CoEdit): your placement changes wait to be sent (one send every
+	// SendSeconds at most), and the part you hold, renewed every LockSeconds while picked (also when others are in yours)
+	const float SendSeconds = 0.2f;
+	const float LockSeconds = 3f;
+	bool _sendPending;
+	float _sentAt;
+	string _locked = "";
+	float _lockedAt;
 
 	public PicassoDresserPage( PicassoDresserSystem dresser, Scene scene, PicassoCalloutSettings settings, PicassoLookSystem looks )
 	{
@@ -137,6 +146,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		World.Released = released;
 		World.Key = key;
 		World.Busy = busy;
+		// A guest's edit to your outfit is one undo step here (a burst of the same edit, one step)
+		System.Action beforeGuest = () => _editor.BeforeChange();
+		_dresser.BeforeGuestEdit = beforeGuest;
 
 		BuildTools();
 		BuildCatalog();
@@ -178,7 +190,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	/// <summary>Picks a worn cosmetic for the gizmo (the 3D context menu); <paramref name="colour"/> opens its colour picker too.</summary>
 	public void EditCosmetic( int index, bool colour )
 	{
-		if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count ) return;
+		if ( index < 0 || index >= _dresser.Editing.Count ) return;
 		_editor.Pick( index );
 		if ( colour ) _painter.PickColour();
 	}
@@ -186,7 +198,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The picked cosmetic's bounds on screen (screen pixels); empty when nothing is picked
 	Rect PickedOnScreen()
 	{
-		var on = _dresser.WornAt( _editor.Picked );
+		var on = _dresser.EditingAt( _editor.Picked );
 		var camera = _scene.Camera;
 		if ( on is null || on.Renderer is null || !on.Renderer.IsValid() || !camera.IsValid() ) return new Rect( 0f, 0f, 0f, 0f );
 		return PicassoScreenBounds.OfBox( camera, on.Renderer.Bounds );
@@ -197,6 +209,8 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The bar's right side: More, the gizmo's mode, and free placement at the top right corner (before the close icon)
 	void BuildTools()
 	{
+		// Dressing together: invite a nearby player into your Dresser, or see who is in it (Features/CoEdit)
+		BarTools.AddChild( new PicassoCoEditButton( "dresser" ) );
 		System.Action more = BarMenu;
 		BarTools.AddChild( new PicassoIconButton( "more", "Pose and code", "", more ) );
 
@@ -248,9 +262,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	void ShowFree()
 	{
 		var index = _editor.Picked;
-		var worn = _dresser.Cosmetics.Worn;
+		var worn = _dresser.Editing;
 		var picked = index >= 0 && index < worn.Count;
-		var on = picked ? _dresser.WornAt( index ) : null;
+		var on = picked ? _dresser.EditingAt( index ) : null;
 		// Wristwear sits on its hand as made (auto-fit doesn't know its joint): it is placed freely whatever the switch
 		// says. Told by the item's own joint: a shirt placed freely rides a joint auto-fit doesn't know either
 		var item = picked ? _dresser.Catalog.Resolve( worn[index].Item ) : null;
@@ -726,12 +740,12 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		return _pictures.Judge( red, green, blue, alpha );
 	}
 
-	// How many of <paramref name="path"/> you wear
+	// How many of <paramref name="path"/> the edited outfit wears
 	int Wearing( string path )
 	{
 		var count = 0;
-		foreach ( var worn in _dresser.Cosmetics.Worn )
-			if ( worn.Item == path ) count++;
+		foreach ( var worn in _dresser.Editing )
+			if ( worn is not null && worn.Item == path ) count++;
 		return count;
 	}
 
@@ -741,7 +755,13 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		{
 			// Full: the count says so, and a toast says what to do
 			_count.SetClass( "full", true );
-			PicassoToasts.Show( this, "You're wearing " + _dresser.Rules.Cap + ": take one off first", "error", "", null );
+			PicassoToasts.Show( this, (_dresser.Guest ? _dresser.EditingName + " is wearing " : "You're wearing ") + _dresser.Rules.Cap + ": take one off first", "error", "", null );
+			return;
+		}
+		// Dressing someone else: they put it on (it shows once their outfit comes back)
+		if ( _dresser.Guest )
+		{
+			if ( _dresser.SendWear( item ) ) PicassoToasts.Show( this, "Putting " + item.Title + " on " + _dresser.EditingName, "ok", "", null );
 			return;
 		}
 
@@ -830,11 +850,11 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	void SetNumber( string title, float value )
 	{
 		var index = _editor.Picked;
-		if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count ) return;
+		if ( index < 0 || index >= _dresser.Editing.Count ) return;
 		if ( RealTime.Now - _numbersAt > NumbersStepSeconds ) _editor.BeforeChange();
 		_numbersAt = RealTime.Now;
 
-		var c = _dresser.Cosmetics.Worn[index];
+		var c = _dresser.Editing[index];
 		if ( title == "Forward" ) c.Forward = value;
 		else if ( title == "Left" ) c.Left = value;
 		else if ( title == "Up" ) c.Up = value;
@@ -866,11 +886,12 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	void PickedMenu()
 	{
 		var index = _editor.Picked;
-		if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count ) return;
+		if ( index < 0 || index >= _dresser.Editing.Count ) return;
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
 		menu.AddHeading( TitleOf( index ) );
 		AddItemExtras( menu, index );
 		menu.AddSeparator();
+		if ( _dresser.Guest ) return;
 		System.Action code = OpenCode;
 		menu.Add( "code", "Edit your cosmetics as code", "", true, "", code );
 	}
@@ -878,7 +899,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The worn cosmetic's name, as the catalog has it
 	string TitleOf( int index )
 	{
-		var worn = _dresser.Cosmetics.Worn;
+		var worn = _dresser.Editing;
 		var item = index >= 0 && index < worn.Count ? _dresser.Catalog.Resolve( worn[index].Item ) : null;
 		if ( item is not null ) return item.Title;
 		return index >= 0 && index < worn.Count && worn[index].Avatar ? "Avatar item" : "Cosmetic";
@@ -888,7 +909,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	void OffMenu()
 	{
 		var removed = _dresser.AvatarRemoved;
-		if ( removed.Count == 0 ) return;
+		if ( removed.Count == 0 || _dresser.Guest ) return;
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
 		menu.AddHeading( "Put back" );
 		for ( int i = 0; i < removed.Count; i++ )
@@ -912,7 +933,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// Right-click on a worn row: that cosmetic's actions, taking it off first among them (with Undo)
 	void RowMenu( int index )
 	{
-		var worn = _dresser.Cosmetics.Worn;
+		var worn = _dresser.Editing;
 		if ( index < 0 || index >= worn.Count ) return;
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
 		menu.AddHeading( TitleOf( index ) );
@@ -931,12 +952,14 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		AddItemExtras( menu, index );
 	}
 
-	// Duplicate, and back to original: what the row's menu and the picked item's More both end with
+	// Duplicate, and back to original: what the row's menu and the picked item's More both end with (your own outfit only)
 	void AddItemExtras( PicassoContextMenu menu, int index )
 	{
+		var guest = _dresser.Guest;
+		var whose = guest ? "Only " + _dresser.EditingName + " can do this" : "";
 		System.Action duplicate = () =>
 		{
-			if ( index < 0 || index >= _dresser.Cosmetics.Worn.Count || !_dresser.CanWear ) return;
+			if ( _dresser.Guest || index < 0 || index >= _dresser.Cosmetics.Worn.Count || !_dresser.CanWear ) return;
 			_editor.BeforeChange();
 			var copy = Json.Deserialize<PicassoCosmetic>( Json.Serialize( _dresser.Cosmetics.Worn[index] ) );
 			// A copy of an avatar item is yours: it counts against the cap and taking it off leaves the avatar's alone
@@ -945,15 +968,26 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			_dresser.Save();
 			_editor.Pick( _dresser.Cosmetics.Worn.Count - 1 );
 		};
-		menu.Add( "duplicate", "Duplicate", "Shift+D", _dresser.CanWear, "You're wearing as many as you can", duplicate );
+		menu.Add( "duplicate", "Duplicate", "Shift+D", !guest && _dresser.CanWear, guest ? whose : "You're wearing as many as you can", duplicate );
 		menu.AddSeparator();
-		System.Action original = () => PicassoOriginals.ResetCosmetic( Game.ActiveScene, index, this );
-		menu.Add( "restore", "Back to original", "", PicassoOriginals.CosmeticChanged( Game.ActiveScene, index ), "It is original already", original );
+		System.Action original = () =>
+		{
+			if ( !_dresser.Guest ) PicassoOriginals.ResetCosmetic( Game.ActiveScene, index, this );
+		};
+		menu.Add( "restore", "Back to original", "", !guest && PicassoOriginals.CosmeticChanged( Game.ActiveScene, index ), guest ? whose : "It is original already", original );
 	}
 
-	// Takes off the cosmetic at <paramref name="index"/> (picked or not), with an Undo toast that puts it back in its place
+	// Takes off the cosmetic at <paramref name="index"/> (picked or not), with an Undo toast that puts it back in its
+	// place; dressing someone else, asks them to (their Dresser keeps the undo)
 	void TakeOff( int index )
 	{
+		if ( _dresser.Guest )
+		{
+			if ( index == _editor.Picked ) _editor.Pick( -1 );
+			_dresser.SendTakeOff( index );
+			return;
+		}
+
 		var worn = _dresser.Cosmetics.Worn;
 		if ( index < 0 || index >= worn.Count ) return;
 		var was = worn[index];
@@ -972,9 +1006,10 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The worn rows (your avatar's first, then yours), the count, "n off", the empty state, and the picked item
 	void ShowWorn()
 	{
-		_shownChanges = _dresser.Changes;
+		_shownChanges = _dresser.EditingVersion;
+		_shownGuest = _dresser.Guest;
 		_shownPick = _editor.Picked;
-		var worn = _dresser.Cosmetics.Worn;
+		var worn = _dresser.Editing;
 		var picked = _editor.Picked;
 
 		_wornList.DeleteChildren( true );
@@ -985,8 +1020,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_wornEmpty.SetClass( "hidden", worn.Count > 0 );
 		_wornList.SetClass( "hidden", worn.Count == 0 );
 
+		// Your avatar's taken-off items are yours to put back: not shown while dressing someone else
 		var removed = _dresser.AvatarRemoved;
-		_offChip.SetClass( "hidden", removed.Count == 0 );
+		_offChip.SetClass( "hidden", removed.Count == 0 || _dresser.Guest );
 		_offText.Text = removed.Count + " off";
 		_count.Text = PicassoAvatarClothes.OwnCount( worn ) + " / " + _dresser.Rules.Cap;
 		_count.SetClass( "full", false );
@@ -1002,7 +1038,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// One worn row: its picture, its name (your avatar's marked), its colour and take-off icons; the picked one marked
 	void Row( int index, int picked )
 	{
-		var cosmetic = _dresser.Cosmetics.Worn[index];
+		var cosmetic = _dresser.Editing[index];
 		var item = _dresser.Catalog.Resolve( cosmetic.Item );
 		var row = _wornList.AddChild<Sandbox.UI.Panel>( "dresser-row" );
 		row.SetClass( "picked", index == picked );
@@ -1018,6 +1054,14 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			mark.Tooltip = "Your s&box avatar's";
 			mark.TooltipClass = "picasso-tooltip";
 		}
+		// Someone else editing it (dressing together): dimmed, and its tooltip says who
+		var held = _dresser.HeldWords( index );
+		row.SetClass( "held", held != "" );
+		if ( held != "" )
+		{
+			row.Tooltip = held;
+			row.TooltipClass = "picasso-tooltip";
+		}
 		System.Action colour = () => EditCosmetic( index, true );
 		row.AddChild( new PicassoIconButton( "colour", "Colour", "", colour ) ).AddClass( "dresser-row-tool" );
 		System.Action off = () => TakeOff( index );
@@ -1031,8 +1075,73 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 
 	void Changed()
 	{
+		// Dressing someone else: your change shows here at once and goes to them (a few times a second)
+		if ( _dresser.Guest )
+		{
+			_sendPending = true;
+			return;
+		}
 		_unsaved = true;
 		_changedAt = RealTime.Now;
+	}
+
+	// Sends the picked cosmetic's placement and colours to the owner while you dress them (not more than every
+	// SendSeconds, and once more when it rests)
+	void SendPending()
+	{
+		if ( !_sendPending || RealTime.Now - _sentAt < SendSeconds ) return;
+		_sendPending = false;
+		_sentAt = RealTime.Now;
+		_dresser.SendPlacement( _editor.Picked );
+	}
+
+	// Dressing together: the picked cosmetic's part is yours while picked (renewed every LockSeconds; a refusal says
+	// who has it and lets it go), and your cursor shows on the body to the others
+	void Share()
+	{
+		if ( _editor.Refused != "" )
+		{
+			PicassoToasts.Show( this, _editor.Refused, "info", "", null );
+			_editor.Refused = "";
+		}
+		if ( !_dresser.Together )
+		{
+			_locked = "";
+			return;
+		}
+
+		var picked = _editor.Picked;
+		var part = picked >= 0 ? _dresser.PartOf( picked ) : "";
+		if ( part != _locked )
+		{
+			_dresser.Unlock( _locked );
+			_locked = part;
+			_lockedAt = -LockSeconds;
+		}
+		if ( part != "" && RealTime.Now - _lockedAt >= LockSeconds )
+		{
+			_lockedAt = RealTime.Now;
+			System.Action<string> answered = holder =>
+			{
+				if ( holder == "" || _editor.Picked != picked ) return;
+				PicassoToasts.Show( this, holder + " is editing " + part + ".", "info", "", null );
+				_editor.Pick( -1 );
+			};
+			_dresser.Lock( picked, answered );
+		}
+
+		// Where you point: the cosmetic under the mouse (where the ray meets its box), else the picked one's middle
+		var camera = _scene.Camera;
+		if ( camera is null || !camera.IsValid() ) return;
+		var hovered = _editor.Hovered;
+		var on = hovered >= 0 ? _dresser.EditingAt( hovered ) : null;
+		if ( on is not null && on.Renderer is not null && on.Renderer.IsValid() )
+		{
+			var ray = camera.ScreenPixelToRay( Mouse.Position );
+			var along = PicassoCosmeticRack.Enters( ray, on.Renderer.Bounds );
+			if ( along >= 0f ) _dresser.Cursor( ray.Position + ray.Forward * along, hovered );
+		}
+		else if ( picked >= 0 && _editor.Framed ) _dresser.Cursor( _editor.Pivot, picked );
 	}
 
 	public override void Tick()
@@ -1052,8 +1161,12 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_fit.Fit( _cards, "dresser-card" );
 		TurnNext();
 		CheckPictures();
-		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout): the list follows
-		if ( _dresser.Changes != _shownChanges || _editor.Picked != _shownPick ) ShowWorn();
+		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout, a guest), or the owner's
+		// outfit heard while you dress them: the list follows
+		if ( _dresser.EditingVersion != _shownChanges || _dresser.Guest != _shownGuest || _editor.Picked != _shownPick ) ShowWorn();
+		// Whose outfit this is
+		var title = _dresser.Guest ? "Dressing " + _dresser.EditingName : "Dresser";
+		if ( Title != title ) Title = title;
 
 		// The mouse over a dock or the bar is theirs: the 3D view's hover and gizmo handles only without
 		_editor.Tick( MouseOwner is null );
@@ -1061,11 +1174,11 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		ShowFree();
 
 		var picked = _editor.Picked;
-		var worn = _dresser.Cosmetics.Worn;
+		var worn = _dresser.Editing;
 		if ( picked >= 0 && picked < worn.Count )
 		{
 			var movable = _editor.Movable( picked );
-			var on = _dresser.WornAt( picked );
+			var on = _dresser.EditingAt( picked );
 			// Clothes bending with the body say how to move them; an item still being fitted shows nothing yet
 			_pickedNote.SetClass( "hidden", movable || on is null || on.Pinned );
 			_numbers.SetClass( "hidden", !movable );
@@ -1075,6 +1188,8 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_status.Text = _editor.Status;
 		_status.SetClass( "hidden", _status.Text == "" );
 		if ( _unsaved && RealTime.Now - _changedAt > SaveDelaySeconds ) SaveNow();
+		SendPending();
+		Share();
 	}
 
 	public override void OnDeleted()
@@ -1084,7 +1199,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		PicassoKeepClear.Clear( this );
 		_editor.Clear();
 		_dresser.Posing = false;
-		_dresser.Outline( -1 );
+		_dresser.BeforeGuestEdit = null;
+		_dresser.Unlock( _locked );
+		if ( _sendPending ) _dresser.SendPlacement( _editor.Picked );
 		if ( _unsaved ) SaveNow();
 	}
 

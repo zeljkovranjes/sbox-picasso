@@ -75,7 +75,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	public SkinnedModelRenderer Body => Scene.GetSystem<PicassoCharacterWatch>().Body;
 
 	/// <summary>Whether another cosmetic of yours fits: at most <see cref="PicassoCosmeticRules.Cap"/> (avatar items aside).</summary>
-	public bool CanWear => PicassoAvatarClothes.OwnCount( Cosmetics.Worn ) < Rules.Cap;
+	public bool CanWear => PicassoAvatarClothes.OwnCount( Editing ) < Rules.Cap;
 
 	/// <summary>Whether <paramref name="item"/> can be put on: an avatar item you took off goes back on without counting against the cap.</summary>
 	public bool CanPutOn( PicassoCosmeticItem item )
@@ -191,6 +191,19 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		_shapes.NewFrame();
 		// Props' cosmetics ride their props (cheap: no fitting)
 		_props.Place();
+		// Dressing a character together (Features/CoEdit): your side of guests' edits, registered once; their placement
+		// edits are sent on at once and written shortly after the last
+		if ( !_coRegistered && CoEdit is PicassoCoEditSystem co )
+		{
+			System.Action<PicassoCoEditEdit> apply = CoApply;
+			co.Register( CoFeature, apply );
+			_coRegistered = true;
+		}
+		if ( _coUnsaved && RealTime.Now - _coChangedAt > CoSaveDelaySeconds )
+		{
+			_coUnsaved = false;
+			Save();
+		}
 		if ( _still is null && Scene.GetSystem<PicassoWorkshopSystem>() is PicassoWorkshopSystem workshop )
 		{
 			_still = new PicassoOutfitStill( Scene );
@@ -324,6 +337,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		{
 			// The same body: the rack rebuilds only items that changed, and places the rest as they are set now
 			_remotes[index].Worn = worn;
+			_remotes[index].Version++;
 			_remotes[index].Sight = sight;
 			return;
 		}
@@ -440,20 +454,315 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	}
 
 	/// <summary>
-	/// Whether the cosmetic at <paramref name="index"/> can be placed freely: any whose item is known here. A pinned one
-	/// (hats, glasses, hair, necklaces, wristwear …) stops auto-fitting; clothes that follow the whole body then ride the
-	/// bone nearest their middle, at the shape they were made, and stop bending with the body.
+	/// Whether the edited cosmetic at <paramref name="index"/> (see <see cref="Editing"/>) can be placed freely: any whose
+	/// item is known here. A pinned one (hats, glasses, hair, necklaces, wristwear …) stops auto-fitting; clothes that
+	/// follow the whole body then ride the bone nearest their middle, at the shape they were made, and stop bending.
 	/// </summary>
 	public bool CanPlaceFreely( int index )
 	{
-		if ( index < 0 || index >= Cosmetics.Worn.Count ) return false;
-		var on = _tryOn is null ? _rack.At( index ) : null;
-		if ( on is not null && on.Item is not null && on.Built == (Cosmetics.Worn[index].Item ?? "") ) return true;
-		return Catalog.Resolve( Cosmetics.Worn[index].Item ) is not null;
+		var worn = Editing;
+		if ( index < 0 || index >= worn.Count ) return false;
+		var rack = Guest ? EditingRack() : _tryOn is null ? _rack : null;
+		var on = rack is null ? null : rack.At( index );
+		if ( on is not null && on.Item is not null && on.Built == (worn[index].Item ?? "") ) return true;
+		return Catalog.Resolve( worn[index].Item ) is not null;
 	}
 
-	/// <summary>Outlines the worn cosmetic under the mouse (-1 for none), fainter than the picked one.</summary>
-	public void Hover( int index ) => _rack.Hover( index );
+	// ---------------------------------------------------------------- dressing a character together (Features/CoEdit)
+
+	const string CoFeature = "dresser";
+	// Guests' placement edits are written this long after the last; edits closer together than the gap, of the same kind
+	// on the same cosmetic, are one undo step
+	const float CoSaveDelaySeconds = 0.5f;
+	const float CoUndoGapSeconds = 0.6f;
+	const int MostPackage = 64;
+	PicassoDresserCoEditText _coText = new PicassoDresserCoEditText();
+	List<PicassoCosmetic> _noneWorn = new List<PicassoCosmetic>();
+	bool _coRegistered;
+	bool _coUnsaved;
+	float _coChangedAt;
+	float _coEditAt;
+	string _coEditKey = "";
+	// The rack the Dresser's outlines are on (yours, or the owner's while a guest): a switch clears the other's
+	PicassoCosmeticRack _outlinedRack;
+
+	/// <summary>Told before a guest's edit lands in your worn list (the open Dresser's undo notes it: one step a burst); null while it is closed.</summary>
+	public System.Action BeforeGuestEdit { get; set; }
+
+	PicassoCoEditSystem CoEdit => Scene.GetSystem<PicassoCoEditSystem>();
+
+	/// <summary>Whether you are a guest in someone's Dresser: the Dresser edits their worn list and sends your edits to them.</summary>
+	public bool Guest
+	{
+		get
+		{
+			var co = CoEdit;
+			return co is not null && co.IsGuest && co.Joined.Feature == CoFeature;
+		}
+	}
+
+	/// <summary>Whether the Dresser is shared now (yours with guests, or someone's you are in): an edited cosmetic is locked.</summary>
+	public bool Together
+	{
+		get
+		{
+			var co = CoEdit;
+			return co is not null && co.Session is not null && co.Session.Feature == CoFeature;
+		}
+	}
+
+	/// <summary>Whose cosmetics the Dresser edits: the owner's name while you are their guest, "" for yours.</summary>
+	public string EditingName
+	{
+		get
+		{
+			if ( !Guest ) return "";
+			var s = CoEdit.Joined;
+			var name = s.NameOf( s.Owner );
+			return name == "" ? "Someone" : name;
+		}
+	}
+
+	// The owner's cosmetics as heard here while you are their guest (the rack on the body CoEdit names), else null
+	PicassoCosmeticsRemote GuestRemote()
+	{
+		if ( !Guest ) return null;
+		var body = CoEdit.TargetBody();
+		if ( body is null || !body.IsValid() ) return null;
+		foreach ( var remote in _remotes )
+			if ( remote.Body == body ) return remote;
+		return null;
+	}
+
+	PicassoCosmeticRack EditingRack()
+	{
+		if ( !Guest ) return _rack;
+		var remote = GuestRemote();
+		return remote is null ? null : remote.Rack;
+	}
+
+	/// <summary>
+	/// The worn list the Dresser edits: yours, or, while you are a guest, the owner's as heard here (empty until it is).
+	/// A guest's change to it shows here at once and is sent to the owner, whose sync brings it back.
+	/// </summary>
+	public List<PicassoCosmetic> Editing
+	{
+		get
+		{
+			if ( !Guest ) return Cosmetics.Worn;
+			var remote = GuestRemote();
+			return remote is null ? _noneWorn : remote.Worn;
+		}
+	}
+
+	/// <summary>Goes up whenever <see cref="Editing"/> changes (saved, or heard from the owner).</summary>
+	public int EditingVersion
+	{
+		get
+		{
+			if ( !Guest ) return Changes;
+			var remote = GuestRemote();
+			return remote is null ? -1 : remote.Version;
+		}
+	}
+
+	/// <summary>The body the Dresser edits (yours, or the owner's while a guest), or null.</summary>
+	public SkinnedModelRenderer EditingBody => Guest ? CoEdit.TargetBody() : Body;
+
+	/// <summary>The edited cosmetic at <paramref name="index"/> as it is worn now, or null.</summary>
+	public PicassoWornCosmetic EditingAt( int index )
+	{
+		var rack = EditingRack();
+		return rack is null ? null : rack.At( index );
+	}
+
+	/// <summary>The edited cosmetic <paramref name="ray"/> meets (the smallest of several), or -1.</summary>
+	public int EditingCosmeticAt( Ray ray )
+	{
+		var rack = EditingRack();
+		return rack is null ? -1 : rack.Hit( ray );
+	}
+
+	/// <summary>The part of the edited cosmetic at <paramref name="index"/> that <paramref name="ray"/> meets, or "".</summary>
+	public string EditingPartAt( int index, Ray ray )
+	{
+		var rack = EditingRack();
+		return rack is null ? "" : rack.PartAt( index, ray );
+	}
+
+	/// <summary>Outlines the picked and the hovered edited cosmetic (-1 for none) on the body edited now.</summary>
+	public void EditingOutline( int picked, int hovered )
+	{
+		var rack = EditingRack();
+		if ( rack != _outlinedRack && _outlinedRack is not null )
+		{
+			_outlinedRack.Outline( -1 );
+			_outlinedRack.Hover( -1 );
+		}
+		_outlinedRack = rack;
+		if ( rack is null ) return;
+		rack.Outline( picked );
+		rack.Hover( hovered );
+	}
+
+	/// <summary>The edited cosmetic's part as co-editing locks name it, its title in plain words ("army helmet"); "" for none.</summary>
+	public string PartOf( int index )
+	{
+		var worn = Editing;
+		if ( index < 0 || index >= worn.Count || worn[index] is null ) return "";
+		// Found, never loaded by its path: a name only
+		var item = Catalog.Find( worn[index].Item );
+		return _coText.Part( item is not null ? item.Title : "" );
+	}
+
+	/// <summary>What to say when someone else is editing the cosmetic at <paramref name="index"/> ("" when you may).</summary>
+	public string HeldWords( int index )
+	{
+		if ( !Together ) return "";
+		var part = PartOf( index );
+		return part == "" ? "" : CoEdit.LockWords( part );
+	}
+
+	/// <summary>Takes (or keeps) the lock on the edited cosmetic's part while shared; <paramref name="answered"/> gets "" or who holds it.</summary>
+	public void Lock( int index, System.Action<string> answered )
+	{
+		var part = PartOf( index );
+		if ( Together && part != "" ) CoEdit.Lock( part, answered );
+	}
+
+	/// <summary>Lets the lock on <paramref name="part"/> go.</summary>
+	public void Unlock( string part )
+	{
+		if ( Together && !string.IsNullOrEmpty( part ) ) CoEdit.Unlock( part );
+	}
+
+	/// <summary>Your cursor on the edited body while shared (the others see it), over the cosmetic at <paramref name="index"/> (-1 none).</summary>
+	public void Cursor( Vector3 at, int index )
+	{
+		if ( Together ) CoEdit.Cursor( at, index >= 0 ? PartOf( index ) : "" );
+	}
+
+	/// <summary>A guest puts <paramref name="item"/> on the owner (sent; it shows once their sync comes back).</summary>
+	public bool SendWear( PicassoCosmeticItem item )
+	{
+		if ( !Guest || item is null ) return false;
+		var c = new PicassoCosmetic();
+		c.Item = item.Path;
+		c.Package = Catalog.PackageOf( item.Path );
+		return CoEdit.Send( "dresser.wear", _coText.Part( item.Title ), _coText.Pack( 0, item.Path, Json.Serialize( c ) ) );
+	}
+
+	/// <summary>A guest takes the owner's cosmetic at <paramref name="index"/> off.</summary>
+	public bool SendTakeOff( int index ) => SendAt( "dresser.off", index, "" );
+
+	/// <summary>A guest places the owner's cosmetic at <paramref name="index"/> freely or by auto-fit (the owner's rack converts it).</summary>
+	public bool SendFree( int index, bool free ) => SendAt( "dresser.free", index, free ? "1" : "0" );
+
+	/// <summary>A guest's placement and colours of the owner's cosmetic at <paramref name="index"/>, as they are in <see cref="Editing"/> now.</summary>
+	public bool SendPlacement( int index )
+	{
+		var worn = Editing;
+		if ( index < 0 || index >= worn.Count || worn[index] is null ) return false;
+		return SendAt( "dresser.set", index, Json.Serialize( _coText.Placement( worn[index] ) ) );
+	}
+
+	bool SendAt( string kind, int index, string body )
+	{
+		var worn = Editing;
+		if ( !Guest || index < 0 || index >= worn.Count || worn[index] is null ) return false;
+		return CoEdit.Send( kind, PartOf( index ), _coText.Pack( index, worn[index].Item ?? "", body ) );
+	}
+
+	// A guest's edit, on your machine: applied as your own (your caps, your undo, saved), only to the item it names
+	void CoApply( PicassoCoEditEdit edit )
+	{
+		if ( edit is null || Guest || !Together ) return;
+		var kind = edit.Kind ?? "";
+		var path = _coText.Item( edit.Payload );
+		if ( path == "" ) return;
+		if ( kind == "dresser.wear" )
+		{
+			var item = Catalog.Resolve( path );
+			if ( item is not null )
+			{
+				if ( !CanPutOn( item ) ) return;
+				GuestEdit( kind, -1 );
+				Wear( item );
+				return;
+			}
+			// A Workshop item not mounted here yet: worn by its package, mounted as anyone's are
+			var asked = ReadCosmetic( _coText.Body( edit.Payload ) );
+			var package = asked is null ? "" : asked.Package ?? "";
+			if ( !PackageName( package ) || !CanWear ) return;
+			GuestEdit( kind, -1 );
+			var c = new PicassoCosmetic();
+			c.Item = path;
+			c.Package = package;
+			Cosmetics.Worn.Add( c );
+			Save();
+			return;
+		}
+
+		var index = _coText.Index( edit.Payload );
+		if ( index < 0 || index >= Cosmetics.Worn.Count || Cosmetics.Worn[index] is null || (Cosmetics.Worn[index].Item ?? "") != path ) return;
+		if ( kind == "dresser.off" )
+		{
+			GuestEdit( kind, index );
+			TakeOff( index );
+		}
+		else if ( kind == "dresser.free" )
+		{
+			GuestEdit( kind, index );
+			SetFree( index, _coText.Body( edit.Payload ) == "1" );
+		}
+		else if ( kind == "dresser.set" )
+		{
+			var from = ReadCosmetic( _coText.Body( edit.Payload ) );
+			if ( from is null ) return;
+			GuestEdit( kind, index );
+			if ( !_coText.Copy( from, Cosmetics.Worn[index] ) ) return;
+			// Sent on at once (the network follows Changes); written to disk shortly after the last
+			Changes++;
+			_coUnsaved = true;
+			_coChangedAt = RealTime.Now;
+		}
+	}
+
+	// The open Dresser's undo notes your outfit before a guest's edit: once a burst of the same kind on one cosmetic
+	void GuestEdit( string kind, int index )
+	{
+		var key = kind + "/" + index;
+		var before = BeforeGuestEdit;
+		if ( before is not null && (key != _coEditKey || RealTime.Now - _coEditAt > CoUndoGapSeconds) ) before();
+		_coEditKey = key;
+		_coEditAt = RealTime.Now;
+	}
+
+	static PicassoCosmetic ReadCosmetic( string json )
+	{
+		if ( string.IsNullOrEmpty( json ) ) return null;
+		try
+		{
+			return Json.Deserialize<PicassoCosmetic>( json );
+		}
+		catch ( Exception )
+		{
+			return null;
+		}
+	}
+
+	// A Workshop package's name as sbox.game writes them ("org.name"): lower-case letters, digits, '-' and '_', one dot
+	static bool PackageName( string ident )
+	{
+		if ( string.IsNullOrEmpty( ident ) || ident.Length > MostPackage ) return false;
+		var dots = 0;
+		foreach ( var c in ident )
+		{
+			if ( c == '.' ) dots++;
+			else if ( !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_') ) return false;
+		}
+		return dots == 1 && !ident.StartsWith( "." ) && !ident.EndsWith( "." );
+	}
 
 	/// <summary>
 	/// Places the cosmetic at <paramref name="index"/> freely (<paramref name="free"/>) or by auto-fit again, keeping

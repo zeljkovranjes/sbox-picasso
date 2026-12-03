@@ -141,7 +141,7 @@ public sealed class PicassoScenesWorld
 			if ( r is not null )
 			{
 				r.Tint = PicassoScenesView.ColourOf( edit.Tint, _tints.ContainsKey( edit.Key ) ? _tints[edit.Key] : Color.White );
-				r.MaterialOverride = PicassoScenesView.MaterialOf( edit.Material );
+				r.MaterialOverride = edit.Finish != "" ? PicassoFinishMaterials.Get( edit.Finish ) : PicassoScenesView.MaterialOf( edit.Material );
 			}
 			var light = go.Components.Get<Light>();
 			if ( light is not null )

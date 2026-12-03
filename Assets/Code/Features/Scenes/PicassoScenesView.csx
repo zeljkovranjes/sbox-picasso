@@ -55,7 +55,7 @@ public sealed class PicassoScenesView
 				_byKey.Remove( s.Key );
 				continue;
 			}
-			if ( s.Object.Revision != s.Revision || (s.Object.PaintCode ?? "") != s.PaintShown || s.Object.Look != s.LookShown || s.Object.Animation != s.AnimationShown || s.Object.Dabs != s.DabsShown ) Show( s );
+			if ( s.Object.Revision != s.Revision || (s.Object.PaintCode ?? "") != s.PaintShown || s.Object.Look != s.LookShown || s.Object.Animation != s.AnimationShown || s.Object.AnimStart != s.AnimStartShown || s.Object.Dabs != s.DabsShown ) Show( s );
 			Step( s, delta );
 		}
 	}
@@ -106,7 +106,7 @@ public sealed class PicassoScenesView
 			if ( !r.IsValid() ) continue;
 			r.Tint = ownSkin == "" ? ColourOf( item.Tint, s.Tints[i] ) : s.Tints[i];
 			// Only touched when there is one to show or one to take off (a look's own material targets stay)
-			var material = ownSkin == "" ? MaterialOf( item.Material ) : null;
+			var material = ownSkin == "" ? (item.Finish != "" ? PicassoFinishMaterials.Get( item.Finish ) : MaterialOf( item.Material )) : null;
 			if ( material is not null || r.MaterialOverride != s.Materials[i] ) r.MaterialOverride = material ?? s.Materials[i];
 		}
 		if ( ownSkin != (s.SkinShown ?? "") )
@@ -128,7 +128,7 @@ public sealed class PicassoScenesView
 			s.Body = go.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
 			if ( o.Look != s.LookShown ) Dress( s, o.Look );
 			Hold( s, item.Weapon, item.Weapon != "" ? skin : "" );
-			if ( o.Animation != s.AnimationShown ) Animate( s, o.Animation );
+			if ( o.Animation != s.AnimationShown || o.AnimStart != s.AnimStartShown ) Animate( s, o.Animation );
 		}
 		if ( o.Dabs != s.DabsShown ) Stamp( s, item );
 
@@ -140,6 +140,14 @@ public sealed class PicassoScenesView
 		{
 			s.FxShown = fx;
 			effects.ShowOnObject( "scene-" + s.Key, go, o.Effects ?? "", script );
+			// The script knows the thing it runs on (Thing.Speed, Thing.Active, its own actions) and whose it is
+			effects.ObjectThing( "scene-" + s.Key, go, o.Spawner ?? "" );
+		}
+		// Its own effects (a thruster's flame): recoloured, off or replaced (WeaponRuntime's entity effects); "" as made
+		if ( effects is not null && item.OwnFx != s.OwnFxShown )
+		{
+			s.OwnFxShown = item.OwnFx;
+			effects.ShowEntityFx( go, "scene-" + s.Key, item.OwnFx, o.Spawner ?? "" );
 		}
 
 		// Paint on the prop's own surface (Paint's raster strokes), on its first renderer
@@ -227,6 +235,32 @@ public sealed class PicassoScenesView
 			Hold( s, s.Item.Weapon, s.Preview != "" ? s.Preview : s.Item.Skin );
 		if ( s.Pose is not null && s.Pose.Active ) s.Pose.Update( delta );
 		if ( s.Animation is not null && s.Animation.Active ) s.Animation.Update( delta );
+		// Someone is editing it: a game NPC's animation holds still with its AI (off on the host), on every machine
+		HoldStill( s, s.Object is not null && s.Object.IsValid() && s.Object.LockedBy != "" && s.Item is not null && s.Item.Kind == PicassoSceneRules.Entity );
+	}
+
+	// Holds (or lets go) the thing's animated bodies, keeping each one's own playback rate to give back
+	void HoldStill( PicassoScenesShown s, bool held )
+	{
+		if ( held == s.Held ) return;
+		s.Held = held;
+		if ( held )
+		{
+			s.HeldBodies.Clear();
+			s.HeldRates.Clear();
+			if ( s.Object is null || !s.Object.IsValid() ) return;
+			foreach ( var body in s.Object.GameObject.Components.GetAll<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+			{
+				s.HeldBodies.Add( body );
+				s.HeldRates.Add( body.PlaybackRate );
+				body.PlaybackRate = 0f;
+			}
+			return;
+		}
+		for ( int i = 0; i < s.HeldBodies.Count; i++ )
+			if ( s.HeldBodies[i].IsValid() ) s.HeldBodies[i].PlaybackRate = s.HeldRates[i];
+		s.HeldBodies.Clear();
+		s.HeldRates.Clear();
 	}
 
 	// A character's look: the network's sections on its body, as another player's would show
@@ -316,6 +350,7 @@ public sealed class PicassoScenesView
 	void Animate( PicassoScenesShown s, string text )
 	{
 		s.AnimationShown = text ?? "";
+		s.AnimStartShown = s.Object is not null ? s.Object.AnimStart : 0;
 		if ( s.Pose is not null && s.Pose.Active ) s.Pose.Release();
 		if ( s.Animation is not null && s.Animation.Active ) s.Animation.Release();
 		var body = s.Body;
@@ -338,6 +373,8 @@ public sealed class PicassoScenesView
 		}
 		if ( s.Animation is null ) s.Animation = new PicassoAnimationPlayer();
 		s.Animation.Play( body, s.AnimationShown );
+		// On the shared beat: late joiners, a hotload and characters started together land on the same frame
+		if ( s.AnimStartShown > 0 ) s.Animation.Jump( MathF.Max( 0f, (_system.HostMs - s.AnimStartShown) / 1000f ) );
 	}
 
 	static PicassoPoseFile ReadPose( string text )
@@ -434,6 +471,8 @@ public sealed class PicassoScenesView
 		if ( s.StandIn != "" && appearance is not null ) appearance.DropStandIn( s.StandIn );
 		var effects = Scene.GetSystem<PicassoEffectsSystem>();
 		if ( effects is not null ) effects.StopOnObject( "scene-" + s.Key );
+		if ( effects is not null && s.OwnFxShown != "" ) effects.ForgetEntityFx( "scene-" + s.Key );
+		HoldStill( s, false );
 		var dresser = Scene.GetSystem<PicassoDresserSystem>();
 		if ( dresser is not null ) dresser.ForgetObject( "scene-" + s.Key );
 		var painter = Scene.GetSystem<PicassoBodyPaintSystem>();
