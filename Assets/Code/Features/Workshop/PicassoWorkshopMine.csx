@@ -34,6 +34,7 @@ public sealed class PicassoWorkshopMine
 		ShowSkins( "Cosmetic skins", PicassoShareRules.CosmeticSkinKind, _apply.CosmeticsUnavailable, _apply.SkinnedCosmetics() );
 		ShowFinishes();
 		ShowAnimations();
+		ShowEyes();
 	}
 
 	// Your saved animations (Animations' own list), each to publish
@@ -56,6 +57,21 @@ public sealed class PicassoWorkshopMine
 			System.Action publish = () => _page.OpenPublish( PicassoShareRules.AnimationKind, choice );
 			Publish( row, "upload", "Publish it", publish );
 		}
+	}
+
+	void ShowEyes()
+	{
+		var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+		var eyes = look is null ? "" : look.ExportEyes();
+		var section = Section( "Eyes", eyes == "" ? 0 : 1, false );
+		if ( eyes == "" )
+		{
+			Note( section, "No eyes of your own yet. Make them in Customize, Eyes." );
+			return;
+		}
+		var row = Row( section, "Your eyes now", "" );
+		System.Action publish = () => _page.OpenPublish( PicassoShareRules.EyesKind, "yours" );
+		Publish( row, "upload", "Publish them", publish );
 	}
 
 	void ShowOutfits()

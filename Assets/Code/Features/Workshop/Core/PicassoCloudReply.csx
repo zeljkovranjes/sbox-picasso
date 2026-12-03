@@ -26,6 +26,12 @@ public sealed class PicassoCloudReply
 	public List<string> Allow { get; set; } = new List<string>();
 	/// <summary>whoami: the server counts uses (its <c>use</c> op exists; an older server leaves this out).</summary>
 	public bool CanUse { get; set; }
+	/// <summary>whoami: the server keeps creator stats and hearts (op=stats, op=fav, use's place).</summary>
+	public bool CanStats { get; set; }
+	/// <summary>whoami: the server takes the reason "other", report notes (tx) and player reports (op=reportplayer).</summary>
+	public bool CanReportPlayers { get; set; }
+	/// <summary>fav: the share's hearts now.</summary>
+	public int Favourites { get; set; }
 
 	// devices
 	public List<PicassoCloudDevice> Devices { get; set; } = new List<PicassoCloudDevice>();

@@ -787,14 +787,26 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 		Act( "vote", "id=" + id + "&v=" + vote, then );
 	}
 
-	public override void Report( string id, string reason )
+	public override void Report( string id, string reason, string note )
 	{
 		System.Action<PicassoCloudReply> then = reply =>
 		{
 			if ( reply is not null && reply.Error == "" && reply.Held ) _system.HeardUnlisted( id );
 		};
-		Act( "report", "id=" + id + "&r=" + reason, then );
+		Act( "report", "id=" + id + "&r=" + Reason( reason ) + Note( note ), then );
 	}
+
+	/// <summary>Reports player <paramref name="steamId"/> (only where <see cref="CanReportPlayers"/>).</summary>
+	public void ReportPlayer( string steamId, string reason, string note )
+	{
+		if ( !CanReportPlayers ) return;
+		Act( "reportplayer", "au=" + steamId + "&r=" + Reason( reason ) + Note( note ), null );
+	}
+
+	// An older server knows four reasons and no notes: "other" goes as spam there (the dialog only offers it here)
+	string Reason( string reason ) => reason == "other" && !CanReportPlayers ? "spam" : reason;
+
+	string Note( string note ) => CanReportPlayers && !string.IsNullOrEmpty( note ) ? "&tx=" + _codec.Text64( note.Length > 200 ? note.Substring( 0, 200 ) : note ) : "";
 
 	// A use is counted quietly: nothing to tell the player either way
 	public override void Use( string id )
@@ -805,7 +817,9 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 			var reply = Read( text );
 			if ( reply is not null && reply.Error == "" ) _system.HeardUses( id, reply.Uses );
 		};
-		Request( "use", "id=" + id, done );
+		// Where it is worn (the scene's name), for its creator's stats
+		var place = Game.ActiveScene is null ? "" : Game.ActiveScene.Name ?? "";
+		Request( "use", "id=" + id + (CanStats && place != "" ? "&w=" + _codec.Text64( place ) : ""), done );
 	}
 
 	// ---- Reviews
@@ -938,9 +952,9 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	}
 
 	/// <summary>Reports review <paramref name="reviewId"/> for <paramref name="reason"/>.</summary>
-	public void ReportReview( string reviewId, string reason )
+	public void ReportReview( string reviewId, string reason, string note )
 	{
-		Act( "reportreview", "rv=" + reviewId + "&r=" + reason, null );
+		Act( "reportreview", "rv=" + reviewId + "&r=" + Reason( reason ) + Note( note ), null );
 	}
 
 	// ---- Inbox and role
@@ -988,6 +1002,8 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 			Waiting = reply.Linking ? reply.Waiting : 0;
 			Allow = reply.Allow;
 			CanUse = reply.CanUse;
+			CanStats = reply.CanStats;
+			CanReportPlayers = reply.CanReportPlayers;
 			AllowVersion++;
 			_system.Changed();
 		};
@@ -1002,6 +1018,51 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 
 	/// <summary>Whether this server counts uses (from whoami): an older one has no <c>use</c> op, and asking it would read as a miss.</summary>
 	public bool CanUse { get; private set; }
+
+	/// <summary>Whether this server takes the reason "other", report notes and player reports (from whoami).</summary>
+	public bool CanReportPlayers { get; private set; }
+
+	/// <summary>Whether this server keeps creator stats and hearts (from whoami): op=stats, op=fav and use's place.</summary>
+	public bool CanStats { get; private set; }
+
+	/// <summary>
+	/// Asks for your creator stats over <paramref name="days"/> (30 or 90), for one share <paramref name="id"/> or all
+	/// ("" ); <paramref name="heard"/> gets them, or null when they couldn't be had.
+	/// </summary>
+	public void AskStats( int days, string id, System.Action<PicassoCreatorStats> heard )
+	{
+		if ( !CanStats )
+		{
+			heard?.Invoke( null );
+			return;
+		}
+		System.Action<string> done = text =>
+		{
+			PicassoCreatorStats stats = null;
+			if ( !string.IsNullOrEmpty( text ) )
+			{
+				try
+				{
+					stats = Json.Deserialize<PicassoCreatorStats>( text );
+				}
+				catch ( Exception )
+				{
+					stats = null;
+				}
+			}
+			if ( stats is not null ) stats.Normalise();
+			heard?.Invoke( stats );
+		};
+		Request( "stats", "days=" + days + (string.IsNullOrEmpty( id ) ? "" : "&id=" + id), done );
+	}
+
+	// A heart given or taken back is counted quietly
+	public override void Fav( string id, bool on )
+	{
+		if ( !CanStats ) return;
+		System.Action<string> done = text => { };
+		Request( "fav", "id=" + id + "&v=" + (on ? "1" : "0"), done );
+	}
 
 	// ---- Devices
 

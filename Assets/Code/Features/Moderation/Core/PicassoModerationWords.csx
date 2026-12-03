@@ -141,6 +141,21 @@ public static class PicassoModerationWords
 		return 5;
 	}
 
+	/// <summary>The server's report counts in words ("2 stolen, 1 other" reads "2 stolen work, 1 other").</summary>
+	public static string ReasonsText( string reasons )
+	{
+		var parts = (reasons ?? "").Split( ',' );
+		var text = "";
+		foreach ( var raw in parts )
+		{
+			var part = raw.Trim();
+			if ( part == "" ) continue;
+			if ( part.EndsWith( " stolen" ) ) part += " work";
+			text += (text == "" ? "" : ", ") + part;
+		}
+		return text;
+	}
+
 	/// <summary>The entries most urgent first (ties keep the server's order). A new list; scripts can't sort with a lambda.</summary>
 	public static List<PicassoModerationEntry> BySeverity( List<PicassoModerationEntry> entries )
 	{
@@ -175,7 +190,7 @@ public static class PicassoModerationWords
 	/// <summary>The line icon (Assets/ui/actions) of a share's kind, or of a review, name or reply.</summary>
 	public static string KindIcon( string kind )
 	{
-		if ( kind == "outfit" || kind == "name" ) return "person";
+		if ( kind == "outfit" || kind == "name" || kind == "player" ) return "person";
 		if ( kind == "effect" || kind == "weapon-effect" || kind == "viewmodel-effect" ) return "effects";
 		if ( kind == "cosmetic-skin" ) return "cosmetic";
 		if ( kind == "finish" ) return "finish";

@@ -30,10 +30,13 @@ public class PicassoWorkshopStore
 	public virtual void Republish( string id ) { }
 	public virtual void Delete( string id ) { }
 	public virtual void Vote( string id, int vote ) { }
-	public virtual void Report( string id, string reason ) { }
+	public virtual void Report( string id, string reason, string note ) { }
 
 	/// <summary>Counts you once among share <paramref name="id"/>'s users (Wear, Use, Keep a copy).</summary>
 	public virtual void Use( string id ) { }
+
+	/// <summary>Gives (or takes back) your heart on share <paramref name="id"/>, where hearts are counted.</summary>
+	public virtual void Fav( string id, bool on ) { }
 
 	/// <summary>Stops: nothing more is asked or heard (another store takes over).</summary>
 	public virtual void Close() { }

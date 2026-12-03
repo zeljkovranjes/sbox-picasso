@@ -135,13 +135,20 @@ public sealed class PicassoWorkshopReviews : Sandbox.UI.Panel
 			var reviewId = review.Id;
 			System.Action reasons = () =>
 			{
+				if ( _workshop.CanReportPlayers )
+				{
+					System.Action<PicassoModerationReportChoice> send = choice => _workshop.ReportReview( reviewId, choice.Reason, choice.Note );
+					PicassoModerationReportDialog.Open( this, "Report this review", send );
+					return;
+				}
 				var at = report.Box.Rect;
 				var menu = PicassoContextMenu.OpenAt( this, new Vector2( at.Left, at.Bottom ) );
 				menu.AddHeading( "Report this review as" );
 				foreach ( var reason in _rules.ReportReasons )
 				{
+					if ( reason == "other" ) continue;
 					var because = reason;
-					System.Action send = () => _workshop.ReportReview( reviewId, because );
+					System.Action send = () => _workshop.ReportReview( reviewId, because, "" );
 					menu.Add( "", char.ToUpperInvariant( because[0] ) + because.Substring( 1 ), "", true, "", send );
 				}
 			};

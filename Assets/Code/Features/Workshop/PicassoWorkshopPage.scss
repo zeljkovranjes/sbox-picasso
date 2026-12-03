@@ -357,6 +357,10 @@ $share-side: 288px;
 			opacity: 0;
 			transition: opacity $t-base $ease-out;
 			&.ready { opacity: 1; }
+			// Eyes: an iris in their colour with a dark pupil, centred
+			&.eyes { justify-content: center; align-items: center; }
+			.eyes-iris { width: 72px; height: 72px; border-radius: 50%; justify-content: center; align-items: center; border: 1px solid $line; }
+			.eyes-pupil { width: 26px; height: 26px; border-radius: 50%; background-color: #050505; }
 		}
 
 		// A pose's own picture over the kind's art; the games it needs as small logos in a corner
@@ -735,6 +739,84 @@ $share-side: 288px;
 	.ws-progress .bar-fill { height: 100%; background-color: $text; }
 	.ws-form .side-name { min-width: 0; font-size: $fs-display; line-height: 24px; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 	.ws-form .side-kind { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+
+	// ---- Your share's sparkline on its tile: a gold column per day of the last 30
+	.ws-spark
+	{
+		flex-direction: row;
+		flex-shrink: 0;
+		align-items: flex-end;
+		gap: 1px;
+		width: 60px;
+		height: 14px;
+		margin-right: $s-2;
+		.spark-day { flex-grow: 1; min-height: 1px; background-color: rgba( $creator, 0.75 ); }
+	}
+
+	// ---- The creator page (Creator stats): the creator's gold for its marks, everything else as the rest
+	.ws-creator
+	{
+		flex-direction: column;
+		gap: $s-5;
+		padding-bottom: $s-4;
+
+		.creator-head { flex-direction: row; align-items: center; gap: $s-2; }
+		.creator-back { margin-left: -8px; }
+		.creator-titles { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: column; gap: $s-1; }
+		.creator-kicker { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $creator; }
+		.creator-title { font-size: $fs-display; color: $text; }
+		.creator-range { flex-shrink: 0; }
+		.creator-note { font-size: $fs-body; color: $text-2; }
+
+		.creator-totals { flex-direction: row; gap: $s-4; border-top: 1px solid rgba( $creator, 0.5 ); padding-top: $s-3; }
+		.creator-figure { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: column; gap: $s-1; }
+		.figure-value { font-family: $font-ui; font-size: 24px; color: $creator; }
+		.figure-label { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+
+		.creator-section { flex-direction: column; gap: $s-2; }
+		.section-head { flex-direction: row; align-items: baseline; gap: $s-3; border-bottom: 1px solid $line; padding-bottom: $s-1; }
+		.section-title { flex-shrink: 0; font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; }
+		.section-hint { flex-shrink: 1; min-width: 0; font-size: $fs-body; color: $text-2; }
+
+		// A bar per item or place: name, bar, number at the right edge
+		.creator-bar
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-3;
+			height: 28px;
+			.bar-name { width: 30%; flex-shrink: 0; font-size: $fs-body; color: $text; }
+			.bar-track { flex-grow: 1; height: 8px; background-color: rgba( $creator, 0.08 ); }
+			.bar-fill { height: 100%; background-color: $creator; transition: width $t-base $ease-out; }
+			.bar-value { width: 48px; flex-shrink: 0; text-align: right; font-family: $font-ui; font-size: $fs-label; color: $text-2; }
+			&.unlisted .bar-name { color: $text-2; }
+			&.can-open { cursor: pointer; }
+			&.can-open:hover { border-bottom: 1px solid $line; .bar-name { color: $creator; } }
+		}
+	}
+
+	// ---- A day chart: levels with their numbers at the left, the plot (area, line, hover columns), the days under it
+	.ws-chart
+	{
+		flex-direction: column;
+		gap: $s-1;
+		.chart-body { flex-direction: row; height: 140px; gap: $s-2; }
+		.chart-axis { width: 32px; flex-shrink: 0; flex-direction: column; justify-content: space-between; }
+		.chart-axis label { font-family: $font-ui; font-size: $fs-kbd; color: $text-2; text-align: right; height: 12px; margin-top: -6px; }
+		.chart-axis label:first-child { margin-top: 0; }
+		.chart-plot { position: relative; flex-grow: 1; height: 100%; }
+		.chart-level { position: absolute; left: 0; right: 0; height: 1px; background-color: $line; }
+		.level-0 { top: 0; }
+		.level-1 { top: 50%; }
+		.level-2 { bottom: 0; }
+		.chart-area, .chart-line, .chart-hover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+		.chart-column { position: absolute; bottom: 0; background-color: rgba( $creator, 0.14 ); }
+		.chart-segment { position: absolute; height: 1px; background-color: $creator; transform-origin: 0% 50%; }
+		.chart-spot { position: absolute; top: 0; height: 100%; pointer-events: all; }
+		.chart-spot:hover { background-color: rgba( $creator, 0.12 ); border-left: 1px solid rgba( $creator, 0.5 ); }
+		.chart-days { flex-direction: row; justify-content: space-between; margin-left: 40px; }
+		.chart-days label { font-family: $font-ui; font-size: $fs-kbd; color: $text-2; }
+	}
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

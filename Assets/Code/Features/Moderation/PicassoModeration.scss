@@ -61,6 +61,33 @@
 		.picasso-row.stacked > .picasso-segmented, .picasso-row.stacked > .mod-allow-field { width: 100%; }
 		.mod-allow-field { height: 120px; align-items: flex-start; padding: 8px 4px; white-space: normal; flex-grow: 0; }
 		.detail-text { color: $text-2; font-family: $font-body; font-size: $fs-body; }
+		// What a moderator can't change (the admin's rules): shown, not touchable
+		.disabled { opacity: 0.5; pointer-events: none; }
+	}
+
+	// The report dialog: five reasons as rows (the picked one full white with a 1px line beside it), then the note
+	.mod-report
+	{
+		.report-reasons { flex-direction: column; }
+		.report-reason
+		{
+			flex-direction: column;
+			justify-content: center;
+			min-height: 48px;
+			padding: 4px 12px;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+			&:hover { opacity: 0.85; }
+			&.picked { opacity: 1; border-left: 1px solid $line-strong; }
+		}
+		.reason-name { font-family: $font-body; font-size: $fs-name; color: $text; }
+		.reason-hint { font-family: $font-body; font-size: $fs-body; color: $text-2; min-width: 0; }
+		.report-note-head { flex-direction: row; align-items: center; justify-content: space-between; padding-top: 16px; }
+		.report-count { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; color: $text-2; text-align: right; }
+		.report-note { height: 72px; align-items: flex-start; padding: 8px 4px; white-space: normal; flex-grow: 0; width: 100%; }
+		.section-title { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; color: $text-2; text-transform: uppercase; }
 	}
 
 	// The decision's strike switch, beside Deny
@@ -420,7 +447,7 @@
 			.meter-title { width: 160px; font-size: $fs-label; letter-spacing: $track; color: $text-2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 			.meter-track { flex-grow: 1; height: 4px; background-color: $line; }
 			.meter-fill { height: 100%; background-color: $text; &.high { background-color: $red; } }
-			.meter-value { width: 44px; justify-content: flex-end; font-size: $fs-label; color: $text; }
+			.meter-value { width: 44px; justify-content: flex-end; text-align: right; font-size: $fs-label; color: $text; }
 		}
 
 		.mod-tiles

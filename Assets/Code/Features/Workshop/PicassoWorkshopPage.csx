@@ -37,6 +37,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	const string GridView = "grid";
 	const string MineView = "mine";
 	const string ProfileView = "profile";
+	const string CreatorView = "creator";
 	// Your items' lists
 	const string PublishedList = "published";
 	const string FavouritesList = "favourites";
@@ -61,6 +62,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	PicassoWorkshopMine _mine;
 	PicassoWindow _window;
 	PicassoSegmented _tabs;
+	// The creator page (Creator stats)
+	PicassoWorkshopCreator _creator;
 	PicassoWorkshopFilterBar _filters;
 	PicassoCharacterWatch _watch;
 	PicassoViewModelSystem _viewModels;
@@ -141,6 +144,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_apply = _workshop.Apply;
 		_rules = _workshop.Rules;
 		_tryOn = new PicassoWorkshopTryOn( _effects, _apply );
+		_creator = new PicassoWorkshopCreator( this, _workshop );
 		_stills = new PicassoWorkshopStills( _workshop, scene );
 		System.Func<string> mine = MyModel;
 		_stills.MyModel = mine;
@@ -163,6 +167,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_tabs.AddClass( "ws-tabs" );
 		_tabs.Add( GridView, "Browse", "", "Everything published: try it on, use it, rate it" );
 		_tabs.Add( MineView, "Your items", "", "What you published, your favourites, what you used and your things to publish" );
+		_tabs.Add( CreatorView, "Creator stats", "", "How your items do: uses, favourites and where they're worn, over 30 or 90 days" );
 		_tabs.Set( GridView, false );
 		System.Action<string> tab = ShowView;
 		_tabs.Changed = tab;
@@ -244,7 +249,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	}
 
 	/// <summary>How many kind groups the column offers, All included.</summary>
-	public const int GroupCount = 9;
+	public const int GroupCount = 10;
 
 	/// <summary>The kind group at <paramref name="i"/> in the column ("" is All).</summary>
 	public static string GroupAt( int i )
@@ -259,6 +264,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			case 6: return "poses";
 			case 7: return "stickers";
 			case 8: return "animations";
+			case 9: return "eyes";
 		}
 		return "";
 	}
@@ -291,6 +297,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			case "poses": return "Poses made joint by joint, with their props";
 			case "stickers": return "Sticker designs to place on anything";
 			case "animations": return "Animations for your character";
+			case "eyes": return "Eye colours and patterns for your look";
 		}
 		return "Everything";
 	}
@@ -302,8 +309,11 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		ShowList( ComputersList );
 	}
 
+	// Your eyes as they were before you wore a shared pair, by share (Remove puts them back)
+	Dictionary<string, string> _eyesBefore = new Dictionary<string, string>();
+
 	/// <summary>How many kinds the workshop keeps.</summary>
-	public const int KindCount = 11;
+	public const int KindCount = 12;
 
 	/// <summary>The kind at <paramref name="i"/>, in the order they're offered.</summary>
 	public static string KindAt( int i )
@@ -321,9 +331,16 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			case 8: return "pose";
 			case 9: return "sticker";
 			case 10: return "animation";
+			case 11: return "eyes";
 		}
 		return "";
 	}
+
+	/// <summary>The creator page (Creator stats: probes read its range and item).</summary>
+	public PicassoWorkshopCreator Creator => _creator;
+
+	/// <summary>The last 30 days of uses of your share <paramref name="share"/> for its tile's sparkline; null for none (not yours, no stats).</summary>
+	public int[] Spark( PicassoShare share ) => share is null || share.Author != _workshop.Me || share.Author == "" ? null : _creator.Spark( share.Id );
 
 	/// <summary>The window takes the mouse over all of it.</summary>
 	public Sandbox.UI.Panel MouseOwner => _window;
@@ -366,6 +383,11 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( _preview.Showing is not null )
 		{
 			Pick( null );
+			return true;
+		}
+		if ( _view == CreatorView && _creator.Item != "" )
+		{
+			_creator.ShowItem( "" );
 			return true;
 		}
 		if ( _view != ProfileView ) return false;
@@ -588,6 +610,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		}
 		FitCards();
 		_stills.Step();
+		if ( _view == CreatorView ) _creator.Tick();
 	}
 
 	// The tiles share the body's width evenly, so no strip is left empty on the right: as many columns of at least
@@ -755,11 +778,11 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_preview.Foot.SetClass( "hidden", !sharing );
 		_window.Strip.SetClass( "ws-hide", sharing );
 		var grid = _view == GridView;
-		_tabs.Set( _view == MineView ? MineView : GridView, false );
+		_tabs.Set( _view == MineView || _view == CreatorView ? _view : GridView, false );
 		_head.SetClass( "hidden", !grid );
 		_periods.SetClass( "hidden", _order != PicassoShareRules.Trending );
 		_filters.Chips.SetClass( "off", !grid );
-		_side.SetClass( "hidden", _view == ProfileView );
+		_side.SetClass( "hidden", _view == ProfileView || _view == CreatorView );
 		var scroll = _body.ScrollOffset;
 		_turntables.Hold();
 		_stills.Hold();
@@ -775,7 +798,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_pager.Set( 0, 1 );
 		_pager.SetClass( "hidden", true );
 
-		if ( _view == ProfileView ) ShowProfile();
+		if ( _view == CreatorView ) _creator.Build( _body );
+		else if ( _view == ProfileView ) ShowProfile();
 		else if ( _view == MineView ) ShowMine();
 		else if ( !_workshop.Online )
 		{
@@ -923,6 +947,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( kind == PicassoShareRules.PoseKind ) return "poses";
 		if ( kind == PicassoShareRules.StickerKind ) return "stickers";
 		if ( kind == PicassoShareRules.AnimationKind ) return "animations";
+		if ( kind == PicassoShareRules.EyesKind ) return "eyes";
 		return "finishes";
 	}
 
@@ -1193,6 +1218,15 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		steamButton.SetEnabled( AuthorHere(), "They aren't on this server now" );
 		links.AddChild( new PicassoButton( "s&box profile", "ghost", sbox ) );
 		links.AddChild( new PicassoIconButton( "copy", "Profile link to copy", "", copy ) );
+		// Reporting a player (where the workshop takes it), never yourself
+		if ( _workshop.CanReportPlayers && _author != _workshop.Me )
+		{
+			var who = _author;
+			var name = string.IsNullOrEmpty( _authorName ) ? "this player" : _authorName;
+			System.Action<PicassoModerationReportChoice> send = choice => _workshop.ReportPlayer( who, choice.Reason, choice.Note );
+			System.Action report = () => PicassoModerationReportDialog.Open( this, "Report " + name, send );
+			links.AddChild( new PicassoIconButton( "report", "Report " + name, "", report ) );
+		}
 
 		if ( found.Count == 0 )
 		{
@@ -1391,7 +1425,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		menu.Add( IsTrying( share.Id ) ? "preview-off" : "preview", IsTrying( share.Id ) ? "Stop trying on" : "Try on", "", itemWhy == "" || IsTrying( share.Id ), itemWhy, preview );
 		menu.Add( "add", WearWord( share.Kind ), "", itemWhy == "", itemWhy, add );
 		menu.Add( "take-off", "Take off", "", itemWhy == "", itemWhy, remove );
-		if ( share.Kind != PicassoShareRules.StickerKind ) menu.Add( "fork", CopyWord( share.Kind ), "", itemWhy == "", itemWhy, fork );
+		if ( share.Kind != PicassoShareRules.StickerKind && share.Kind != PicassoShareRules.EyesKind ) menu.Add( "fork", CopyWord( share.Kind ), "", itemWhy == "", itemWhy, fork );
 		var favourite = _workshop.Shelf.IsFavourite( share.Id );
 		System.Action love = () => _workshop.ToggleFavourite( share.Id );
 		menu.Add( favourite ? "workshop-heart-filled" : "workshop-heart", favourite ? "Remove from favourites" : "Favourite", "", true, "", love );
@@ -1413,8 +1447,22 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			menu.Add( "report", "Report", "", false, offline, null );
 			return;
 		}
+		if ( _workshop.CanReportPlayers )
+		{
+			System.Action reportDialog = () => OpenReport( share );
+			menu.Add( "report", "Report", "", true, "", reportDialog );
+			return;
+		}
 		System.Action<PicassoContextMenu> reasons = sub => AddReasons( sub, share );
 		menu.AddSubmenu( "report", "Report", reasons );
+	}
+
+	/// <summary>The report dialog for <paramref name="share"/>: a reason, and words of your own (Other needs them).</summary>
+	public void OpenReport( PicassoShare share )
+	{
+		var id = share.Id;
+		System.Action<PicassoModerationReportChoice> send = choice => _workshop.Report( id, choice.Reason, choice.Note );
+		PicassoModerationReportDialog.Open( this, "Report “" + share.Name + "”", send );
 	}
 
 	/// <summary>Fills a menu with the reasons a share can be reported for.</summary>
@@ -1422,8 +1470,10 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	{
 		foreach ( var reason in _rules.ReportReasons )
 		{
+			// "Other" needs words: only the report dialog takes them
+			if ( reason == "other" ) continue;
 			var because = reason;
-			System.Action report = () => _workshop.Report( share.Id, because );
+			System.Action report = () => _workshop.Report( share.Id, because, "" );
 			menu.Add( "", char.ToUpperInvariant( because[0] ) + because.Substring( 1 ), "", true, "", report );
 		}
 	}
@@ -1568,6 +1618,16 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			var why = use.Invoke( PicassoWorkshopAnimationAsk.Of( item, share.Name ) );
 			return why != "" ? "“" + share.Name + "” couldn't be used: " + why + "." : "Playing “" + share.Name + "”, kept in your animations.";
 		}
+		if ( kind == PicassoShareRules.EyesKind )
+		{
+			// Into your look (saved); what you had is kept so taking them off puts it back
+			var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+			var eyes = PicassoLookSystem.ReadEyes( item );
+			if ( look is null || eyes is null ) return "“" + share.Name + "” couldn't be read.";
+			if ( !_eyesBefore.ContainsKey( share.Id ) ) _eyesBefore[share.Id] = look.ExportEyes();
+			look.WearEyes( eyes );
+			return "Wearing “" + share.Name + "” in your look.";
+		}
 		if ( kind == PicassoShareRules.SkinKind ) return _apply.WearSkin( item );
 		if ( kind == PicassoShareRules.CosmeticSkinKind ) return _apply.WearCosmeticSkin( item );
 		return _apply.ApplyFinish( item );
@@ -1596,6 +1656,14 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		if ( _rules.IsViewModel( kind ) ) return "“" + share.Name + "” stays in your view model skins: pick another one in View model.";
 		if ( kind == PicassoShareRules.StickerKind ) return "“" + share.Name + "” stays in your sticker designs: remove it in Stickers.";
 		if ( kind == PicassoShareRules.AnimationKind ) return "“" + share.Name + "” stays in your animations: stop or pick another one in Animations.";
+		if ( kind == PicassoShareRules.EyesKind )
+		{
+			var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+			if ( look is null || !_eyesBefore.ContainsKey( share.Id ) ) return "Nothing to take off: you didn't wear “" + share.Name + "” since the game started.";
+			look.WearEyes( PicassoLookSystem.ReadEyes( _eyesBefore[share.Id] ) );
+			_eyesBefore.Remove( share.Id );
+			return "Took off “" + share.Name + "”: your eyes are back as they were.";
+		}
 		return _apply.TakeOff( kind, item );
 	}
 

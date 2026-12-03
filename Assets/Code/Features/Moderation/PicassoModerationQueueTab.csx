@@ -62,6 +62,7 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 		_kind.Add( PicassoModerationEntry.ReviewKind, "Reviews" );
 		_kind.Add( PicassoModerationEntry.NameKind, "Display names" );
 		_kind.Add( PicassoModerationEntry.ReplyKind, "Replies" );
+		_kind.Add( PicassoModerationEntry.PlayerKind, "Players" );
 		_kind.Set( PicassoUiMemory.Get( "moderation/queue/kind", "all" ), false );
 		if ( _kind.Value == "" ) _kind.Set( "all", false );
 		System.Action<string> kinded = k =>
@@ -174,6 +175,7 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 	{
 		if ( entry.IsReview && entry.Review is not null ) return "Review on " + entry.Review.ShareName;
 		if ( entry.IsShare && entry.Share is not null && !string.IsNullOrEmpty( entry.Share.Name ) ) return entry.Share.Name;
+		if ( entry.IsPlayer ) return string.IsNullOrEmpty( entry.OwnerName ) ? entry.Owner : entry.OwnerName;
 		return string.IsNullOrEmpty( entry.Text ) ? "(empty)" : entry.Text;
 	}
 
@@ -245,7 +247,10 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 			if ( !string.IsNullOrEmpty( entry.Word ) ) words += " The filter matched \u201c" + entry.Word + "\u201d.";
 			return words + " Approve to let it through.";
 		}
-		if ( entry.State == PicassoModerationEntry.ReportedState ) return "Players reported it" + (string.IsNullOrEmpty( entry.Reasons ) ? "" : ": " + entry.Reasons) + ". It still shows until you deny it.";
+		var reasons = PicassoModerationWords.ReasonsText( entry.Reasons );
+		if ( entry.IsPlayer ) return "Players reported this player" + (reasons == "" ? "" : ": " + reasons) + ". Dismiss if nothing is wrong; Warn tells them, with your reason.";
+		if ( entry.State == PicassoModerationEntry.ReportedState ) return "Players reported it" + (reasons == "" ? "" : ": " + reasons) + ". It still shows until you deny it.";
+		if ( entry.Held && entry.Reporters > 0 ) return "Hidden by " + entry.Reporters + " players' reports: nobody else sees or wears it until you decide. Approve shows it again.";
 		if ( entry.Held ) return entry.IsAuto ? "The automated review held it back: nobody else sees it until you decide." : "Held back: nobody else sees it until you decide.";
 		return "Nobody else sees it yet. " + PicassoModerationWords.DueText( entry.Due, NowMs() );
 	}
@@ -254,7 +259,7 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 	{
 		var owner = entry.Owner;
 		var section = PicassoModerationUi.Box( _detail, "detail-section" );
-		PicassoModerationUi.Text( section, entry.Kind == PicassoModerationEntry.NameKind ? "Player" : "Author", "section-title" );
+		PicassoModerationUi.Text( section, entry.Kind == PicassoModerationEntry.NameKind || entry.IsPlayer ? "Player" : "Author", "section-title" );
 		var line = PicassoModerationUi.Box( section, "row-line" );
 		PicassoModerationUi.Text( line, string.IsNullOrEmpty( entry.OwnerName ) ? owner : entry.OwnerName, "detail-name" );
 		// The Steam id beside the name; alone when there is no name yet (a display name waiting to be checked)
@@ -366,7 +371,11 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 	{
 		var section = PicassoModerationUi.Box( _detail, "detail-section" );
 		PicassoModerationUi.Text( section, entry.Reporters == 1 ? "1 reporter" : entry.Reporters + " reporters", "section-title" );
-		if ( !string.IsNullOrEmpty( entry.Reasons ) ) PicassoModerationUi.Text( section, entry.Reasons, "detail-text" );
+		if ( !string.IsNullOrEmpty( entry.Reasons ) ) PicassoModerationUi.Text( section, PicassoModerationWords.ReasonsText( entry.Reasons ), "detail-text" );
+		// The reporters' own words, newest first
+		if ( entry.Notes is not null )
+			foreach ( var note in entry.Notes )
+				if ( !string.IsNullOrEmpty( note ) ) PicassoText.Clamp( PicassoModerationUi.Text( section, note, "detail-quote" ), 3, 20 );
 		if ( !entry.IsShare ) return;
 		var list = PicassoModerationUi.Box( section, "mod-sublist" );
 		PicassoModerationUi.State( list, "loading", "Loading who reported it" );
@@ -403,7 +412,7 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 	void ShowDecision( PicassoModerationEntry entry )
 	{
 		var foot = PicassoModerationUi.Box( _pane, "detail-section detail-foot" );
-		_reason = PicassoModerationUi.Field( foot, entry.Denied ? "Reason (kept in the audit log; optional)" : "Reason the player reads if you deny it (optional)" );
+		_reason = PicassoModerationUi.Field( foot, entry.Denied ? "Reason (kept in the audit log; optional)" : entry.IsPlayer ? "Reason the player reads if you warn them (optional)" : "Reason the player reads if you deny it (optional)" );
 		var buttons = PicassoModerationUi.Box( foot, "mod-actions" );
 		System.Action more = () => Menu( entry );
 		buttons.AddChild( new PicassoIconButton( "more", "More: re-check, delete, their shares", "", more ) );
@@ -421,10 +430,10 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 			_strike = strikeRow.AddChild( new PicassoToggle() );
 			strikeRow.Tooltip = "Deny gives them a strike too (strikes pause publishing)";
 			System.Action deny = () => Decide( false );
-			buttons.AddChild( new PicassoButton( "Deny (D)", "destructive", deny ) );
+			buttons.AddChild( new PicassoButton( entry.IsPlayer ? "Warn (D)" : "Deny (D)", "destructive", deny ) );
 		}
 		System.Action approve = () => Decide( true );
-		buttons.AddChild( new PicassoButton( "Approve (A)", "primary", approve ) );
+		buttons.AddChild( new PicassoButton( entry.IsPlayer ? "Dismiss (A)" : "Approve (A)", "primary", approve ) );
 	}
 
 	void Menu( PicassoModerationEntry entry )
@@ -485,7 +494,9 @@ public sealed class PicassoModerationQueueTab : Sandbox.UI.Panel
 			}
 			var back = "k=" + kind + "&ref=" + target + "&v=" + (approve ? "deny&ns=1" : "approve");
 			System.Action refreshed = Refresh;
+			// A player's reports are gone once decided: nothing to undo
 			System.Action undo = () => PicassoModerationActions.Send( _window, this, "decide", back, refreshed );
+			if ( kind == PicassoModerationEntry.PlayerKind ) undo = null;
 			PicassoModerationUi.Toast( this, string.IsNullOrEmpty( reply.Answer ) ? (approve ? "Approved." : "Denied.") : reply.Answer, "ok", undo );
 			PicassoMotion.Sweep( this );
 			_queue.Remove( target );

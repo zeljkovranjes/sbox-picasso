@@ -327,7 +327,8 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		_favourite.Tooltip = favourite ? "In Your items, Favourites: press to take it out" : "Keep it in Your items, Favourites";
 		_favourite.SetClass( "on", favourite );
 
-		_copy.SetClass( "hidden", sticker );
+		// Eyes have no library of their own: Wear puts them in your look
+		_copy.SetClass( "hidden", sticker || kind == PicassoShareRules.EyesKind );
 		_copy.Text = PicassoWorkshopPage.CopyWord( kind );
 		_copy.Tooltip = kind == PicassoShareRules.AnimationKind ? "Keep it in your animations without playing it"
 			: _rules.IsViewModel( kind ) ? "Keep it in your view model skins without using it"
@@ -413,6 +414,11 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		PicassoIconButton report = null;
 		System.Action reasons = () =>
 		{
+			if ( _workshop.CanReportPlayers )
+			{
+				_page.OpenReport( share );
+				return;
+			}
 			var at = report.Box.Rect;
 			var menu = PicassoContextMenu.OpenAt( this, new Vector2( at.Left, at.Bottom ) );
 			menu.AddHeading( "Report it as" );

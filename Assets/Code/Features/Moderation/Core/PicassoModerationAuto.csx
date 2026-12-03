@@ -16,9 +16,26 @@ public sealed class PicassoModerationAuto
 	public const int LeastWord = 2;
 	public const int MostWord = 32;
 
+	/// <summary>Distinct reporters that hide a share until staff look at it: the server's default and its range.</summary>
+	public const int HoldDefault = 3;
+	public const int HoldLeast = 1;
+	public const int HoldMost = 50;
+
 	public string Names { get; set; } = Check;
 	public string Shares { get; set; } = Check;
 	public List<string> Allow { get; set; } = new List<string>();
+	/// <summary>Distinct reporters that hide a share (0 from a server without it: <see cref="HoldDefault"/> applies).</summary>
+	public int Hold { get; set; } = HoldDefault;
+
+	/// <summary><paramref name="value"/> as a hold number in range (a slider's float rounded).</summary>
+	public static int HoldOf( float value ) => Math.Clamp( (int)Math.Round( value ), HoldLeast, HoldMost );
+
+	/// <summary>What the hold number does, in words.</summary>
+	public static string HoldWords( int hold )
+	{
+		var n = hold <= 0 ? HoldDefault : hold;
+		return n == 1 ? "One report hides a share until staff look at it" : n + " players' reports hide a share until staff look at it";
+	}
 
 	/// <summary>
 	/// The allowed words in <paramref name="text"/> (one per line, or separated by commas): trimmed, lower case, each

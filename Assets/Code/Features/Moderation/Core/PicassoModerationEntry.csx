@@ -1,6 +1,6 @@
 /// <summary>
-/// One thing in the moderation queue (<c>mod do=queue</c>): a share, a review, a display name or an inbox reply
-/// (<see cref="Kind"/>) by its id (<see cref="Ref"/>: a name's is its owner's Steam id), why it is here
+/// One thing in the moderation queue (<c>mod do=queue</c>): a share, a review, a display name, an inbox reply or a
+/// reported player (<see cref="Kind"/>) by its id (<see cref="Ref"/>: a name's and a player's is the Steam id), why it is here
 /// (<see cref="State"/>: waiting for the automatic check or for staff, held, reported, or denied), whose it is, its text,
 /// when it was written and when the automatic check runs (<see cref="Due"/>, 0 when it waits for staff), who decided,
 /// the word the filter matched, and for shares and reviews their details, reports and the automated review's scores.
@@ -12,6 +12,7 @@ public sealed class PicassoModerationEntry
 	public const string ReviewKind = "review";
 	public const string NameKind = "name";
 	public const string ReplyKind = "reply";
+	public const string PlayerKind = "player";
 
 	public const string PendingState = "pending";
 	public const string HeldState = "held";
@@ -35,7 +36,10 @@ public sealed class PicassoModerationEntry
 	public string Word { get; set; } = "";
 	public PicassoModerationShare Share { get; set; }
 	public PicassoModerationReview Review { get; set; }
+	/// <summary>Reports by reason, the server's words ("2 stolen, 1 other").</summary>
 	public string Reasons { get; set; } = "";
+	/// <summary>The newest reporters' own words (at most 5).</summary>
+	public List<string> Notes { get; set; } = new List<string>();
 	public int Reporters { get; set; }
 	public PicassoModerationJev Jev { get; set; }
 
@@ -45,6 +49,8 @@ public sealed class PicassoModerationEntry
 	public bool IsReview => Kind == ReviewKind;
 
 	public bool IsShare => Kind == ShareKind;
+
+	public bool IsPlayer => Kind == PlayerKind;
 
 	public bool Held => State == HeldState;
 

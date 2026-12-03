@@ -21,6 +21,7 @@ public sealed class PicassoWorkshopTryOn
 	bool _viewModel;
 	bool _pose;
 	bool _animation;
+	bool _eyes;
 	// The watch's model switches when an outfit was tried on: another model ends it (it was made for the last one)
 	int _switches;
 
@@ -65,6 +66,15 @@ public sealed class PicassoWorkshopTryOn
 		if ( _rules.IsViewModel( share.Kind ) ) return StartViewModel( share, item );
 		if ( share.Kind == PicassoShareRules.PoseKind ) return StartPose( share, item );
 		if ( share.Kind == PicassoShareRules.AnimationKind ) return StartAnimation( share, item );
+		if ( share.Kind == PicassoShareRules.EyesKind )
+		{
+			var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+			var eyes = PicassoLookSystem.ReadEyes( item );
+			if ( look is null || eyes is null ) return "“" + share.Name + "” couldn't be read.";
+			look.TryOnEyes( eyes );
+			_eyes = true;
+			return "Trying on “" + share.Name + "”.";
+		}
 
 		_skin = true;
 		var answer = _apply.TryOn( share.Kind, item );
@@ -176,6 +186,8 @@ public sealed class PicassoWorkshopTryOn
 		_pose = false;
 		if ( _animation ) Game.ActiveScene.GetSystem<PicassoWorkshopSystem>().AnimationHooks.StopPreview?.Invoke();
 		_animation = false;
+		if ( _eyes ) Game.ActiveScene.GetSystem<PicassoLookSystem>()?.TryOnEyes( null );
+		_eyes = false;
 		Showing = "";
 	}
 }

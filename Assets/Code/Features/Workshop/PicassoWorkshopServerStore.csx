@@ -110,7 +110,8 @@ public sealed class PicassoWorkshopServerStore : PicassoWorkshopStore
 		else _system.Tell( "The workshop isn't reachable on this server yet." );
 	}
 
-	public override void Report( string id, string reason )
+	// A host-kept workshop keeps no notes: the reason goes alone
+	public override void Report( string id, string reason, string note )
 	{
 		if ( Reachable() ) Net.Report( id, reason );
 	}

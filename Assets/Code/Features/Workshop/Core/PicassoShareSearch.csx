@@ -112,6 +112,7 @@ public sealed class PicassoShareSearch
 		if ( kind == "finishes" ) return PicassoShareRules.FinishKind;
 		if ( kind == "stickers" ) return PicassoShareRules.StickerKind;
 		if ( kind == "animations" ) return PicassoShareRules.AnimationKind;
+		if ( kind == "eye" ) return PicassoShareRules.EyesKind;
 		return kind;
 	}
 

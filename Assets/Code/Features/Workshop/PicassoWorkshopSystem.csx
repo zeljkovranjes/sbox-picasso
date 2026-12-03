@@ -118,10 +118,56 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	}
 
 	/// <summary>Marks or unmarks share <paramref name="id"/> as a favourite (kept at once); true when it is one now.</summary>
+	// Creator stats: the last answer per range and item ("30|id"), and the ones on their way
+	Dictionary<string, PicassoCreatorStats> _stats = new Dictionary<string, PicassoCreatorStats>();
+	HashSet<string> _statsAsking = new HashSet<string>();
+
+	/// <summary>Whether this workshop keeps creator stats (the cloud workshop, a server that counts them).</summary>
+	public bool HasCreatorStats => Cloud is not null && Cloud.CanStats;
+
+	/// <summary>
+	/// Your creator stats over <paramref name="days"/> for share <paramref name="id"/> ("" for all), as last heard;
+	/// null while they're asked for (once). A failed ask answers stats with <c>Ok</c> false and an error.
+	/// </summary>
+	public PicassoCreatorStats CreatorStats( int days, string id )
+	{
+		var key = days + "|" + (id ?? "");
+		if ( _stats.ContainsKey( key ) ) return _stats[key];
+		if ( _statsAsking.Contains( key ) || !HasCreatorStats ) return null;
+		_statsAsking.Add( key );
+		System.Action<PicassoCreatorStats> heard = stats =>
+		{
+			_statsAsking.Remove( key );
+			if ( stats is null )
+			{
+				stats = new PicassoCreatorStats();
+				stats.Error = "Couldn't load your stats: try again in a moment.";
+			}
+			else if ( !stats.Ok && stats.Error == "" ) stats.Error = "The workshop didn't send your stats.";
+			_stats[key] = stats;
+			Version++;
+		};
+		Cloud.AskStats( days, id ?? "", heard );
+		return null;
+	}
+
+	/// <summary>Whether those stats are on their way.</summary>
+	public bool CreatorStatsAsking( int days, string id ) => _statsAsking.Contains( days + "|" + (id ?? "") );
+
+	/// <summary>Forgets the stats heard, so they're asked for again (Refresh).</summary>
+	public void ForgetCreatorStats()
+	{
+		_stats.Clear();
+		Version++;
+	}
+
 	public bool ToggleFavourite( string id )
 	{
 		var on = Shelf.ToggleFavourite( id );
 		SaveShelf();
+		// Counted for its creator (never your own: the server refuses those)
+		var share = Share( id );
+		if ( _store is not null && (share is null || share.Author != Me) ) _store.Fav( id, on );
 		Version++;
 		return on;
 	}
@@ -527,12 +573,24 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 		else _store?.Vote( id, vote );
 	}
 
-	/// <summary>Reports share <paramref name="id"/> for <paramref name="reason"/> (offensive, broken, stolen, spam).</summary>
-	public void Report( string id, string reason )
+	/// <summary>
+	/// Reports share <paramref name="id"/> for <paramref name="reason"/> (offensive, broken, stolen, spam, other) with
+	/// <paramref name="note"/> (the player's words, "" for none; only staff read it, where the workshop keeps notes).
+	/// </summary>
+	public void Report( string id, string reason, string note )
 	{
 		var refusal = Refused( "report" );
 		if ( refusal != "" ) Tell( refusal );
-		else _store?.Report( id, reason );
+		else _store?.Report( id, reason, note ?? "" );
+	}
+
+	/// <summary>Whether reports here take a reason "other" and a note, and players can be reported (a cloud workshop that says so).</summary>
+	public bool CanReportPlayers => Cloud is not null && Cloud.CanReportPlayers;
+
+	/// <summary>Reports player <paramref name="steamId"/> (an author) for <paramref name="reason"/> with <paramref name="note"/>.</summary>
+	public void ReportPlayer( string steamId, string reason, string note )
+	{
+		if ( CanReportPlayers ) Cloud.ReportPlayer( steamId, reason, note ?? "" );
 	}
 
 	/// <summary>
@@ -796,9 +854,9 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	}
 
 	/// <summary>Reports review <paramref name="reviewId"/> for <paramref name="reason"/> (offensive, broken, stolen, spam).</summary>
-	public void ReportReview( string reviewId, string reason )
+	public void ReportReview( string reviewId, string reason, string note )
 	{
-		if ( Cloud is not null ) Cloud.ReportReview( reviewId, reason );
+		if ( Cloud is not null ) Cloud.ReportReview( reviewId, reason, note ?? "" );
 	}
 
 	/// <summary>How many new reviews you may still post today, and edits (-1 until the server said).</summary>
@@ -1025,6 +1083,12 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 			share.AuthorRole = share.AuthorRole ?? "";
 			share.ReviewState = string.IsNullOrEmpty( share.ReviewState ) ? "approved" : share.ReviewState;
 			if ( cloud && share.Author != Me && Policy.ShareBlocked( share.Kind, share.Fingerprint, share.Author ) ) continue;
+			// Held after reports (hidden until staff review it): gone for everyone but its author, worn copies too
+			if ( share.Held && share.Author != Me )
+			{
+				if ( _byId.ContainsKey( share.Id ) ) HeardRemoved( share.Id );
+				continue;
+			}
 			if ( _byId.ContainsKey( share.Id ) )
 			{
 				// Found by its time (the list is newest first), not by walking the whole list

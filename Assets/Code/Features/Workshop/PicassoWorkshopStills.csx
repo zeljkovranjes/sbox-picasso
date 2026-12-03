@@ -143,6 +143,7 @@ public sealed class PicassoWorkshopStills
 		var kind = share.Kind;
 		if ( _workshop.StillHooks( kind ) is not null ) return true;
 		if ( kind == PicassoShareRules.StickerKind ) return _stickers is not null;
+		if ( kind == PicassoShareRules.EyesKind ) return true;
 		if ( _weapons is null ) return false;
 		return kind == PicassoShareRules.SkinKind || kind == PicassoShareRules.CosmeticSkinKind || kind == PicassoShareRules.WeaponEffectKind;
 	}
@@ -168,7 +169,7 @@ public sealed class PicassoWorkshopStills
 	public bool Show( Sandbox.UI.Panel picture, PicassoShare share )
 	{
 		if ( !Makes( share ) ) return false;
-		if ( share.Kind != PicassoShareRules.StickerKind && _workshop.StillHooks( share.Kind ) is null && _workshop.Apply.PreviewModel( share ) == "" ) return false;
+		if ( share.Kind != PicassoShareRules.StickerKind && share.Kind != PicassoShareRules.EyesKind && _workshop.StillHooks( share.Kind ) is null && _workshop.Apply.PreviewModel( share ) == "" ) return false;
 		picture.AddClass( "waiting" );
 		_panels.Add( picture );
 		_shares.Add( share );
@@ -230,6 +231,12 @@ public sealed class PicassoWorkshopStills
 			FillSticker( i, picture, item );
 			return;
 		}
+		if ( share.Kind == PicassoShareRules.EyesKind )
+		{
+			FillEyes( picture, item );
+			Forget( i );
+			return;
+		}
 		var hooked = _workshop.StillHooks( share.Kind ) is not null;
 		// Hooked kinds dress from the whole item (prefixed with the share's id and kind, see Dress); skins from their code
 		var model = ModelOf( share, item );
@@ -288,6 +295,22 @@ public sealed class PicassoWorkshopStills
 			if ( picture.Parent is not null ) picture.Parent.AddClass( "still-ready" );
 		}
 		Forget( i );
+	}
+
+	// Eyes as an iris: a circle in their colour with a dark pupil (drawn, nothing rendered or loaded)
+	static void FillEyes( Sandbox.UI.Panel picture, string item )
+	{
+		var eyes = PicassoLookSystem.ReadEyes( item );
+		if ( eyes is null ) return;
+		var iris = picture.AddChild<Sandbox.UI.Panel>( "eyes-iris" );
+		// Their colour (red, green, blue 0 to 1); eyes that keep the body's own colour show a neutral grey
+		var rgb = eyes.ColourRgb();
+		iris.Style.BackgroundColor = rgb is null ? new Color( 0.45f, 0.45f, 0.45f, 1f ) : new Color( rgb[0], rgb[1], rgb[2], 1f );
+		iris.AddChild<Sandbox.UI.Panel>( "eyes-pupil" );
+		picture.RemoveClass( "waiting" );
+		picture.AddClass( "ready" );
+		picture.AddClass( "eyes" );
+		if ( picture.Parent is not null ) picture.Parent.AddClass( "still-ready" );
 	}
 
 	void ReleaseStickers()

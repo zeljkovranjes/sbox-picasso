@@ -38,6 +38,8 @@ public sealed class PicassoShareRules
 	public const string StickerKind = "sticker";
 	/// <summary>An animation: its code as text (Animations' PicassoAnimationCode, first line <c>Animation "Name"</c>); Model = the character it was made on ("" any).</summary>
 	public const string AnimationKind = "animation";
+	/// <summary>Eyes: Customize's PicassoEyes as JSON (colours and numbers only, no path or script), at most 1 KB.</summary>
+	public const string EyesKind = "eyes";
 
 	/// <summary>Most recent first.</summary>
 	public const string Newest = "newest";
@@ -66,6 +68,7 @@ public sealed class PicassoShareRules
 	const int MostPose = 48 * 1024;
 	const int MostSticker = 16 * 1024;
 	const int MostAnimation = 48 * 1024;
+	const int MostEyes = 1024;
 	// Rated: an average this many reviews pull towards PriorStars, so one 5-star review doesn't top a hundred 4.8s
 	const float PriorReviews = 3f;
 	const float PriorStars = 3f;
@@ -83,7 +86,7 @@ public sealed class PicassoShareRules
 	const int MostWords = 240;
 
 	/// <summary>What a report can say.</summary>
-	public string[] ReportReasons = new string[] { "offensive", "broken", "stolen", "spam" };
+	public string[] ReportReasons = new string[] { "offensive", "broken", "stolen", "spam", "other" };
 
 	/// <summary>A name lower case with no spaces: one author can't have two names that differ only in those.</summary>
 	public string NameKey( string name )
@@ -189,9 +192,10 @@ public sealed class PicassoShareRules
 			: kind == PoseKind ? "pose"
 			: kind == StickerKind ? "sticker"
 			: kind == AnimationKind ? "animation"
+			: kind == EyesKind ? "eyes"
 			: "thing";
 		if ( !many ) return name;
-		return kind == FinishKind ? "finishes" : name + "s";
+		return kind == FinishKind ? "finishes" : kind == EyesKind ? "eyes" : name + "s";
 	}
 
 	/// <summary>Whether <paramref name="kind"/> is something the workshop keeps.</summary>
@@ -219,6 +223,7 @@ public sealed class PicassoShareRules
 		if ( kind == PoseKind ) return MostPose;
 		if ( kind == StickerKind ) return MostSticker;
 		if ( kind == AnimationKind ) return MostAnimation;
+		if ( kind == EyesKind ) return MostEyes;
 		return 0;
 	}
 
@@ -233,6 +238,7 @@ public sealed class PicassoShareRules
 		if ( share.Kind == SkinKind && share.Target == "" ) return "A weapon skin needs the weapon it was made on.";
 		if ( share.Kind == CosmeticSkinKind && share.Target == "" ) return "A cosmetic skin needs the cosmetic it was made on.";
 		if ( share.Kind == StickerKind && !share.Item.StartsWith( "Sticker" ) ) return "That isn't a sticker's code.";
+		if ( share.Kind == EyesKind && !share.Item.TrimStart().StartsWith( "{" ) ) return "Those aren't eyes.";
 		if ( share.Kind == StickerKind && (share.Item.IndexOf( "http", System.StringComparison.OrdinalIgnoreCase ) >= 0 || share.Item.Contains( "://" )) ) return "Links aren't allowed: remove it to post.";
 		if ( share.Kind == AnimationKind && !IsAnimationCode( share.Item ) ) return "That isn't an animation's code.";
 		return "";

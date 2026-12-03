@@ -62,6 +62,7 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		var meta = body.AddChild<Sandbox.UI.Panel>( "card-meta" );
 		AddStars( meta, share );
 		meta.AddChild<Sandbox.UI.Panel>( "card-spacer" );
+		AddSpark( meta, page.Spark( share ) );
 		AddUses( meta, share );
 
 		foreach ( var corner in new string[] { "tl", "tr", "bl", "br" } ) AddChild<Sandbox.UI.Panel>( "corner " + corner );
@@ -98,6 +99,30 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		uses.AddChild( new Sandbox.UI.Label( Count( share.Uses ) ) ).AddClass( "uses-count" );
 		uses.Tooltip = share.Uses == 1 ? "1 player uses it" : share.Uses + " players use it";
 		return uses;
+	}
+
+	/// <summary>
+	/// Your share's last 30 days of uses as a small gold sparkline (a 1px column per day, as high as its share of the
+	/// busiest day; null for none: not yours, or no stats). Its tooltip has the total.
+	/// </summary>
+	public static void AddSpark( Sandbox.UI.Panel parent, int[] series )
+	{
+		if ( series is null || series.Length == 0 ) return;
+		var spark = parent.AddChild<Sandbox.UI.Panel>( "ws-spark" );
+		var most = 0;
+		var sum = 0;
+		foreach ( var n in series )
+		{
+			if ( n > most ) most = n;
+			sum += n;
+		}
+		foreach ( var n in series )
+		{
+			var day = spark.AddChild<Sandbox.UI.Panel>( "spark-day" );
+			day.Style.Height = Sandbox.UI.Length.Percent( most == 0 ? 0f : 100f * n / most );
+		}
+		spark.Tooltip = sum + (sum == 1 ? " use" : " uses") + " in the last 30 days";
+		spark.TooltipClass = "picasso-tooltip";
 	}
 
 	/// <summary>A count in few characters: 999, 1.2k, 12k, 1.2M.</summary>
@@ -205,14 +230,14 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 	}
 
 	/// <summary>
-	/// What the author sees of their share's state: "Held after reports", "Unpublished", "In review" (waiting for the
+	/// What the author sees of their share's state: "Hidden until reviewed" (held after reports), "Unpublished", "In review" (waiting for the
 	/// automated review, about 45 minutes, or for staff; a denied share stays "In review" for good, with no notice),
 	/// "Live"; others see "". <paramref name="full"/> adds "usually within an hour" while it is pending.
 	/// </summary>
 	public static string StateOf( PicassoShare share, bool mine, bool full )
 	{
 		if ( !mine ) return "";
-		if ( share.Held ) return "Held after reports";
+		if ( share.Held ) return "Hidden until reviewed";
 		if ( share.Hidden ) return "Unpublished";
 		var review = share.ReviewState ?? "";
 		if ( review == "pending" && full ) return "In review, usually within an hour";
@@ -311,7 +336,7 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 	static string BadgeOf( string kind )
 	{
 		if ( kind == PicassoShareRules.PoseKind || kind == PicassoShareRules.AnimationKind ) return "poses";
-		if ( kind == PicassoShareRules.OutfitKind ) return "customize";
+		if ( kind == PicassoShareRules.OutfitKind || kind == PicassoShareRules.EyesKind ) return "customize";
 		if ( kind == PicassoShareRules.EffectKind ) return "effects";
 		if ( kind == PicassoShareRules.WeaponEffectKind ) return "effects";
 		if ( kind == PicassoShareRules.CosmeticSkinKind ) return "dresser";

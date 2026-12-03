@@ -197,6 +197,12 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			var names = hooks.NameAt;
 			for ( int i = 0; names is not null && i < hooks.Saved(); i++ ) Choice( i.ToString(), names.Invoke( i ) );
 		}
+		else if ( kind == PicassoShareRules.EyesKind )
+		{
+			// The eyes in your look now (Customize's Eyes panel opens this with "yours")
+			var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+			if ( look is not null && look.ExportEyes() != "" ) Choice( "yours", "Your eyes now" );
+		}
 		else if ( _rules.IsSkin( kind ) )
 		{
 			var targets = kind == PicassoShareRules.SkinKind ? _apply.SkinnedWeapons() : _apply.SkinnedCosmetics();
@@ -231,6 +237,7 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 		if ( kind == PicassoShareRules.ViewModelKind ) return _viewModels is null ? "" : _viewModels.SkinName( Index( choice ) );
 		if ( kind == PicassoShareRules.PoseKind ) return Game.ActiveScene.GetSystem<PicassoPoseSystem>().NameAt( Index( choice ) );
 		if ( kind == PicassoShareRules.StickerKind ) return PicassoWorkshopStickers.OfferedName();
+		if ( kind == PicassoShareRules.EyesKind ) return "";
 		if ( kind == PicassoShareRules.AnimationKind )
 		{
 			var names = _workshop.AnimationHooks.NameAt;
@@ -314,6 +321,12 @@ public sealed class PicassoWorkshopPublish : Sandbox.UI.Panel
 			share.Items = string.Join( "|", pose.Mounts );
 		}
 		else if ( kind == PicassoShareRules.StickerKind ) share.Item = PicassoWorkshopStickers.OfferedCode();
+		else if ( kind == PicassoShareRules.EyesKind )
+		{
+			var look = Game.ActiveScene.GetSystem<PicassoLookSystem>();
+			share.Item = look is null ? "" : look.ExportEyes();
+			if ( share.Item == "" ) return null;
+		}
 		else if ( kind == PicassoShareRules.AnimationKind )
 		{
 			// Its code as kept, and the character it was made on ("" for any)
