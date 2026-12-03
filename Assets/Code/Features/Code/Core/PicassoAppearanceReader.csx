@@ -10,20 +10,23 @@
 /// hat.Move( 0.5, 0, -1 );  hat.Turn( 0, 15, 0 );  hat.Size( 1.1 );
 /// hat.Colour( Finish.Clay, "#e11103", 1 );  hat.Part( "beanie_trim", Finish.Chrome, 0.1, 0.5 );
 /// hat.Paint( "Body", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  hat.Paint( "Body", Brush.Fill, Color.Parse( "#295fc4" ) );
-/// Paint.Model( "models/citizen/citizen.vmdl" );  Paint.Picture( "skin", new[] { "iVBOR…", "…" } );
+/// Paint.Model( "models/citizen/citizen.vmdl" );  Paint.Layer( 2, "Shading", 0.5, false, true );   // id, name, opacity, hidden, locked
+/// Paint.Picture( "skin", new[] { "iVBOR…", "…" } );
 /// Effects.Wear( "Halo" );  Effects.Code( "Glow", "Effect.Name = \"Glow\";\n" + "…" );
 /// Weapon( "weapons/pistol/w_pistol.vmdl" ).Skin( "Gold rush" );  Weapon( "…" ).Code( "Skin.Finish = \"Gold\";" );
 /// Weapon( "…" ).Skin( "Painted" ).Paint( "Front", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…", "Metal", 0.8, 1 );
 /// Weapon( "…" ).Original();  Weapon( "…" ).Skin( "Gold rush" ).Original();  hat.Original();  Character.Original();
 /// Paint.Finish( "skin", new[] { … } );  Paint.Base( "skin", new[] { … } );  Paint.BaseFinish( "skin", new[] { … } );
-/// Paint.Stroke( "skin", "chest", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…", "Glow", 1, 1 );
+/// Paint.Stroke( "skin", "chest", Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…", "Glow", 1, 1, layer: 2 );
 /// ViewModel.Fov = 68;  ViewModel.Offset = new Vector3( 1, 2, -1 );  Weapon( "…" ).ViewModel.Scale = 0.9;   // see PicassoViewModelCode
 /// </code>
 /// <c>.Original()</c> puts a thing back as made: a weapon with no skin in use (your skins kept), a named skin's code
 /// emptied, a cosmetic's colours, parts and paint cleared, your character's look and body paint cleared.
 /// A hue may be a colour (<c>"#rrggbb"</c>, <c>Color.Parse( … )</c>, <c>new Color( r, g, b )</c>): its hue is taken.
 /// Anything else (loops, functions, other names) is a mistake, as is a name the catalog doesn't know: every mistake
-/// is reported with its line and column, and reading goes on at the next statement.
+/// is reported with its line and column, and reading goes on at the next statement. Paint.Layer lines list your paint's
+/// layers bottom first; a stroke without <c>layer:</c>, or naming a layer not listed, is on the bottom one, and code
+/// without Paint.Layer lines has its strokes on one layer, as paint made before layers.
 /// </summary>
 public sealed class PicassoAppearanceReader
 {
@@ -49,6 +52,8 @@ public sealed class PicassoAppearanceReader
 	// The view model's statements, read by its own code into one look, written back as its code
 	PicassoViewModelCode _viewModelCode = new PicassoViewModelCode();
 	PicassoViewModelLook _viewModel = new PicassoViewModelLook();
+	// The named argument (layer: id) of the statement being read; only Paint.Stroke takes it
+	PicassoAppearanceValue _named;
 
 	/// <summary>Reads <paramref name="code"/>, checking names against <paramref name="catalog"/> (null: a default one).</summary>
 	public PicassoAppearanceResult Read( string code, PicassoAppearanceCatalog catalog )
@@ -93,10 +98,33 @@ public sealed class PicassoAppearanceReader
 	{
 		var result = _result;
 		result.Appearance.ViewModel = _viewModel.IsOriginal() ? "" : _viewModelCode.Write( _viewModel );
+		SettleSheets( result.Appearance );
 		_result = null;
 		_tokens = null;
 		_cosmetics = null;
+		_named = null;
 		return result;
+	}
+
+	// Each stroke onto a layer listed (the bottom one for an id none has) and in layer order; with no layers listed,
+	// every stroke on the one layer of paint made before layers
+	static void SettleSheets( PicassoAppearance appearance )
+	{
+		var listed = appearance.PaintSheets;
+		PicassoPaintSheets sheets = null;
+		if ( listed is not null )
+		{
+			sheets = new PicassoPaintSheets();
+			sheets.Load( listed, appearance.PaintActiveSheet );
+			appearance.PaintSheets = sheets.All;
+		}
+		foreach ( var picture in appearance.Pictures )
+		{
+			if ( picture.Strokes is null ) continue;
+			foreach ( var stroke in picture.Strokes )
+				stroke.Layer = sheets is null ? 0 : sheets.Of( stroke.Layer ).Id;
+			if ( sheets is not null ) picture.Strokes = sheets.Sorted( picture.Strokes );
+		}
 	}
 
 	// ---- Statements
@@ -104,6 +132,7 @@ public sealed class PicassoAppearanceReader
 	void Statement()
 	{
 		_lastPaint = null;
+		_named = null;
 		var first = Next();
 		if ( first.Kind != PicassoFxToken.Name ) Fail( first, "A statement starts with Look, Wear, a cosmetic's name, Paint, Effects, Weapon, ViewModel or Outfit" );
 
@@ -134,6 +163,7 @@ public sealed class PicassoAppearanceReader
 			_result.Appearance.Outfit.Look = new PicassoLook();
 			_result.Appearance.PaintModel = "";
 			_result.Appearance.Pictures = new List<PicassoAppearancePicture>();
+			_result.Appearance.PaintSheets = null;
 		}
 		else if ( name == "ViewModel" ) ViewModelMember( "" );
 		else if ( name == "Outfit" || name == "Look" || name == "Paint" || name == "Effects" )
@@ -142,6 +172,7 @@ public sealed class PicassoAppearanceReader
 			var member = Next();
 			if ( member.Kind != PicassoFxToken.Name ) Fail( member, $"Expected a name after {name}." );
 			var args = Arguments();
+			if ( _named is not null && !(name == "Paint" && member.Is( "Stroke" )) ) Fail( _named, "Only Paint.Stroke( … ) takes layer:" );
 			if ( name == "Outfit" ) Outfit( member, args );
 			else if ( name == "Look" )
 			{
@@ -154,6 +185,7 @@ public sealed class PicassoAppearanceReader
 		else if ( IsReserved( name ) ) Fail( first, $"'{name}' isn't read in appearance code: it only describes a look, nothing runs" );
 		else Fail( first, $"Nothing called '{name}': declare a cosmetic first (var {name} = Wear( \"…\" );)" );
 
+		if ( _named is not null ) Fail( _named, "Only Paint.Stroke( … ) takes layer:" );
 		Expect( ";" );
 	}
 
@@ -367,7 +399,7 @@ public sealed class PicassoAppearanceReader
 				return;
 			case "Picture":
 			{
-				Count( member, args, 2, "Paint.Picture( layer, new[] { \"base64\", … } )" );
+				Count( member, args, 2, "Paint.Picture( skin, new[] { \"base64\", … } )" );
 				var picture = new PicassoAppearancePicture();
 				picture.Key = Text( args, 0 );
 				picture.Png = Joined( args[1] );
@@ -377,12 +409,12 @@ public sealed class PicassoAppearanceReader
 				return;
 			}
 			case "Finish":
-				Count( member, args, 2, "Paint.Finish( layer, new[] { \"base64\", … } )" );
+				Count( member, args, 2, "Paint.Finish( skin, new[] { \"base64\", … } )" );
 				LayerOf( args ).Channels = Joined( args[1] );
 				return;
 			case "Base":
 			{
-				Count( member, args, 2, "Paint.Base( layer, new[] { \"base64\", … } )" );
+				Count( member, args, 2, "Paint.Base( skin, new[] { \"base64\", … } )" );
 				var layer = LayerOf( args );
 				layer.Base = Joined( args[1] );
 				layer.Strokes ??= new List<PicassoItemPaintStroke>();
@@ -390,28 +422,71 @@ public sealed class PicassoAppearanceReader
 			}
 			case "BaseFinish":
 			{
-				Count( member, args, 2, "Paint.BaseFinish( layer, new[] { \"base64\", … } )" );
+				Count( member, args, 2, "Paint.BaseFinish( skin, new[] { \"base64\", … } )" );
 				var layer = LayerOf( args );
 				layer.BaseChannels = Joined( args[1] );
 				layer.Strokes ??= new List<PicassoItemPaintStroke>();
 				return;
 			}
+			case "Layer":
+			{
+				Count( member, args, 5, "Paint.Layer( id, name, opacity, hidden, locked )" );
+				var sheets = appearance.PaintSheets ??= new List<PicassoPaintSheet>();
+				var id = Whole( args, 0 );
+				if ( id < 1 ) Fail( args[0], "A layer's id is a whole number, 1 or more" );
+				foreach ( var other in sheets )
+					if ( other.Id == id ) Fail( args[0], $"Layer {id} is listed twice: each Paint.Layer has an id of its own" );
+				if ( sheets.Count >= PicassoPaintSheets.MostSheets ) Fail( member, $"Paint has at most {PicassoPaintSheets.MostSheets} layers" );
+				var name = Text( args, 1 ).Trim();
+				if ( name.Length > PicassoPaintSheets.MostName ) Fail( args[1], $"A layer's name is at most {PicassoPaintSheets.MostName} characters" );
+				var sheet = new PicassoPaintSheet();
+				sheet.Id = id;
+				sheet.Name = name == "" ? "Layer " + id : name;
+				sheet.Opacity = Fraction( args, 2, "A layer's opacity" );
+				sheet.Visible = !Flag( args, 3 );
+				sheet.Locked = Flag( args, 4 );
+				sheets.Add( sheet );
+				return;
+			}
 			case "Stroke":
 			{
+				var on = StrokeLayer( args );
 				if ( args.Count != 4 && args.Count != 6 && args.Count != 7 && args.Count != 10 )
-					Fail( member, "Takes Paint.Stroke( layer, part, Brush.…, colour[, softness, seed, \"points\"][, finish, opacity[, size]] )" );
+					Fail( member, "Takes Paint.Stroke( skin, part, Brush.…, colour[, softness, seed, \"points\"][, finish, opacity[, size]][, layer: id] )" );
 				var layer = LayerOf( args );
 				var part = BodyPart( Text( args, 1 ) );
 				if ( part <= 0 ) Fail( args[1], "Name the body part: face, chest, arms, hands, legs or feet" );
 				var stroke = StrokeFrom( member, args, 2 );
 				stroke.Part = part;
+				stroke.Layer = on;
 				layer.Strokes ??= new List<PicassoItemPaintStroke>();
 				layer.Strokes.Add( stroke );
 				return;
 			}
 		}
 
-		Fail( member, $"Paint has no '{member.Value}': Model, Picture, Finish, Base, BaseFinish or Stroke" );
+		Fail( member, $"Paint has no '{member.Value}': Model, Layer, Picture, Finish, Base, BaseFinish or Stroke" );
+	}
+
+	// The layer id a stroke's last argument names (layer: id), taken off the arguments; 0 (the bottom layer) without one
+	int StrokeLayer( List<PicassoAppearanceValue> args )
+	{
+		if ( _named is null ) return 0;
+		var last = args.Count - 1;
+		if ( last < 0 || args[last] != _named ) Fail( _named, "layer: comes last in Paint.Stroke( … )" );
+		var id = Whole( args, last );
+		if ( id < 1 ) Fail( _named, "layer: is a layer's id, a whole number from 1, as Paint.Layer lists it" );
+		args.RemoveAt( last );
+		_named = null;
+		return id;
+	}
+
+	// true or false
+	bool Flag( List<PicassoAppearanceValue> args, int index )
+	{
+		var value = args[index];
+		if ( value.Kind != PicassoAppearanceValue.KindFlag ) Fail( value, "Expected true or false" );
+		return value.Number != 0;
 	}
 
 	PicassoPaintParts _bodyParts = new PicassoPaintParts();
@@ -436,7 +511,7 @@ public sealed class PicassoAppearanceReader
 	PicassoAppearancePicture LayerOf( List<PicassoAppearanceValue> args )
 	{
 		var key = Text( args, 0 );
-		if ( key == "" ) Fail( args[0], "Name the layer: the skin material's name, as Paint.Picture names it" );
+		if ( key == "" ) Fail( args[0], "Name the skin painted: its material's name, as Paint.Picture names it" );
 		var found = PictureOf( key );
 		if ( found is not null ) return found;
 		var made = new PicassoAppearancePicture();
@@ -775,11 +850,28 @@ public sealed class PicassoAppearanceReader
 
 		while ( true )
 		{
-			args.Add( Value() );
+			args.Add( Argument() );
 			var next = Next();
 			if ( next.Is( ")" ) ) return args;
 			if ( !next.Is( "," ) ) Fail( next, "Expected , or )" );
 		}
+	}
+
+	// An argument, maybe named: layer: id (a stroke's layer), at most once a statement
+	PicassoAppearanceValue Argument()
+	{
+		var name = Peek();
+		if ( name.Kind != PicassoFxToken.Name || !_tokens[_at + 1].Is( ":" ) ) return Value();
+		Next();
+		Next();
+		if ( name.Value != "layer" ) Fail( name, "Only a stroke's layer is written with a name: layer: id" );
+		if ( _named is not null ) Fail( name, "layer: is given once" );
+		var value = Value();
+		value.Line = name.Line;
+		value.Column = name.Column;
+		value.Name = name.Value;
+		_named = value;
+		return value;
 	}
 
 	PicassoAppearanceValue Value()
@@ -788,6 +880,13 @@ public sealed class PicassoAppearanceReader
 		var value = new PicassoAppearanceValue();
 		value.Line = token.Line;
 		value.Column = token.Column;
+
+		if ( token.Is( "true" ) || token.Is( "false" ) )
+		{
+			value.Kind = PicassoAppearanceValue.KindFlag;
+			value.Number = token.Is( "true" ) ? 1 : 0;
+			return value;
+		}
 
 		if ( token.Kind == PicassoFxToken.Text )
 		{

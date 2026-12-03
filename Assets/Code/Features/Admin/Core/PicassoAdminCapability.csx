@@ -25,6 +25,9 @@ public static class PicassoAdminCapability
 	public const string Report = "report";
 	public const string WorkshopItems = "workshopitems";
 
+	// What a player may do in the world
+	public const string Scenes = "scenes";
+
 	/// <summary>Every capability, in the order the admin page lists them.</summary>
 	public static List<string> All()
 	{
@@ -33,8 +36,15 @@ public static class PicassoAdminCapability
 		all.Add( Vote );
 		all.Add( Report );
 		all.Add( WorkshopItems );
+		all.Add( Scenes );
 		return all;
 	}
+
+	/// <summary>The few capabilities most hosts change, in the order the Server window lists them first.</summary>
+	public static List<string> Main() => new List<string> { Look, Cosmetics, Paint, Effects, WeaponSkins, Emotes, Publish, Scenes };
+
+	/// <summary>The rest, under Advanced: each refines one of <see cref="Main"/> or the workshop.</summary>
+	public static List<string> More() => new List<string> { CosmeticSkins, Finishes, WeaponEffects, Scripts, WorkshopEffects, PoseProps, Vote, Report, WorkshopItems };
 
 	/// <summary>How many appearance capabilities there are (<see cref="AppearanceAt"/>).</summary>
 	public const int AppearanceCount = 12;
@@ -71,7 +81,7 @@ public static class PicassoAdminCapability
 	public static bool IsKnown( string what ) => Title( what ) != "";
 
 	/// <summary>Whether <paramref name="what"/> changes what others see (rather than what a player may do).</summary>
-	public static bool IsAppearance( string what ) => what != Publish && what != Vote && what != Report && what != WorkshopItems;
+	public static bool IsAppearance( string what ) => what != Publish && what != Vote && what != Report && what != WorkshopItems && what != Scenes;
 
 	/// <summary>
 	/// The capability <paramref name="what"/> needs on as well: scripts and workshop effects need effects, weapon
@@ -119,6 +129,7 @@ public static class PicassoAdminCapability
 			case "vote": return "Vote on shares";
 			case "report": return "Report shares";
 			case "workshopitems": return "Use workshop items";
+			case "scenes": return "Use the world editor";
 		}
 		return "";
 	}
@@ -144,6 +155,7 @@ public static class PicassoAdminCapability
 			case "vote": return "Off: they can't vote on workshop shares from here.";
 			case "report": return "Off: they can't report workshop shares from here.";
 			case "workshopitems": return "Off: they can't fetch, wear or add workshop items here.";
+			case "scenes": return "Off: they can't spawn, move or restyle props, NPCs and lights, or paint on the world.";
 		}
 		return "";
 	}
@@ -169,6 +181,7 @@ public static class PicassoAdminCapability
 			case "vote": return "voting";
 			case "report": return "reporting";
 			case "workshopitems": return "workshop items";
+			case "scenes": return "the world editor";
 		}
 		return what;
 	}

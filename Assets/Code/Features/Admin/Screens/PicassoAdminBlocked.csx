@@ -27,15 +27,13 @@ public sealed class PicassoAdminBlocked : PicassoAdminScreen
 	{
 		_owner = owner;
 		AddClass( "admin-blocked" );
-		AddClass( "split" );
-		var side = AddChild<Sandbox.UI.Panel>( "server-side" );
-		_which = side.AddChild( new PicassoAdminSegments() );
-		_which.AddClass( "views" );
-		_which.Add( Things, "Things", "Shares, cosmetics, categories and weapons blocked here" );
-		_which.Add( AuthorsList, "Authors", "Authors whose work is hidden here" );
-		_which.Add( PlayersList, "Players", "Players with something turned off" );
-		_which.Add( AddList, "Add", "Block a cosmetic, a category, skins on a weapon, a prop or a game's props" );
-		_which.Set( PicassoUiMemory.Get( "server/blocked/view", Things ) );
+		_chips = AddChild<Sandbox.UI.Panel>( "blocked-chips" );
+		_which = _chips.AddChild( new PicassoSegmented() );
+		_which.AddClass( "blocked-filters" );
+		_which.Add( BlockedView, "Blocked", "", "Everything held back on this server, each with its undo" );
+		_which.Add( AllowedView, "Allowed models", "", "The models players may wear while Rules says Allowed list" );
+		_which.Add( ReportsView, "Reports", "", "Shares players reported in the workshop this server keeps" );
+		_which.Add( LogView, "Log", "", "What you changed, newest first" );
 		System.Action<string> which = value =>
 		{
 			PicassoUiMemory.Set( MemoryKey, value );

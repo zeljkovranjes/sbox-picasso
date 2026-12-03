@@ -66,13 +66,16 @@ public sealed class PicassoAdminRulesScreen : PicassoAdminScreen
 
 	void BuildModels()
 	{
-		var section = Section( _left, "What players can do", true );
-		Capability( section, PicassoAdminCapability.Look );
-		Capability( section, PicassoAdminCapability.Cosmetics );
-		Capability( section, PicassoAdminCapability.CosmeticSkins );
-		Capability( section, PicassoAdminCapability.Paint );
-		Capability( section, PicassoAdminCapability.Emotes );
-		Capability( section, PicassoAdminCapability.PoseProps );
+		var section = Section( "Player models", true );
+		System.Action<string> mode = value => Server.Edits.SetModelMode( value );
+		var values = new List<string> { PicassoAdminModelRules.All, PicassoAdminModelRules.OnlyWorkshop, PicassoAdminModelRules.OnlyMounts, PicassoAdminModelRules.OnlyListed };
+		var labels = new List<string> { "Any model", "sbox.game only", "Mounted games", "Allowed list" };
+		_models = Kit.DropdownRow( section, "Models players can wear", "Where player models may come from. Allowed list: just what you add under Blocked, Allowed models.", values, labels, PicassoAdminModelRules.All, mode );
+		System.Action<bool> animals = on => Server.Edits.SetCreatures( false, on );
+		_animals = Kit.SwitchRow( section, "Animal models", "Off: four-legged and other creature models can't be worn.", true, animals );
+		System.Action<bool> birds = on => Server.Edits.SetCreatures( true, on );
+		_birds = Kit.SwitchRow( section, "Bird models", "Off: winged models can't be worn.", true, birds );
+		Kit.SectionNote( section, "Players turned away wear their own default character. Block one model from its card in the Models window, or in Blocked." );
 	}
 
 	void BuildEffects()

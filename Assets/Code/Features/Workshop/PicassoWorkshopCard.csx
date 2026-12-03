@@ -31,6 +31,7 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 
 		var thumb = AddThumb( this, share, mine );
 		AddTurntable( thumb, page.Turntable( share ) );
+		AddStill( thumb, page.Stills, share );
 		if ( share.Kind == PicassoShareRules.PoseKind )
 		{
 			// Its picture lives in the item: fetched for the cards on this page only
@@ -119,6 +120,22 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 		thumb.AddChild( turntable );
 		thumb.SetChildIndex( turntable, 1 );
 		thumb.AddClass( "has-turntable" );
+	}
+
+	/// <summary>
+	/// <paramref name="share"/>'s made picture (a skin on its item) over the kind's art in <paramref name="thumb"/>, once it
+	/// is kept or made; the art and initials step aside while it shows ("has-still").
+	/// </summary>
+	public static void AddStill( Sandbox.UI.Panel thumb, PicassoWorkshopStills stills, PicassoShare share )
+	{
+		if ( !stills.Makes( share ) ) return;
+		// In the tile before it's filled: a picture kept on disk is put in place at once, and marks the tile ready
+		var picture = thumb.AddChild<Sandbox.UI.Panel>( "card-still" );
+		thumb.SetChildIndex( picture, 1 );
+		thumb.AddClass( "has-still" );
+		if ( stills.Show( picture, share ) ) return;
+		picture.Delete( true );
+		thumb.RemoveClass( "has-still" );
 	}
 
 	/// <summary>

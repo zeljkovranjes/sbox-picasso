@@ -67,12 +67,13 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	System.Action _unfocusCamera;
 	int _focused = -1;
 	PicassoPartPanel _panel;
-	// A cycling part (the Head) opens this instead, round the point the camera looks at
-	PicassoPartCycler _cycler;
+	// The open part's body dials as handles on the body (with its panel)
+	PicassoBodyHandles _handles;
 	// A sculpting part (the Face) opens this instead: the face itself to shape, and a drawn head beside it
 	PicassoFaceSculpt _sculpt;
-	// Customize's help line (none on the Dresser's shelves)
-	Sandbox.UI.Label _help;
+	// This panel's top left on screen (screen pixels): projected points are made relative to it (Customize's stands in
+	// its workspace's stage, below the bar)
+	Vector2 _origin;
 	PicassoFaceHandles _faceHandles = new PicassoFaceHandles();
 	System.Action<bool> _hideCosmetics;
 	// Picking instead of opening (the Dresser's shelves): told the clicked part's index; null opens the part
@@ -110,23 +111,13 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		for ( int i = 0; i < _parts.Count; i++ )
 		{
 			var part = _parts[i];
-			var kind = _picked is not null ? "shelf" : part.Sculpts ? "face" : part.Cycles ? "body" : "part";
+			var kind = _picked is not null ? "shelf" : part.Sculpts ? "face" : "body";
 			var callout = AddChild( new PicassoCallout( part, i + 1, kind ) );
 			int index = i;
 			System.Action open = () => OpenPart( index );
 			System.Action pick = () => _picked( index );
 			callout.Clicked = _picked is not null ? pick : open;
 			_callouts.Add( callout );
-		}
-
-		// Customize (not the Dresser's shelves): the first step in words, and your character back as its model was
-		// made, body paint off, with Undo
-		if ( _picked is null )
-		{
-			_help = AddChild( new Sandbox.UI.Label( "Click a part to change it. Drag the face to shape it." ) );
-			_help.AddClass( "customize-help" );
-			System.Action reset = () => PicassoOriginals.ResetCharacter( _scene, this );
-			AddChild( new PicassoButton( "Reset to original", "ghost", reset ) ).AddClass( "reset-original" );
 		}
 
 		var count = _parts.Count;
@@ -223,7 +214,10 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	/// The open part's panel, cycler or drawn head, or null: the mouse over it is its own, not the camera's. (Your
 	/// character's face, when shaping it, still turns and zooms the camera with the middle mouse and the wheel.)
 	/// </summary>
-	public Sandbox.UI.Panel OpenPanel => _cycler is not null ? _cycler : _sculpt is not null ? _sculpt.Sketch : _panel;
+	public Sandbox.UI.Panel OpenPanel => _sculpt is not null ? _sculpt.Sketch : _panel;
+
+	/// <summary>Whether a handle on the body is being dragged (the camera leaves the mouse alone).</summary>
+	public bool Dragging => _handles is not null && _handles.IsValid() && _handles.Dragging;
 
 	/// <summary>
 	/// While a part is open, how far right of the screen's middle (screen pixels; negative is left) the part should
@@ -231,13 +225,14 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	/// </summary>
 	public float FocusShift { get; private set; }
 
-	// Opens a part: its panel beside it (or, for a cycling part, its arrows round it; for a sculpting part, the face
-	// to shape and its drawing), the other callouts away, the camera flying to it. Not "Focus": a script method
-	// overloading the engine's Panel.Focus breaks the reload.
+	// Opens a part: its panel beside it and its dials' handles on the body (for a sculpting part, the face to shape and
+	// its drawing), the other callouts away, the camera flying to it. Not "Focus": a script method overloading the
+	// engine's Panel.Focus breaks the reload.
 	void OpenPart( int index )
 	{
 		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
-		if ( !body.IsValid() || HasOpenPart ) return;
+		// A part this model gives nothing to adjust doesn't open, however it is asked for (a click, the 3D menu)
+		if ( !body.IsValid() || HasOpenPart || _callouts[index].IsInert ) return;
 
 		var part = _parts[index];
 		_focused = index;
@@ -250,20 +245,20 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		shot.Pitch = _settings.FocusPitch;
 
 		var faceHandles = part.Sculpts && body.GetAttachment( FaceOrigin ).HasValue ? _faceHandles.For( body.Morphs.Names ) : null;
-		if ( part.Cycles )
-		{
-			_cycler = AddChild( new PicassoPartCycler( part, _options, _looks, body, _partList ) );
-			LookStraightAt( part, body, shot );
-		}
-		else if ( faceHandles is not null && _faceHandles.AnyMoves( faceHandles ) )
+		if ( faceHandles is not null && _faceHandles.AnyMoves( faceHandles ) )
 		{
 			_sculpt = AddChild( new PicassoFaceSculpt( part, faceHandles, _looks, _settings.FaceReach, _hideCosmetics ) );
 			LookStraightAt( part, body, shot );
 		}
 		else
 		{
-			_panel = AddChild( new PicassoPartPanel( part, _options, _looks, body ) );
-			if ( part.FrontOnly )
+			_panel = AddChild( new PicassoPartPanel( part, _options, _looks, body, _partList ) );
+			System.Action close = ClosePart;
+			_panel.Closed = close;
+			var rig = _looks.RigOf( body.Model );
+			if ( _panel.Dials.Count > 0 && rig is not null ) _handles = AddChild( new PicassoBodyHandles( _looks, _panel.Dials, rig ) );
+			if ( part.LooksStraight ) LookStraightAt( part, body, shot );
+			else if ( part.FrontOnly )
 			{
 				// The camera looks back along the part's front, a little round to one side
 				var front = FrontOf( body, body.WorldRotation, _slots[index] );
@@ -271,7 +266,21 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			}
 		}
 
+		// A part the morpher grew (or shrank) is framed as big as it is now
+		shot.Distance *= PartSize( body, index );
 		_focusCamera( shot );
+	}
+
+	// How big the part is against its model's own (its bone's posed size; a part on an attachment takes the head's):
+	// the morpher's growth of it and of everything above it
+	float PartSize( SkinnedModelRenderer body, int index )
+	{
+		var slot = _slots[index];
+		var bone = _onAttachment[slot] ? (_headOnAttachment ? "" : _head) : _points[slot];
+		if ( bone == "" || body.SceneModel is null ) return 1f;
+		var size = body.SceneModel.GetBoneWorldTransform( bone ).Scale;
+		var own = body.WorldScale.x > 0.0001f ? body.WorldScale.x : 1f;
+		return Math.Clamp( MathF.Max( size.x, MathF.Max( size.y, size.z ) ) / own, 0.5f, 3f );
 	}
 
 	// Aims the shot straight at the open part (the Head and Face: the eyes; a pair: between its two sides), square on,
@@ -318,11 +327,12 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		_focused = -1;
 		if ( _panel is not null && _panel.IsValid() ) _panel.Delete( true );
 		_panel = null;
-		if ( _cycler is not null && _cycler.IsValid() ) _cycler.Delete( true );
-		_cycler = null;
+		if ( _handles is not null && _handles.IsValid() ) _handles.Delete( true );
+		_handles = null;
 		// Takes the clothing it hid with it
 		if ( _sculpt is not null && _sculpt.IsValid() ) _sculpt.Delete( true );
 		_sculpt = null;
+		_focusPoint = "";
 		FocusShift = 0f;
 		_unfocusCamera();
 	}
@@ -332,8 +342,6 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		base.Tick();
 		// Another overlay (a colour picker, a context menu) is open: the labels step back
 		SetClass( "dimmed", PicassoLayer.AnyOpen( PicassoLayer.Host( this ) ) );
-		// The help line steps aside while a part is open
-		if ( _help is not null ) _help.SetClass( "hidden", HasOpenPart );
 
 		var camera = _scene.Camera;
 		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
@@ -345,6 +353,8 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		if ( _resolvedFor != (body.Model.ResourcePath ?? "") ) Resolve( body );
 
 		var scale = ScaleFromScreen;
+		var origin = Box.Rect.Position;
+		_origin = origin;
 		var facing = body.WorldRotation;
 		var count = _parts.Count;
 
@@ -363,8 +373,8 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 				var at = model.GetBoneWorldTransform( b ).Position;
 				var x = camera.PointToScreenPixels( at ).x;
 				var reach = MathF.Abs( camera.PointToScreenPixels( at + pad ).x - x );
-				left = MathF.Min( left, (x - reach) * scale );
-				right = MathF.Max( right, (x + reach) * scale );
+				left = MathF.Min( left, (x - reach - origin.x) * scale );
+				right = MathF.Max( right, (x + reach - origin.x) * scale );
 			}
 		}
 		else
@@ -372,16 +382,16 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			for ( int c = 0; c < 8; c++ )
 			{
 				var corner = new Vector3( (c & 1) == 0 ? bounds.Mins.x : bounds.Maxs.x, (c & 2) == 0 ? bounds.Mins.y : bounds.Maxs.y, (c & 4) == 0 ? bounds.Mins.z : bounds.Maxs.z );
-				var x = camera.PointToScreenPixels( corner ).x * scale;
+				var x = (camera.PointToScreenPixels( corner ).x - origin.x) * scale;
 				left = MathF.Min( left, x );
 				right = MathF.Max( right, x );
 			}
 		}
 
 		// The spine, from the pelvis to the head: the character's own middle line, however it stands or leans
-		var origin = body.WorldPosition;
-		var pelvis = _pelvis != "" ? PointOf( body, _pelvis, _pelvisOnAttachment ) : origin + Vector3.Up * (bounds.Size.z * 0.5f);
-		var head = _head != "" ? PointOf( body, _head, _headOnAttachment ) : origin + Vector3.Up * bounds.Size.z;
+		var feet = body.WorldPosition;
+		var pelvis = _pelvis != "" ? PointOf( body, _pelvis, _pelvisOnAttachment ) : feet + Vector3.Up * (bounds.Size.z * 0.5f);
+		var head = _head != "" ? PointOf( body, _head, _headOnAttachment ) : feet + Vector3.Up * bounds.Size.z;
 		var margin = _settings.SideSwitchMargin;
 
 		for ( int i = 0; i < count; i++ )
@@ -418,7 +428,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			_slots[i] = slot;
 			_shown[i] = visible;
 			if ( !visible ) continue;
-			_anchors[i] = anchor * scale;
+			_anchors[i] = (anchor - origin) * scale;
 			// The tracker frames the part: its size, projected at its distance
 			var reach = _parts[i].FocusDistance * 0.16f * _modelScale;
 			_trackers[i] = MathF.Max( 14f, (camera.PointToScreenPixels( world + camera.WorldRotation.Up * reach ) - anchor).Length * scale );
@@ -427,7 +437,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			// runs away from the body, not across it: a face turned right labels on the right. The margin keeps one
 			// right on the line from flicking between sides.
 			var spine = SpineAt( pelvis, head, world.z );
-			var centre = camera.PointToScreenPixels( spine ).x * scale;
+			var centre = (camera.PointToScreenPixels( spine ).x - origin.x) * scale;
 			if ( _columns[i] > 0 && _anchors[i].x < centre - margin ) _columns[i] = -1;
 			else if ( _columns[i] < 0 && _anchors[i].x > centre + margin ) _columns[i] = 1;
 		}
@@ -435,13 +445,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var width = Box.Rect.Width * scale;
 		var height = Box.Rect.Height * scale;
 
-		if ( _cycler is not null )
-		{
-			// A cycling part: no callouts at all, the arrows either side of its focus point and its look above it
-			for ( int i = 0; i < count; i++ ) _shown[i] = false;
-			PlaceCycler( camera, body, scale );
-		}
-		else if ( _sculpt is not null )
+		if ( _sculpt is not null )
 		{
 			// A sculpting part: no callouts at all, its features on the face and the drawn head beside it
 			for ( int i = 0; i < count; i++ ) _shown[i] = false;
@@ -449,10 +453,12 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		}
 		else if ( HasOpenPart )
 		{
-			// Only the open part: its leader runs to its panel
+			// Only the open part: its leader runs to its panel; its dials' handles on the body
 			for ( int i = 0; i < count; i++ )
 				if ( i != _focused ) _shown[i] = false;
 			if ( _shown[_focused] ) PlacePanel( width, height );
+			// The handles stand on the side away from the panel (it is on the label's side)
+			if ( _handles is not null ) _handles.Place( camera, body, origin, scale, -_columns[_focused] );
 		}
 		else
 		{
@@ -477,30 +483,6 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		}
 	}
 
-	// A cycling part's arrows either side of its focus point and its paint above it (or upright beside it, on its
-	// label's side), at their places in the world (beside the part, turned with the camera), projected, so they stay
-	// with the part as you orbit; the gaps are the part's own (the Torso's arrows clear the arms). Paint beside the part
-	// shifts your character over, so the part and its paint stand in the middle of the screen together.
-	void PlaceCycler( CameraComponent camera, SkinnedModelRenderer body, float scale )
-	{
-		var part = _parts[_focused];
-		var centre = PartCentre( body, _focused );
-		var right = camera.WorldRotation.Right;
-		var side = right * (part.CycleGap * _modelScale);
-		var column = _columns[_focused] < 0 ? -1f : 1f;
-		var paint = part.PaintBeside
-			? centre + right * (column * part.LookSide * _modelScale)
-			: centre + camera.WorldRotation.Up * (part.LookRise * _modelScale);
-		var middle = camera.PointToScreenPixels( centre );
-		var paintAt = camera.PointToScreenPixels( paint );
-
-		_cycler.Place( camera.PointToScreenPixels( centre - side ) * scale, camera.PointToScreenPixels( centre + side ) * scale,
-			paintAt * scale, column < 0f );
-
-		// Half the way from the part to the paint's far edge (screen pixels)
-		FocusShift = part.PaintBeside ? -(paintAt.x + column * _cycler.PaintWidth - middle.x) * 0.5f : 0f;
-	}
-
 	// The face's features at their places on the face (measured from the eyes, turned with the head), projected, each
 	// moved by its pull; the zone you take hold of spread over them; and your character moved into the space right of
 	// the drawn head
@@ -522,7 +504,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			var handle = _sculpt.Handle( i );
 			var across = handle.Side == "R" ? -handle.Across : handle.Across;
 			var world = origin + turn.Up * (handle.Up * size) + turn.Forward * (handle.Forward * size) + turn.Left * (across * size);
-			_sculpt.Place( i, camera.PointToScreenPixels( world ) * scale );
+			_sculpt.Place( i, (camera.PointToScreenPixels( world ) - _origin) * scale );
 		}
 		_sculpt.Fit( left.Length * _settings.FaceMargin );
 
@@ -538,15 +520,23 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var size = _panel.Box.Rect.Size * ScaleFromScreen;
 		var tail = _settings.TailLength;
 
-		var left = MathF.Max( _settings.LeftMargin, MathF.Min( anchor.x + _settings.FocusGap, width - _settings.RightMargin - size.x ) );
+		// On the side its label stood, away from the body
+		var onLeft = _columns[_focused] < 0;
+		var wanted = onLeft ? anchor.x - _settings.FocusGap - size.x : anchor.x + _settings.FocusGap;
+		var left = MathF.Max( _settings.LeftMargin, MathF.Min( wanted, width - _settings.RightMargin - size.x ) );
 		var top = MathF.Max( _settings.TopMargin, MathF.Min( anchor.y - size.y * 0.3f, height - (_settings.BottomMargin + BottomClear) - size.y ) );
 		var elbowY = MathF.Max( top + 24f, MathF.Min( anchor.y, top + size.y - 24f ) );
 
 		_panel.Style.Left = Sandbox.UI.Length.Pixels( left );
 		_panel.Style.Top = Sandbox.UI.Length.Pixels( top );
-		_callouts[_focused].Place( anchor, new Vector2( left - tail, elbowY ), new Vector2( left, top ), _settings.LineThickness, _trackers[_focused], _rotations );
+		// The leader's tail runs to the panel's near edge (the callout measures it from its hidden label's width)
+		var elbow = new Vector2( onLeft ? left + size.x + tail : left - tail, elbowY );
+		var corner = new Vector2( onLeft ? left + size.x - _callouts[_focused].TagSize.x : left, top );
+		_callouts[_focused].Place( anchor, elbow, corner, _settings.LineThickness, _trackers[_focused], _rotations );
 
-		FocusShift = -(_settings.FocusGap + size.x) * 0.5f / ScaleFromScreen;
+		// The part and its panel together in the middle of the screen
+		var shift = (_settings.FocusGap + size.x) * 0.5f / ScaleFromScreen;
+		FocusShift = onLeft ? shift : -shift;
 	}
 
 	// Stacks one column's tags beside the body, then places each callout. edge: the column's side nearest the body.
@@ -674,7 +664,23 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 
 		// A part this model gives nothing to adjust is dimmed and doesn't open; picking (the Dresser's shelves) has
 		// something on every shelf
-		for ( int i = 0; i < count; i++ ) _callouts[i].SetClass( "inert", _picked is null && !_options.Editable( _parts[i], body ) );
+		// A part without a callout here hands its body groups to the one taking the rest
+		_options.Absent.Clear();
+		for ( int i = 0; i < count; i++ )
+			if ( _points[i] == "" && _points[i + count] == "" ) _options.Absent.Add( _parts[i].Name );
+
+		var rig = _looks.RigOf( model );
+		for ( int i = 0; i < count; i++ )
+			_callouts[i].SetClass( "inert", _picked is null && !_options.Editable( _parts[i], body ) && !HasDials( _parts[i], rig ) );
+	}
+
+	// Whether the model has bones for any of the part's body dials
+	bool HasDials( PicassoCalloutPart part, PicassoBodyRig rig )
+	{
+		if ( rig is null ) return false;
+		foreach ( var dial in _looks.Dials.For( part.Name ) )
+			if ( rig.TopOf( dial.Segments, 0 ) >= 0 ) return true;
+		return false;
 	}
 
 	// The first of the names the model has as an attachment or a bone; "" for none

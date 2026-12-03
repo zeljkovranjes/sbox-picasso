@@ -470,6 +470,51 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>The motions a skin can use, by name (<see cref="PicassoSkinAnimator"/>).</summary>
 	public List<string> MotionNames() => Surfaces.Animator.Motions;
 
+	/// <summary>
+	/// What a still picture of <paramref name="model"/> wearing skin code <paramref name="source"/> is kept by (see
+	/// <c>PicassoStillCache</c>): a fingerprint of the model, the code and the finishes it names as they are now, so an
+	/// edited finish makes new stills. Weapons' and the Workshop's cards share it.
+	/// </summary>
+	public string StillKey( string model, string source )
+	{
+		var look = LookFor( source );
+		var finishes = "";
+		if ( look is not null )
+		{
+			var whole = FindFinish( look.Whole.Finish );
+			if ( whole is not null ) finishes += whole.Key();
+			foreach ( var part in look.Parts )
+			{
+				var finish = part.Finish == "" ? null : FindFinish( part.Finish );
+				if ( finish is not null ) finishes += "|" + finish.Key();
+			}
+		}
+		return PicassoFingerprint.Of( (model ?? "") + "\n" + (source ?? "") + "\n" + finishes );
+	}
+
+	/// <summary>
+	/// Dresses a still's stand-in (a <c>PicassoStillCache</c>'s, through its Dress callback) in skin code
+	/// <paramref name="source"/> with <paramref name="dresser"/> (one of <see cref="NewDresser"/>, cleared in Undress);
+	/// true once its parts are worked out and its patterns drawn. Call every frame while the still waits.
+	/// </summary>
+	public bool DressStill( PicassoItemSkinDresser dresser, SkinnedModelRenderer stand, string source )
+	{
+		var look = LookFor( source );
+		dresser.Show( stand, look, source, FinishesVersion );
+		var shape = dresser.Shape;
+		return (shape is null || shape.Ready || shape.Failed) && PatternsReady( look );
+	}
+
+	/// <summary>Whether every pattern <paramref name="look"/> names is drawn (patterns are worked out a few rows a frame); true for none.</summary>
+	public bool PatternsReady( PicassoItemLook look )
+	{
+		if ( look is null ) return true;
+		if ( look.Whole.Pattern != "" && !Patterns.Ready( look.Whole.Pattern ) ) return false;
+		foreach ( var part in look.Parts )
+			if ( part.Pattern != "" && !Patterns.Ready( part.Pattern ) ) return false;
+		return true;
+	}
+
 	// ---- Other players
 
 	/// <summary>What other players need to dress your items, as JSON (<see cref="PicassoItemSkinPayload"/>), the held weapon first.</summary>

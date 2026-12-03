@@ -16,6 +16,12 @@ public sealed class PicassoPartOptions
 		_parts = parts;
 	}
 
+	/// <summary>
+	/// Parts the worn model shows no callout for (none of their points): the body groups they would own go to the part
+	/// that takes the rest (the Torso), so every group stays in reach.
+	/// </summary>
+	public List<string> Absent { get; private set; } = new List<string>();
+
 	/// <summary>Which body-group choices may be offered: never one that hides its part.</summary>
 	public PicassoBodyChoices Choices => _choices;
 
@@ -29,31 +35,19 @@ public sealed class PicassoPartOptions
 			foreach ( var choice in group.Choices )
 				if ( _choices.Shows( choice.Name ) ) looks++;
 
-			if ( looks >= 2 && _parts.OwnerOf( group.Name ) == part.Name ) groups.Add( group.Name );
+			if ( looks >= 2 && Owner( group.Name ) == part.Name ) groups.Add( group.Name );
 		}
 		return groups;
 	}
 
-	/// <summary>
-	/// The body group a cycling part steps through: one the part names itself (one named as the part first, the Head's
-	/// "head"), with two or more looks; "" for none.
-	/// </summary>
-	public string OwnGroup( PicassoCalloutPart part, Model model )
+	// The part whose panel holds a group: its own, or the one taking the rest when its own has no callout here
+	string Owner( string group )
 	{
-		var own = "";
-		foreach ( var group in model.BodyParts )
-		{
-			var looks = 0;
-			foreach ( var choice in group.Choices )
-				if ( _choices.Shows( choice.Name ) ) looks++;
-			if ( looks < 2 ) continue;
-
-			var name = group.Name.ToLowerInvariant();
-			if ( name == part.Name.ToLowerInvariant() ) return group.Name;
-			foreach ( var named in part.BodyGroups )
-				if ( own == "" && name == named.ToLowerInvariant() ) own = group.Name;
-		}
-		return own;
+		var owner = _parts.OwnerOf( group );
+		if ( !Absent.Contains( owner ) ) return owner;
+		foreach ( var part in _parts.All )
+			if ( part.TakesOtherGroups ) return part.Name;
+		return owner;
 	}
 
 	/// <summary>Whether the part shows the skin tone, and the model has more than one.</summary>

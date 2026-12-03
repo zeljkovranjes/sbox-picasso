@@ -20,6 +20,7 @@ public sealed class PicassoScenesPeople : Sandbox.UI.Panel
 	{
 		_system = system;
 		_share = PicassoSceneShare.Read( share.Write() );
+		StyleSheet.Load( "/Code/Features/Scenes/PicassoScenes.scss" );
 		AddClass( "scenes-people" );
 		var world = share.Id == PicassoScenesHost.WorldId;
 		AddChild( new Sandbox.UI.Label( world ? "World" : "Scene" ) ).AddClass( "scenes-title" );

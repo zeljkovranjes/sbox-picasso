@@ -19,9 +19,8 @@
 
 @mixin picasso-theme
 {
-	.picasso-weapons
+	.picasso-weapons-window
 	{
-		flex-direction: column;
 		color: $text;
 		font-family: $font-body;
 		font-weight: 500;
@@ -48,22 +47,15 @@
 			}
 		}
 
-		.section-rows { gap: 0px; }
+		// ---- The strip under the title: the item and the search (the search last, pushed right), or one level down the
+		// back arrow 8px before the title and more at the right
+		.wp-item { flex-shrink: 0; width: 200px; }
+		.wp-search { flex-grow: 1; flex-shrink: 1; min-width: 120px; max-width: 320px; }
 
-		.weapon-tabs { margin-bottom: 8px; }
-
-		// The Looks tab's preset categories over their cards, and All presets ending the section
-		.preset-tabs { flex-shrink: 0; margin-bottom: 4px; }
-		.all-presets { align-self: flex-start; flex-shrink: 0; }
-
-		// Rows that apply only while a pattern or a motion is in use
-		.picasso-row.off { display: none; }
-
-		// A finish value not set: the slider rests faintly on the value it follows (its tick)
-		.picasso-row.unset .picasso-slider
+		.window-strip
 		{
-			.fill { opacity: 0.35; }
-			.number { color: $text-2; }
+			> .picasso-icon-button:first-child { margin-left: -8px; }
+			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
 		// ---- Chips: the picked one full white over a strong line, the rest at half strength
@@ -102,11 +94,12 @@
 			min-height: 0;
 			flex-direction: row;
 			flex-wrap: wrap;
-			flex-shrink: 0;
-			gap: 12px;
-			padding: 4px 0 8px 0;
-
-			.grid-hint { width: 100%; }
+			align-content: flex-start;
+			gap: $s-3;
+			// A page holds only the rows that fit whole (the window works out how many), so nothing scrolls
+			overflow: hidden;
+			padding: $s-4;
+			border-top: 1px solid $line;
 		}
 
 		.wp-card
@@ -145,34 +138,25 @@
 			border: 1px solid $frame;
 			transition: border-color $t-fast $ease-out;
 
-			&.preset { width: 30%; height: 84px; }
+			// The card under the mouse turns the item live over its picture
+			&.live .wp-picture { opacity: 0; }
+		}
 
-			// A scripted preset shows its own colour: the code mark says it moves
-			&.scripted .look-swatch.moving { background-image: none; }
+		// The item's own picture, tinted with the look's main colour
+		.wp-picture
+		{
+			position: absolute;
+			left: $s-2;
+			top: $s-2;
+			right: $s-2;
+			bottom: $s-2;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+			pointer-events: none;
 
-			// The picked look: its swatch framed in full white, its name full white
-			&.selected
-			{
-				.look-swatch { border-color: $accent; }
-				.look-name { color: $text; }
-			}
-
-			// The original: the plain model's own picture
-			&.original .look-swatch
-			{
-				background-size: contain;
-				background-position: center;
-				background-repeat: no-repeat;
-			}
-
-			.card-more
-			{
-				position: absolute;
-				top: 0px;
-				right: 0px;
-			}
-
-			.look-rename { flex-shrink: 0; width: 100%; }
+			// Its still on the way: the plain picture, dimmer
+			&.waiting { opacity: 0.4; }
 		}
 
 		// The look's colours under the preview (a moving one shows a gradient)
@@ -226,8 +210,21 @@
 
 		.wp-script-mark
 		{
-			flex-direction: row;
-			flex-wrap: wrap;
+			position: absolute;
+			top: $s-2;
+			left: $s-2;
+			width: 16px;
+			height: 16px;
+			background-tint: $text;
+			opacity: 0.8;
+			pointer-events: none;
+		}
+
+		.wp-rename { flex-shrink: 0; width: 100%; }
+
+		// ---- The footer: the count and the pager at the left, the actions at the right, the primary last
+		.wp-count
+		{
 			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-label;
@@ -236,7 +233,17 @@
 			color: $text-2;
 		}
 
-		.preset-swatch { min-height: 40px; }
+		// What the title belongs to (the weapon, your finish), dimmer after it
+		.wp-head-meta
+		{
+			min-width: 0;
+			flex-shrink: 1;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
 
 		.wp-title
 		{
@@ -279,6 +286,10 @@
 			margin-left: -8px;
 			margin-right: -8px;
 		}
+
+		// The window's body is flush: the grid and a skin's sections pad themselves
+		.window-body { overflow: hidden; }
+		.window-body > .picasso-hint.warning { margin: $s-3 $s-4 0 $s-4; }
 
 		// ---- Colour field: swatch, text, reset
 		.picasso-weapon-colour

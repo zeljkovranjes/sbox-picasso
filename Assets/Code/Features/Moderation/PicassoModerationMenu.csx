@@ -27,6 +27,7 @@ public sealed class PicassoModerationMenu
 	bool _counting;
 	bool _menuOpen;
 	bool _staff;
+	int _shownCount = -1;
 
 	public PicassoModerationMenu( Scene scene, Sandbox.UI.Panel tools, Sandbox.UI.Panel viewport, Sandbox.UI.Panel windowHost, System.Action<string> openShare )
 	{
@@ -81,6 +82,8 @@ public sealed class PicassoModerationMenu
 		var role = workshop is null ? "" : workshop.CloudRole ?? "";
 		var online = workshop is null || workshop.Online;
 		if ( _menuOpen && _staff && online && !_counting && RealTime.Now - _countedAt >= CountSeconds ) Count( workshop );
+		// The open window's queue knows the count as soon as it is asked (compared, nothing made)
+		if ( IsOpen && _window.Waiting >= 0 && _window.Waiting != _shownCount ) ShowCount( _window.Waiting );
 		if ( role == _role && cloud == _cloud && online == _online ) return;
 		_role = role;
 		_cloud = cloud;
@@ -141,6 +144,7 @@ public sealed class PicassoModerationMenu
 
 	void ShowCount( int waiting )
 	{
+		_shownCount = waiting;
 		if ( _badge is null || !_badge.IsValid() ) return;
 		_badge.Text = waiting > 99 ? "99+" : waiting.ToString();
 		_badge.SetClass( "hidden", waiting <= 0 );

@@ -23,6 +23,8 @@ public sealed class PicassoFxGhosts
 	// Each copy's cosmetics, PicassoFxCaps.OverlayCosmetics a copy, in one list
 	List<SkinnedModelRenderer> _worn = new List<SkinnedModelRenderer>();
 	float[] _born = new float[PicassoFxCaps.GhostCopiesPerEffect];
+	// Where each copy was left (for Drift)
+	Vector3[] _bornAt = new Vector3[PicassoFxCaps.GhostCopiesPerEffect];
 	bool[] _out = new bool[PicassoFxCaps.GhostCopiesPerEffect];
 	float _madeAt = -100f;
 
@@ -30,6 +32,13 @@ public sealed class PicassoFxGhosts
 	{
 		_root = root;
 	}
+
+	/// <summary>
+	/// How fast the wearer moves when it only pretends to (a still's stand-in, see <c>PicassoEffectRun.PretendMoving</c>),
+	/// inches a second along the world; zero for a real body. Each copy then trails back from where it was left by this
+	/// times its age, where a running body would have left it behind.
+	/// </summary>
+	public Vector3 Drift { get; set; }
 
 	/// <summary>
 	/// Moves the copies on at <paramref name="t"/> (the effect's clock) for <paramref name="layer"/> on
@@ -53,6 +62,7 @@ public sealed class PicassoFxGhosts
 			if ( slot < _objects.Count && Snap( slot, renderer, actor, layer.WithWeapon ) )
 			{
 				_born[slot] = t;
+				_bornAt[slot] = renderer.GameObject.WorldPosition;
 				_out[slot] = true;
 				_madeAt = t;
 			}
@@ -72,6 +82,7 @@ public sealed class PicassoFxGhosts
 			if ( o.Enabled != visible ) o.Enabled = visible;
 			if ( !visible ) continue;
 			showing++;
+			if ( Drift != Vector3.Zero ) o.WorldPosition = _bornAt[i] - Drift * age;
 			var fade = (1f - age / life) * colour.a * layer.LookBright;
 			Look( _bodies[i], look, colour, fade );
 			Look( _weapons[i], look, colour, fade );

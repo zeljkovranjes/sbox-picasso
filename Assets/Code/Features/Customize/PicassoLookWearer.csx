@@ -49,10 +49,22 @@ public sealed class PicassoLookWearer
 	/// <summary>How much of another player is worked on (see <see cref="PicassoAppearanceSight"/>); null for your own.</summary>
 	public PicassoAppearanceSight Sight { get; set; }
 
+	// Poses the body's bones to the look's proportions, after the animation (see Shape)
+	PicassoBodyMorpher _morpher = new PicassoBodyMorpher( new PicassoBodyDials() );
+
 	public PicassoLookWearer()
 	{
 		Pieces();
 	}
+
+	/// <summary>
+	/// Poses <paramref name="body"/> to <paramref name="look"/>'s proportions for this frame, right after its animation
+	/// (<paramref name="rig"/>: its skeleton, see <see cref="PicassoLookSystem.RigOf"/>).
+	/// </summary>
+	public void Shape( SkinnedModelRenderer body, PicassoLook look, PicassoBodyRig rig ) => _morpher.Apply( body, look, rig );
+
+	/// <summary>How much taller the look's proportions make the body (1 as made; see <see cref="PicassoBodyMorpher.Growth"/>).</summary>
+	public float Growth => _morpher.Active ? _morpher.Growth : 1f;
 
 	/// <summary>
 	/// Something else rewrote the body (re-dressed it, put its skin, body groups or materials back): the next
@@ -137,6 +149,7 @@ public sealed class PicassoLookWearer
 		_capturedBody = null;
 		_capturedModel = null;
 		_rewritten = false;
+		_morpher.Forget();
 	}
 
 	// The model on the body changed: the paints made for the last one come off (its copies, its overrides)

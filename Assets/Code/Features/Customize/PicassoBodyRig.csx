@@ -26,12 +26,16 @@ public sealed class PicassoBodyRig
 	/// <summary>Which axis of the bone's own space (0 x, 1 y, 2 z) its line runs along.</summary>
 	public int[] Axes { get; private set; }
 
+	/// <summary>The top of the model's mesh at rest (model space z, the feet at about 0).</summary>
+	public float Top { get; private set; }
+
 	/// <summary>Whether any dial has a stretch to size on this model.</summary>
 	public bool HasSegments { get; private set; }
 
 	public PicassoBodyRig( Model model, PicassoBodyDials dials )
 	{
 		Path = model.ResourcePath ?? "";
+		Top = model.Bounds.Maxs.z;
 		var count = model.BoneCount;
 		Count = count;
 		Names = new string[count];

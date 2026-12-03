@@ -22,6 +22,12 @@ public sealed class PicassoBodyDial
 	/// <summary>How far a full amount changes the size: 0.2 is 80% to 120%.</summary>
 	public float Reach { get; set; } = 0.2f;
 
+	/// <summary>
+	/// How far out from its bones the dial's handle on the body stands, in inches on a citizen-sized model (72 tall):
+	/// about the part's half thickness. 0 for a dial dragged at its end (lengths).
+	/// </summary>
+	public float Out { get; set; }
+
 	/// <summary>The size factor for <paramref name="amount"/> (clamped to -1..1).</summary>
 	public float Factor( float amount ) => 1f + Math.Clamp( amount, -1f, 1f ) * Reach;
 

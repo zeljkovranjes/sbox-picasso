@@ -24,6 +24,8 @@ public sealed class PicassoCloudReply
 	public bool Linking { get; set; } = true;
 	/// <summary>whoami: the words workshop staff allowed (folded), for the game's own word check.</summary>
 	public List<string> Allow { get; set; } = new List<string>();
+	/// <summary>whoami: the server counts uses (its <c>use</c> op exists; an older server leaves this out).</summary>
+	public bool CanUse { get; set; }
 
 	// devices
 	public List<PicassoCloudDevice> Devices { get; set; } = new List<PicassoCloudDevice>();

@@ -97,6 +97,8 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	// across rebuilds (by share and model)
 	Dictionary<string, int> _scores = new Dictionary<string, int>();
 	PicassoTurntableShelf _turntables = new PicassoTurntableShelf();
+	// The tiles' made pictures (skins on their item), rendered once and kept on disk
+	PicassoWorkshopStills _stills;
 
 	string _view = GridView;
 	string _author = "";
@@ -139,6 +141,9 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_apply = _workshop.Apply;
 		_rules = _workshop.Rules;
 		_tryOn = new PicassoWorkshopTryOn( _effects, _apply );
+		_stills = new PicassoWorkshopStills( _workshop, scene );
+		System.Func<string> mine = MyModel;
+		_stills.MyModel = mine;
 		_watch = scene.GetSystem<PicassoCharacterWatch>();
 		_viewModels = scene.GetSystem<PicassoViewModelSystem>();
 		_answersShown = _workshop.Answers;
@@ -329,15 +334,24 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	/// <summary>The workshop it shows.</summary>
 	public PicassoWorkshopSystem Workshop => _workshop;
 
-	/// <summary>The courtesy word check every text field here uses (made once per window).</summary>
+	/// <summary>
+	/// The courtesy word check every text field here uses (made once per window): it lets through the words workshop
+	/// staff allowed (Tick keeps that current).
+	/// </summary>
 	public PicassoProfanity Profanity
 	{
 		get
 		{
-			if ( _profanity is null ) _profanity = new PicassoProfanity( new PicassoProfanityWords() );
+			if ( _profanity is null )
+			{
+				_profanity = _workshop.NewProfanity();
+				_allowShown = _workshop.CloudAllowVersion;
+			}
 			return _profanity;
 		}
 	}
+
+	int _allowShown = -1;
 
 	/// <summary>The courtesy link check for what is published from here (the workshop's one, made on first use).</summary>
 	public PicassoLinks Links => _workshop.Links;
@@ -380,6 +394,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		// Nothing tried on outlives the window; the kept previews go with it
 		_tryOn.End();
 		_turntables.Clear();
+		_stills.Destroy();
 		PicassoWorkshopCard.ReleasePosePictures( null );
 	}
 
@@ -398,7 +413,10 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	/// The 3D preview for <paramref name="share"/>'s tile (<see cref="PicassoWorkshopApply.PreviewModel"/>), kept across
 	/// rebuilds; null when it has no model this game knows or the model doesn't load.
 	/// </summary>
-	public PicassoTurntable Turntable( PicassoShare share ) => _turntables.Take( share.Id, _apply.PreviewModel( share ) );
+	public PicassoTurntable Turntable( PicassoShare share ) => _stills.Makes( share ) ? null : _turntables.Take( share.Id, _apply.PreviewModel( share ) );
+
+	/// <summary>The made pictures of shares (skins on their item) the tiles and the item page show.</summary>
+	public PicassoWorkshopStills Stills => _stills;
 
 	void OnKey( PicassoKey key )
 	{
@@ -569,6 +587,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 			ShowAgain();
 		}
 		FitCards();
+		_stills.Step();
 	}
 
 	// The tiles share the body's width evenly, so no strip is left empty on the right: as many columns of at least
@@ -743,6 +762,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_side.SetClass( "hidden", _view == ProfileView );
 		var scroll = _body.ScrollOffset;
 		_turntables.Hold();
+		_stills.Hold();
 		// Items the last showing didn't read may go (a few recent ones stay): the tiles below read what they show
 		_workshop.SweepItems();
 		_body.DeleteChildren( true );
@@ -778,6 +798,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_body.ScrollOffset = scroll;
 		if ( cursor >= 0 && _cards.Count > 0 ) MoveCursor( Math.Min( cursor, _cards.Count - 1 ) );
 		_turntables.Sweep();
+		_stills.Sweep();
 		// Pose pictures of shares no longer shown (the old tiles are gone) are freed; the open item page keeps its own
 		var shown = new HashSet<string>();
 		foreach ( var card in _cards ) shown.Add( card.Share.Id );
@@ -961,7 +982,38 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		_pager.SetClass( "hidden", pages <= 1 );
 	}
 
-	// "Your shares": what you published (with its state), and your things to publish
+	// The Featured strip: the three trending most (recent votes and uses), the most used after them when fewer trend
+	void Featured( List<PicassoShare> shares )
+	{
+		var picked = new List<PicassoShare>();
+		for ( int round = 0; round < 2 && picked.Count < FeaturedCount; round++ )
+		{
+			while ( picked.Count < FeaturedCount )
+			{
+				PicassoShare best = null;
+				foreach ( var share in shares )
+				{
+					if ( picked.Contains( share ) || (round == 0 && share.Trend <= 0f) ) continue;
+					if ( best is null || (round == 0 ? share.Trend > best.Trend : share.Uses > best.Uses || share.Uses == best.Uses && share.Score() > best.Score()) ) best = share;
+				}
+				if ( best is null ) break;
+				picked.Add( best );
+			}
+		}
+		var title = _body.AddChild<Sandbox.UI.Panel>( "ws-section-title" );
+		title.AddChild( new Sandbox.UI.Label( "Featured" ) ).AddClass( "label" );
+		var strip = _body.AddChild<Sandbox.UI.Panel>( "ws-featured" );
+		foreach ( var share in picked )
+		{
+			var showing = _preview.Showing is not null && _preview.Showing.Id == share.Id;
+			strip.AddChild( new PicassoWorkshopCard( this, share, TileTagOf( share ), showing, true ) );
+			_featuredShown.Add( share.Id );
+		}
+		var all = _body.AddChild<Sandbox.UI.Panel>( "ws-section-title" );
+		all.AddChild( new Sandbox.UI.Label( _sorts.Value == PicassoShareRules.Trending ? "Trending" : _order == PicassoShareRules.Newest ? "Most recent" : _order == PicassoShareRules.Rated ? "Top rated" : "Most popular" ) ).AddClass( "label" );
+	}
+
+	// Your items: the column of lists, then the list picked
 	void ShowMine()
 	{
 		var published = MyShares();
@@ -1217,7 +1269,7 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 	public void Card( Sandbox.UI.Panel grid, PicassoShare share )
 	{
 		var picked = _preview.Showing is not null && _preview.Showing.Id == share.Id;
-		_cards.Add( grid.AddChild( new PicassoWorkshopCard( this, share, TagOf( share ), picked ) ) );
+		_cards.Add( grid.AddChild( new PicassoWorkshopCard( this, share, TileTagOf( share ), picked, false ) ) );
 	}
 
 	/// <summary>An empty state in the list: the workshop's art, a title naming the state, why, and the one way out.</summary>
@@ -1227,10 +1279,19 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		empty.AddChild<Sandbox.UI.Panel>( "ws-badge" );
 		empty.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "empty-title" );
 		empty.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "empty-text" );
-		if ( action != "" ) empty.AddChild( new PicassoButton( action, "primary", click ) );
+		// Secondary: Publish in the footer is the view's one primary
+		if ( action != "" ) empty.AddChild( new PicassoButton( action, "secondary", click ) );
 	}
 
 	static void Note( Sandbox.UI.Panel parent, string text ) => parent.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "ws-note" );
+
+	/// <summary>What a tile's corner says <paramref name="share"/> is for: <see cref="TagOf"/>, without the character or arms.</summary>
+	public string TileTagOf( PicassoShare share )
+	{
+		// The character or arms a share was made for reads on its page and its Fits note: too long for a tile's corner
+		if ( share.Kind == PicassoShareRules.OutfitKind || share.Kind == PicassoShareRules.AnimationKind || _rules.IsViewModel( share.Kind ) ) return "";
+		return TagOf( share );
+	}
 
 	/// <summary>
 	/// What <paramref name="share"/> is for, in words: "Made for" its character (outfits, animations) or arms (view

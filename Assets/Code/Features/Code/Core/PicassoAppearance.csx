@@ -15,8 +15,17 @@ public sealed class PicassoAppearance
 	/// <summary>The body model the paint was painted on; "" with <see cref="Pictures"/> empty for no paint.</summary>
 	public string PaintModel { get; set; } = "";
 
-	/// <summary>The painted layers.</summary>
+	/// <summary>The painted skins (one per skin material painted on).</summary>
 	public List<PicassoAppearancePicture> Pictures { get; set; } = new List<PicassoAppearancePicture>();
+
+	/// <summary>
+	/// Your paint's layers as the Layers list shows them, bottom first (<c>Paint.Layer( … )</c>); each stroke names its
+	/// layer by id. Null for paint made before layers: every stroke on one layer.
+	/// </summary>
+	public List<PicassoPaintSheet> PaintSheets { get; set; }
+
+	/// <summary>The layer you were painting on (kept with the paint JSON; the code doesn't write it).</summary>
+	public int PaintActiveSheet { get; set; }
 
 	/// <summary>The skins worn on weapons.</summary>
 	public List<PicassoAppearanceWeapon> Weapons { get; set; } = new List<PicassoAppearanceWeapon>();

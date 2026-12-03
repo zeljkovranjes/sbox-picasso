@@ -1392,6 +1392,215 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		}
 	}
 
+	// ---- Paint layers (the Layers list)
+
+	/// <summary>
+	/// The step that puts the layers list back as it is now (with every canvas's strokes when
+	/// <paramref name="canvases"/>), named <paramref name="label"/>; not kept until <see cref="KeepStep"/> (a live
+	/// change, such as dragging a layer's opacity, keeps it once done).
+	/// </summary>
+	public PicassoPaintUndo SheetStep( string label, bool canvases )
+	{
+		FinishStep();
+		var step = new PicassoPaintUndo();
+		step.Label = label;
+		step.Sheets = Sheets.Snapshot();
+		step.ActiveSheet = Sheets.ActiveId;
+		if ( !canvases ) return step;
+		step.Also = new List<PicassoPaintUndo>();
+		foreach ( var layer in _layers.Values ) step.Also.Add( StateOf( layer, new PicassoPaintTarget() ) );
+		return step;
+	}
+
+	// The layers list changed: shown again, saved soon; with pixels true every canvas is drawn again and sent
+	void SheetsChanged( bool pixels )
+	{
+		SheetsVersion++;
+		// A refusal about a layer (hidden, locked) no longer holds once the layers change
+		_refused = "";
+		if ( pixels )
+		{
+			foreach ( var layer in _layers.Values ) layer.Rebuild();
+			Changed();
+			return;
+		}
+		_unsaved = true;
+		_changedAt = RealTime.Now;
+	}
+
+	/// <summary>New paint goes on layer <paramref name="id"/> from now on.</summary>
+	public void PickSheet( int id )
+	{
+		if ( !Sheets.Has( id ) || Sheets.ActiveId == id ) return;
+		FinishStep();
+		Sheets.ActiveId = id;
+		SheetsChanged( false );
+	}
+
+	/// <summary>A new empty layer over the one you paint on, painted on from now on; false when there are as many as can be.</summary>
+	public bool AddSheet()
+	{
+		var step = SheetStep( "Add layer", false );
+		if ( Sheets.Add() is null ) return false;
+		Push( step, step.Label );
+		SheetsChanged( false );
+		return true;
+	}
+
+	/// <summary>A copy of layer <paramref name="id"/> and its paint over it; false when there are as many as can be.</summary>
+	public bool DuplicateSheet( int id )
+	{
+		var step = SheetStep( "Duplicate layer", true );
+		var source = Sheets.Of( id ).Id;
+		var copy = Sheets.Duplicate( id );
+		if ( copy is null ) return false;
+		foreach ( var layer in _layers.Values )
+		{
+			var strokes = new List<PicassoItemPaintStroke>( layer.Strokes );
+			foreach ( var stroke in layer.Strokes )
+			{
+				if ( Sheets.Of( stroke.Layer ).Id != source ) continue;
+				var twin = stroke.Copy();
+				twin.Layer = copy.Id;
+				strokes.Add( twin );
+			}
+			layer.Strokes = Sheets.Sorted( strokes );
+		}
+		Push( step, step.Label );
+		SheetsChanged( true );
+		return true;
+	}
+
+	/// <summary>Deletes layer <paramref name="id"/> and its paint (never the last layer); false when it can't.</summary>
+	public bool RemoveSheet( int id )
+	{
+		if ( Sheets.All.Count <= 1 || !Sheets.Has( id ) ) return false;
+		var step = SheetStep( "Delete " + Sheets.Of( id ).Name, true );
+		foreach ( var layer in _layers.Values ) layer.Strokes = Without( layer.Strokes, id );
+		Sheets.Remove( id );
+		Push( step, step.Label );
+		SheetsChanged( true );
+		return true;
+	}
+
+	// The strokes not on layer id (an unknown layer's count as the bottom one's)
+	List<PicassoItemPaintStroke> Without( List<PicassoItemPaintStroke> strokes, int id )
+	{
+		var kept = new List<PicassoItemPaintStroke>( strokes.Count );
+		foreach ( var stroke in strokes )
+			if ( Sheets.Of( stroke.Layer ).Id != id ) kept.Add( stroke );
+		return kept;
+	}
+
+	/// <summary>Moves layer <paramref name="id"/> to place <paramref name="to"/> in the list (0 at the bottom); its paint goes over or under the others'.</summary>
+	public bool MoveSheet( int id, int to )
+	{
+		var step = SheetStep( "Move " + Sheets.Of( id ).Name, true );
+		if ( !Sheets.Move( id, to ) ) return false;
+		foreach ( var layer in _layers.Values ) layer.Strokes = Sheets.Sorted( layer.Strokes );
+		Push( step, step.Label );
+		SheetsChanged( true );
+		return true;
+	}
+
+	/// <summary>Shows or hides layer <paramref name="id"/>'s paint (other players see what shows).</summary>
+	public void ShowSheet( int id, bool visible )
+	{
+		var sheet = Sheets.Of( id );
+		if ( sheet.Id != id || sheet.Visible == visible ) return;
+		FinishStep();
+		sheet.Visible = visible;
+		SheetsChanged( true );
+	}
+
+	/// <summary>Locks layer <paramref name="id"/> against painting and stroke edits, or unlocks it.</summary>
+	public void LockSheet( int id, bool locked )
+	{
+		var sheet = Sheets.Of( id );
+		if ( sheet.Id != id || sheet.Locked == locked ) return;
+		FinishStep();
+		sheet.Locked = locked;
+		SheetsChanged( false );
+	}
+
+	/// <summary>Layer <paramref name="id"/> as opaque as <paramref name="opacity"/> (0 to 1), drawn again (keep a <see cref="SheetStep"/> once done).</summary>
+	public void SetSheetOpacity( int id, float opacity )
+	{
+		var sheet = Sheets.Of( id );
+		opacity = Math.Clamp( MathF.Round( opacity * 100f ) / 100f, 0f, 1f );
+		if ( sheet.Id != id || sheet.Opacity == opacity ) return;
+		FinishStep();
+		sheet.Opacity = opacity;
+		SheetsChanged( true );
+	}
+
+	/// <summary>Renames layer <paramref name="id"/> (one step); an empty name changes nothing.</summary>
+	public void RenameSheet( int id, string name )
+	{
+		var sheet = Sheets.Of( id );
+		name = (name ?? "").Trim();
+		if ( name.Length > PicassoPaintSheets.MostName ) name = name.Substring( 0, PicassoPaintSheets.MostName );
+		if ( sheet.Id != id || name == "" || name == sheet.Name ) return;
+		var step = SheetStep( "Rename layer", false );
+		sheet.Name = name;
+		Push( step, step.Label );
+		SheetsChanged( false );
+	}
+
+	/// <summary>Whether layer <paramref name="id"/> can be merged into the one under it (both showing); "" when it can, else why.</summary>
+	public string MergeBlocked( int id )
+	{
+		var below = Sheets.Below( id );
+		if ( below is null ) return "It is the bottom layer";
+		if ( !Sheets.Of( id ).Visible || !below.Visible ) return "Show both layers to merge them";
+		if ( Sheets.Of( id ).Locked || below.Locked ) return "Unlock both layers to merge them";
+		return "";
+	}
+
+	/// <summary>Merges layer <paramref name="id"/>'s paint into the layer under it, looking the same; false when it can't (<see cref="MergeBlocked"/>).</summary>
+	public bool MergeDown( int id )
+	{
+		if ( MergeBlocked( id ) != "" ) return false;
+		var below = Sheets.Below( id );
+		var upper = Sheets.Of( id );
+		var step = SheetStep( "Merge " + upper.Name + " down", true );
+		// Laid at the lower layer's opacity from now on, so each stroke's own is scaled to look as it did
+		var scale = below.Opacity <= 0f ? 1f : upper.Opacity / below.Opacity;
+		foreach ( var layer in _layers.Values )
+		{
+			var strokes = new List<PicassoItemPaintStroke>( layer.Strokes.Count );
+			foreach ( var stroke in layer.Strokes )
+			{
+				if ( Sheets.Of( stroke.Layer ).Id != id )
+				{
+					strokes.Add( stroke );
+					continue;
+				}
+				var moved = stroke.Copy();
+				moved.Layer = below.Id;
+				moved.Opacity = Math.Clamp( stroke.Opacity * scale, 0f, 1f );
+				strokes.Add( moved );
+			}
+			layer.Strokes = strokes;
+		}
+		Sheets.Remove( id );
+		Sheets.ActiveId = below.Id;
+		foreach ( var layer in _layers.Values ) layer.Strokes = Sheets.Sorted( layer.Strokes );
+		Push( step, step.Label );
+		SheetsChanged( true );
+		return true;
+	}
+
+	/// <summary>How many strokes lie on layer <paramref name="id"/> across your body's canvases.</summary>
+	public int StrokesOnSheet( int id )
+	{
+		var count = 0;
+		foreach ( var layer in _layers.Values )
+			foreach ( var stroke in layer.Strokes )
+				if ( Sheets.Of( stroke.Layer ).Id == id ) count++;
+		return count;
+	}
+
 	// ---- Clearing
 
 	/// <summary>What "Clear part" clears: the isolated part, else the part last painted; null for nothing.</summary>

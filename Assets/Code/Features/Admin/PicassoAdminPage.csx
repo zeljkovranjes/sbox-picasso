@@ -215,6 +215,9 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		if ( rules is null ) return;
 
 		if ( rules.IsHost != _hostShown ) ShowRole();
+		// The world prompt's request: only a window on screen takes it; one going away (the menu's page-leaving, while it
+		// animates out), being deleted or hidden leaves it for the next
+		if ( _hostShown && rules.PlayerAsked != "" && !IsDeleting && !HasClass( "page-leaving" ) && _window.IsVisible ) ShowAsked( rules.TakePlayerAsked() );
 
 		var query = (_search.Text ?? "").Trim().ToLowerInvariant();
 		if ( query != _query )
@@ -237,7 +240,26 @@ public sealed class PicassoAdminPage : Sandbox.UI.Panel
 		}
 	}
 
-	// The host gets the admin and what they see; everyone else what is held back from them and what they see
+	// The world prompt asked for one player's page
+	void ShowAsked( string steamId )
+	{
+		var connection = Rules.Find( steamId );
+		_navigator.Pick( steamId, connection is not null ? connection.DisplayName ?? "" : KnownName( steamId ) );
+		_search.Text = "";
+		Open( "players" );
+	}
+
+	// A player who isn't here: the name the rules last kept for them, else their Steam id
+	string KnownName( string steamId )
+	{
+		var rules = Rules.Rules;
+		foreach ( var restriction in rules.Restrictions ) if ( restriction.Player == steamId && restriction.PlayerName != "" ) return restriction.PlayerName;
+		var own = rules.SceneOverrideOf( steamId );
+		if ( own is not null && own.PlayerName != "" ) return own.PlayerName;
+		return steamId;
+	}
+
+	// The host gets the rules, players and blocked; everyone else what is held back from them and what they see
 	void ShowRole()
 	{
 		_hostShown = Rules.IsHost;

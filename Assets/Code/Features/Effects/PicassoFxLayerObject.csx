@@ -139,20 +139,25 @@ public sealed class PicassoFxLayerObject
 	/// <summary>
 	/// Moves a ghost layer's afterimages on (<see cref="PicassoFxGhosts"/>): <paramref name="shown"/> false makes no
 	/// new ones. The copies showing are held to the shader level of detail, the player's
-	/// <paramref name="allowance"/> and (another player's) everyone's <paramref name="caps"/>.
+	/// <paramref name="allowance"/> and (another player's) everyone's <paramref name="caps"/>; a pretended
+	/// <paramref name="drift"/> (inches a second) trails them back. Returns how many show.
 	/// </summary>
-	public void ShowGhost( PicassoFxLayer layer, PicassoFxEffect effect, PicassoFxBody body, PicassoFxActor actor, bool shown, PicassoFxAllowance allowance, PicassoFxCaps caps, PicassoAppearanceSystem heavy )
+	public int ShowGhost( PicassoFxLayer layer, PicassoFxEffect effect, PicassoFxBody body, PicassoFxActor actor, bool shown, PicassoFxAllowance allowance, PicassoFxCaps caps, PicassoAppearanceSystem heavy, Vector3 drift )
 	{
 		var most = layer.Copies;
-		var lods = _object.Scene.GetSystem<PicassoShaderLodSystem>();
+		// The level of detail goes by the game camera's distance; a still (drift set) is far from it but framed up close
+		// by its own camera, so it keeps every copy
+		var lods = drift == Vector3.Zero ? _object.Scene.GetSystem<PicassoShaderLodSystem>() : null;
 		var level = lods is null ? 0 : lods.LevelFor( _object.WorldPosition );
 		if ( level == 1 ) most = Math.Max( 1, most / 2 );
 		else if ( level >= 2 ) most = 1;
 		most = allowance.TakeGhosts( most );
 		if ( caps is not null ) most = caps.TakeGhosts( most );
+		_ghosts.Drift = drift;
 		var showing = _ghosts.Draw( layer, effect, body, actor, shown, most, heavy );
 		// What wasn't shown goes back to the totals' next layers
 		allowance.GiveGhosts( most - showing );
+		return showing;
 	}
 
 	// A trail with a stock shader: the shader draws its path; the engine's trail stops laying points meanwhile

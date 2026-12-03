@@ -77,6 +77,7 @@ public sealed class PicassoAdminPlayerDetail : PicassoAdminScreen
 		foreach ( var choice in durations ) titles.Add( PicassoAdminDuration.Title( choice ) );
 		System.Action<string> none = value => { };
 		_duration = Kit.DropdownRow( can, "How long", "How long what you turn off for them lasts.", durations, titles, PicassoAdminDuration.Forever, none );
+		_duration.Set( PicassoAdminDuration.Forever, false );
 		foreach ( var what in PicassoAdminCapability.Main() ) Capability( can, what );
 		Kit.SectionNote( can, "Off for them only. Their own saves never change: they get it all back when you turn it on." );
 

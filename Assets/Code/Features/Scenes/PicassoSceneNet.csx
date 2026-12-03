@@ -9,6 +9,12 @@ public sealed class PicassoSceneNet : Component
 {
 	[Sync( SyncFlags.FromHost )] public string Shares { get; set; } = "";
 
+	/// <summary>The World's changes to the map's own objects (<see cref="PicassoSceneMapEdits"/>' text).</summary>
+	[Sync( SyncFlags.FromHost )] public string World { get; set; } = "";
+
+	/// <summary>The map the World was made on (its edits apply only there).</summary>
+	[Sync( SyncFlags.FromHost )] public string WorldMap { get; set; } = "";
+
 	[Rpc.Host]
 	public void Request( string text ) => Scene.GetSystem<PicassoScenesSystem>().Host.Receive( this, Rpc.Caller, text );
 
@@ -20,6 +26,14 @@ public sealed class PicassoSceneNet : Component
 
 	[Rpc.Broadcast( NetFlags.Unreliable | NetFlags.HostOnly )]
 	public void CursorRelay( string who, string name, Vector3 at, bool hit, string picked ) => Scene.GetSystem<PicassoScenesSystem>().Presence.Heard( Rpc.Caller, who, name, at, hit, picked );
+
+	/// <summary>A player pressed Use on a Picasso object, or shot it ("use", "shot"): its script's OnUse or OnShot; the host checks and relays it.</summary>
+	[Rpc.Host( NetFlags.Unreliable )]
+	public void Act( string key, string kind ) => Scene.GetSystem<PicassoScenesSystem>().Host.Act( this, Rpc.Caller, key, kind );
+
+	/// <summary>An object's event (use, touch) for its script on every machine, from the host only.</summary>
+	[Rpc.Broadcast( NetFlags.Unreliable | NetFlags.HostOnly )]
+	public void EventRelay( string key, string kind, string who ) => Scene.GetSystem<PicassoScenesSystem>().View.Heard( Rpc.Caller, key, kind, who );
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	public void Answer( int serial, string text ) => Scene.GetSystem<PicassoScenesSystem>().Answered( Rpc.Caller, serial, text );

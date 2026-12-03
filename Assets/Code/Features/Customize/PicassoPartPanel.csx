@@ -7,6 +7,7 @@
 ///   have handles on the body to drag (see <see cref="PicassoBodyHandles"/>);
 /// - "Style": each body group the part owns, and the skin tone on the Torso, as tiles (rest on one to see it on your
 ///   character, click to keep it; see <see cref="PicassoChoiceTiles"/>);
+/// - the face shapes by region, for a model whose face can't be shaped on the face itself;
 /// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>).
 /// Each section folds, remembered by its title. Every change shows at once and is saved once it settles.
 /// </summary>
@@ -68,6 +69,8 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			if ( skin ) Skins( style.Content, model );
 		}
 
+		Face( rows, options.Face( part, body ) );
+
 		if ( part.Paint != "" )
 		{
 			var paint = rows.AddChild( new PicassoPropertySection( "Paint", true ) );
@@ -100,7 +103,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 				if ( options.Choices.Shows( choice.Name ) )
 				{
 					values.Add( index.ToString() );
-					labels.Add( PicassoLabel.Words( choice.Name ) );
+					labels.Add( PicassoLabel.WordsWithout( choice.Name, group ) );
 				}
 				index++;
 			}
@@ -125,12 +128,42 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		for ( int i = 0; i < model.MaterialGroupCount; i++ )
 		{
 			var name = model.GetMaterialGroupName( i );
-			dropdown.Add( name, PicassoLabel.Words( name ) );
+			values.Add( name );
+			labels.Add( PicassoLabel.WordsWithout( name, "skin" ) );
 		}
 
 		System.Func<string> get = () => _looks.Look.Skin;
 		System.Action<string> set = value => _looks.Look.Skin = value;
 		Titled( into, "Skin tone", new PicassoChoiceTiles( _looks, values, labels, get, set ) );
+	}
+
+	// The face shapes (a model whose face can't be shaped on the face itself), one folding section per region, the
+	// first open; sliders in percent
+	void Face( Sandbox.UI.Panel rows, List<PicassoFaceSlider> sliders )
+	{
+		string region = null;
+		PicassoPropertySection section = null;
+		foreach ( var slider in sliders )
+		{
+			if ( slider.Region != region )
+			{
+				section = rows.AddChild( new PicassoPropertySection( slider.Region, region is null ) );
+				region = slider.Region;
+			}
+
+			var control = section.Add( new PicassoPropertyRow( slider.Label, "face" ) ).AddSlider();
+			control.DisplayScale = 100f;
+			control.Decimals = 0;
+			control.Unit = "%";
+			control.Set( _looks.Look.Morph( slider.Morphs[0] ), false );
+			List<string> morphs = slider.Morphs;
+			System.Action<float> set = weight =>
+			{
+				for ( int i = 0; i < morphs.Count; i++ ) _looks.Look.SetMorph( morphs[i], weight );
+				_looks.SaveSoon();
+			};
+			control.Changed = set;
+		}
 	}
 
 	static void Titled( Sandbox.UI.Panel into, string title, Sandbox.UI.Panel tiles )
@@ -140,8 +173,8 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		block.AddChild( tiles );
 	}
 
-	// Every control back to where it stood when the panel opened, written to your look as if you had set it
-	void Revert()
+	/// <summary>Your look back to how it was when the panel opened (the undo icon).</summary>
+	public void Revert()
 	{
 		_looks.Wear( Json.Deserialize<PicassoLook>( _opened ) );
 		_changesAtOpen = _looks.Changes;

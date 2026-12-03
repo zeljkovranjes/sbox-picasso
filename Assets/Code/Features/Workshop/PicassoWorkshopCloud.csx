@@ -799,6 +799,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 	// A use is counted quietly: nothing to tell the player either way
 	public override void Use( string id )
 	{
+		if ( !CanUse ) return;
 		System.Action<string> done = text =>
 		{
 			var reply = Read( text );
@@ -986,6 +987,7 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 			Linking = reply.Linking;
 			Waiting = reply.Linking ? reply.Waiting : 0;
 			Allow = reply.Allow;
+			CanUse = reply.CanUse;
 			AllowVersion++;
 			_system.Changed();
 		};
@@ -997,6 +999,9 @@ public sealed class PicassoWorkshopCloud : PicassoWorkshopStore
 
 	/// <summary>Goes up each time whoami brings the allowed words.</summary>
 	public int AllowVersion { get; private set; }
+
+	/// <summary>Whether this server counts uses (from whoami): an older one has no <c>use</c> op, and asking it would read as a miss.</summary>
+	public bool CanUse { get; private set; }
 
 	// ---- Devices
 

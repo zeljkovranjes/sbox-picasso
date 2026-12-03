@@ -17,6 +17,8 @@ public static class PicassoCloudSecurityTests
 		if ( codec.Hex( keys.OriginKey( master, PicassoCloudKeys.OfficialUrl ) ) != legacy ) failures.Add( "Keys: the official key changed" );
 		if ( codec.Hex( keys.OriginKey( master, "HTTPS://API.chomnr.com:443/sbox/picasso/" ) ) != legacy ) failures.Add( "Keys: the official URL written another way gets another key" );
 		var a = codec.Hex( keys.OriginKey( master, "https://evil.example/picasso" ) );
+		// Other workshops: HMAC of the label and the canonical URL with no separator, as the game has always derived it
+		if ( a != codec.Hex( hash.Hmac( master, codec.Utf8( "picasso-cloud-v1" + keys.Canonical( "https://evil.example/picasso" ) ) ) ) ) failures.Add( "Keys: another workshop's key isn't HMAC(master, label + canonical)" );
 		var b = codec.Hex( keys.OriginKey( master, "https://other.example/picasso" ) );
 		if ( a == legacy || b == legacy || a == b ) failures.Add( "Keys: two workshops share a key" );
 		if ( a != codec.Hex( keys.OriginKey( master, "https://EVIL.example:443/picasso/" ) ) ) failures.Add( "Keys: one workshop written two ways gets two keys" );
@@ -29,6 +31,8 @@ public static class PicassoCloudSecurityTests
 		if ( keys.Canonical( "https://API.Chomnr.com/sbox/picasso/" ) != "https://api.chomnr.com:443/sbox/picasso" ) failures.Add( "Keys: canonical " + keys.Canonical( "https://API.Chomnr.com/sbox/picasso/" ) );
 		if ( keys.Canonical( "http://localhost:8080/" ) != "http://localhost:8080" ) failures.Add( "Keys: canonical localhost" );
 		if ( keys.Secure( "http://evil.example/picasso" ) ) failures.Add( "Keys: plain http to another machine allowed" );
+		// The URL tidy step refuses addresses (the engine can't reach them): Secure agrees
+		if ( keys.Secure( "http://127.0.0.1:8080/sbox/picasso" ) ) failures.Add( "Keys: http to 127.0.0.1 allowed though the URL step refuses addresses" );
 		if ( !keys.Secure( "http://localhost:8080/sbox/picasso" ) || !keys.Secure( "https://evil.example" ) ) failures.Add( "Keys: https or localhost refused" );
 		if ( keys.Host( "https://Evil.Example:8443/x" ) != "evil.example" ) failures.Add( "Keys: host" );
 

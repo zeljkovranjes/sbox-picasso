@@ -339,6 +339,24 @@ $share-side: 288px;
 			&.large .card-art { width: 72px; height: 72px; }
 			// The item itself turns here (PicassoTurntable): the kind's art and initials step aside
 			&.has-turntable .card-art, &.has-turntable .card-initials { display: none; }
+			// A made picture (a skin on its item): fades in over the kind's art once ready, the art steps aside then
+			&.still-ready .card-art, &.still-ready .card-initials { display: none; }
+		}
+
+		// 85% of the picture area's height, centred (the still is framed tight on its subject)
+		.card-still
+		{
+			position: absolute;
+			left: 0;
+			top: 7.5%;
+			right: 0;
+			bottom: 7.5%;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-position: center;
+			opacity: 0;
+			transition: opacity $t-base $ease-out;
+			&.ready { opacity: 1; }
 		}
 
 		// A pose's own picture over the kind's art; the games it needs as small logos in a corner
@@ -482,8 +500,9 @@ $share-side: 288px;
 			.picture { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 		}
 
-		// Roles: the name and a plain bold mono label in the role's colour, no box
-		.admin { color: $admin-red; }
+		// Roles: a small neutral mono chip in a hairline after the name (red is only for destructive actions and errors);
+		// gold only for the Workshop creator, name and chip
+		.creator { color: $creator; }
 		.role-label
 		{
 			flex-shrink: 0;
@@ -491,7 +510,13 @@ $share-side: 288px;
 			font-size: $fs-kbd;
 			letter-spacing: $track;
 			text-transform: uppercase;
+			color: $text-2;
+			padding: 0 $s-1;
+			border: 1px solid $line;
+			align-self: flex-start;
 		}
+		.role-label.creator { color: $creator; border-color: rgba( $creator, 0.5 ); }
+
 
 		// ---- Profiles: the back arrow at the far left, 8px before the author's head
 

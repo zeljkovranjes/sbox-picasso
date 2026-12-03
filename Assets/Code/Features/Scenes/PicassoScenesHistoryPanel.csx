@@ -20,6 +20,7 @@ public sealed class PicassoScenesHistoryPanel : Sandbox.UI.Panel
 	public PicassoScenesHistoryPanel( PicassoScenesSystem system )
 	{
 		_system = system;
+		StyleSheet.Load( "/Code/Features/Scenes/PicassoScenes.scss" );
 		AddClass( "scenes-history" );
 		AddChild( new Sandbox.UI.Label( "Changes" ) ).AddClass( "scenes-title" );
 		_list = AddChild<Sandbox.UI.Panel>( "scenes-history-list picasso-scroll" );

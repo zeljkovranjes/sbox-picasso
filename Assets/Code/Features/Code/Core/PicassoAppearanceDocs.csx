@@ -84,9 +84,15 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Model", "Model", "Paint.Model( model )",
 			"The body model the paint below was painted on; paint goes on that model only.",
 			"Paint.Model( \"models/citizen/citizen.vmdl\" );" );
-		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Picture", "Picture", "Paint.Picture( layer, new[] { \"base64\", … } )",
-			"One painted layer: the skin material it lies over, and its picture, a PNG written as base64 in pieces. Paint on the Paint page; the code carries the result.",
+		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Layer", "Layer", "Paint.Layer( id, name, opacity, hidden, locked )",
+			"One of your paint's layers, as the Layers list on the Paint page shows them, bottom first: its id (strokes name it with layer:), its name, how opaque it lays (0 to 1), whether it is hidden and whether it is locked. At most " + PicassoPaintSheets.MostSheets + "; code without them puts every stroke on one layer.",
+			"Paint.Layer( 1, \"Base coat\", 1, false, false );\nPaint.Layer( 2, \"Shading\", 0.6, false, true );" );
+		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Picture", "Picture", "Paint.Picture( skin, new[] { \"base64\", … } )",
+			"One painted skin: the skin material it lies over, and its picture, a PNG written as base64 in pieces. Paint on the Paint page; the code carries the result.",
 			"Paint.Model( \"models/citizen/citizen.vmdl\" );\nPaint.Picture( \"citizen_skin\", new[] { \"iVBORw0KGgo\", \"AAAANSUhEUgAA\" } );" );
+		Add( PicassoFxDoc.KindFunction, Painting, "Paint.Stroke", "Stroke", "Paint.Stroke( skin, part, brush, colour, softness, seed, points, layer: id )",
+			"One brush stroke on a painted skin, kept so it can be edited again: the body part, brush, colour, softness, seed and points, then maybe its finish, opacity and size. layer: puts it on that layer; without it, or with an id no Paint.Layer has, it is on the bottom layer.",
+			"Paint.Layer( 1, \"Base coat\", 1, false, false );\nPaint.Layer( 2, \"Shading\", 0.6, false, false );\nPaint.Stroke( \"citizen_skin\", \"chest\", Brush.Spray, Color.Parse( \"#e11103\" ), 0.5, 1907, \"AAAAAgBBBBBg\", layer: 2 );" );
 
 		Add( PicassoFxDoc.KindFunction, Effects, "Effects.Wear", "Wear", "Effects.Wear( name )",
 			"Wears one of your effects, by its name in your effects library. Effects are put on in the order written.",

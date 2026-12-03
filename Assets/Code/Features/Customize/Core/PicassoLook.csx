@@ -16,6 +16,44 @@ public sealed class PicassoLook
 	/// <summary>Each piece's own paint ("face", "chest", "legs", "hands", "feet"), over its skin only.</summary>
 	public List<PicassoPaint> Paints { get; set; } = new List<PicassoPaint>();
 
+	/// <summary>
+	/// The body's proportions you changed (Customize's morpher), by dial name (see <see cref="PicassoBodyDials"/>): -1 to 1
+	/// each, a dial at 0 isn't kept. Read by <see cref="PicassoBodyMorpher"/>, which poses the bones with them.
+	/// </summary>
+	public List<PicassoBodyAmount> Body { get; set; } = new List<PicassoBodyAmount>();
+
+	/// <summary>The amount set on body dial <paramref name="dial"/>, 0 when untouched (clamped to -1..1, as sent by anyone).</summary>
+	public float BodyAmount( string dial )
+	{
+		if ( Body is null ) return 0f;
+		for ( int i = 0; i < Body.Count; i++ )
+		{
+			if ( Body[i] is null || Body[i].Dial != dial ) continue;
+			// Anyone's look arrives here: not a number counts as untouched
+			var amount = Body[i].Amount;
+			return amount != amount ? 0f : Math.Clamp( amount, -1f, 1f );
+		}
+		return 0f;
+	}
+
+	/// <summary>Sets body dial <paramref name="dial"/> to <paramref name="amount"/>, clamped to -1..1; 0 forgets it.</summary>
+	public void SetBodyAmount( string dial, float amount )
+	{
+		if ( Body is null ) Body = new List<PicassoBodyAmount>();
+		amount = amount != amount ? 0f : Math.Clamp( amount, -1f, 1f );
+		var keep = MathF.Abs( amount ) >= 0.001f;
+		for ( int i = 0; i < Body.Count; i++ )
+		{
+			if ( Body[i] is null || Body[i].Dial != dial ) continue;
+
+			if ( keep ) Body[i].Amount = amount;
+			else Body.RemoveAt( i );
+			return;
+		}
+
+		if ( keep ) Body.Add( new PicassoBodyAmount { Dial = dial, Amount = amount } );
+	}
+
 	/// <summary>The paint of <paramref name="part"/>, made on first ask; null for no piece ("").</summary>
 	public PicassoPaint Paint( string part )
 	{
@@ -92,7 +130,7 @@ public sealed class PicassoLook
 	{
 		get
 		{
-			if ( BodyGroups.Count > 0 || Skin != "" || Morphs.Count > 0 ) return true;
+			if ( BodyGroups.Count > 0 || Skin != "" || Morphs.Count > 0 || (Body is not null && Body.Count > 0) ) return true;
 			for ( int i = 0; i < Paints.Count; i++ )
 				if ( Paints[i].IsSet() ) return true;
 			return false;
@@ -106,5 +144,7 @@ public sealed class PicassoLook
 		Skin = "";
 		Morphs.Clear();
 		Paints.Clear();
+		if ( Body is null ) Body = new List<PicassoBodyAmount>();
+		else Body.Clear();
 	}
 }

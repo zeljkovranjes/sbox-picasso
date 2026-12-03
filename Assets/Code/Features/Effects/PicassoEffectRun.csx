@@ -132,9 +132,16 @@ public sealed class PicassoEffectRun
 	/// <summary>Whether its last tick drew anything: a sprite out, a light, trail, shape, beam or afterimage shown, its face or body overlay (for a still to wait for).</summary>
 	public bool ShowsAnything { get; private set; }
 
+	/// <summary>How many afterimage copies its last tick showed (for a still to wait for).</summary>
+	public int GhostsShown { get; private set; }
+
 	/// <summary>Pretends its wearer runs (moving and sprinting at <see cref="PretendSpeed"/>): a still of an effect that shows on the move.</summary>
 	public bool PretendMoving { get; set; }
 	const float PretendSpeed = 250f;
+	// How fast a pretending body's afterimages trail away (inches a second), back and to its right (RightShare of it),
+	// so a camera three quarters from the front sees them beside the body rather than hidden behind it
+	const float PretendTrail = 120f;
+	const float PretendRightShare = 0.6f;
 
 	/// <summary>The scene object's prop its script changes (<c>Prop</c>), set before <see cref="Build"/> for a run on a scene object; null elsewhere (a stand-in nothing draws).</summary>
 	public PicassoFxProp Prop { get; set; }
@@ -334,6 +341,7 @@ public sealed class PicassoEffectRun
 		var hidden = Effect.Hidden;
 		var firstPerson = FirstPerson || InFirstPerson( actor );
 		var anything = false;
+		var ghosts = 0;
 		for ( int i = 0; i < Effect.Layers.Count; i++ )
 		{
 			var layer = Effect.Layers[i];
@@ -358,7 +366,10 @@ public sealed class PicassoEffectRun
 			if ( layer.Kind == PicassoFxLayer.KindGhost )
 			{
 				var shownGhost = !hidden && !layer.Off && allowance.TakeLayer( layer.Kind ) && (Caps is null || Caps.TakeLayer( layer.Kind ));
-				_objects[i].ShowGhost( layer, Effect, body, actor, shownGhost, allowance, Caps, Heavy );
+				var drift = PretendMoving ? (body.Facing.Forward + body.Facing.Right * PretendRightShare) * PretendTrail : Vector3.Zero;
+				var ghostCopies = _objects[i].ShowGhost( layer, Effect, body, actor, shownGhost, allowance, Caps, Heavy, drift );
+				ghosts += ghostCopies;
+				if ( ghostCopies > 0 ) anything = true;
 				_objects[i].HideFromViewer( firstPerson );
 				continue;
 			}
@@ -424,6 +435,7 @@ public sealed class PicassoEffectRun
 		_tracers.Draw( Effect.Tracers, scale );
 		Wearer( body, actor, dt );
 		ShowsAnything = anything || (!Effect.Hidden && (Effect.Face.Active || Effect.Overlay.Drawn));
+		GhostsShown = ghosts;
 		if ( watching )
 		{
 			var debug = _machine.Extras.Reacts.Debug;

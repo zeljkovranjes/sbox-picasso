@@ -46,15 +46,78 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
 		Listen( GameObjectSystem.Stage.FinishUpdate, 0, Apply, "PicassoLook" );
+		// Proportions pose the bones right after the animation (0) and its merges, before hitboxes (100) and anything
+		// reading bones later in the frame
+		Listen( GameObjectSystem.Stage.UpdateBones, 50, Shape, "PicassoLookShape" );
+	}
+
+	/// <summary>How much taller your look's proportions make your body (1 as made): the camera frames by it.</summary>
+	public float Growth => _wearer.Growth;
+
+	/// <summary>The body proportions you can change (the morpher's dials and presets).</summary>
+	public PicassoBodyDials Dials { get; private set; } = new PicassoBodyDials();
+
+	// Each model's skeleton as the morpher reads it, by path
+	Dictionary<string, PicassoBodyRig> _rigs = new Dictionary<string, PicassoBodyRig>();
+
+	/// <summary>The skeleton of <paramref name="model"/> as the morpher reads it, read once per model; null for none.</summary>
+	public PicassoBodyRig RigOf( Model model )
+	{
+		if ( model is null || model.BoneCount == 0 ) return null;
+		var path = model.ResourcePath ?? "";
+		if ( _rigs.ContainsKey( path ) ) return _rigs[path];
+		var rig = new PicassoBodyRig( model, Dials );
+		_rigs[path] = rig;
+		return rig;
+	}
+
+	// Poses your body and every other player's kept up to their looks' proportions, after the animation
+	void Shape()
+	{
+		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+
+		var body = MergeRoot( Body );
+		if ( body.IsValid() && body.Model is not null ) _wearer.Shape( body, _tryOn ?? Look, RigOf( body.Model ) );
+		for ( int i = 0; i < _remotes.Count; i++ )
+		{
+			var remote = _remotes[i];
+			if ( !remote.Sight.Detailed || !remote.Body.IsValid() || remote.Body.Model is null ) continue;
+			var shaped = MergeRoot( remote.Body );
+			if ( shaped.Model is not null ) remote.Shape( shaped, remote.Look, RigOf( shaped.Model ) );
+		}
+	}
+
+	// The body that poses a drawn body: the one it is bone merged onto (a worn Picasso model rides the hidden citizen,
+	// which also holds the weapon), else itself. Shaping that one shapes the drawn body, its clothing and what it holds.
+	static SkinnedModelRenderer MergeRoot( SkinnedModelRenderer body )
+	{
+		if ( !body.IsValid() ) return body;
+		var at = body;
+		for ( int i = 0; i < 8 && at.BoneMergeTarget.IsValid(); i++ ) at = at.BoneMergeTarget;
+		return at;
 	}
 
 	/// <summary>The local player's body as drawn now, or null while there is none (see <see cref="PicassoCharacterWatch"/>).</summary>
 	public SkinnedModelRenderer Body => Scene.GetSystem<PicassoCharacterWatch>().Body;
 
+	// When a change asked to be saved soon is written (0 for none): edits that run every frame (a drag) save once they settle
+	float _saveAt;
+
+	/// <summary>Saves the look half a second after the last call (a slider or handle dragged changes it every frame).</summary>
+	public void SaveSoon()
+	{
+		_saveAt = RealTime.Now + 0.5f;
+	}
+
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( _saveAt > 0f && RealTime.Now >= _saveAt )
+		{
+			_saveAt = 0f;
+			Save();
+		}
 
 		var watch = Scene.GetSystem<PicassoCharacterWatch>();
 		var body = watch.Body;
@@ -210,6 +273,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		shown.BodyGroups = look.BodyGroups;
 		shown.Skin = look.Skin;
 		shown.Morphs = look.Morphs;
+		shown.Body = look.Body;
 		shown.Paints = new List<PicassoPaint>();
 		foreach ( var kept in look.Paints ) shown.Paints.Add( kept );
 		foreach ( var over in _effectPaints[id] )

@@ -9,6 +9,8 @@
 public sealed class PicassoPaintSheets
 {
 	public const int MostSheets = 16;
+	/// <summary>The longest layer name, in characters.</summary>
+	public const int MostName = 32;
 
 	public List<PicassoPaintSheet> All { get; private set; } = new List<PicassoPaintSheet>();
 

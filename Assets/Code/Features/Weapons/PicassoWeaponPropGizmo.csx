@@ -44,6 +44,8 @@ public sealed class PicassoWeaponPropGizmo
 			if ( !samePart && _operation is not null ) Cancel();
 			_paint = value;
 			if ( samePart ) return;
+			// Another part, or none: its lines go at once (the window may stop ticking the gizmo while it is hidden)
+			_lines.Hide();
 			_undo.Clear();
 			_redo.Clear();
 		}

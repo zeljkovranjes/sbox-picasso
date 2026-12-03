@@ -38,16 +38,24 @@ public static class PicassoModerationWords
 		return error;
 	}
 
-	/// <summary>A date (UTC, "2026-11-27") from ms since 1970.</summary>
+	/// <summary>The last ms since 1970 a date can be written for (the end of year 9999); past it a date reads "".</summary>
+	public const long LastMs = 253402300799999L;
+
+	/// <summary>Beyond this (ms since 1970, the year 2100) a due time is the server's "waits for staff" marker, not a date.</summary>
+	public const long FarMs = 4102444800000L;
+
+	/// <summary>A date (UTC, "2026-11-27") from ms since 1970; "" outside what a date can be.</summary>
 	public static string DateOf( long ms )
 	{
+		if ( ms < 0 || ms > LastMs ) return "";
 		var at = new DateTime( TicksAt1970 + ms * 10000L, DateTimeKind.Utc );
 		return at.Year + "-" + Two( at.Month ) + "-" + Two( at.Day );
 	}
 
-	/// <summary>A date and time (UTC, "2026-11-27 14:05") from ms since 1970.</summary>
+	/// <summary>A date and time (UTC, "2026-11-27 14:05") from ms since 1970; "" outside what a date can be.</summary>
 	public static string TimeOf( long ms )
 	{
+		if ( ms < 0 || ms > LastMs ) return "";
 		var at = new DateTime( TicksAt1970 + ms * 10000L, DateTimeKind.Utc );
 		return at.Year + "-" + Two( at.Month ) + "-" + Two( at.Day ) + " " + Two( at.Hour ) + ":" + Two( at.Minute );
 	}
@@ -158,6 +166,7 @@ public static class PicassoModerationWords
 			: jev.ReviewedBy == "regex-fallback" ? "by the word list only (Jev unreachable or out of budget)"
 			: jev.ReviewedBy == "words" ? "by the word filter"
 			: jev.ReviewedBy == "staff" ? "by staff"
+			: jev.ReviewAfter >= FarMs ? "waiting for staff"
 			: jev.ReviewAfter > 0 ? "waiting, checked after " + TimeOf( jev.ReviewAfter ) + " UTC" : "waiting";
 		var model = string.IsNullOrEmpty( jev.Model ) ? "" : "Model " + jev.Model + ": ";
 		return model + (string.IsNullOrEmpty( jev.State ) ? "no verdict" : jev.State) + ", " + by;
@@ -185,6 +194,51 @@ public static class PicassoModerationWords
 		if ( kind == "viewmodel-effect" ) return "VIEW MODEL EFFECT";
 		if ( kind == "name" ) return "DISPLAY NAME";
 		return (kind ?? "").ToUpperInvariant();
+	}
+
+	/// <summary>Why a queue entry is there, capitals for its chip ("WAITS FOR YOU", "HELD", "DENIED" …).</summary>
+	public static string StateLabel( PicassoModerationEntry entry )
+	{
+		if ( entry is null ) return "";
+		if ( entry.State == PicassoModerationEntry.PendingState ) return entry.Due == 0 ? "WAITS FOR YOU" : "NOT CHECKED YET";
+		if ( entry.State == PicassoModerationEntry.ReportedState ) return "REPORTED";
+		if ( entry.State == PicassoModerationEntry.DeniedState ) return "DENIED";
+		return "HELD";
+	}
+
+	/// <summary>
+	/// What happens next to a waiting entry, in words: it waits for staff (<paramref name="due"/> 0), or the automatic
+	/// check takes it on its next run, or in N min.
+	/// </summary>
+	public static string DueText( long due, long nowMs )
+	{
+		if ( due <= 0 || due >= FarMs ) return "Waits for you: nothing decides it on its own.";
+		if ( due <= nowMs ) return "The automatic check takes it on its next run, unless you decide first.";
+		var minutes = Math.Max( 1L, (due - nowMs + 59999L) / 60000L );
+		return "The automatic check takes it in " + minutes + " min, unless you decide first.";
+	}
+
+	/// <summary>What an older workshop server (without the queue's routes) is told about.</summary>
+	public const string NotUpdated = "This workshop server doesn't have the moderation queue yet: it needs the 2026-12-03 update.";
+
+	/// <summary>
+	/// A refusal of the queue's routes (queue, decide, auto) in words: the server's "That request isn't valid." there means
+	/// it doesn't know them (<see cref="NotUpdated"/>); anything else as the server said it.
+	/// </summary>
+	public static string QueueRefusal( string error )
+	{
+		if ( error == "That request isn't valid." ) return NotUpdated;
+		return string.IsNullOrEmpty( error ) ? "The server refused that." : error;
+	}
+
+	/// <summary>Who decided, in words ("the word filter", "Jev", "staff"); "" when nobody did yet.</summary>
+	public static string DecidedBy( string reviewedBy )
+	{
+		if ( reviewedBy == "words" ) return "the word filter";
+		if ( reviewedBy == "jev" ) return "Jev";
+		if ( reviewedBy == "regex-fallback" || reviewedBy == "regex-recheck" ) return "the word list (Jev didn't answer)";
+		if ( reviewedBy == "staff" ) return "staff";
+		return "";
 	}
 
 	/// <summary>Stars in words ("3 of 5 stars"), for text; the window draws star icons (<see cref="StarIcon"/>).</summary>

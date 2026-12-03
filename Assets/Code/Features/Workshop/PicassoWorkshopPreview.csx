@@ -42,6 +42,8 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 	string _modelShown = "";
 	// The share "Show on me" tried on by itself already (once per opening)
 	string _autoTried = "";
+	// Why "Show on me" couldn't try it on ("" when it did), shown in the footer
+	string _tryNote = "";
 	// The big picture's 3D preview, kept across rebuilds of the same share
 	PicassoTurntable _turntable;
 	string _turntableFor = "";
@@ -117,6 +119,11 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		_share = share;
 		_showCode = code;
 		SetClass( "hidden", share is null );
+		if ( other )
+		{
+			_autoTried = "";
+			_tryNote = "";
+		}
 		if ( share is not null && other ) FetchItem();
 		if ( other ) _reviews.Show( share );
 		if ( other ) _scroll.ScrollOffset = Vector2.Zero;
@@ -137,7 +144,29 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 			_secondShown = second;
 			refused = _workshop.FetchRefusal( _share.Id ) != _refusalShown;
 		}
+		// "Show on me": tried on by itself once its item is here, once per opening
+		if ( withItem && _showOnMe.Value && _autoTried != _share.Id )
+		{
+			_autoTried = _share.Id;
+			_tryNote = _page.TryOnQuietly( _share );
+			trying = _page.IsTrying( _share.Id );
+			_versionShown = -1;
+		}
 		if ( refused || withItem != _withItem || trying != _trying || _workshop.Version != _versionShown || _page.MyModel() != _modelShown ) Build();
+	}
+
+	void ShowOnMe( bool on )
+	{
+		PicassoUiMemory.SetFlag( ShowOnMeKey, on );
+		if ( _share is null ) return;
+		if ( on ) _tryNote = _page.TryOnQuietly( _share );
+		else
+		{
+			_page.StopTrying();
+			_tryNote = "";
+		}
+		_autoTried = _share.Id;
+		Build();
 	}
 
 	// Asks for the share's item through the download gate; turned away (offline, the gate), it is asked again once that clears
@@ -186,8 +215,11 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		// The big picture
 		var thumb = PicassoWorkshopCard.AddThumb( _left, share, mine );
 		thumb.AddClass( "large" );
-		PicassoWorkshopCard.AddTurntable( thumb, BigTurntable( share ) );
+		PicassoWorkshopCard.AddTurntable( thumb, _page.Stills.Makes( share ) ? null : BigTurntable( share ) );
+		PicassoWorkshopCard.AddStill( thumb, _page.Stills, share );
 		if ( share.Kind == PicassoShareRules.PoseKind ) PicassoWorkshopCard.SetPosePicture( thumb, item, share.Id );
+		// Nothing to show in it (no model this game knows, no pose picture): a short strip, not a big empty box
+		thumb.SetClass( "no-picture", !thumb.HasClass( "has-turntable" ) && !thumb.HasClass( "has-still" ) && !thumb.Children.Any( c => c.HasClass( "card-pose" ) ) );
 		if ( _rules.IsSkin( share.Kind ) && !string.IsNullOrEmpty( item ) ) PicassoWorkshopCard.AddSkinChips( thumb, _workshop.Apply.SkinMarks( share.Id, item ) );
 		if ( _trying )
 		{
@@ -247,6 +279,70 @@ public sealed class PicassoWorkshopPreview : Sandbox.UI.Panel
 		Detail( details, "Published", new System.DateTime( share.Created, System.DateTimeKind.Utc ).ToLocalTime().ToString( "d MMM yyyy" ) );
 		Detail( details, "Size", item is null ? "Not fetched yet" : Math.Max( 1, (item.Length + 1023) / 1024 ) + " KB" );
 		Detail( details, "Code", share.HasCode ? "Yes" : "No" );
+	}
+
+	static void Detail( Sandbox.UI.Panel parent, string name, string value )
+	{
+		var row = parent.AddChild<Sandbox.UI.Panel>( "detail-row" );
+		row.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "detail-name" );
+		PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( value ) ) ).AddClass( "detail-value" );
+	}
+
+	// Its tags, each a search for more like it: the kind, the body part, the effects and finishes it holds
+	void Tags( PicassoShare share )
+	{
+		var row = _about.AddChild<Sandbox.UI.Panel>( "share-tags" );
+		Tag( row, _rules.KindName( share.Kind, false ), "kind:" + share.Kind.Replace( '-', '_' ) );
+		if ( share.Part != "" ) Tag( row, share.Part, "part:" + share.Part );
+		var shown = 0;
+		foreach ( var effect in (share.Effects ?? "").Split( '|' ) )
+			if ( effect != "" && shown++ < 4 ) Tag( row, effect, "effect:" + effect.Replace( ' ', '_' ) );
+		foreach ( var finish in (share.Finishes ?? "").Split( '|' ) )
+			if ( finish != "" && shown++ < 6 ) Tag( row, finish, "finish:" + finish.Replace( ' ', '_' ) );
+	}
+
+	void Tag( Sandbox.UI.Panel row, string text, string token )
+	{
+		var chip = PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( text ) ) );
+		chip.AddClass( "share-tag" );
+		chip.Tooltip = "Find more: " + token;
+		chip.TooltipClass = "picasso-tooltip";
+		System.Action search = () => _page.SearchFor( token );
+		chip.AddEventListener( "onclick", search );
+	}
+
+	// The footer's words and states for this share: Show on me, Favourite, Copy (or Keep a copy), Wear (or Use, Keep)
+	void Footer( PicassoShare share, string item )
+	{
+		var kind = share.Kind;
+		var sticker = kind == PicassoShareRules.StickerKind;
+		var whyNot = _page.WhyNotFor( share );
+		var gate = item is null && _refusalShown != "" ? _refusalShown : "";
+		_showOnMeRow.SetClass( "off", sticker || whyNot != "" );
+		_showOnMeRow.Tooltip = sticker ? "Keep it, then place it from Stickers" : whyNot != "" ? whyNot : "Try each share on your character as you open it; nothing is kept";
+		_footNote.Text = whyNot != "" ? whyNot + "." : gate != "" ? gate + "." : _workshop.IsFetching( share.Id ) ? "Fetching…" : _showOnMe.Value ? _tryNote : "";
+
+		var favourite = _workshop.Shelf.IsFavourite( share.Id );
+		_favourite.Text = favourite ? "Favourited" : "Favourite";
+		_favourite.Tooltip = favourite ? "In Your items, Favourites: press to take it out" : "Keep it in Your items, Favourites";
+		_favourite.SetClass( "on", favourite );
+
+		_copy.SetClass( "hidden", sticker );
+		_copy.Text = PicassoWorkshopPage.CopyWord( kind );
+		_copy.Tooltip = kind == PicassoShareRules.AnimationKind ? "Keep it in your animations without playing it"
+			: _rules.IsViewModel( kind ) ? "Keep it in your view model skins without using it"
+			: kind == PicassoShareRules.PoseKind ? "Keep it in your poses without holding it"
+			: "Keep a copy of your own to change";
+		_copy.SetEnabled( gate == "", gate );
+
+		_wear.Text = PicassoWorkshopPage.WearWord( kind );
+		_wear.Tooltip = sticker ? "Keep it in your sticker designs"
+			: kind == PicassoShareRules.AnimationKind ? "Play it on your character and keep it in your animations"
+			: _rules.IsViewModel( kind ) ? "Use it on your arms and keep it in your view model skins"
+			: kind == PicassoShareRules.PoseKind ? "Hold it and keep it in your poses"
+			: "Put it on and keep a copy";
+		var wearWhy = whyNot != "" ? whyNot : gate;
+		_wear.SetEnabled( wearWhy == "", wearWhy );
 	}
 
 	// The same share keeps its preview, and a new model for it (yours changed, or a style switch) glitches in; another

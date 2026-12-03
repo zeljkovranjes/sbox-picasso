@@ -17,6 +17,9 @@ public sealed class PicassoPaintStrokeEdit
 	public int Right { get; private set; } = -1;
 	public int Bottom { get; private set; } = -1;
 
+	/// <summary>How the History list names the edit ("Stroke colour").</summary>
+	public string Label { get; private set; } = "";
+
 	/// <summary>Where the edited stroke stands after the edit (-1 once removed).</summary>
 	public int Index { get; private set; } = -1;
 
@@ -91,6 +94,7 @@ public sealed class PicassoPaintStrokeEdit
 		edit.Strokes.RemoveAt( index );
 		var map = Identity( strokes.Count );
 		map[index + 1] = 0;
+		edit.Label = "Remove stroke";
 		for ( int id = index + 2; id <= strokes.Count; id++ ) map[id] = id - 1;
 		edit.Map = map;
 		edit.Index = -1;
@@ -103,6 +107,7 @@ public sealed class PicassoPaintStrokeEdit
 		if ( !Valid( strokes, index ) ) return null;
 		var edit = Start( strokes, index, size );
 		edit.Strokes[index].Colour = colour;
+		edit.Label = "Stroke colour";
 		return edit;
 	}
 
@@ -112,6 +117,7 @@ public sealed class PicassoPaintStrokeEdit
 		if ( !Valid( strokes, index ) ) return null;
 		var edit = Start( strokes, index, size );
 		edit.Strokes[index].Finish = PicassoPaintFinishes.Canonical( finish );
+		edit.Label = "Stroke finish";
 		return edit;
 	}
 
@@ -121,6 +127,7 @@ public sealed class PicassoPaintStrokeEdit
 		if ( !Valid( strokes, index ) ) return null;
 		var edit = Start( strokes, index, size );
 		edit.Strokes[index].Opacity = Math.Clamp( opacity, 0.05f, 1f );
+		edit.Label = "Stroke opacity";
 		return edit;
 	}
 
@@ -130,6 +137,7 @@ public sealed class PicassoPaintStrokeEdit
 		if ( !Valid( strokes, index ) ) return null;
 		var edit = Start( strokes, index, size );
 		edit.Strokes[index].Scale = Math.Clamp( scale, 0.25f, 4f );
+		edit.Label = "Stroke size";
 		edit.Grow( edit.Strokes[index], size );
 		return edit;
 	}
@@ -140,6 +148,7 @@ public sealed class PicassoPaintStrokeEdit
 		if ( !Valid( strokes, index ) ) return null;
 		var edit = Start( strokes, index, size );
 		var moved = edit.Strokes[index];
+		edit.Label = front ? "Bring stroke to front" : "Send stroke to back";
 		edit.Strokes.RemoveAt( index );
 		var map = Identity( strokes.Count );
 		var id = index + 1;
@@ -168,6 +177,7 @@ public sealed class PicassoPaintStrokeEdit
 		var edit = Start( strokes, index, size );
 		var copy = strokes[index].Copy();
 		copy.Seed = copy.Seed + 1;
+		edit.Label = "Duplicate stroke";
 		copy.Points = Shift( copy.Points ?? "", DuplicateShift );
 		edit.Strokes.Add( copy );
 		edit.Index = edit.Strokes.Count - 1;

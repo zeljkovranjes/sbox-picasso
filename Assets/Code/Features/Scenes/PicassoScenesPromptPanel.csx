@@ -68,6 +68,9 @@ public sealed class PicassoScenesPromptPanel : PanelComponent
 		}
 	}
 
+	/// <summary>Whether the prompt shows now.</summary>
+	public bool Shown => _shown;
+
 	public void Hide()
 	{
 		if ( !_shown || _holder is null ) return;

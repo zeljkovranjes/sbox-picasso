@@ -2,10 +2,11 @@
 /// The workshop moderation window, for the staff the cloud server names (its whoami role): the body of a shared
 /// <see cref="PicassoWindow"/> over the menu, dragged by its title bar and never sized (1100 × 700, the screen when
 /// smaller; its place kept in <c>picasso/moderation-window.json</c>). The title bar holds "MODERATION", the server chip
-/// when the workshop isn't the official one (<see cref="PicassoWorkshopSystem.ServerChip"/>) and the role chip; under
-/// it the tabs (Reports, Shares, Users, Moderators for the admin, Inbox, Audit, Stats) and the open
-/// tab. Escape closes what is open inside, then the window. Everything it shows comes from the server and every
-/// action is a signed op the server may refuse; the role decides only which tabs are shown.
+/// when the workshop isn't the official one (<see cref="PicassoWorkshopSystem.ServerChip"/>) and the role chip; the
+/// window's strip the tabs (Queue, Shares, Users, Moderators for the admin, Inbox, Audit, Stats); the body the open tab.
+/// The Queue holds everything that waits for a person (publishes, reviews, names, replies, reports) and what was denied.
+/// Escape closes what is open inside, then the window. Everything it shows comes from the server and every action is a
+/// signed op the server may refuse; the role decides only which tabs are shown.
 /// </summary>
 public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 {
@@ -24,7 +25,7 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 	PicassoWorkshopSystem _workshop;
 	string _chipShown;
 
-	PicassoModerationReportsTab _reports;
+	PicassoModerationQueueTab _queue;
 	PicassoModerationSharesTab _shares;
 	PicassoModerationUsersTab _users;
 	PicassoModerationStaffTab _staff;
@@ -55,7 +56,10 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		return shell.Body.AddChild( new PicassoModerationWindow( workshop, shell ) );
 	}
 
-	/// <summary>The tab shown ("reports", "shares", "users", "staff", "inbox", "audit", "stats").</summary>
+	/// <summary>How many things wait for staff, from the Queue's last answer (-1 before one came).</summary>
+	public int Waiting => _queue is null ? -1 : _queue.Waiting;
+
+	/// <summary>The tab shown ("queue", "shares", "users", "staff", "inbox", "audit", "stats").</summary>
 	public string Tab => _tab;
 
 	public PicassoModerationWindow( PicassoWorkshopSystem workshop, PicassoWindow shell )
@@ -70,26 +74,29 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		System.Action close = Close;
 		shell.AddClose( close );
 
-		_tabBar = AddChild<Sandbox.UI.Panel>( "mod-tab-bar" );
+		shell.Body.AddClass( "flush" );
+		_tabBar = shell.Strip.AddChild<Sandbox.UI.Panel>( "mod-tab-bar" );
 		_body = AddChild<Sandbox.UI.Panel>( "mod-body" );
 		ShowRole();
-		ShowTab( "reports" );
+		ShowTab( "queue" );
 	}
 
 	/// <summary>Shows a tab, made the first time it is shown and kept (its list, page and filters stay).</summary>
 	public void ShowTab( string tab )
 	{
-		if ( tab == "staff" && !Client.IsAdmin ) tab = "reports";
+		if ( tab == "reports" ) tab = "queue";
+		if ( tab == "staff" && !Client.IsAdmin ) tab = "queue";
 		_tab = tab;
 		_tabs.Set( tab, false );
-		if ( tab == "reports" && _reports is null ) _reports = _body.AddChild( new PicassoModerationReportsTab( this ) );
+		if ( tab == "queue" && _queue is null ) _queue = _body.AddChild( new PicassoModerationQueueTab( this ) );
 		if ( tab == "shares" && _shares is null ) _shares = _body.AddChild( new PicassoModerationSharesTab( this ) );
 		if ( tab == "users" && _users is null ) _users = _body.AddChild( new PicassoModerationUsersTab( this ) );
 		if ( tab == "staff" && _staff is null ) _staff = _body.AddChild( new PicassoModerationStaffTab( this ) );
 		if ( tab == "inbox" && _inbox is null ) _inbox = _body.AddChild( new PicassoModerationInboxTab( this ) );
 		if ( tab == "audit" && _audit is null ) _audit = _body.AddChild( new PicassoModerationAuditTab( this ) );
 		if ( tab == "stats" && _stats is null ) _stats = _body.AddChild( new PicassoModerationStatsTab( this ) );
-		_reports?.SetClass( "hidden", tab != "reports" );
+		_queue?.SetClass( "hidden", tab != "queue" );
+		if ( tab != "queue" ) _queue?.EndTryOn();
 		_shares?.SetClass( "hidden", tab != "shares" );
 		_users?.SetClass( "hidden", tab != "users" );
 		_staff?.SetClass( "hidden", tab != "staff" );
@@ -127,11 +134,11 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		_inbox.Write( steamId, name );
 	}
 
-	/// <summary>A key over the menu: the open tab's (J/K/D/X in Reports).</summary>
+	/// <summary>A key over the menu: the open tab's (J/K/A/D in Queue).</summary>
 	public void Key( PicassoKey key )
 	{
 		if ( key.Ctrl || key.Alt ) return;
-		if ( _tab == "reports" && _reports is not null && _reports.Key( key.Button ) ) key.Used = true;
+		if ( _tab == "queue" && _queue is not null && _queue.Key( key.Button ) ) key.Used = true;
 	}
 
 	/// <summary>Escape: closes what is open inside the window (a thread, a user), else the window. Always true.</summary>
@@ -146,6 +153,7 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 	public void Close()
 	{
 		var closed = Closed;
+		_queue?.EndTryOn();
 		if ( _shell is not null && _shell.IsValid() ) _shell.Delete( true );
 		if ( closed is not null ) closed.Invoke();
 	}
@@ -175,7 +183,7 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 			_offline = AddChild<Sandbox.UI.Panel>( "picasso-empty" );
 			_offline.AddClass( "mod-offline" );
 			_offline.AddChild( new Sandbox.UI.Label( "The workshop is offline" ) ).AddClass( "empty-title" );
-			_offline.AddChild( new Sandbox.UI.Label( _workshop.OfflineReason + ". Reports, shares, users and threads come back here by themselves when it answers." ) ).AddClass( "empty-text" );
+			_offline.AddChild( new Sandbox.UI.Label( _workshop.OfflineReason + ". The queue, shares, users and threads come back here by themselves when it answers." ) ).AddClass( "empty-text" );
 			System.Action again = _workshop.TryAgain;
 			_offline.AddChild( new PicassoButton( "Try again", "secondary", again ) ).Tooltip = "Checks now, unless it checked a moment ago";
 			return;
@@ -183,7 +191,7 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		_offline?.Delete( true );
 		_offline = null;
 		_body.DeleteChildren( true );
-		_reports = null;
+		_queue = null;
 		_shares = null;
 		_users = null;
 		_staff = null;
@@ -222,7 +230,7 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		_tabs = _tabBar.AddChild( new PicassoSegmented() );
 		_tabs.AddClass( "tabs" );
 		_tabs.AddClass( "mod-tabs" );
-		_tabs.Add( "reports", "Reports", "report", "The queue, most urgent first. J/K move, D dismiss, X delete" );
+		_tabs.Add( "queue", "Queue", "report", "Everything that waits for a person: publishes, reviews, names, replies, reports. J/K move, A approve, D deny" );
 		_tabs.Add( "shares", "Shares", "search", "Find shares by name, author, kind or status" );
 		_tabs.Add( "users", "Users", "person", "Look up a player by Steam id or name" );
 		if ( role == PicassoModerationWords.Admin ) _tabs.Add( "staff", "Moderators", "moderation", "Grant and revoke moderators; device links" );
@@ -232,6 +240,6 @@ public sealed class PicassoModerationWindow : Sandbox.UI.Panel
 		System.Action<string> picked = ShowTab;
 		_tabs.Changed = picked;
 		if ( _tab != "" ) ShowTab( _tab );
-		else _tabs.Set( "reports", false );
+		else _tabs.Set( "queue", false );
 	}
 }

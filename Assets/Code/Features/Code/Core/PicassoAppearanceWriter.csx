@@ -124,8 +124,20 @@ public sealed class PicassoAppearanceWriter
 	{
 		if ( !appearance.HasPaint() ) return;
 
-		Section( "Paint: the body model painted on; each painted layer's picture and finish (PNG, base64), and, kept to edit, its base and strokes" );
+		Section( "Paint: the body model painted on; your layers, bottom first (id, name, opacity 0 to 1, hidden, locked); each painted skin's picture and finish (PNG, base64), and, kept to edit, its base and strokes (layer: names a stroke's layer, the bottom one when left out)" );
 		Line( "Paint.Model( " + Text( appearance.PaintModel ?? "" ) + " );" );
+		// The layers as the Paint page keeps them (ids different, at most as many as it takes); none before layers
+		PicassoPaintSheets sheets = null;
+		if ( appearance.PaintSheets is not null && appearance.PaintSheets.Count > 0 )
+		{
+			sheets = new PicassoPaintSheets();
+			sheets.Load( appearance.PaintSheets, 0 );
+			foreach ( var sheet in sheets.All )
+			{
+				var name = sheet.Name.Length > PicassoPaintSheets.MostName ? sheet.Name.Substring( 0, PicassoPaintSheets.MostName ).TrimEnd() : sheet.Name;
+				Line( "Paint.Layer( " + sheet.Id + ", " + Text( name ) + ", " + Number( sheet.Opacity ) + ", " + Flag( !sheet.Visible ) + ", " + Flag( sheet.Locked ) + " );" );
+			}
+		}
 		foreach ( var picture in appearance.Pictures )
 		{
 			var key = picture.Key ?? "";
@@ -134,13 +146,23 @@ public sealed class PicassoAppearanceWriter
 			if ( picture.Strokes is null ) continue;
 			if ( picture.Base is not null && picture.Base != "" ) Chunks( "Base", key, picture.Base );
 			if ( picture.BaseChannels is not null && picture.BaseChannels != "" ) Chunks( "BaseFinish", key, picture.BaseChannels );
-			foreach ( var stroke in picture.Strokes )
+			foreach ( var stroke in sheets is null ? picture.Strokes : sheets.Sorted( picture.Strokes ) )
 			{
 				var head = "Paint.Stroke( " + Text( key ) + ", " + Text( _bodyParts.Name( stroke.Part ) ) + ", " + PicassoItemSkinSource.ToolCode( stroke.Tool ) + ", Color.Parse( " + Quote( stroke.Colour ) + " )";
-				Line( head + StrokeTail( stroke ) + " );" );
+				Line( head + StrokeTail( stroke ) + StrokeLayer( sheets, stroke ) + " );" );
 			}
 		}
 	}
+
+	// ", layer: id" for a stroke on any layer but the bottom one (where a stroke without it goes)
+	static string StrokeLayer( PicassoPaintSheets sheets, PicassoItemPaintStroke stroke )
+	{
+		if ( sheets is null ) return "";
+		var id = sheets.Of( stroke.Layer ).Id;
+		return id == sheets.All[0].Id ? "" : ", layer: " + id;
+	}
+
+	static string Flag( bool value ) => value ? "true" : "false";
 
 	PicassoPaintParts _bodyParts = new PicassoPaintParts();
 

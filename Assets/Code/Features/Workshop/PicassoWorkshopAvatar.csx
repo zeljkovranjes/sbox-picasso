@@ -22,22 +22,23 @@ public sealed class PicassoWorkshopAvatar : Sandbox.UI.Panel
 
 	/// <summary>
 	/// Adds <paramref name="name"/> (with class <paramref name="style"/>) to <paramref name="parent"/>, then the author's
-	/// role as a plain bold mono label: "ADMIN" in red (class <c>admin</c>) for Picasso's creator (by
-	/// <paramref name="author"/>, a Steam id from the server, never a name) or the server's role "admin", "MOD" in green
-	/// (class <c>mod</c>) for "moderator". No box, no badge art.
+	/// role as a small mono chip in a hairline: "CREATOR" in gold with a gold name (class <c>creator</c>) for Picasso's creator (by
+	/// <paramref name="author"/>, a Steam id from the server, never a name), "ADMIN" (class <c>admin</c>) for the server's
+	/// role "admin", "MOD" (class <c>mod</c>) for "moderator", both neutral. Red is only for destructive actions and errors.
 	/// </summary>
 	public static Sandbox.UI.Label AddName( Sandbox.UI.Panel parent, string author, string name, string role, string style )
 	{
 		var label = parent.AddChild( new Sandbox.UI.Label( string.IsNullOrEmpty( name ) ? "someone" : name ) );
 		label.AddClass( style );
-		var admin = author == PicassoShareRules.CreatorSteamId || role == "admin";
-		if ( !admin && role != "moderator" ) return label;
-		var kind = admin ? "admin" : "mod";
+		var creator = author == PicassoShareRules.CreatorSteamId;
+		var admin = role == "admin";
+		if ( !creator && !admin && role != "moderator" ) return label;
+		var kind = creator ? "creator" : admin ? "admin" : "mod";
 		label.AddClass( kind );
-		var mark = parent.AddChild( new Sandbox.UI.Label( admin ? "Admin" : "Mod" ) );
+		var mark = parent.AddChild( new Sandbox.UI.Label( creator ? "Creator" : admin ? "Admin" : "Mod" ) );
 		mark.AddClass( "role-label" );
 		mark.AddClass( kind );
-		mark.Tooltip = admin ? "Picasso's admin" : "Moderator";
+		mark.Tooltip = creator ? "Picasso's creator" : admin ? "Admin of this workshop" : "Moderator";
 		return label;
 	}
 

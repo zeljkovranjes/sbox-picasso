@@ -36,4 +36,26 @@ public static class PicassoLabel
 		}
 		return words;
 	}
+
+	/// <summary>
+	/// <see cref="Words"/> without the words of <paramref name="drop"/> (any case, singular or plural): a choice named
+	/// for its own group reads short beside the group's name ("male_head_01" in "Head" -> "Male 1", "female_skin_light"
+	/// under "skin" -> "Female light"). Nothing left reads as <see cref="Words"/> would.
+	/// </summary>
+	public static string WordsWithout( string name, string drop )
+	{
+		var full = Words( name ?? "" );
+		var dropped = Words( drop ?? "" ).ToLowerInvariant().Split( ' ' );
+		var kept = "";
+		foreach ( var word in full.Split( ' ' ) )
+		{
+			var lower = word.ToLowerInvariant();
+			var gone = false;
+			foreach ( var d in dropped )
+				if ( d != "" && (lower == d || lower == d + "s" || lower + "s" == d) ) gone = true;
+			if ( gone || word == "" ) continue;
+			kept += kept.Length == 0 ? char.ToUpper( word[0] ) + word.Substring( 1 ) : " " + word;
+		}
+		return kept == "" ? full : kept;
+	}
 }

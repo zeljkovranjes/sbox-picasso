@@ -66,6 +66,19 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 	/// <summary>The line to Animations (it sets the hooks when it starts).</summary>
 	public PicassoWorkshopAnimationHooks AnimationHooks { get; private set; } = new PicassoWorkshopAnimationHooks();
 
+	// Pictures of other features' shares: their owners' hooks by kind (see PicassoWorkshopStillHooks)
+	Dictionary<string, PicassoWorkshopStillHooks> _stillHooks = new Dictionary<string, PicassoWorkshopStillHooks>();
+
+	/// <summary>A feature gives the Workshop real pictures of its kind's shares (the last registered for a kind wins).</summary>
+	public void RegisterStill( PicassoWorkshopStillHooks hooks )
+	{
+		if ( hooks is null || string.IsNullOrEmpty( hooks.Kind ) ) return;
+		_stillHooks[hooks.Kind] = hooks;
+	}
+
+	/// <summary>The hooks that draw <paramref name="kind"/>'s pictures, or null.</summary>
+	public PicassoWorkshopStillHooks StillHooks( string kind ) => kind is not null && _stillHooks.ContainsKey( kind ) ? _stillHooks[kind] : null;
+
 	List<string> _noWords = new List<string>();
 
 	/// <summary>The words cloud workshop staff allowed (folded), from whoami; empty off the cloud and until it answers.</summary>

@@ -1,127 +1,50 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Dresser over your character: the parts' world labels (Customize's callouts, their own stylesheet), the picker
-// beside a clicked label (a large panel: one tab row, search, what the cards are, a grid of cards, a pager), the
-// picked cosmetic's colour panel on the right (once asked for), and along the bottom the picked item's strip over the
-// Worn row. The gizmo is drawn in the world (PicassoTransformGizmo). The mouse passes through everywhere else.
+// The Dresser workspace (PicassoWorkspace's bar and docks): the catalog in the left dock (tabs, search, the parts as
+// words, a grid of cards, the pager), what you wear in the right dock (rows, then the picked item: its name, its
+// numbers folded, its colour and skins), the gizmo's mode and free placement in the bar, and what the gizmo is doing
+// at the top of the 3D view. The gizmo itself is drawn in the world (PicassoTransformGizmo).
 
 @mixin picasso-theme
 {
 	.picasso-dresser
 	{
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		pointer-events: none;
-		color: $text;
-
 		.hidden { display: none; }
 
-		// The labels step back while the picker is open (it stands where they are)
-		.picasso-callouts
-		{
-			transition: opacity $t-base $ease-out;
+		// ------------------------------------------------ the bar
 
 		// Move, Rotate, Scale: icon buttons side by side, the lit one with its line under it; a hairline either side
-			&.behind-picker { opacity: 0; pointer-events: none; }
-		}
-
-		// The picker, beside its label
-		.shelf-menu
+		.dresser-modes
 		{
-			position: absolute;
-			width: 480px;
-			height: 600px;
-			max-height: 92%;
-			flex-direction: column;
-			gap: 8px;
-			padding: 12px 16px 12px 16px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-			animation: picasso-dresser-menu-in $t-base $ease-out 1;
-		}
-
-		.menu-head
-		{
-			flex-shrink: 0;
-			flex-direction: column;
-		}
-
-		// The picker's close, its top right corner
-		.menu-close
-		{
-			position: absolute;
-			top: 0px;
-			right: 0px;
-		}
-
-		.menu-type
-		{
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.menu-title
-		{
-			font-family: $font-ui;
-			font-size: $fs-name;
-			font-weight: 500;
-			line-height: 18px;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		// What the cards are while something is searched ("Showing all parts" and the chip that narrows), and how many
-		.picker-info
-		{
-			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 8px;
-			height: 24px;
+			padding: 0 8px;
+			border-left: 1px solid $line;
 		}
 
-		.scope-text, .found
+		// Free placement: its words, then the switch; dimmed while nothing that can be is picked
+		.dresser-free
 		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			white-space: nowrap;
-			color: $text-2;
-		}
-
-		.found { margin-left: auto; }
-
-		// The chip: mono capitals over a faint line, full on hover
-		.scope-chip
-		{
-			flex-shrink: 1;
-			min-width: 0;
-			height: 24px;
-			padding: 0 2px;
+			flex-direction: row;
 			align-items: center;
-			border-bottom: 1px solid $line;
+			gap: 4px;
+			padding-left: 8px;
+			border-left: 1px solid $line;
 			cursor: pointer;
-			opacity: 0.6;
-			transition: opacity $t-fast $ease-out;
 
-			&:hover { opacity: 1; }
+			.picasso-toggle { margin-left: 0; }
+			.dresser-free-text { opacity: 0.6; transition: opacity $t-fast $ease-out; }
+			&:hover .dresser-free-text { opacity: 1; }
+
+			&.off
+			{
+				cursor: default;
+				.dresser-free-text, .picasso-toggle { opacity: 0.35; }
+				&:hover .dresser-free-text { opacity: 0.35; }
+			}
 		}
 
-		.scope-chip-text
+		.dresser-free-text
 		{
 			font-family: $font-ui;
 			font-size: $fs-label;
@@ -129,32 +52,92 @@
 			letter-spacing: $track;
 			text-transform: uppercase;
 			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
 			color: $text;
 		}
 
-		// The cards, four to a row
-		.menu-items
+		// What the gizmo is doing, at the top of the 3D view
+		.dresser-status
+		{
+			position: absolute;
+			top: 8px;
+			left: 0;
+			right: 0;
+			justify-content: center;
+			text-align: center;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			pointer-events: none;
+		}
+
+		// ------------------------------------------------ the catalog (left dock)
+
+		.workspace-dock.left.dresser-catalog
+		{
+			align-self: stretch;
+			width: 440px;
+			max-width: 440px;
+			overflow: hidden;
+		}
+
+		.dresser-parts
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 0 8px;
+		}
+
+		// The parts as words: half strength, full on hover; the picked one full with a line under it
+		.dresser-part
+		{
+			height: 24px;
+			align-items: center;
+			border-bottom: 1px solid transparent;
+			cursor: pointer;
+			opacity: 0.5;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+			&.on { opacity: 1; border-bottom: 1px solid $accent; }
+		}
+
+		.dresser-part-text, .dresser-found
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text;
+		}
+
+		.dresser-found { flex-shrink: 0; font-weight: 400; color: $text-2; }
+
+		// The cards share each row (PicassoGridFit sets their width) and scroll; the pager stays at the foot
+		.dresser-cards
 		{
 			flex-grow: 1;
+			min-height: 0;
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-content: flex-start;
 			gap: 8px;
+			overflow-y: scroll;
 		}
 
 		// A card: the picture in a hairline frame and the name (and its part, every part shown) under it, as tall as they
 		// are (a fixed height shrank the labels below their line, and the engine then draws no text); hover brightens
 		// both, a worn one is framed white
-		.item
+		.dresser-card
 		{
 			position: relative;
 			flex-shrink: 0;
-			// Four to a row, sharing the width: a quarter less its share of the three 8px gaps (the engine's calc
-			// takes no parentheses), less the 4px scroll gutter's share and a little spare for pixel snapping
-			width: calc( 25% - 8px );
-			height: 124px;
+			width: 92px;
 			flex-direction: column;
 			align-items: center;
 			gap: 4px;
@@ -162,7 +145,7 @@
 
 			&:hover
 			{
-				.picture { border-color: $line; }
+				.picture { border-color: $line-strong; }
 				.item-name { color: $text; }
 			}
 
@@ -172,7 +155,10 @@
 			{
 				.picture { border-color: $accent; }
 				.item-name { color: $text; }
+				.worn-mark { display: flex; }
 			}
+
+			&.worn-many .worn-mark .picasso-icon { display: none; }
 
 			// A Workshop item downloading to be worn: dimmed, its line drawn, until it goes on
 			&.fetching
@@ -182,10 +168,12 @@
 			}
 		}
 
+		.dresser-cards .picasso-empty { width: 100%; }
+
 		.picture
 		{
 			width: 100%;
-			height: 100px;
+			height: 88px;
 			flex-shrink: 0;
 			border: 1px solid $line;
 			background-size: contain;
@@ -239,10 +227,8 @@
 			transition: color $t-fast $ease-out;
 		}
 
-		// A search over every part names each card's part under its name
-		.menu-items.all-parts .item { height: 140px; }
-
-		.item-part
+		// Every part shown: each card names its part under its name
+		.dresser-card .item-part
 		{
 			width: 100%;
 			flex-shrink: 0;
@@ -261,6 +247,7 @@
 
 		.worn-mark
 		{
+			display: none;
 			position: absolute;
 			top: 4px;
 			left: 4px;
@@ -275,29 +262,187 @@
 			color: $text;
 			background-color: $bg-solid;
 			border: 1px solid $accent;
+			z-index: 1;
 			.picasso-icon { width: 12px; height: 12px; background-tint: $text; }
 		}
 
-		// The picked cosmetic's colour, beside your character on the right
+		// ------------------------------------------------ what you wear (right dock)
+
+		.workspace-dock.right.dresser-worn
+		{
+			width: 360px;
+			gap: 12px;
+		}
+
+		.dresser-head
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+			height: 24px;
+		}
+
+		.dresser-heading
+		{
+			flex-grow: 1;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.dresser-count
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			font-variant-numeric: tabular-nums;
+			color: $text-2;
+
+			&.full { color: $red-text; }
+		}
+
+		// "n off": your avatar's taken-off items, mono capitals over a faint line; a click lists them to put back
+		.off-chip
+		{
+			height: 24px;
+			padding: 0 2px;
+			align-items: center;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+		}
+
+		.off-chip-text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text;
+		}
+
+		.dresser-rows
+		{
+			flex-shrink: 0;
+			flex-direction: column;
+		}
+
+		// A worn row: picture, name, marks, its icons; the picked one full white with a line beside it
+		.dresser-row
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+			height: 40px;
+			padding-left: 8px;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+
+			&:hover .dresser-row-name { color: $text; }
+
+			&.picked
+			{
+				border-left: 1px solid $accent;
+				.dresser-row-name { color: $text; }
+			}
+
+			.dresser-row-tool:last-child { margin-right: -8px; }
+		}
+
+		.dresser-row-picture
+		{
+			flex-shrink: 0;
+			width: 32px;
+			height: 32px;
+			border: 1px solid $line;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+		}
+
+		.dresser-row-name
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 500;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			color: $text-2;
+		}
+
+		.dresser-row-mark
+		{
+			flex-shrink: 0;
+			width: 14px;
+			height: 14px;
+			background-size: 100%;
+			background-repeat: no-repeat;
+			background-tint: $icon-tint-2;
+		}
+
+		.dresser-empty { padding: 16px 0; }
+
+		// The picked item: a divider over it, its name and More
+		.dresser-picked
+		{
+			flex-shrink: 0;
+			flex-direction: column;
+			gap: 8px;
+			padding-top: 12px;
+			border-top: 1px solid $line;
+		}
+
+		.dresser-picked-head
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+
+			.dresser-picked-more { margin-right: -8px; }
+		}
+
+		.dresser-picked-name
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-name;
+			font-weight: 500;
+			line-height: 18px;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+		}
+
+		.dresser-note
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 500;
+			line-height: 18px;
+			color: $text-2;
+		}
+
+		// The picked item's colour, in the dock under its numbers
 		.cosmetic-paint
 		{
-			position: absolute;
-			right: 24px;
-			top: 50%;
-			transform: translateY( -50% );
-			width: 360px;
-			max-height: 88%;
 			flex-direction: column;
+			flex-shrink: 0;
 			gap: 6px;
-			// The scroll area keeps an 8px lane on the right for its bar: 8px less padding there evens the sides
-			padding: 12px 8px 16px 16px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-			overflow-y: scroll;
-			animation: picasso-dresser-paint-in $t-enter $ease-out 1;
-
-			&.tucked { display: none; }
 		}
 
 		.own-colours, .cosmetic-skins, .skin-look
@@ -391,17 +536,7 @@
 
 		.skin-look .hidden, .own-colours.hidden, .skin-look.hidden { display: none; }
 
-		// The title keeps clear of the close icon at the panel's top right
-		.paint-header { flex-direction: column; margin-bottom: 4px; padding-right: 36px; }
-
-		.paint-close
-		{
-			position: absolute;
-			top: 4px;
-			right: 4px;
-		}
-
-		.paint-type, .paint-heading
+		.paint-heading
 		{
 			font-family: $font-ui;
 			font-size: $fs-label;
@@ -412,19 +547,6 @@
 		}
 
 		.paint-heading { margin-top: 8px; }
-
-		.paint-title
-		{
-			font-family: $font-ui;
-			font-size: $fs-name;
-			font-weight: 500;
-			line-height: 18px;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
 
 		.paint-parts
 		{
@@ -555,236 +677,7 @@
 			margin-left: -6px;
 			top: 2px;
 		}
-
-		// What the gizmo is doing and its keys, over the bar
-		.status
-		{
-			position: absolute;
-			left: 0;
-			right: 0;
-			bottom: 104px;
-			justify-content: center;
-			text-align: center;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text;
-		}
-
-		// With the picked item's strip over the Worn row, the keys line stands over both
-		&.has-picked .status { bottom: 154px; }
-
-		// The Worn row along the bottom (not ".bar": the colour strips have one inside them), the picked item's strip
-		// over it, the hint under it
-		.worn-dock
-		{
-			position: absolute;
-			left: 50%;
-			bottom: 12px;
-			transform: translateX( -50% );
-			flex-direction: column;
-			align-items: flex-start;
-			gap: 6px;
-		}
-
-		.worn-bar
-		{
-			// The glass's grain (PicassoMenuMood, an absolute ::after) stays inside the bar
-			position: relative;
-			flex-direction: row;
-			align-items: center;
-			gap: 12px;
-			height: 64px;
-			// The last thing on the right is an icon button with its own inner space: less padding there evens the sides
-			padding: 0 2px 0 16px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-		}
-
-		.bar-hint
-		{
-			padding-left: 1px;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.bar-group { flex-direction: column; }
-
-		.bar-type
-		{
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.count
-		{
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 400;
-			font-variant-numeric: tabular-nums;
-			color: $text;
-
-			&.full { color: $red-text; }
-		}
-
-		.slots
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 8px;
-		}
-
-		.slot
-		{
-			position: relative;
-			width: 36px;
-			height: 36px;
-			border: 1px dashed $line;
-			background-size: contain;
-			background-position: center;
-			background-repeat: no-repeat;
-			cursor: default;
-			transition: transform $t-fast $ease-out, border-color $t-fast $ease-out;
-
-			&.filled
-			{
-				border: 1px solid $line-strong;
-				cursor: pointer;
-
-				&:hover { border-color: $text; transform: translateY( -1px ); }
-			}
-
-			&.picked
-			{
-				border: 1px solid $accent;
-			}
-
-			// Your s&box avatar's own items: the person mark at the corner
-			.avatar-mark
-			{
-				display: none;
-				position: absolute;
-				right: -5px;
-				bottom: -5px;
-				width: 14px;
-				height: 14px;
-				background-size: 100%;
-				background-repeat: no-repeat;
-				background-color: $bg-solid;
-				background-tint: $text;
-			}
-
-			&.avatar .avatar-mark { display: flex; }
-		}
-
-		// "n off": your avatar's taken-off items, mono capitals over a faint line; a click lists them to put back
-		.off-chip
-		{
-			height: 24px;
-			padding: 0 2px;
-			align-items: center;
-			border-bottom: 1px solid $line;
-			cursor: pointer;
-			opacity: 0.6;
-			transition: opacity $t-fast $ease-out;
-
-			&:hover { opacity: 1; }
-		}
-
-		.off-chip-text, .strip-chip-text
-		{
-			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 500;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			white-space: nowrap;
-			color: $text;
-		}
-
-		// The picked item's strip over the Worn row (only while one is picked): name, Colour, Fit to body, Take off, ...
-		.picked-strip
-		{
-			position: relative;
-			flex-direction: row;
-			align-items: center;
-			gap: 12px;
-			height: 44px;
-			// The last thing on the right is an icon button with its own inner space: less padding there evens the sides
-			padding: 0 2px 0 16px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-			animation: picasso-dresser-menu-in $t-base $ease-out 1;
-		}
-
-		.worn-name
-		{
-			max-width: 200px;
-			font-family: $font-body;
-			font-size: $fs-name;
-			font-weight: 500;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-		}
-
-		// Colour: half strength at rest, full on hover; full with a line under it while its panel is open
-		.strip-chip
-		{
-			height: 24px;
-			padding: 0 2px;
-			align-items: center;
-			border-bottom: 1px solid transparent;
-			cursor: pointer;
-			opacity: 0.6;
-			transition: opacity $t-fast $ease-out;
-
-			&:hover { opacity: 1; }
-
-			&.on
-			{
-				opacity: 1;
-				border-bottom: 1px solid $accent;
-			}
-		}
-
-		// Fit to body: its words, then the toggle's circle
-		.strip-fit
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 4px;
-			cursor: pointer;
-
-			.strip-chip-text { opacity: 0.6; transition: opacity $t-fast $ease-out; }
-			&:hover .strip-chip-text { opacity: 1; }
-
-			.picasso-toggle { margin-left: 0; width: 20px; justify-content: center; }
-		}
 	}
-}
-
-@keyframes picasso-dresser-menu-in
-{
-	0% { opacity: 0; transform: translateY( 8px ); }
-	100% { opacity: 1; transform: translateY( 0px ); }
-}
-
-@keyframes picasso-dresser-paint-in
-{
-	0% { opacity: 0; transform: translate( 24px, -50% ); }
-	100% { opacity: 1; transform: translate( 0px, -50% ); }
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

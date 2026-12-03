@@ -422,6 +422,8 @@ public sealed class PicassoAppearanceCodeSession
 			if ( paint is null || paint.Layers is null || paint.Layers.Count == 0 ) return;
 			appearance.PaintModel = paint.Model ?? "";
 			appearance.Pictures = paint.Layers;
+			appearance.PaintSheets = paint.Sheets;
+			appearance.PaintActiveSheet = paint.ActiveSheet;
 		}
 		catch ( Exception e )
 		{
@@ -436,6 +438,8 @@ public sealed class PicassoAppearanceCodeSession
 		var paint = new PicassoAppearancePaint();
 		paint.Model = appearance.PaintModel ?? "";
 		paint.Layers = appearance.Pictures;
+		paint.Sheets = appearance.PaintSheets;
+		paint.ActiveSheet = appearance.PaintActiveSheet;
 		// Layers kept with their strokes need the format that reads them
 		paint.Version = 1;
 		foreach ( var layer in paint.Layers )

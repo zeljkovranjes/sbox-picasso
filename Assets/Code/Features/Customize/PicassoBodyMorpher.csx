@@ -58,6 +58,12 @@ public sealed class PicassoBodyMorpher
 	public bool Active => _active;
 
 	/// <summary>
+	/// How much taller the proportions make the body at rest (the top of its mesh, feet on the floor): 1 as made, 1.4 for
+	/// two fifths taller. What the camera frames by.
+	/// </summary>
+	public float Growth { get; private set; } = 1f;
+
+	/// <summary>
 	/// Poses <paramref name="body"/> to <paramref name="look"/>'s proportions for this frame (after its animation).
 	/// <paramref name="rig"/> is the body's model read (see <see cref="PicassoLookSystem.RigOf"/>); null does nothing.
 	/// </summary>
@@ -96,6 +102,7 @@ public sealed class PicassoBodyMorpher
 		_body = null;
 		_rig = null;
 		_active = false;
+		Growth = 1f;
 		_check = -1;
 		_followers.Clear();
 		_boneObjects.Clear();
@@ -143,6 +150,7 @@ public sealed class PicassoBodyMorpher
 		var rig = _rig;
 		var count = rig.Count;
 		_check = -1;
+		Growth = 1f;
 		_active = count > 0 && _dials.Factors( rig.Segments, rig.Parents, look, _grow, _length, _girth );
 		if ( !_active ) return;
 
@@ -168,6 +176,14 @@ public sealed class PicassoBodyMorpher
 			after = MathF.Min( after, _to[i].z );
 		}
 		_lift = before - after;
+
+		// The top of the mesh: above the highest bone at rest, the skull reaches on by the bone's own growth
+		var highest = -1;
+		for ( int i = 0; i < count; i++ )
+			if ( highest < 0 || rig.BindPositions[i].z > rig.BindPositions[highest].z ) highest = i;
+		var reach = MathF.Max( rig.Top - rig.BindPositions[highest].z, 0f );
+		var topNow = _to[highest].z + _lift + reach * _grown[highest];
+		Growth = rig.Top > 1f ? Math.Clamp( topNow / rig.Top, 0.25f, 4f ) : 1f;
 
 		// Posed: a bone with a factor of its own, one under a grown, stretched or fattened bone, every bone when lifted
 		for ( int k = 0; k < count; k++ )

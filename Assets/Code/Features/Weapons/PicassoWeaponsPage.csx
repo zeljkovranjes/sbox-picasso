@@ -100,6 +100,16 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action committed = Commit;
 		_gizmo = new PicassoWeaponPropGizmo( _system, scene, committed );
 
+		// The cards' stills: the world model wearing each look, rendered once (kept on disk) by one off-screen camera
+		_stills = new PicassoStillCache( "picasso-weapon-still", "picasso/weapon-stills", 192 );
+		_stills.View = new Angles( 10f, 115f, 0f );
+		_stillDresser = _system.NewDresser();
+		System.Func<SkinnedModelRenderer, bool> dress = DressStill;
+		_stills.Dress = dress;
+		System.Action<SkinnedModelRenderer> undress = stand => _stillDresser.Clear();
+		_stills.Undress = undress;
+		_liveDresser = _system.NewDresser();
+
 		World = new PicassoWorldInput();
 		System.Action<string> pressed = Pressed;
 		World.Pressed = pressed;
@@ -165,6 +175,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	/// <summary>Whether the window's one live preview exists (made on the first hover, kept while the window is open).</summary>
 	public bool HasLivePreview => _live is not null && _live.IsValid();
+
+	/// <summary>The cards' stills kept now, and how many wait to be made (for checks).</summary>
+	public int Stills => _stills.Count;
+	public int StillsWaiting => _stills.Waiting;
 
 	/// <summary>Turns the item live in card <paramref name="index"/> of the page (as the mouse over it does); -1 puts it away.</summary>
 	public void HoverCard( int index )
@@ -243,6 +257,12 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		base.OnDeleted();
 		_system.StopTryOn();
 		_system.OutlineHeld( "" );
+		_gizmo.Clear();
+		_liveDresser.Clear();
+		if ( _live is not null && _live.IsValid() ) _live.Delete( true );
+		_live = null;
+		_stillDresser.Clear();
+		_stills.Destroy();
 	}
 
 	// ---- Views
@@ -264,22 +284,25 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	{
 		_openDropdown = null;
 		_editor = null;
-		_gallery = null;
-		_codeView = null;
-		_yoursBox = null;
-		_presetsBox = null;
-		_presetTabs = null;
-		_allPresets = null;
-		_partsBox = null;
-		_partsSection = null;
-		_finishesSection = null;
-		_editSections.Clear();
-		_skinPager = null;
-		_listRows.Clear();
-		_listNames.Clear();
-		_body.DeleteChildren( true );
-		_frame.Footer.DeleteChildren( true );
-		_look = _system.SkinLook( _key, _system.ActiveSkin( _key ) );
+		_numbers = null;
+		_numberPaint = null;
+		_numberSliders.Clear();
+		_search = null;
+		_grid = null;
+		_chips = null;
+		_pager = null;
+		_count = null;
+		_make = null;
+		_primary = null;
+		_chipLabels.Clear();
+		_chipKinds.Clear();
+		ReleaseLive();
+		ForgetWaiting();
+		_root.DeleteChildren( true );
+		_window.Strip.DeleteChildren( true );
+		_window.Tools.DeleteChildren( true );
+		_window.Footer.DeleteChildren( true );
+		_placing = false;
 		_changesShown = _system.Changes;
 		_skinShown = _system.ActiveSkin( _key );
 		_sourceShown = _system.SkinSource( _key, _skinShown );
@@ -448,12 +471,14 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	void ShowGrid()
 	{
-		if ( _yoursBox is null || !_yoursBox.IsValid() ) return;
-		_yoursBox.DeleteChildren( true );
-		var active = _system.ActiveSkin( _key );
-		var matching = new List<int>();
-		for ( int i = 0; i < _system.SkinCount( _key ); i++ )
-			if ( _query == "" || _system.SkinName( _key, i ).ToLowerInvariant().Contains( _query ) ) matching.Add( i );
+		if ( _grid is null || !_grid.IsValid() ) return;
+		// The live preview leaves its card before the cards go (it is kept for the next hover)
+		ReleaseLive();
+		ForgetWaiting();
+		// Stills no card of this page asks for again are freed once it is built (Sweep)
+		_stills.Hold();
+		_grid.DeleteChildren( true );
+		_firstCard = null;
 
 		if ( _key == "" )
 		{
@@ -476,6 +501,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			else Empty( _grid, "look", "No presets here yet", "Pick another chip above." );
 		}
 		ShowFoot( first, end, entries.Count );
+		_stills.Sweep();
 	}
 
 	// The cards a page now, the first card shown (measured for the rows that fit) and the width that makes three a row
@@ -528,11 +554,224 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	// One card: the item turning in that look, a strip of its colours, its name and what it is
 	void Card( string id )
 	{
-		var card = box.AddChild<Sandbox.UI.Panel>( "look-card" );
-		card.SetClass( "selected", on );
-		card.AddChild<Sandbox.UI.Panel>( "look-swatch" );
-		if ( name != "" ) card.AddChild( new Sandbox.UI.Label( name ) ).AddClass( "look-name" );
-		return card;
+		var active = _system.ActiveSkin( _key );
+		var card = _grid.AddChild<Sandbox.UI.Panel>( "wp-card" );
+		if ( _firstCard is null ) _firstCard = card;
+		if ( _cardWidth > 0f ) card.Style.Width = Sandbox.UI.Length.Pixels( _cardWidth );
+		var preview = card.AddChild<Sandbox.UI.Panel>( "wp-preview" );
+		var strip = card.AddChild<Sandbox.UI.Panel>( "wp-strip" );
+		var text = card.AddChild<Sandbox.UI.Panel>( "wp-card-text" );
+		var name = "";
+		var meta = "";
+		var colour = "";
+		// The look's code: what the still shows (the original: none)
+		var source = "";
+		PicassoItemLook look = null;
+
+		if ( id == "original" )
+		{
+			name = "Original";
+			meta = active == -1 ? "In use" : "As it comes";
+			card.SetClass( "on", active == -1 );
+			card.Tooltip = (Cosmetic ? "The item" : "The weapon") + " as it comes: no skin, effects or paint. Click to wear it.";
+			System.Action use = () =>
+			{
+				_system.UseSkin( _key, -1 );
+				ShowGrid();
+			};
+			card.AddEventListener( "onclick", use );
+			System.Action menu = OriginalMenu;
+			card.AddEventListener( "onrightclick", menu );
+		}
+		else if ( id.StartsWith( "skin:" ) )
+		{
+			var index = int.Parse( id.Substring( 5 ) );
+			name = _system.SkinName( _key, index );
+			look = _system.SkinLook( _key, index );
+			source = _system.SkinSource( _key, index );
+			colour = MainColour( look );
+			meta = active == index ? "In use" : look.HasScript ? "Yours, scripted" : "Yours";
+			card.SetClass( "on", active == index );
+			card.Tooltip = "Click to wear it, double-click to edit it";
+			if ( index == _renaming )
+			{
+				Rename( card, index, name );
+				name = "";
+			}
+			else
+			{
+				System.Action use = () =>
+				{
+					_system.UseSkin( _key, index );
+					ShowGrid();
+				};
+				card.AddEventListener( "onclick", use );
+				System.Action edit = () =>
+				{
+					_system.UseSkin( _key, index );
+					OpenSkin( "" );
+				};
+				card.AddEventListener( "ondoubleclick", edit );
+				System.Action menu = () => SkinMenu( index );
+				card.AddEventListener( "onrightclick", menu );
+				card.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) ).AddClass( "wp-card-more" );
+			}
+		}
+		else if ( id.StartsWith( "finish:" ) )
+		{
+			var index = int.Parse( id.Substring( 7 ) );
+			var finish = _system.Finish( index );
+			name = finish.Name;
+			colour = finish.Colour;
+			source = "Skin.Finish = \"" + finish.Name.Replace( "\\", "\\\\" ).Replace( "\"", "\\\"" ) + "\";";
+			meta = "Your finish";
+			card.Tooltip = "Click to edit your finish: every skin using it changes with it";
+			System.Action open = () => OpenFinishIndex( index );
+			card.AddEventListener( "onclick", open );
+			System.Action menu = () => FinishMenu( index );
+			card.AddEventListener( "onrightclick", menu );
+		}
+		else
+		{
+			var presetName = id.Substring( 7 );
+			var preset = _system.Presets.Find( presetName );
+			if ( preset is null ) return;
+			name = presetName;
+			source = _system.PresetSkinSource( presetName );
+			look = _system.LookFor( source );
+			colour = MainColour( look );
+			var scripted = preset.Category == PicassoItemPreset.ScriptCategory;
+			meta = scripted ? "Preset, scripted" : "Preset";
+			card.SetClass( "on", _picked == presetName );
+			card.Tooltip = preset.About + (scripted ? " Its code runs while the item is held." : "") + " Hover to try it on, click to keep it on, double-click to use it.";
+			if ( scripted ) PicassoIcons.Add( card, "code" ).AddClass( "wp-script-mark" );
+			System.Action enter = () =>
+			{
+				if ( _picked != "" ) return;
+				_previewing = presetName;
+				_system.TryOn( _key, _system.PresetSkinSource( presetName ) );
+			};
+			System.Action leave = () =>
+			{
+				if ( _previewing != presetName || _picked != "" ) return;
+				_previewing = "";
+				_system.StopTryOn();
+			};
+			card.AddEventListener( "onmouseover", enter );
+			card.AddEventListener( "onmouseout", leave );
+			System.Action pick = () => Pick( presetName );
+			card.AddEventListener( "onclick", pick );
+			System.Action use = () => UsePreset( presetName );
+			card.AddEventListener( "ondoubleclick", use );
+			System.Action menu = () => PresetMenu( presetName );
+			card.AddEventListener( "onrightclick", menu );
+		}
+		card.TooltipClass = "picasso-tooltip";
+
+		Strip( strip, look, colour );
+		if ( name != "" ) PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( name ) ) ).AddClass( "wp-card-name" );
+		text.AddChild( new Sandbox.UI.Label( meta ) ).AddClass( "wp-card-meta" );
+
+		// A still of the item wearing the look, rendered once (its plain picture until it is ready); the card under the
+		// mouse turns it live over the still instead (one preview scene for the whole window, see ShowLive)
+		var picture = preview.AddChild<Sandbox.UI.Panel>( "wp-picture" );
+		var model = PreviewModel();
+		var still = model == "" ? null : _stills.Still( StillKey( model, source, look ), model, source );
+		if ( still is not null ) picture.Style.SetBackgroundImage( still );
+		else
+		{
+			picture.Style.SetBackgroundImage( PicassoWeaponOriginal.Picture( _key ) );
+			if ( model != "" )
+			{
+				picture.AddClass( "waiting" );
+				_stillPictures.Add( picture );
+				_stillKeys.Add( StillKey( model, source, look ) );
+				_stillModels.Add( model );
+				_stillSources.Add( source );
+			}
+		}
+		if ( model == "" ) return;
+		var code = source;
+		System.Action live = () => ShowLive( preview, model, code );
+		card.AddEventListener( "onmouseover", live );
+		System.Action unhover = () => HideLive( preview );
+		card.AddEventListener( "onmouseout", unhover );
+	}
+
+	// The stills on their way: the picture each goes into, its key, model and the look's code
+	List<Sandbox.UI.Panel> _stillPictures = new List<Sandbox.UI.Panel>();
+	List<string> _stillKeys = new List<string>();
+	List<string> _stillModels = new List<string>();
+	List<string> _stillSources = new List<string>();
+	PicassoStillCache _stills;
+	PicassoItemSkinDresser _stillDresser;
+	// What a still is kept by (PicassoWeaponSystem.StillKey); the look is read once per code there
+	string StillKey( string model, string source, PicassoItemLook look ) => _system.StillKey( model, source );
+
+	// The still's stand-in wearing the look being made: true once it is fully on
+	bool DressStill( SkinnedModelRenderer stand ) => _system.DressStill( _stillDresser, stand, _stills.DressData );
+
+	// Stills ready since the cards were made go into their pictures
+	void ShowStills()
+	{
+		for ( int i = _stillPictures.Count - 1; i >= 0; i-- )
+		{
+			var picture = _stillPictures[i];
+			var texture = picture is not null && picture.IsValid() ? _stills.Still( _stillKeys[i], _stillModels[i], _stillSources[i] ) : null;
+			if ( picture is not null && picture.IsValid() && texture is null && !_stills.Failed( _stillKeys[i] ) ) continue;
+			if ( texture is not null )
+			{
+				picture.Style.SetBackgroundImage( texture );
+				picture.RemoveClass( "waiting" );
+			}
+			_stillPictures.RemoveAt( i );
+			_stillKeys.RemoveAt( i );
+			_stillModels.RemoveAt( i );
+			_stillSources.RemoveAt( i );
+		}
+	}
+
+	void ForgetWaiting()
+	{
+		_stillPictures.Clear();
+		_stillKeys.Clear();
+		_stillModels.Clear();
+		_stillSources.Clear();
+	}
+
+	// The one live preview (a scene of its own, made the first time a card is hovered, kept while the window is open)
+	// and the card it shows in. Turntables a card each held a scene a card and grew the editor by GBs
+	PicassoTurntable _live;
+	Sandbox.UI.Panel _liveIn;
+
+	// The live preview's dresser and the look it wears (the hovered card's)
+	PicassoItemSkinDresser _liveDresser;
+	string _liveSource = "";
+	PicassoItemLook _liveLook;
+
+	// The item turning in a card's preview, wearing that card's look
+	void ShowLive( Sandbox.UI.Panel preview, string model, string source )
+	{
+		if ( preview is null || !preview.IsValid() ) return;
+		if ( _live is null || !_live.IsValid() )
+		{
+			_live = new PicassoTurntable( model );
+			if ( !_live.HasModel )
+			{
+				_live.Delete( true );
+				_live = null;
+				return;
+			}
+		}
+		else if ( _live.Renderer.Model is null || (_live.Renderer.Model.ResourcePath ?? "") != model ) _live.ShowModel( model );
+		if ( _liveIn is not null && _liveIn.IsValid() ) _liveIn.RemoveClass( "live" );
+		_live.Parent = preview;
+		_liveSource = source ?? "";
+		_liveLook = _liveSource == "" ? null : _system.LookFor( _liveSource );
+		_liveDresser.Show( _live.Renderer, _liveLook, _liveSource, _system.FinishesVersion );
+		_live.Redraw();
+		_liveIn = preview;
+		preview.AddClass( "live" );
 	}
 
 	// The card the mouse left goes back to its picture (its "live" mark says it has the preview: panels can't be compared)
@@ -545,6 +784,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	// The live preview out of its card (kept for the next one)
 	void ReleaseLive()
 	{
+		_liveDresser?.Clear();
 		if ( _liveIn is not null && _liveIn.IsValid() ) _liveIn.RemoveClass( "live" );
 		_liveIn = null;
 		if ( _live is not null && _live.IsValid() && _live.Parent is not null ) _live.Parent = null;
@@ -1373,6 +1613,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			ShowGrid();
 		}
 		if ( _view == CatalogView ) FitPage();
+		// One stage of the still being made, the ready ones into their cards, and the hovered card's look kept on
+		_stills.Step();
+		if ( _stillPictures.Count > 0 ) ShowStills();
+		if ( _liveIn is not null && _liveIn.IsValid() && _live is not null && _live.IsValid() ) _liveDresser.Show( _live.Renderer, _liveLook, _liveSource, _system.FinishesVersion );
 		_editor?.Settle();
 		// Off the skin view it has no part and only hides its lines
 		_gizmo.Tick();

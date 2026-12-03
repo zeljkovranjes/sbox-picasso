@@ -4,7 +4,8 @@
 /// official workshop accepts.
 /// - <see cref="Canonical"/>: scheme and host lower case, the effective port always written, the base path without a
 ///   trailing slash ("https://api.chomnr.com:443/sbox/picasso").
-/// - <see cref="OriginKey"/>: HMAC-SHA256(master, "picasso-cloud-v1\0" + canonical); the official workshop keeps the
+/// - <see cref="OriginKey"/>: HMAC-SHA256(master, "picasso-cloud-v1" + canonical), no separator (the game lost the "\0" the
+///   const once ended in, so it always derived it this way; the source says so too); the official workshop keeps the
 ///   key it always had, SHA-256(master), so enrolled devices and registrations stay valid.
 /// - <see cref="Device"/>: the first 16 hex of the origin key; <see cref="Fingerprint"/>: SHA-256("fp" + key), the only
 ///   form of a key ever shown.
@@ -16,7 +17,7 @@ public sealed class PicassoCloudKeys
 	/// <summary>The official cloud workshop (PicassoWorkshopSystem.DefaultCloudUrl).</summary>
 	public const string OfficialUrl = "https://api.chomnr.com/sbox/picasso";
 
-	const string Label = "picasso-cloud-v1\0";
+	const string Label = "picasso-cloud-v1";
 
 	PicassoCloudHash _hash = new PicassoCloudHash();
 	PicassoCloudCodec _codec = new PicassoCloudCodec();
@@ -48,12 +49,15 @@ public sealed class PicassoCloudKeys
 	/// <summary>Whether <paramref name="url"/> is the official workshop.</summary>
 	public bool IsOfficial( string url ) => Canonical( url ) == Canonical( OfficialUrl );
 
-	/// <summary>Whether requests to <paramref name="url"/> may go: https, or http to localhost (development).</summary>
+	/// <summary>
+	/// Whether requests to <paramref name="url"/> may go: https, or http to localhost (development). Not 127.0.0.1: the
+	/// engine refuses addresses, so <see cref="PicassoCloudCodec.TidyUrl"/> never keeps one.
+	/// </summary>
 	public bool Secure( string url )
 	{
 		var canonical = Canonical( url );
 		if ( canonical.StartsWith( "https://" ) ) return true;
-		return canonical.StartsWith( "http://localhost:" ) || canonical.StartsWith( "http://127.0.0.1:" );
+		return canonical.StartsWith( "http://localhost:" );
 	}
 
 	/// <summary>The host name of <paramref name="url"/> (for the consent prompt).</summary>

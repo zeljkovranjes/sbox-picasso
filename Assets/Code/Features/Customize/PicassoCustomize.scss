@@ -1,0 +1,330 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Customize: the workspace's Body dock, a part's small panel beside it (proportions, style tiles, paint) and the
+// handles on the body. The shared controls (sections, rows, sliders, icon buttons) come from PicassoControls.scss; this
+// sheet only lays Customize's own pieces out, on the 4/8/12/16/24 scale.
+
+@mixin picasso-theme
+{
+	// The Body dock (in the workspace's right dock: 16px inside it already)
+	.picasso-body-dock
+	{
+		flex-direction: column;
+		gap: 12px;
+		color: $text;
+
+		.dock-header
+		{
+			flex-direction: row;
+			align-items: center;
+			justify-content: space-between;
+			height: $hit;
+			margin: -8px -8px 0 0;
+		}
+
+		.dock-title
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		// Presets: mono capitals at half strength; the worn one full with a 1px line exactly under its word
+		.body-presets
+		{
+			flex-direction: column;
+			gap: 0;
+			margin-bottom: 12px;
+		}
+
+		.preset-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 12px;
+		}
+
+		.preset
+		{
+			flex-direction: column;
+			align-items: flex-start;
+			height: $row;
+			justify-content: center;
+			cursor: pointer;
+			opacity: 0.5;
+			transition: opacity $t-base $ease-sine;
+
+			.preset-name
+			{
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text;
+				border-bottom: 1px solid transparent;
+				padding-bottom: 2px;
+				transition: border-color $t-base $ease-out;
+			}
+
+			&:hover { opacity: 1; }
+
+			&.picked
+			{
+				opacity: 1;
+				.preset-name { border-bottom: 1px solid $accent; }
+			}
+		}
+	}
+
+	// A part's panel beside it: the panel surface, a header with the part's name, undo and close; then its sections
+	.picasso-part-panel
+	{
+		position: absolute;
+		width: $dock-w;
+		max-height: 600px;
+		flex-direction: column;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		color: $text;
+		pointer-events: all;
+		animation: picasso-part-in 700ms $ease-out 1;
+
+		.part-header
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: 0;
+			height: $bar-h;
+			padding: 0 4px 0 16px;
+			border-bottom: 1px solid $line;
+		}
+
+		.part-title
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.part-revert
+		{
+			display: none;
+			&.shown { display: flex; }
+		}
+
+		.part-rows
+		{
+			flex-direction: column;
+			flex-shrink: 1;
+			gap: 0;
+			padding: 8px 16px 16px 16px;
+		}
+
+		// A body group's looks under its name
+		.style-block
+		{
+			flex-direction: column;
+			gap: 8px;
+			margin-bottom: 12px;
+		}
+
+		.style-title
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+	}
+
+	// Looks as tiles: three a row, the name over a faint line; picked full white with its line full
+	.picasso-choice-tiles
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 8px;
+
+		.choice
+		{
+			width: 88px;
+			height: $row;
+			flex-direction: row;
+			align-items: center;
+			padding: 0 8px;
+			border-bottom: 1px solid $line;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-base $ease-sine, border-color $t-base $ease-out;
+
+			&:hover { opacity: 1; }
+
+			&.picked
+			{
+				opacity: 1;
+				border-bottom: 1px solid $accent;
+			}
+		}
+
+		// Long names: two columns
+		&.wide .choice { width: 136px; }
+
+		.choice-name
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			pointer-events: none;
+		}
+	}
+
+	// A part's paint: finishes as circles, the colour square, then the parts to match
+	.picasso-part-paint
+	{
+		flex-direction: column;
+		gap: 8px;
+		padding: 4px 0 4px 0;
+
+		.paint-row
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.swatch
+		{
+			width: 24px;
+			height: 24px;
+			flex-shrink: 0;
+			border-radius: 12px;
+			border: 1px solid $line;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out;
+
+			&:hover { transform: scale( 1.1 ); }
+			&.picked { border: 2px solid $accent; }
+			&.skin { background-color: #c9906e; }
+		}
+
+		.colour-pick
+		{
+			width: 24px;
+			height: 24px;
+
+			.swatch-strike { top: 10px; width: 30px; }
+		}
+
+		.paint-divider
+		{
+			width: 1px;
+			height: 16px;
+			margin: 0 4px;
+			background-color: $line;
+		}
+
+		.match
+		{
+			width: 24px;
+			height: 24px;
+			flex-shrink: 0;
+			background-size: 100%;
+			background-repeat: no-repeat;
+			background-tint: $icon-tint;
+			opacity: 0.6;
+			cursor: pointer;
+			transition: opacity $t-base $ease-sine;
+
+			&:hover { opacity: 1; }
+		}
+	}
+
+	// Handles on the body: a 12px white ring (a marker), filled while held; its name and size beside it while used
+	.picasso-body-handles
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+
+		// Code moves the holder (no transitions); the handle in it animates
+		.handle-at
+		{
+			position: absolute;
+			pointer-events: none;
+
+			&.hidden { display: none; }
+		}
+
+		.body-handle
+		{
+			position: absolute;
+			left: -12px;
+			top: -12px;
+			width: 24px;
+			height: 24px;
+			justify-content: center;
+			align-items: center;
+			pointer-events: all;
+			cursor: pointer;
+			transition: transform $t-fast $ease-out;
+
+			// The visible ring is 12px; the hit area round it is padded to 24
+			&::after
+			{
+				content: "";
+				width: 12px;
+				height: 12px;
+				border-radius: 6px;
+				border: 1px solid $accent;
+				background-color: $bg-panel;
+			}
+
+			&:hover { transform: scale( 1.2 ); }
+
+			&.dragging
+			{
+				transform: scale( 1.2 );
+				&::after { background-color: $accent; }
+			}
+
+			&.hidden { display: none; }
+		}
+
+		.handle-readout
+		{
+			position: absolute;
+			left: 16px;
+			top: -8px;
+			height: 16px;
+			padding: 0 4px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			white-space: nowrap;
+			color: $text;
+			background-color: $bg-panel;
+		}
+	}
+}
+
+@keyframes picasso-part-in
+{
+	0% { opacity: 0; transform: translateX( 24px ); }
+	50% { opacity: 0; transform: translateX( 24px ); }
+	100% { opacity: 1; transform: translateX( 0px ); }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";
