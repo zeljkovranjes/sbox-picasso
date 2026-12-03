@@ -926,6 +926,7 @@ public sealed class PicassoMenu : PanelComponent
 			if ( on ) PicassoUiSound.Select();
 		};
 		sound.Changed = setSound;
+		column.AddChild( new PicassoEffectsSoundSettings() );
 
 		// Your own picture look (post-processing only you see)
 		new PicassoMenuLook( lookColumn, Scene.GetSystem<PicassoPostFxSystem>() );

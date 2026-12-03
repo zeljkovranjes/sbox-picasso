@@ -1,0 +1,23 @@
+{
+  "UI": false,
+  "Volume": "1",
+  "Pitch": "1",
+  "Decibels": 70,
+  "SelectionMode": "Random",
+  "Sounds": [
+    "sounds/picasso/fx/powerdown.vsnd"
+  ],
+  "OcclusionEnabled": false,
+  "ReverbEnabled": false,
+  "AirAbsorption": false,
+  "Transmission": false,
+  "Doppler": false,
+  "DistanceAttenuation": true,
+  "Distance": 1500,
+  "DefaultMixer": {
+    "Name": "unknown",
+    "Id": "00000000-0000-0000-0000-000000000000"
+  },
+  "__references": [],
+  "__version": 1
+}

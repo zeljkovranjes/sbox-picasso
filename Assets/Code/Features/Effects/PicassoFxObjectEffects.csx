@@ -37,6 +37,30 @@ public sealed class PicassoFxObjectEffects
 	public GameObject Holder { get; set; }
 
 	/// <summary>Events heard in the second since <see cref="HeardSince"/> (at most a few a second).</summary>
+	/// <summary>The thing its scripts read and ask (<c>Thing</c>); filled each frame when <see cref="ThingObject"/> is set.</summary>
+	public PicassoFxThing Thing { get; set; } = new PicassoFxThing();
+	/// <summary>The game object the thing is (set by <see cref="PicassoEffectsSystem.ObjectThing"/>), null for none.</summary>
+	public GameObject ThingObject { get; set; }
+	/// <summary>Who spawned it (a connection's id, "" unknown): scripted things are capped per spawner.</summary>
+	public string Spawner { get; set; } = "";
+	/// <summary>The key its own effects' state is kept under (<see cref="PicassoEffectsEntityFx"/>).</summary>
+	public string EntityKey { get; set; } = "";
+	public float BornAt { get; set; } = -1f;
+	public float GroundAt { get; set; } = -10f;
+	public float Ground { get; set; }
+	public int EffectSeen { get; set; }
+	public float EffectAt { get; set; } = -10f;
+	/// <summary>Latched own actions kept up each frame on the owning machine: a thruster's thrust, a wheel's brake.</summary>
+	public bool ThrustOn { get; set; }
+	public bool BrakeOn { get; set; }
+	/// <summary>Shown only while this thing's rules play effect <see cref="PlayIndex"/> (a rule's "play effect"); null: always.</summary>
+	public PicassoFxThing PlayOf { get; set; }
+	public int PlayIndex { get; set; }
+	/// <summary>When it stops by itself (an <c>Effects.Play</c> for some seconds), -1 never.</summary>
+	public float Until { get; set; } = -1f;
+	/// <summary>Which of its <c>Effects.Play</c> slots was used last.</summary>
+	public int PlaySlot { get; set; }
+
 	public int Heard { get; set; }
 	public float HeardSince { get; set; }
 }

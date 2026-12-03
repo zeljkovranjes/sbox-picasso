@@ -35,6 +35,10 @@ public sealed class PicassoFxLayerExtras
 	public int DecalOnHit { get; set; } = -1;
 	public float DecalSize { get; set; } = 6f;
 	public float DecalSeconds { get; set; } = PicassoFxCaps.DecalSeconds;
+	/// <summary>The bundled sound it plays when it starts showing (<see cref="PicassoFxSounds"/>), -1 for none.</summary>
+	public int SoundId { get; set; } = -1;
+	/// <summary>Whether it showed last frame (for <see cref="PicassoFxSoundCalls.LayerStarts"/>).</summary>
+	public bool SoundShowing { get; set; }
 
 	// Looks over life (null: the layer's own fields)
 	public PicassoFxGradient ColorOverLife { get; set; }

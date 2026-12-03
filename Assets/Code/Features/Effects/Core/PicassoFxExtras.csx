@@ -21,6 +21,8 @@ public sealed class PicassoFxExtras
 		Rig = new PicassoFxRigCalls( machine, this );
 		Crafts = new PicassoFxCraftCalls( machine, this );
 		Props = new PicassoFxPropCalls( machine );
+		Sounds = new PicassoFxSoundCalls( machine, this );
+		Things = new PicassoFxThingCalls( machine );
 	}
 
 	PicassoFxMotionCalls _motion;
@@ -39,6 +41,10 @@ public sealed class PicassoFxExtras
 	public PicassoFxCraftCalls Crafts { get; private set; }
 	/// <summary>A scene object's prop (<c>Prop</c>) for a script run on one.</summary>
 	public PicassoFxPropCalls Props { get; private set; }
+	/// <summary>Sounds asked for (<c>Sound.Play</c>, made sounds, layers' <c>Sound</c>), waiting for the run to play them.</summary>
+	public PicassoFxSoundCalls Sounds { get; private set; }
+	/// <summary>The thing a script runs on (<c>Thing</c>, <c>Effects.Play</c>).</summary>
+	public PicassoFxThingCalls Things { get; private set; }
 
 	/// <summary>The run's timers and sequences (<c>After</c>, <c>Every</c>, <c>Sequence</c>), run by whoever runs the effect.</summary>
 	public PicassoFxTimers Timers { get; private set; } = new PicassoFxTimers();
@@ -74,7 +80,7 @@ public sealed class PicassoFxExtras
 	/// <summary>What a thing of these is called in messages and <c>Print</c>; null when it isn't one.</summary>
 	public static string Show( object o ) => o is PicassoFxGradient ? "Gradient" : o is PicassoFxCurve ? "Curve" : o is PicassoFxSpark ? "Particle" : o is PicassoFxWearer ? "Player"
 		: o is PicassoFxChain ? "Chain" : o is PicassoFxTimer ? "Timer" : o is PicassoFxSequence ? "Sequence" : o is PicassoFxCrowd ? "Players" : o is PicassoFxPixels ? "Pixels"
-		: o is PicassoFxPalette ? "Look" : o is PicassoFxSurroundings ? "World" : o is PicassoFxDebug ? "Debug" : PicassoFxGearCalls.Show( o ) ?? PicassoFxRigCalls.Show( o ) ?? PicassoFxPropCalls.Show( o );
+		: o is PicassoFxPalette ? "Look" : o is PicassoFxSurroundings ? "World" : o is PicassoFxDebug ? "Debug" : PicassoFxGearCalls.Show( o ) ?? PicassoFxRigCalls.Show( o ) ?? PicassoFxPropCalls.Show( o ) ?? PicassoFxThingCalls.Show( o );
 
 	// ---- Inputs
 
@@ -82,7 +88,7 @@ public sealed class PicassoFxExtras
 	{
 		if ( input == PicassoFxExtraNames.InputPlayer ) _m.SetObject( at, PicassoFxOps.KindObject, Wearer );
 		else if ( input == PicassoFxExtraNames.InputPlayers ) _m.SetObject( at, PicassoFxOps.KindObject, Crowd );
-		else if ( !Reacts.Input( at, input ) && !Rig.Input( at, input ) && !Props.Input( at, input ) ) _m.SetNil( at );
+		else if ( !Reacts.Input( at, input ) && !Rig.Input( at, input ) && !Props.Input( at, input ) && !Things.Input( at, input ) ) _m.SetNil( at );
 	}
 
 	// ---- Library functions
@@ -102,6 +108,8 @@ public sealed class PicassoFxExtras
 		if ( done < 0 ) done = Gears.Call( id, first, count );
 		if ( done < 0 ) done = Rig.Call( id, first, count );
 		if ( done < 0 ) done = Crafts.Call( id, first, count );
+		if ( done < 0 ) done = Sounds.Call( id, first, count );
+		if ( done < 0 ) done = Things.Call( id, first, count );
 		if ( done >= 0 ) return done == 1;
 		return _m.Fail( "Unknown library function" );
 	}
@@ -219,6 +227,7 @@ public sealed class PicassoFxExtras
 		if ( got < 0 ) got = Gears.Get( at, o, member );
 		if ( got < 0 ) got = Rig.Get( at, o, member );
 		if ( got < 0 ) got = Props.Get( at, o, member );
+		if ( got < 0 ) got = Things.Get( at, o, member );
 		return got >= 0 ? got : Crafts.Get( at, o, member );
 	}
 
@@ -327,6 +336,8 @@ public sealed class PicassoFxExtras
 		if ( done >= 0 ) return done;
 		done = Props.Set( o, member, v );
 		if ( done >= 0 ) return done;
+		done = Things.Set( o, member, v );
+		if ( done >= 0 ) return done;
 		if ( member != PicassoFxExtraNames.EaseField || !(o is PicassoFxCurve || o is PicassoFxGradient) ) return -1;
 		if ( !Choice( v, PicassoFxExtraNames.ChoiceEase, "Ease" ) ) return 0;
 		var ease = (int)_m.X[v];
@@ -382,6 +393,7 @@ public sealed class PicassoFxExtras
 		var got = _motion.GetLayer( at, l, member );
 		if ( got < 0 ) got = Shows.GetLayer( at, l, member );
 		if ( got < 0 ) got = Reacts.GetLayer( at, l, member );
+		if ( got < 0 ) got = Sounds.GetLayer( at, l, member );
 		return got >= 0 ? got : Crafts.GetLayer( at, l, member );
 	}
 
@@ -396,6 +408,8 @@ public sealed class PicassoFxExtras
 	{
 		var m = _m;
 		var e = l.Extras;
+		var sound = Sounds.SetLayer( l, member, v );
+		if ( sound >= 0 ) return sound;
 		switch ( member )
 		{
 			case PicassoFxExtraNames.Collide:
@@ -587,6 +601,7 @@ public sealed class PicassoFxExtras
 		if ( called < 0 ) called = Reacts.Method( at, o, method, count );
 		if ( called < 0 ) called = Gears.Method( at, o, method, count );
 		if ( called < 0 ) called = Rig.Method( at, o, method, count );
+		if ( called < 0 ) called = Things.Method( at, o, method, count );
 		return called >= 0 ? called : Crafts.Method( at, o, method, count );
 	}
 

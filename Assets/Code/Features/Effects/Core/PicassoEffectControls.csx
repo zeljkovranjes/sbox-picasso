@@ -151,6 +151,8 @@ public sealed class PicassoEffectControls
 			list.Add( ShaderControl( true ) );
 		}
 
+		// Every kind plays a sound as it starts showing (with Plays: at each moment), in the basic controls
+		list.Add( SoundControl() );
 		// An afterimage copies the whole body: no joint or place of its own
 		if ( kind == "Ghost" ) return list;
 		list.Add( JointControl( "Joint", "Joint", "Where this layer sits (the effect's joint unless set). Click a joint on your character to pick it.", "" ) );
@@ -314,6 +316,24 @@ public sealed class PicassoEffectControls
 		}
 		c.DefaultText = "Default";
 		c.Advanced = true;
+		return c;
+	}
+
+	static PicassoEffectControl SoundControl()
+	{
+		var c = new PicassoEffectControl();
+		c.Field = "Sound";
+		c.Label = "Sound";
+		c.Kind = PicassoEffectControl.Sound;
+		c.Tip = "A sound it plays each time it starts showing (with Plays set: each time that happens).";
+		c.Choices.Add( "" );
+		c.ChoiceWords.Add( "None" );
+		foreach ( var name in PicassoFxSounds.Names() )
+		{
+			c.Choices.Add( name );
+			c.ChoiceWords.Add( PicassoFxSounds.ShortName( name ) );
+		}
+		c.DefaultText = "";
 		return c;
 	}
 

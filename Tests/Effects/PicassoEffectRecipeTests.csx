@@ -72,6 +72,17 @@ public static class PicassoEffectRecipeTests
 			if ( Code( PicassoEffectRecipe.Read( written ).Field( PicassoEffectRecipe.EffectOwner, control.Field ) ) != code ) failures.Add( "Effect." + control.Field + ": didn't read back" );
 		}
 
+		// Every sound: written on a layer, compiles, builds, reads back; None takes the line out again
+		foreach ( var sound in PicassoFxSounds.Names() )
+		{
+			var code = PicassoEffectRecipe.Text( sound );
+			var written = PicassoEffectRecipe.Set( start, "glow", "Sound", code );
+			if ( !Builds( failures, library, compiler, "Sound " + sound, written ) ) continue;
+			var back = PicassoEffectRecipe.TextOf( Code( PicassoEffectRecipe.Read( written ).Field( "glow", "Sound" ) ) );
+			if ( back != sound || PicassoFxSounds.Find( back ) < 0 ) failures.Add( "Sound " + sound + ": read back as " + back );
+			if ( PicassoEffectRecipe.Set( written, "glow", "Sound", null ) != start ) failures.Add( "Sound " + sound + ": None didn't give the script back" );
+		}
+
 		// Code the controls can't show: counted, its fields marked, never rewritten
 		var coded = start + "\nvoid OnUpdate( float dt )\n{\n\tsparks.Size = 1 + Math.Sin( t );\n}\nsparks.Speed = glow.Size / 2;\n";
 		var mixed = PicassoEffectRecipe.Read( coded );
@@ -162,6 +173,7 @@ public static class PicassoEffectRecipeTests
 		if ( control.Kind == PicassoEffectControl.Joint ) return PicassoEffectRecipe.Choice( "Joint", "Head" );
 		if ( control.Kind == PicassoEffectControl.Offset ) return PicassoEffectRecipe.Vector( 2f, -1.5f, 4f );
 		if ( control.Kind == PicassoEffectControl.Shape ) return "Shapes.Heart";
+		if ( control.Kind == PicassoEffectControl.Sound ) return PicassoEffectRecipe.Text( control.Choices[control.Choices.Count - 1] );
 		if ( control.Kind == PicassoEffectControl.Choice ) return PicassoEffectRecipe.Choice( control.Space, control.Choices[control.Choices.Count - 1] );
 		var value = control.Min + (control.Max - control.Min) * 0.25f;
 		if ( control.Step > 0f ) value = (float)Math.Round( value / control.Step ) * control.Step;

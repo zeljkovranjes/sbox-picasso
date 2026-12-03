@@ -15,6 +15,8 @@ public sealed class PicassoEffectControl
 	public const string Offset = "offset";
 	/// <summary>A drawn layer's shape (the argument of <c>Draw( … )</c>).</summary>
 	public const string Shape = "shape";
+	/// <summary>A sound by name (<c>layer.Sound = "zap";</c>): None or one of <see cref="PicassoFxSounds"/>.</summary>
+	public const string Sound = "sound";
 
 	/// <summary>The field in the script ("Color", "Size").</summary>
 	public string Field { get; set; } = "";

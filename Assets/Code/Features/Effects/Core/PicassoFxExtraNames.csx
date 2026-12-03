@@ -465,5 +465,7 @@ public sealed class PicassoFxExtraNames
 		library.Events["OnUse"] = 1;
 		library.Events["OnTouch"] = 1;
 		library.Events["OnShot"] = 1;
+		PicassoFxSoundCalls.Add( library );
+		PicassoFxThingCalls.Add( library );
 	}
 }

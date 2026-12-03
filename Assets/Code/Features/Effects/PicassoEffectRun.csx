@@ -142,9 +142,17 @@ public sealed class PicassoEffectRun
 	// so a camera three quarters from the front sees them beside the body rather than hidden behind it
 	const float PretendTrail = 120f;
 	const float PretendRightShare = 0.6f;
+	// Where a sound from code plays: this high over the body's feet (inches)
+	const float SoundHeight = 40f;
 
 	/// <summary>The scene object's prop its script changes (<c>Prop</c>), set before <see cref="Build"/> for a run on a scene object; null elsewhere (a stand-in nothing draws).</summary>
 	public PicassoFxProp Prop { get; set; }
+
+	/// <summary>The thing its script reads and asks (<c>Thing</c>), set before <see cref="Build"/> for a run on a scene object; null elsewhere (a still one nothing reads).</summary>
+	public PicassoFxThing Thing { get; set; }
+
+	/// <summary>Who plays this run's sounds (the effects system's, set each frame it is stepped); null: silent (a still).</summary>
+	public PicassoFxSoundPlayer Sounds { get; set; }
 
 	// Events asked for by name (Fire), heard at the next tick that isn't paused
 	List<string> _fired = new List<string>();
@@ -207,6 +215,7 @@ public sealed class PicassoEffectRun
 
 		_machine = new PicassoFxMachine( library, Program, Effect );
 		if ( Prop is not null ) _machine.Extras.Props.Prop = Prop;
+		if ( Thing is not null ) _machine.Extras.Things.Thing = Thing;
 		_machine.Extras.Reacts.Params.Overrides = ParamOverrides;
 		// Batch 5: the saved effects it may blend are the wearer's own: yours from your library, another player's (Caps
 		// set) from the scripts their effect carries; never anything looked up later
@@ -342,6 +351,7 @@ public sealed class PicassoEffectRun
 		var firstPerson = FirstPerson || InFirstPerson( actor );
 		var anything = false;
 		var ghosts = 0;
+		var sounds = _machine.Extras.Sounds;
 		for ( int i = 0; i < Effect.Layers.Count; i++ )
 		{
 			var layer = Effect.Layers[i];
@@ -370,6 +380,7 @@ public sealed class PicassoEffectRun
 				var ghostCopies = _objects[i].ShowGhost( layer, Effect, body, actor, shownGhost, allowance, Caps, Heavy, drift );
 				ghosts += ghostCopies;
 				if ( ghostCopies > 0 ) anything = true;
+				if ( PicassoFxSoundCalls.LayerStarts( layer, Effect, joint, ghostCopies > 0 ) && !hidden && !paused ) sounds.QueueLayer( layer, i );
 				_objects[i].HideFromViewer( firstPerson );
 				continue;
 			}
@@ -407,6 +418,7 @@ public sealed class PicassoEffectRun
 			if ( Caps is not null ) sprites = Caps.TakeSprites( sprites );
 			sprites /= copies;
 			if ( allowed && (layer.Kind != PicassoFxLayer.KindSprite || sprites > 0) ) anything = true;
+			if ( PicassoFxSoundCalls.LayerStarts( layer, Effect, joint, allowed ) && !hidden && !paused ) sounds.QueueLayer( layer, i );
 			var turn = facing * Rotation.From( layer.Turn.x, layer.Turn.y, layer.Turn.z ) * Rotation.FromRoll( Effect.T * layer.Spin );
 			_objects[i].Owner = actor.Id;
 			_objects[i].CameraAt = camera.IsValid() ? camera.WorldPosition : place;
@@ -426,6 +438,7 @@ public sealed class PicassoEffectRun
 
 		// What the effect-code additions draw themselves: trails, connecting lines, chains, texts
 		_extras.Draw( body, Effect, firstPerson, dt );
+		PlaySounds( actor, camera );
 
 		// The layers saw this frame's moments
 		Effect.Moments = 0;
@@ -450,6 +463,25 @@ public sealed class PicassoEffectRun
 			_extras.Overlay( actor, body, Effect );
 		}
 		return budget - left;
+	}
+
+	// What the script and the layers asked to play this frame, through the listener's limits (PicassoFxSoundPlayer); a
+	// still or a paused preview plays nothing
+	void PlaySounds( PicassoFxActor actor, CameraComponent camera )
+	{
+		var calls = _machine.Extras.Sounds;
+		if ( calls.Pending == 0 ) return;
+		if ( Sounds is not null && !Paused && camera.IsValid() )
+		{
+			var listener = camera.WorldPosition;
+			for ( int i = 0; i < calls.Pending; i++ )
+			{
+				var call = calls.PendingAt( i );
+				var at = call.Layer >= 0 && call.Layer < Effect.Layers.Count ? Effect.Layers[call.Layer].Extras.DrawnAt : Effect.Anchor + Vector3.Up * SoundHeight;
+				Sounds.Play( actor.Id, actor.IsLocal, call, at, listener );
+			}
+		}
+		calls.Clear();
 	}
 
 	// The face and the body overlay over the wearer: one of each a player (the first run to ask has it until it lets go)

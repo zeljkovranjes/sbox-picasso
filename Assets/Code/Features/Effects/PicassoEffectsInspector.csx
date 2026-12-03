@@ -601,6 +601,13 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 			dropdown.Changed = value => Write( owner, field, value == "" || (effect && value == "Chest" && !IsSet( owner, field )) ? null : PicassoEffectRecipe.Choice( "Joint", value ), key );
 			if ( field == "Joint" ) row.SetTip( control.Tip );
 		}
+		else if ( control.Kind == PicassoEffectControl.Sound )
+		{
+			var dropdown = row.AddDropdown();
+			for ( int i = 0; i < control.Choices.Count; i++ ) dropdown.Add( control.Choices[i], control.ChoiceWords[i] );
+			dropdown.Default = "";
+			dropdown.Changed = value => Write( owner, field, value == "" ? null : PicassoEffectRecipe.Text( value ), key );
+		}
 		else if ( control.Kind == PicassoEffectControl.Shape )
 		{
 			var dropdown = row.AddDropdown();
@@ -740,6 +747,13 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 				var choice = PicassoEffectRecipe.ChoiceOf( code, control.Space );
 				if ( code == "" ) choice = control.Kind == PicassoEffectControl.Joint && Selected == PicassoEffectRecipe.EffectOwner ? "Chest" : control.Kind == PicassoEffectControl.Joint ? "" : control.DefaultText;
 				row.Dropdown.Set( choice, false );
+			}
+			else if ( control.Kind == PicassoEffectControl.Sound )
+			{
+				// A name it doesn't know reads as None (it plays nothing either)
+				var name = PicassoEffectRecipe.TextOf( code );
+				var id = name is null ? -1 : PicassoFxSounds.Find( name );
+				row.Dropdown.Set( id < 0 ? "" : PicassoFxSounds.NameOf( id ), false );
 			}
 			else if ( control.Kind == PicassoEffectControl.Shape )
 			{

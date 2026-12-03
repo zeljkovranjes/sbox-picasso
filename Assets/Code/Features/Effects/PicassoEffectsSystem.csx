@@ -139,9 +139,18 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// <summary>This frame's totals (<see cref="PicassoFxCaps"/>): every other player's runs share them, and everyone's heat layers.</summary>
 	public PicassoFxCaps Caps => _caps;
 	PicassoFxCaps _caps = new PicassoFxCaps();
+
+	/// <summary>Plays every run's sounds here, under this listener's limits and mutes.</summary>
+	public PicassoFxSoundPlayer Sounds { get; private set; } = new PicassoFxSoundPlayer();
+	PicassoEffectsSoundChip _soundChip;
+	PicassoEffectsEntityFx _entityFx;
 	// Instructions the player being stepped has left this frame, and who goes first among the others
 	int _playerLeft;
 	int _remoteStart;
+	// Who goes first among objects, scripted things stepped per spawner this frame, presets things play by name
+	int _objectStart;
+	Dictionary<string, int> _spawnerScripted = new Dictionary<string, int>();
+	PicassoEffectPresets _thingPresets;
 
 	/// <summary>The id of the effect open in the code editor, whose worn copy steps aside for the preview; null for none.</summary>
 	public string Editing { get; set; }
@@ -604,7 +613,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// ---- Effects on scene objects (Scenes: a prop's effects and script, on every machine)
 
 	/// <summary>The most scene objects running effects at once, and how far from the camera theirs still show (inches).</summary>
-	public const int MostObjects = 24;
+	public const int MostObjects = 128;
+	/// <summary>One spawner's scripted things (rules or scripts) stepped a frame; the rest wait their turn.</summary>
+	public const int MostScriptedPerSpawner = 32;
+	// A thing's script changes its own effects at most this often (seconds)
+	const float ThingEffectSeconds = 0.1f;
 	public const float ObjectReach = 4000f;
 	List<PicassoFxObjectEffects> _objects = new List<PicassoFxObjectEffects>();
 
@@ -669,6 +682,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 				var run = new PicassoEffectRun( id, share.Source, Compile( share.Source ) );
 				run.ParamOverrides = PicassoEffectsNetLimits.ParamsFit( share.Params ) ? PicassoFxParams.Clean( share.Params ) : "";
 				run.Prop = on.Prop;
+				run.Thing = on.Thing;
 				on.Runs.Add( run );
 			}
 		}
@@ -676,6 +690,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		{
 			var run = new PicassoEffectRun( id, script, Compile( script ) );
 			run.Prop = on.Prop;
+			run.Thing = on.Thing;
 			on.Runs.Add( run );
 		}
 	}
@@ -864,6 +879,80 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		on.PropShown = -1;
 	}
 
+	/// <summary>Entities' own effects changed here (<see cref="ShowEntityFx"/>).</summary>
+	public PicassoEffectsEntityFx EntityFx
+	{
+		get
+		{
+			if ( _entityFx is null ) _entityFx = new PicassoEffectsEntityFx( this );
+			return _entityFx;
+		}
+	}
+
+	/// <summary>
+	/// Shows <paramref name="design"/> (<see cref="PicassoFxEntityDesign"/>: its own effects recoloured, off or replaced,
+	/// and its "When ... then ..." rules) on <paramref name="thing"/>, known by <paramref name="key"/> (the Scenes
+	/// object's key) and spawned by <paramref name="spawner"/> (a connection's id, "" unknown). Call it on every machine
+	/// when the design changes; the same design again does nothing; "" puts the thing's own effects back exactly and
+	/// stops its rules and any Picasso effect in its own effects' place. Replacements, rules and their effects run as
+	/// object effects (their caps), the rules as a script on the thing (<see cref="PicassoFxThingRules"/>).
+	/// </summary>
+	public void ShowEntityFx( GameObject thing, string key, string design, string spawner )
+	{
+		key = key ?? "";
+		if ( key == "" ) return;
+		design = PicassoFxEntityDesign.Safe( design );
+		var valid = thing is not null && thing.IsValid();
+		EntityFx.Show( valid ? thing : null, key, design );
+
+		var rules = valid ? PicassoFxEntityDesign.ReadRules( design ) : new List<PicassoFxThingRule>();
+		var script = PicassoFxThingRules.Script( rules );
+		var rulesId = key + RulesSuffix;
+		PicassoFxThing played = null;
+		if ( script == "" )
+		{
+			StopOnObject( rulesId );
+			// Nothing asks of its own effects any more
+			if ( valid ) EntityFx.Ask( thing, key, "", true );
+		}
+		else
+		{
+			ShowOnObject( rulesId, thing, "", script );
+			BindThing( rulesId, thing, spawner, key );
+			var at = ObjectIndex( rulesId );
+			if ( at >= 0 ) played = _objects[at].Thing;
+		}
+
+		// Each rule's effect runs on the thing, shown while its rule holds
+		var sources = PicassoFxThingRules.Effects( rules );
+		for ( int k = 0; k < PicassoFxThing.MostPlaying; k++ )
+		{
+			var id = key + PlaySuffix + k;
+			if ( played is null || k >= sources.Count || sources[k] == "" )
+			{
+				StopOnObject( id );
+				continue;
+			}
+			ShowOnObject( id, thing, "", sources[k] );
+			var at = ObjectIndex( id );
+			if ( at < 0 ) continue;
+			_objects[at].PlayOf = played;
+			_objects[at].PlayIndex = k;
+		}
+	}
+
+	/// <summary>Puts <paramref name="key"/>'s thing back (its own effects, when it is still there), stops its rules and forgets it: the thing is gone or no longer edited.</summary>
+	public void ForgetEntityFx( string key )
+	{
+		key = key ?? "";
+		EntityFx.Forget( key );
+		StopOnObject( key + RulesSuffix );
+		for ( int k = 0; k < PicassoFxThing.MostPlaying; k++ ) StopOnObject( key + PlaySuffix + k );
+	}
+
+	const string RulesSuffix = "/rules";
+	const string PlaySuffix = "/play";
+
 	/// <summary>Stops the effects <see cref="ShowOnObject"/> runs under <paramref name="id"/>.</summary>
 	public void StopOnObject( string id )
 	{
@@ -893,6 +982,20 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return at < 0 ? 0 : _objects[at].Runs.Count;
 	}
 
+	/// <summary>Whether the effects under <paramref name="id"/> are hidden now (off, far, or their rule not holding); true when there are none.</summary>
+	public bool ObjectHidden( string id )
+	{
+		var at = ObjectIndex( id ?? "" );
+		return at < 0 || _objects[at].Hidden;
+	}
+
+	/// <summary>The thing the scripts under <paramref name="id"/> read (for checks), or null.</summary>
+	public PicassoFxThing ObjectThingOf( string id )
+	{
+		var at = ObjectIndex( id ?? "" );
+		return at < 0 ? null : _objects[at].Thing;
+	}
+
 	/// <summary>The prop the scripts under <paramref name="id"/> change (for checks), or null.</summary>
 	public PicassoFxProp ObjectProp( string id )
 	{
@@ -916,66 +1019,148 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		_objects.RemoveAt( at );
 	}
 
-	// Moves every object's effects on: gone objects let go, far ones hidden, one run built a frame (the network's heavy
-	// step for other players' effects), each pinned to its object and ticked in a share of everyone's budget
+	// Moves every object's effects on: gone (and timed-out) objects let go, far ones hidden, one run built a frame (the
+	// network's heavy step for other players' effects), each pinned to its object and ticked in a share of everyone's
+	// budget. Who goes first turns each frame, so when the budget runs out (a contraption of scripted thrusters) every
+	// object still gets its turn; past MostScriptedPerSpawner scripted things of one spawner, the rest wait.
 	bool StepObjects( bool heavy, CameraComponent camera, float dt )
 	{
 		if ( _objects.Count == 0 ) return heavy;
+		var now = Time.Now;
+		for ( int i = _objects.Count - 1; i >= 0; i-- )
+		{
+			var on = _objects[i];
+			if ( !on.Target.IsValid() || (on.Until >= 0f && now >= on.Until) ) DropObject( i );
+		}
+		var count = _objects.Count;
+		if ( count == 0 ) return heavy;
 		var network = Scene.GetSystem<PicassoAppearanceSystem>();
 		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
 		var budget = rules is null ? null : rules.Rules.BudgetNow();
 		var scriptChars = rules is null ? int.MaxValue : rules.Rules.ScriptChars;
-		for ( int i = _objects.Count - 1; i >= 0; i-- )
+		_spawnerScripted.Clear();
+		_objectStart = (_objectStart + 1) % count;
+		for ( int k = 0; k < count; k++ )
 		{
-			var on = _objects[i];
-			if ( !on.Target.IsValid() )
-			{
-				DropObject( i );
-				continue;
-			}
-
-			var renderer = on.Renderer is not null && on.Renderer.IsValid() ? on.Renderer : null;
-			var middle = renderer is not null ? renderer.Bounds.Center : on.Target.WorldPosition;
-			var hidden = !on.Target.Active || (camera.IsValid() && (middle - camera.WorldPosition).Length > ObjectReach);
-			if ( hidden != on.Hidden )
-			{
-				on.Hidden = hidden;
-				for ( int r = 0; r < on.Runs.Count; r++ ) on.Runs[r].Show( !hidden );
-			}
-			if ( hidden )
-			{
-				on.Actor.Clear();
-				continue;
-			}
-
-			on.Body.Pin( middle, on.Target.WorldRotation, 1f );
-			on.Allowance.Reset( budget );
-			on.Allowance.Simulated = _caps.PlayerSimulatedShare;
-			on.Allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
-			on.Allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
-			var left = _caps.PlayerShare;
-			for ( int r = 0; r < on.Runs.Count; r++ )
-			{
-				var run = on.Runs[r];
-				run.Caps = _caps;
-				run.Heavy = network;
-				if ( !run.IsBuilt )
-				{
-					if ( heavy || (network is not null && !network.TakeHeavy()) ) continue;
-					heavy = true;
-					run.ScriptsRun = run.Source.Length <= scriptChars;
-					Build( run );
-					continue;
-				}
-				var used = Guarded( run, on.Body, on.Actor, camera, dt, _caps.Give( left ), on.Allowance );
-				left -= used;
-				_caps.Used( used );
-			}
-			on.Actor.Clear();
-			// What its scripts changed on the prop, once a change (none yet: the object is left as made)
-			if ( on.Prop.Version != on.PropShown && (on.PropShown >= 0 || on.Prop.Version > 0) ) ApplyProp( on );
+			var on = _objects[(_objectStart + k) % count];
+			heavy = StepObject( on, heavy, camera, dt, network, budget, scriptChars );
 		}
 		return heavy;
+	}
+
+	bool StepObject( PicassoFxObjectEffects on, bool heavy, CameraComponent camera, float dt, PicassoAppearanceSystem network, PicassoAdminBudget budget, int scriptChars )
+	{
+		var thing = on.ThingObject is not null && on.ThingObject.IsValid() ? on.ThingObject : null;
+		if ( thing is not null ) PicassoFxThingReader.Read( thing, on, on.Thing );
+		var renderer = on.Renderer is not null && on.Renderer.IsValid() ? on.Renderer : null;
+		var middle = renderer is not null ? renderer.Bounds.Center : on.Target.WorldPosition;
+		var hidden = !on.Target.Active || (camera.IsValid() && (middle - camera.WorldPosition).Length > ObjectReach)
+			|| (on.PlayOf is not null && !on.PlayOf.Playing( on.PlayIndex ));
+		if ( hidden != on.Hidden )
+		{
+			on.Hidden = hidden;
+			for ( int r = 0; r < on.Runs.Count; r++ ) on.Runs[r].Show( !hidden );
+		}
+		if ( hidden )
+		{
+			on.Actor.Clear();
+			if ( thing is not null ) Answer( on, thing );
+			return heavy;
+		}
+
+		// One spawner's scripted things past the cap wait this frame (another gets its turn next frame)
+		var scripted = on.Spawner != "" ? Scripted( on.Spawner ) : 0;
+		var waits = scripted > MostScriptedPerSpawner;
+		on.Body.Pin( middle, on.Target.WorldRotation, 1f );
+		on.Allowance.Reset( budget );
+		on.Allowance.Simulated = _caps.PlayerSimulatedShare;
+		on.Allowance.Beams = _caps.Scaled( PicassoFxCaps.BeamsPerPlayer );
+		on.Allowance.Ghosts = _caps.Scaled( PicassoFxCaps.GhostsPerPlayer );
+		var left = waits ? 0 : _caps.PlayerShare;
+		for ( int r = 0; r < on.Runs.Count; r++ )
+		{
+			var run = on.Runs[r];
+			run.Caps = _caps;
+			run.Heavy = network;
+			if ( !run.IsBuilt )
+			{
+				if ( heavy || (network is not null && !network.TakeHeavy()) ) continue;
+				heavy = true;
+				run.ScriptsRun = run.Source.Length <= scriptChars;
+				Build( run );
+				continue;
+			}
+			var used = Guarded( run, on.Body, on.Actor, camera, dt, _caps.Give( left ), on.Allowance );
+			left -= used;
+			_caps.Used( used );
+		}
+		on.Actor.Clear();
+		// What its scripts changed on the prop, once a change (none yet: the object is left as made)
+		if ( on.Prop.Version != on.PropShown && (on.PropShown >= 0 || on.Prop.Version > 0) ) ApplyProp( on );
+		if ( thing is not null ) Answer( on, thing );
+		return heavy;
+	}
+
+	// How many scripted things of this spawner were stepped this frame, this one counted
+	int Scripted( string spawner )
+	{
+		var n = _spawnerScripted.ContainsKey( spawner ) ? _spawnerScripted[spawner] + 1 : 1;
+		_spawnerScripted[spawner] = n;
+		return n;
+	}
+
+	// What a thing's script or rules asked this frame: its own effects' colour and on/off (ten changes a second at
+	// most), its own actions (pops and thrust only where the thing is owned), presets played for a while
+	void Answer( PicassoFxObjectEffects on, GameObject thing )
+	{
+		var t = on.Thing;
+		var now = RealTime.Now;
+		if ( t.EffectVersion != on.EffectSeen && now - on.EffectAt >= ThingEffectSeconds )
+		{
+			on.EffectSeen = t.EffectVersion;
+			on.EffectAt = now;
+			EntityFx.Ask( thing, on.EntityKey == "" ? on.Id : on.EntityKey, t.EffectColour, t.EffectOn );
+		}
+		var owner = !thing.IsProxy;
+		for ( int i = 0; i < t.Actions.Count; i++ ) PicassoFxThingReader.Do( thing, on, t.Actions[i], owner );
+		if ( owner && thing.IsValid() ) PicassoFxThingReader.Hold( thing, on );
+		for ( int i = 0; i < t.Plays.Count; i++ ) PlayPreset( on, thing, t.Plays[i], t.PlaySeconds[i] );
+		t.Asked();
+	}
+
+	// Effects.Play( preset, seconds ) on a thing: the preset (by name, any case) runs on it for that long
+	void PlayPreset( PicassoFxObjectEffects on, GameObject thing, string name, float seconds )
+	{
+		if ( _thingPresets is null ) _thingPresets = new PicassoEffectPresets();
+		var source = "";
+		var key = name.Trim().ToLowerInvariant();
+		foreach ( var preset in _thingPresets.All )
+		{
+			if ( preset.Name.ToLowerInvariant() == key ) source = preset.Source;
+		}
+		if ( source == "" ) return;
+		on.PlaySlot = (on.PlaySlot + 1) % PicassoFxThing.MostPlays;
+		var id = on.Id + "/fx" + on.PlaySlot;
+		ShowOnObject( id, thing, "", source );
+		var at = ObjectIndex( id );
+		if ( at >= 0 ) _objects[at].Until = Time.Now + seconds;
+	}
+
+	/// <summary>
+	/// Tells the scripts under <paramref name="id"/> (<see cref="ShowOnObject"/>) that they run on
+	/// <paramref name="thing"/>, spawned by <paramref name="spawner"/> (a connection's id, "" unknown): <c>Thing</c> reads
+	/// it each frame and its asks are done (its own effects' colour and on/off, its own actions, presets played).
+	/// </summary>
+	public void ObjectThing( string id, GameObject thing, string spawner ) => BindThing( id, thing, spawner, id );
+
+	void BindThing( string id, GameObject thing, string spawner, string entityKey )
+	{
+		var at = ObjectIndex( id ?? "" );
+		if ( at < 0 ) return;
+		var on = _objects[at];
+		on.ThingObject = thing is not null && thing.IsValid() ? thing : null;
+		on.Spawner = spawner ?? "";
+		on.EntityKey = entityKey ?? "";
 	}
 
 	// ---- Trying an outfit's effects on
@@ -1042,6 +1227,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		Rules();
 		FollowCharacter();
 		RegisterStill();
+		Sounds.Tick();
+		if ( _soundChip is null ) _soundChip = new PicassoEffectsSoundChip( this );
+		_soundChip.Tick();
 
 		var heavy = false;
 		_caps.Reset();
@@ -1487,10 +1675,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	}
 
 	// One run's frame; a run that throws is stopped (kept in its list, so it isn't built again) and the rest go on
-	static int Guarded( PicassoEffectRun run, PicassoFxBody body, PicassoFxActor actor, CameraComponent camera, float dt, int budget, PicassoFxAllowance allowance )
+	int Guarded( PicassoEffectRun run, PicassoFxBody body, PicassoFxActor actor, CameraComponent camera, float dt, int budget, PicassoFxAllowance allowance )
 	{
 		try
 		{
+			run.Sounds = Sounds;
 			return run.Tick( body, actor, camera, dt, budget, allowance );
 		}
 		catch ( Exception e )

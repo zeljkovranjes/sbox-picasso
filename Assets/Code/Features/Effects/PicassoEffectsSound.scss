@@ -1,0 +1,138 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// Effect sounds: the chip over another player in play (its own screen, outside the menu: their name, and with the hint
+// key held their volume and mute) and the players' list in the menu settings. Also a thing's own effects and rules.
+
+@mixin picasso-theme
+{
+	.picasso-fx-sound-screen
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+	}
+
+	// Black glass with a hairline on its left, as the "Modify with Picasso" prompt
+	.fx-sound-chip
+	{
+		position: absolute;
+		flex-direction: column;
+		gap: $s-1;
+		width: 240px;
+		padding: $s-2 $s-3;
+		background-color: $bg-panel;
+		border-left: 1px solid $line-strong;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity $t-base $ease-out;
+
+		&.shown { opacity: 1; }
+		// Held open: it takes the mouse, so its controls can be used
+		&.open { pointer-events: all; }
+
+		.fx-sound-name
+		{
+			font-family: $font-body;
+			font-size: $fs-name;
+			color: $text;
+		}
+
+		.fx-sound-hint { flex-direction: row; align-items: center; gap: $s-2; }
+
+		.fx-sound-words
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.fx-sound-key
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			padding: 0 $s-1;
+			border-bottom: 1px solid $line-strong;
+		}
+
+		.fx-sound-controls { flex-direction: column; gap: $s-1; }
+		.fx-sound-row { flex-direction: row; align-items: center; gap: $s-2; height: 28px; }
+		.fx-sound-row > .picasso-slider { flex-grow: 1; }
+
+		.hidden { display: none; }
+	}
+
+	// A thing's own effects and rules in the Scenes inspector (PicassoEffectsEntityPanel)
+	.fx-entity
+	{
+		flex-direction: column;
+
+		.fx-entity-title
+		{
+			margin-top: $s-3;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.fx-entity-rules { flex-direction: column; gap: $s-2; }
+
+		// A rule: its rows over a hairline on the left
+		.fx-entity-rule
+		{
+			flex-direction: column;
+			padding-left: $s-2;
+			border-left: 1px solid $line;
+		}
+
+		.fx-entity-empty
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			padding: $s-1 0;
+		}
+
+		.picasso-swatch.as-made { opacity: 0.5; }
+		.fx-entity-add { align-self: flex-start; }
+	}
+
+	.fx-sound-settings
+	{
+		flex-direction: column;
+
+		// A volume and a switch on one line: the name keeps the usual 40%, the slider takes what is left
+		.picasso-row.with-toggle .row-label { width: 40%; }
+		.picasso-slider { min-width: 72px; }
+
+		.fx-sound-list
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			max-height: 224px;
+			overflow-y: scroll;
+		}
+
+		.fx-sound-empty
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			padding: $s-1 0;
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";
