@@ -1,0 +1,35 @@
+/// <summary>
+/// What one machine shows of one Picasso object (<see cref="PicassoScenesView"/>): the state it last showed (revision
+/// and texts, so a frame without change compares and returns), the model renderers it tinted with what they had
+/// before, and the local parts it made: the held weapon, skin dressers, the pose or animation player, the paint's decals.
+/// </summary>
+public sealed class PicassoScenesShown
+{
+	public string Key { get; set; } = "";
+	public PicassoSceneObject Object { get; set; }
+	public int Revision { get; set; } = -1;
+	public PicassoSceneItem Item { get; set; }
+	public string LookShown { get; set; } = "";
+	public string AnimationShown { get; set; } = "";
+	public string DabsShown { get; set; } = "";
+	public string EffectsShown { get; set; } = "";
+	public string SkinShown { get; set; }
+	public string CosmeticsShown { get; set; } = "";
+	public string StandIn { get; set; } = "";
+
+	public List<ModelRenderer> Renderers { get; set; } = new List<ModelRenderer>();
+	public List<Color> Tints { get; set; } = new List<Color>();
+	public List<Material> Materials { get; set; } = new List<Material>();
+
+	public SkinnedModelRenderer Body { get; set; }
+	public GameObject Weapon { get; set; }
+	public SkinnedModelRenderer WeaponRenderer { get; set; }
+	public PicassoItemSkinDresser Skin { get; set; }
+	public PicassoItemSkinDresser WeaponSkin { get; set; }
+	public PicassoPosePlayer Pose { get; set; }
+	public PicassoAnimationPlayer Animation { get; set; }
+	public GameObject Decals { get; set; }
+	public List<PicassoCosmetic> Cosmetics { get; set; }
+	/// <summary>A skin shown in place of the synced one while its code is being typed ("" for none).</summary>
+	public string Preview { get; set; } = "";
+}
