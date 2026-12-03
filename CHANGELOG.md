@@ -94,6 +94,57 @@ Workshop favourites - heart a share to keep it in Your items
 Your items - one place for what you published, your favourites, what you used, what is ready to publish and your linked computers
 Animation shares - publish, browse, try on and use animations in the Workshop
 Workshop pictures - tiles and item pages show the real thing: skins on their weapon or cosmetic, outfits on a character, effects playing, view model looks on the arms, animations at their key moment and stickers as themselves. Each picture is made once and kept
+Allowed words - staff can let words through the word filter
+Animations - Animations can start partway, so scene characters started together dance in step
+Animations - Faces in animations: face tracks for blinks, the vowels a i u e o and moods (smile, frown, surprise and more) play on the citizen's face; MMD motions bring their blinks, lip sync and smiles with them
+Animations - MMD motions (.vmd): paste one as base64 (or name a .txt holding it in the game's data folder) and its body motion plays on the citizen and on custom models, with MMD's leg IK and key curves
+Animations - Workshop cards for animations show a character posed at the animation's most telling moment
+Appearance code - Look.Eyes, Look.EyeRight, Look.EyeWhite, Look.EyeGlow, Look.EyePattern and Look.Body
+Creator numbers (server) - the workshop server keeps how many players used each share per day, favourites per day and where shares are used, for the creator page
+Creator stats - a gold page in the Workshop for your own items: uses and favourites over 30 or 90 days as charts (hover a day for its count and date), a bar per item that opens its own charts, where your items are worn, and totals
+Dress together - invite a nearby player into your Dresser from the person button in its top bar: they put clothes on you, take them off, move, turn, size and colour them, each change landing as yours (your limits, your undo); an item one of you is editing is held for them, and you see where each other points
+Effect sounds - effects can play short sounds where they are, heard by everyone near you: pick a Sound for any layer (it plays when the layer starts, so a layer shown on shoot plays it at each shot) or play one from code with Sound.Play( "zap" ), Sound.Tone, Sound.Noise and Sound.Sweep; 16 sounds ship with Picasso (zap, laser, pop, chime, whoosh, sparkle, thump, buzz, coin, power up, power down, boom, click, heartbeat, magic, bell)
+Effects on spawned things - recolour a thing's own effects (a thruster's flame and light, a hoverball's glow), turn them off, or replace them with a saved or preset Picasso effect that plays where they were and only while the thing has them on (a thruster firing); Back to original puts them back exactly
+Eye presets - publish your eyes to the Workshop, and try on or wear other players' eyes
+Eye presets - share your eyes on the Workshop: browse them under Eyes, try them on, wear them in your look and take them off again
+Eyes - a new Eyes part in Customize: iris colour (your avatar's, natural colours, bright ones or any colour), iris and pupil size, the whites' colour, a glowing iris, the iris pattern and each eye its own colour. Saved with your look and seen by other players
+Eyes follow the camera - in photo mode your character can look at the camera
+Eyes only - while you work on the eyes, show just the eyes, or the eyes and body; leaving puts everything back
+Finish editor - your finishes now have presets (Pearl, Oil slick, Holo foil, Carbon fibre, Lava, Energy shield and ten more) and a live material ball, then Surface, Effects, Layer and Motion sections
+Finish layers - Noise, Cells, Veins, Strands, Fire, Smoke, Carbon, Brushed, Hex, Stripes, Dots and Scales laid over a finish as paint, as glow or as polished metal inlay, at any size and colour
+Hidden after reports - a share reported by 3 different players is hidden from the workshop and can't be used by others until staff look at it; staff choose the number in Automatic rules
+High quality effect shaders - Billow smoke, Blaze, Plasma, Electric and Aurora for sprite and trail layers; with high quality effects on, Lit smoke, Fire and Ribbon are drawn with them on your screen
+Iridescence and holographic finishes - colours that shift as the weapon turns, like oil on water or a beetle's shell, and a rainbow foil that flashes and sparkles
+Moderation queue - staff can review waiting shares, reviews and names in one list, approve or deny them, and set automatic rules
+Moving finishes - layers that scroll, pulse, play their flames and smoke, or cycle through the colours, drawn entirely on the graphics card
+Outfit pictures in the Workshop - shared outfits show their own picture: a stand-in wearing the outfit's cosmetics, look and body paint
+Paint the eyes - "Eyes" in what you paint on (on characters with eyes, like the citizen): every brush, shape, layer and undo works on them, the paint follows the eyes as they look and blink, saves with your body paint and other players see it; while painting them an Eyes only / Eyes and body switch shows just the eyes or everything; the citizen's two eyes share one picture, so a stroke on one shows on the other, mirrored, and the bar says so
+Paint together - invite a nearby player from the Paint bar (the person icon) to paint your character with you: their strokes land on your active layer as your own steps (you can undo them), you both see each other's cursor, and a part someone is painting is kept for them ("Ann is editing chest."); as a guest you paint their character with every brush and shape, and your own paint comes back when you leave
+Photo mode - Add more to your shot from the In the shot panel at the left: copies of yourself or other characters, props from the prop list, and point or spot lights with a colour, brightness and reach. Click one in the view or in the list to pick it (outlined), then move, turn or size it with the gizmo (G, R, S; Delete removes it). Only you see them, and they are gone when you leave photo mode
+Photo mode - Eyes follow the camera: your character looks into the lens
+Photo mode - Give each character in the shot an emote or pose, hold it at any frame, or pose it by hand by dragging its joints
+Photo mode - Pick the focus with F or the eyedropper in the toolbar, then click a character, prop or anything in the world to make it sharp
+Photo mode - Record an orbit GIF: the camera goes once round your subject over 2 to 8 seconds and the clip is saved to picasso/photos in your s&box data folder
+Prop finishes - props in Scenes can wear a finish, edited in the inspector and seen by everyone in the scene; finishes shared as text or through the Workshop keep their effects
+Report players - a player can be reported to the workshop's staff; they wait in the moderation queue, where staff dismiss the reports or warn the player with a reason
+Report players - report a creator from their Workshop profile
+Report reasons - reporting a share, a review or a player opens a short form: Spam, Offensive, Stolen work, Broken or Other, with your own words (needed for Other); staff read the words in the moderation queue
+Scenes - "Use for every one I spawn": a thing's look becomes your default for that kind of thing, put on every one you spawn from then on (only yours), with Clear default (round 10)
+Scenes - Back to original on any changed thing: an icon in the editor, a menu entry and Shift + Backspace on the world hint, restoring its captured original (colours, finish, the balloon's own colour, its own effects, physics), with Undo (round 10)
+Scenes - Edit together: invite a nearby player from the Paint, Dresser or Customize bar to edit your character with you; they accept, decline or block, you remove them or end any time, and your character keeps what was made (round 10)
+Scenes - Editing together shows each other's cursor ring and name with the part they hold; a part someone else is editing says who (round 10)
+Scenes - Modify anything spawned: with a tool in hand (or Alt without one), "Modify with Picasso" over any prop, car, NPC or entity you may edit; while edited it holds still (AI off, animation held, physics frozen) and comes back to life when you leave unless you froze it (round 10)
+Scenes - Play together: characters picked together start their animations on one beat, in step for everyone and for players who join later (round 10)
+Scenes - Props and map objects can wear a finish (metal, roughness, iridescence, moving layers) from the inspector's Look section (round 10)
+Sound limits and muting - every player hears at most a few effect sounds a second from each other player, none from far away, never louder than a cap; while holding the physgun or toolgun (never a gun), hold Alt while looking at a player to change their effects' volume or turn them off, and the menu settings list every player in the server with a volume and an on switch, remembered next time you meet them
+Stickers - Hide another player's world stickers (Secondary on one of theirs), take yours off one at a time or all at once from the Stickers tool's On the world row
+Stickers - Stickers on the world while playing: the toolgun's Picasso stickers mode sticks stock stickers and your own (Workshop stickers you took included) on any map surface, with a preview, size, turn and tint. Other players see them until you leave; at most 12 each, and the host can clear everyone's
+Things that react - "When ... then ..." rules for spawned things, no code: while active, speed or height above or below, stopped, moving, after some seconds, used, touched, shot or spawned, then a colour, a glow, a colour shift (pulse, shift, rainbow), colour by speed between two colours, the own effect's colour or on and off, a Picasso effect or a sound, or the thing's own action (a balloon pops, a thruster or hoverball turns on or off, a lamp toggles, a wheel brakes; only your own things); scripts on things read Thing.Speed, Thing.Active, Thing.Kind, Thing.Height, Thing.Ground and Thing.Alive and call Thing.EffectColor, Thing.EffectOn, Thing.Do and Effects.Play
+View model - Workshop view model shares show a picture of the arms with their colour and finish
+Weapons - A sticker's tint: Sticker( … ).Tint( Color.Parse( "#ffcc00" ) ) in skin code, in place of the design's own colour
+Weapons - Stickers on a weapon skin are placed in the Weapons window: add one by name and it lands on the side of the weapon facing you, then the 3D gizmo slides it over the surface, turns and sizes it, with tint, size and turn rows, Delete and Undo. They are saved in the skin's code, so shared and Workshop skins carry them, the same in first and third person
+Workshop effect pictures - shared effects show a real picture of the effect playing on your character instead of the kind's art
+Workshop sparklines - your items' tiles show their last 30 days of uses as a small gold chart
 ### Changed
 Animations - Caps: at most 30 seconds, 30 keys a second per bone, the 22 body bones and 48,000 characters; longer mocap is thinned to fit or you are told how many seconds to cut it to, and every mistake says its line and what to change
 Code window pastes - a paste (or an imported text) that would make the code longer than it may be is refused before it reaches the code, and the status bar says "Too long to paste: the most is N characters"; in the animation code window the pasted text goes to Import mocap instead
@@ -143,6 +194,14 @@ Switches - a slim outline with a small knob that slides and lights up when on, i
 Picked marks - tabs, sliders, switches and the rail mark use the menu's white (black in light) in every section instead of the section's mood colour
 Workshop creator - the Workshop creator's name and chip are gold; Admin and Mod chips are a quiet grey
 Appearance code - keeps Paint's layers: each layer's name, order, opacity, hidden and locked, and which layer each stroke is on
+Busy contraptions - scripted things take turns when there are many (each frame a different one goes first), and one player's scripted things are capped, so a contraption of many scripted thrusters can't starve everyone else's effects
+On/off switches - every rule in the Server window is a switch with a track and a knob instead of a dot
+Photo mode - Your emote and its frame moved to You in the In the shot panel; the Pose section is now Face and time
+Reporting - reports open a small window with the reasons and room for your own words; Other needs them
+Switches - every on/off dot is now a switch
+Weapons - The part prop gizmo and the sticker gizmo are one gizmo with the same keys (G, R, S, X, Y, Z, typed numbers, Ctrl snap, Shift fine, Ctrl+Z)
+Workshop favourites - hearts now count for the item's creator
+World hints only with tools - the hints and chips over players and props show only while you hold the physgun or toolgun, never a gun; where there are no tools, holding Alt shows them
 ### Fixed
 Code window hang - pasting a very long text (368,000 characters) into a code window no longer freezes the game for minutes
 Code window closing - closing a page while its code window was open no longer logs "Cannot access a member on null"
@@ -179,6 +238,9 @@ Player names - names with refused words, links or a staff claim are no longer ke
 Workshop item page - the label on an item you are trying on no longer overlaps another label
 Right side spacing - lists and grids in the Dresser, Weapons, Workshop, Poses, Loadouts, Models and Server no longer leave extra space on the right
 Menu settings labels - long setting names such as Teal and orange and High-quality effects read in full
+Appearance code kept body proportions - saving your look as code no longer drops your body's proportions
+Held items - an item hidden after reports leaves the Workshop and other players' looks until staff review it; its creator sees "Hidden until reviewed"
+Paint "Instruction limit exceeded" - the Fill tool, putting back or re-applying a paint document with fills, undoing a fill and fast long brush strokes no longer stop the paint with "Instruction limit exceeded": fills, redrawing and reading your clothes are spread over a few frames, and a stroke started while your paint is still being drawn again says "Your paint is being drawn again: paint in a moment"
 
 ## 2026-11-29
 ### Added

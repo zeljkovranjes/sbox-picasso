@@ -309,6 +309,14 @@
 		&.invalid { border-color: $red; }
 	}
 
+	// The last section on a surface (a dock, a page's or a window's body) ends at the surface's own padding: no
+	// divider and no gap under its rows. Only there: a section that ends a wrapper keeps both against what follows.
+	.picasso-scroll > .picasso-section:last-child, .window-body > .picasso-section:last-child
+	{
+		border-bottom-width: 0px;
+		> .section-rows { padding-bottom: 0px; }
+	}
+
 	// ---------------------------------------------------------------- property section and row
 	// A section: a mono capitals header over a divider; open, its title is white and its rows show
 	.picasso-section
@@ -531,7 +539,9 @@
 			white-space: nowrap;
 			height: 24px;
 			flex-shrink: 0;
+			// A Label's text lines up with text-align (justify-content moves children, and a Label has none)
 			justify-content: flex-end;
+			text-align: right;
 			align-items: center;
 			font-family: $font-ui;
 			font-size: $fs-label;
@@ -551,6 +561,7 @@
 			height: 24px;
 			flex-shrink: 0;
 			padding: 0 2px;
+			text-align: right;
 			font-family: $font-ui;
 			font-size: $fs-label;
 			color: $text;
