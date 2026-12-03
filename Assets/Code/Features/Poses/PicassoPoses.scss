@@ -1,73 +1,100 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Poses: the page's tabs and cards (a small picture, the name, what kind), the editor's panel (status, tools, props),
-// the prop browser's chips and cards.
+// Poses: the window (search and tabs, the card grid, the footer), the editor's panel one level deeper (status, tools,
+// name, sections, props), the In play and Pins popovers, the prop browser's chips and cards. Spacing: 16 from the
+// window's edge, 8 between controls, 12 between a label and its group.
+
+.picasso-poses-host
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+}
 
 @mixin picasso-theme
 {
 	.picasso-poses
 	{
-		width: 100%;
-		height: 100%;
+		flex-grow: 1;
+		min-height: 0;
 		flex-direction: column;
-		pointer-events: all;
 		color: $text;
+		font-family: $font-body;
+		font-size: $fs-body;
+
+		.hidden { display: none; }
 
 		.picasso-hint
 		{
 			flex-shrink: 0;
-			padding: 4px 0;
 			font-family: $font-body;
 			font-size: $fs-body;
 			line-height: 20px;
 			color: $text-2;
+		}
 
-			&.empty { padding: 16px 0; }
 		}
 
 		.pose-grid
 		{
+			flex-grow: 1;
+			min-height: 0;
 			flex-direction: row;
 			flex-wrap: wrap;
-			flex-shrink: 0;
+			align-content: flex-start;
 			gap: $s-2;
-			padding: $s-2 0;
+			// 16 all round (the scroll bar lies over the right padding, no gutter)
+			padding: $s-4;
+			overflow-y: scroll;
+
+			// Holding only an empty state: it stands in the middle of the body, both ways
+			&.empty
+			{
+				flex-direction: column;
+				flex-wrap: nowrap;
+				justify-content: center;
+				align-items: center;
+			}
 		}
 
 		.pose-card
 		{
 			position: relative;
-			// Three to a row, sharing the width: a third less its share of the two 8px gaps and its two 1px borders
-			// (no parentheses in calc)
-			width: calc( 33.333% - 7.34px );
+			flex-shrink: 0;
+			width: 124px;
 			flex-direction: column;
-			gap: 4px;
-			padding: 4px;
-			border: 1px solid transparent;
+			gap: $s-1;
+			padding-bottom: $s-2;
+			border: 1px solid $line;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
+			transition: border-color $t-fast $ease-out;
 
-			&:hover { background-color: $bg-raised; .pose-name { color: $text; } }
+			&:hover { border-color: $line-strong; .pose-name { color: $text; } }
 			&:active { transform: translateY( 1px ); }
 			&.playing
 			{
-				border: 1px solid $accent;
+				border-color: $accent;
 				.pose-name { color: $text; }
 			}
 			&.unavailable { opacity: 0.5; }
 
-			.pose-more { position: absolute; top: 4px; right: 4px; opacity: 0; }
+			.pose-more { position: absolute; top: 0; right: 0; opacity: 0; }
 			&:hover .pose-more { opacity: 1; }
 		}
 
 		.pose-picture
 		{
 			width: 100%;
-			height: 128px;
+			height: 112px;
+			flex-shrink: 0;
+			align-items: center;
+			justify-content: center;
 			background-size: cover;
 			background-position: center;
 			background-color: $bg-sunken;
-			border: 1px solid $line;
 
 			&.waiting { opacity: 0.5; }
 		}
@@ -75,8 +102,8 @@
 		.pose-favourite
 		{
 			position: absolute;
-			top: 8px;
-			left: 8px;
+			top: $s-2;
+			left: $s-2;
 			width: 16px;
 			height: 16px;
 			background-tint: $accent;
@@ -84,6 +111,7 @@
 
 		.pose-name
 		{
+			padding: 0 $s-2;
 			font-family: $font-body;
 			font-size: $fs-body;
 			font-weight: 600;
@@ -95,33 +123,62 @@
 
 		.pose-kind
 		{
+			padding: 0 $s-2;
 			font-family: $font-ui;
+			font-size: $fs-kbd;
 			font-size: $fs-label;
 			letter-spacing: $track;
 			text-transform: uppercase;
-			color: $text-3;
+			color: $text-2;
+		}
+
+		.poses-empty
+		{
+			max-width: 320px;
+			flex-shrink: 0;
+			flex-direction: column;
+			align-items: center;
+			gap: $s-3;
+
+			.picasso-hint, .poses-empty-title { text-align: center; }
+		}
+		.poses-empty-title { font-size: $fs-name; color: $text; }
+
+		// Editing: the editor's panel scrolls above the footer
+		.poses-edit-body
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			padding: $s-4;
+			overflow-y: scroll;
 		}
 
 		.pose-editor
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: $s-2;
+			gap: $s-3;
 		}
 
 		.pose-status
 		{
-			min-height: 48px;
-			padding: $s-2 $s-3;
+			min-height: 40px;
+			padding-left: $s-3;
 			border-left: 1px solid $accent;
 			color: $text;
 		}
 
 		.pose-tools
+		.pose-name-field
 		{
 			flex-direction: row;
-			flex-wrap: wrap;
-			gap: 4px;
+			flex-direction: column;
+			flex-shrink: 0;
+			height: $row;
+			border-bottom: 1px solid $line;
+
+			&:focus-within { border-color: $line-strong; }
 		}
 
 		.pose-prop
@@ -156,7 +213,7 @@
 			font-size: $fs-label;
 			letter-spacing: $track;
 			text-transform: uppercase;
-			color: $text-3;
+			color: $text-2;
 		}
 	}
 
@@ -274,21 +331,11 @@
 		}
 	}
 
-	// The page header's undo and redo hide while the editor (which has its own) is open
-	.picasso-poses .page-tools .hidden { display: none; }
-
-	// The editor's name field, under its tools
-	.picasso-poses .pose-name-field
+	// The title bar's In play popover and the editor's Pins popover (in the menu's layer): labelled rows
+	.pose-settings, .pose-pins
 	{
 		flex-direction: column;
-		flex-shrink: 0;
-	}
-
-	// The Pins popover (in the menu's layer): a labelled toggle per hand and foot, then a hint
-	.pose-pins
-	{
-		flex-direction: column;
-		width: 280px;
+		width: 320px;
 
 		.picasso-hint
 		{

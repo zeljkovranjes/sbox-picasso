@@ -1,0 +1,99 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The animation code window: a layer over the whole menu that only holds the code window (its rules are
+// PicassoWindow.scss and PicassoCodeEditor.scss). The layer lets the mouse through, so the world beside the window
+// keeps it and your character can be turned while it plays.
+
+@mixin picasso-theme
+{
+	.picasso-animation-code
+	{
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+
+		// Your animations, in the title bar's tools
+		.animation-library
+		{
+			// The dropdown grows from nothing by default (flex-basis 0): here it keeps its own width
+			flex-grow: 0;
+			flex-shrink: 0;
+			flex-basis: 200px;
+			width: 200px;
+			min-width: 200px;
+			margin-right: 8px;
+
+			&.disabled
+			{
+				opacity: 0.5;
+			}
+		}
+
+		// The owner bar over the code: Play/Pause, the time line, the length
+		.animation-time
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+		}
+
+		.animation-length
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			white-space: nowrap;
+			flex-shrink: 0;
+		}
+	}
+
+	// Import mocap: a popover (in the menu's layer, so outside the window) with a hint, a plain paste field, the
+	// progress or result line and its one action at the right
+	.picasso-popover.animation-mocap
+	{
+		width: 420px;
+		gap: 12px;
+
+		.mocap-hint
+		{
+			font-family: $font-body;
+			font-size: $fs-label;
+			color: $text-2;
+		}
+
+		.mocap-field
+		{
+			height: 96px;
+			overflow: hidden;
+			font-family: $font-ui;
+			font-size: 11px;
+			white-space: pre;
+		}
+
+		.mocap-line
+		{
+			font-family: $font-body;
+			font-size: $fs-label;
+			color: $text;
+			min-height: 20px;
+
+			&.error
+			{
+				color: $red-text;
+			}
+		}
+
+		.mocap-actions
+		{
+			flex-direction: row;
+			justify-content: flex-end;
+		}
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

@@ -1,9 +1,10 @@
 /// <summary>
-/// Small pictures of emotes and poses on your character's model, made one at a time and kept while the Poses page is
-/// open: a stand-in of your model (no clothes) far below the world with its own light and camera, posed with a
-/// <see cref="PicassoPosePlayer"/>, given two frames to settle, then drawn into a 96 by 120 bitmap. Also the PNG
-/// picture a saved or shared pose carries. Your model changing starts over (the old pictures are freed with the
-/// page, as its cards may still show them); <see cref="Destroy"/> frees every picture.
+/// Small pictures of emotes and poses on your character, made one at a time and kept while the Poses page is open: a
+/// stand-in far below the world with its own lights and camera, posed with a <see cref="PicassoPosePlayer"/>, given
+/// two frames to settle, then drawn into a 96 by 120 bitmap. The stand-in is the body poses drive (a worn model that
+/// rides a hidden citizen is bone-merged onto a stand-in of that citizen, as on your character: the worn model alone
+/// can't take the pose). Also the PNG picture a saved or shared pose carries. Your model changing starts over (the old
+/// pictures are freed with the page, as its cards may still show them); <see cref="Destroy"/> frees every picture.
 /// </summary>
 public sealed class PicassoPoseThumbs
 {
@@ -55,19 +56,10 @@ public sealed class PicassoPoseThumbs
 		_poses.Clear();
 	}
 
-	/// <summary>Draws one queued picture at most. Call every frame while pictures are wanted, with your body's model.</summary>
-	public void Step( PicassoPoseSystem poses, Model model )
+	/// <summary>Draws one queued picture at most. Call every frame while pictures are wanted, with your body.</summary>
+	public void Step( PicassoPoseSystem poses, SkinnedModelRenderer body )
 	{
-		if ( model is null ) return;
-		var path = model.ResourcePath ?? "";
-		if ( path != _model )
-		{
-			_model = path;
-			Retire();
-			_drawing = "";
-			Make( model );
-		}
-		if ( !_holder.IsValid() ) Make( model );
+		if ( !Ready( body ) ) return;
 
 		if ( _drawing == "" )
 		{
@@ -89,22 +81,18 @@ public sealed class PicassoPoseThumbs
 	}
 
 	/// <summary>
-	/// The PNG picture of <paramref name="pose"/> on <paramref name="model"/>, drawn now (the pose is applied, then the
+	/// The PNG picture of <paramref name="pose"/> on <paramref name="body"/>, drawn now (the pose is applied, then the
 	/// caller waits <see cref="SettleFrames"/> frames: call <see cref="PictureReady"/> each frame until it returns true).
+	/// False (and no picture) without a body to draw it on.
 	/// </summary>
-	public void Picture( PicassoPoseSystem poses, Model model, PicassoPoseFile pose )
+	public bool Picture( PicassoPoseSystem poses, SkinnedModelRenderer body, PicassoPoseFile pose )
 	{
-		if ( model is null ) return;
-		if ( !_holder.IsValid() || (model.ResourcePath ?? "") != _model )
-		{
-			_model = model.ResourcePath ?? "";
-			Retire();
-			Make( model );
-		}
+		LastPicture = null;
+		if ( !Ready( body ) ) return false;
 		_drawing = "!picture";
 		Pose( poses, null, pose );
 		_waited = 0;
-		LastPicture = null;
+		return true;
 	}
 
 	/// <summary>True once the picture asked for with <see cref="Picture"/> is in <see cref="LastPicture"/>.</summary>
@@ -117,6 +105,25 @@ public sealed class PicassoPoseThumbs
 		// Kept small enough to share
 		LastPicture = png.Length <= PicassoPoseLimits.MostPicture ? png : null;
 		_drawing = "";
+		return true;
+	}
+
+	// The stand-in for `body` made (again when your model changed); false without a body
+	bool Ready( SkinnedModelRenderer body )
+	{
+		if ( body is null || !body.IsValid() || body.Model is null ) return false;
+		var driven = PicassoPoseSystem.Driven( body );
+		if ( driven is null || !driven.IsValid() || driven.Model is null ) return false;
+		var worn = driven == body ? null : body.Model;
+		var key = (driven.Model.ResourcePath ?? "") + "|" + (worn is null ? "" : worn.ResourcePath ?? "");
+		if ( key != _model )
+		{
+			_model = key;
+			Retire();
+			_drawing = "";
+			Make( driven.Model, worn );
+		}
+		else if ( !_holder.IsValid() ) Make( driven.Model, worn );
 		return true;
 	}
 
@@ -154,8 +161,8 @@ public sealed class PicassoPoseThumbs
 		_done.Clear();
 	}
 
-	// The stand-in, its light and camera, framed on the model's height
-	void Make( Model model )
+	// The stand-in (the posed body, and the worn model riding it), its lights and camera, framed on the shown height
+	void Make( Model model, Model worn )
 	{
 		if ( _holder.IsValid() ) _holder.Destroy();
 		_player.Release();
@@ -169,13 +176,25 @@ public sealed class PicassoPoseThumbs
 		_stand = stand.AddComponent<SkinnedModelRenderer>();
 		_stand.Model = model;
 		_stand.UseAnimGraph = false;
+		var shown = model;
+		if ( worn is not null )
+		{
+			// The posed body stays unseen; the worn model follows its bones
+			_stand.RenderType = ModelRenderer.ShadowRenderType.ShadowsOnly;
+			var wear = new GameObject( stand, true, "Worn" );
+			wear.Tags.Add( Tag );
+			var merged = wear.AddComponent<SkinnedModelRenderer>();
+			merged.Model = worn;
+			merged.BoneMergeTarget = _stand;
+			shown = worn;
+		}
 
-		var height = model.Bounds.Size.z > 1f ? model.Bounds.Size.z : 72f;
-		var light = new GameObject( _holder, true, "Light" );
-		light.LocalPosition = new Vector3( height * 1.2f, height * 0.6f, height * 1.1f );
-		var point = light.AddComponent<PointLight>();
-		point.Radius = height * 6f;
-		point.LightColor = new Color( 1.6f, 1.55f, 1.5f );
+		var height = shown.Bounds.Size.z > 1f ? shown.Bounds.Size.z : 72f;
+		// Key, fill and rim, each carrying the tag the camera draws (a light without it is left out, and the stand-in
+		// came out black); far below the world there is no sky or reflection to light it otherwise
+		Lamp( new Vector3( height * 1.2f, height * 0.6f, height * 1.1f ), height, new Color( 3.2f, 3.1f, 3f ) );
+		Lamp( new Vector3( height * 1.1f, -height * 0.9f, height * 0.5f ), height, new Color( 1.3f, 1.35f, 1.45f ) );
+		Lamp( new Vector3( -height * 0.9f, 0f, height * 1.2f ), height, new Color( 2f, 2f, 2.1f ) );
 
 		var eye = new GameObject( _holder, true, "Camera" );
 		var distance = height * 0.5f / MathF.Tan( 15f * MathF.PI / 180f ) * 1.12f;
@@ -189,6 +208,18 @@ public sealed class PicassoPoseThumbs
 		_camera.Priority = -100;
 		_camera.IsMainCamera = false;
 		_camera.Enabled = false;
+	}
+
+	// A point light round the stand-in, at `at` from its feet
+	void Lamp( Vector3 at, float height, Color colour )
+	{
+		var lamp = new GameObject( _holder, true, "Light" );
+		lamp.Tags.Add( Tag );
+		lamp.LocalPosition = at;
+		var point = lamp.AddComponent<PointLight>();
+		point.Radius = height * 6f;
+		point.LightColor = colour;
+		point.Shadows = false;
 	}
 
 	/// <summary>Takes the stand-in away and frees every picture (the page closed: nothing shows them any more).</summary>

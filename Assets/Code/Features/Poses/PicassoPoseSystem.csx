@@ -178,6 +178,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	{
 		var emote = _catalog.Find( id );
 		if ( emote is null ) return;
+		StopAnimation();
 		Change( "Play " + emote.Name, () =>
 		{
 			_state.Emote = id;
@@ -192,6 +193,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	{
 		var emote = _catalog.Find( id );
 		if ( emote is null ) return;
+		StopAnimation();
 		Change( "Hold " + emote.Name, () =>
 		{
 			_state.Emote = id;
@@ -205,6 +207,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	public void UsePose( PicassoPoseFile pose )
 	{
 		if ( pose is null || PicassoPoseLimits.Refusal( pose, false ) != "" ) return;
+		StopAnimation();
 		var copy = PicassoPoseStore.Copy( pose );
 		copy.Picture = null;
 		Change( "Pose " + (copy.Name == "" ? "" : copy.Name), () =>
@@ -215,6 +218,13 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 			_state.Serial++;
 		} );
 		_props.Show( null, null, null, "" );
+	}
+
+	// A custom animation of yours (Features/Animations) gives way: one body plays one thing
+	void StopAnimation()
+	{
+		var animations = Scene.GetSystem<PicassoAnimationSystem>();
+		if ( animations is not null ) animations.Stop();
 	}
 
 	/// <summary>Stops what plays or is held. Undoable.</summary>
@@ -504,6 +514,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	public bool TryOn( string json )
 	{
 		if ( Why( json ) != "" ) return false;
+		StopAnimation();
 		var pose = PicassoPoseStore.ReadPose( json );
 		if ( _tryOnWas is null ) _tryOnWas = Json.Deserialize<PicassoPoseState>( Json.Serialize( _state ) );
 		pose.Picture = null;
@@ -556,9 +567,14 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 		}
 		ShowRemotes();
 		_wheel.Follow( this );
-		// Photo mode's key (photo mode closes itself on it)
+		// Photo mode's key opens it in play and closes it again (photo mode leaves the key to this, so one press is
+		// never both)
 		var photoKey = Prefs.PhotoKey;
-		if ( photoKey != "" && Input.Keyboard.Pressed( photoKey ) && !PicassoPhotoMode.IsOpen( Scene ) && !MenuOpen() ) PicassoPhotoMode.Open( Scene );
+		if ( photoKey != "" && Input.Keyboard.Pressed( photoKey ) )
+		{
+			if ( PicassoPhotoMode.IsOpen( Scene ) ) PicassoPhotoMode.Close( Scene );
+			else if ( !MenuOpen() ) PicassoPhotoMode.Open( Scene );
+		}
 	}
 
 	bool MenuOpen()

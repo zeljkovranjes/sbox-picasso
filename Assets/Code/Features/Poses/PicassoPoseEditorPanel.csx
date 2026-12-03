@@ -1,10 +1,10 @@
 /// <summary>
-/// The pose editor's side panel on the Poses page: what to do (or what a drag is doing), the tools (back to the poses
-/// list, Undo, Redo, Mirror, Stand straight, Look at, and Pins: a popover with a labelled toggle per hand and foot),
-/// the name, Shape (open: Start from a saved pose, Blend towards another), Face (folded: the common expressions),
-/// All expressions (folded: every morph your model has, 10 a page), and Props in the scene. Footer: Use (holds it on
-/// your character), Save (keeps it for this character with a picture). A slider's moves become one undo step once it
-/// rests.
+/// The pose editor's panel in the Poses window (editing itself is on your character in the 3D view): what to do (or
+/// what a drag is doing), the tools (back to the poses, Mirror, Stand straight, Look at, and Pins: a popover with a
+/// labelled switch per hand and foot), the name, Shape (open: Start from a saved pose, Blend towards another), Face
+/// (folded: the common expressions), All expressions (folded: every morph your model has, 10 a page), and Props in the
+/// scene. Undo and Redo are the window's. Footer: Use (holds it on your character), Save pose (keeps it for this
+/// character with a picture). A slider's moves become one undo step once it rests.
 /// </summary>
 public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 {
@@ -18,12 +18,11 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 	PicassoPoseEditor _editor;
 	PicassoPoseThumbs _thumbs;
 	Sandbox.UI.Panel _footer;
+	Sandbox.UI.Panel _tools;
 	PicassoPoseFile _start;
 	int _savedIndex;
 	System.Action _done;
 	Sandbox.UI.Label _status;
-	PicassoIconButton _undo;
-	PicassoIconButton _redo;
 	PicassoIconButton _look;
 	PicassoIconButton _pinsButton;
 	List<PicassoToggle> _pins = new List<PicassoToggle>();
@@ -44,13 +43,16 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 	// Saving: the picture is drawn a frame or two later
 	PicassoPoseFile _saving;
 
-	public PicassoPoseEditorPanel( Scene scene, PicassoPoseSystem poses, PicassoPoseEditor editor, PicassoPoseThumbs thumbs, Sandbox.UI.Panel footer, PicassoPoseFile start, int savedIndex, System.Action done )
+	/// <param name="tools">Where its tools go (the window's strip, under the title).</param>
+	/// <param name="footer">Where Use pose and Save pose go (the window's footer).</param>
+	public PicassoPoseEditorPanel( Scene scene, PicassoPoseSystem poses, PicassoPoseEditor editor, PicassoPoseThumbs thumbs, Sandbox.UI.Panel tools, Sandbox.UI.Panel footer, PicassoPoseFile start, int savedIndex, System.Action done )
 	{
 		_scene = scene;
 		_poses = poses;
 		_editor = editor;
 		_thumbs = thumbs;
 		_footer = footer;
+		_tools = tools;
 		_start = start;
 		_savedIndex = savedIndex;
 		_done = done;
@@ -67,14 +69,12 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		if ( !_editor.IsOpen ) return;
 		var status = _editor.Status != "" ? _editor.Status
 			: _editor.LookMode ? "Click where the head should look."
-			: "Drag a dot to bend that joint. Drag a hand or foot to move it; click one to pin it (gold stays put).";
+			: "Drag a dot to bend a joint, a hand or foot to reach. Click a hand or foot to pin it.";
 		if ( _status.Text != status ) _status.Text = status;
 		if ( _sliderLabel != "" && RealTime.Now - _sliderAt > SliderRestSeconds && !Input.Down( "attack1" ) ) FlushSlider();
 		if ( _editor.Version != _versionShown )
 		{
 			_versionShown = _editor.Version;
-			_undo.SetEnabled( _editor.History.CanUndo, "Nothing to undo" );
-			_redo.SetEnabled( _editor.History.CanRedo, "Nothing to redo" );
 			_look.Active = _editor.LookMode;
 			ShowPins();
 		}
@@ -87,13 +87,10 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		_status.AddClass( "picasso-hint" );
 		_status.AddClass( "pose-status" );
 
-		var tools = AddChild<Sandbox.UI.Panel>( "pose-tools" );
+		var tools = _tools;
+		tools.DeleteChildren( true );
 		System.Action back = Leave;
 		tools.AddChild( new PicassoIconButton( "arrow-left", "Back to poses", "Esc", back ) ).AddClass( "pose-back" );
-		System.Action undo = () => _editor.Undo();
-		_undo = tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
-		System.Action redo = () => _editor.Redo();
-		_redo = tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
 		System.Action mirror = () => _editor.Mirror();
 		tools.AddChild( new PicassoIconButton( "mirror", "Mirror left and right", "M", mirror ) );
 		System.Action reset = () => _editor.Reset();
@@ -121,7 +118,7 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		if ( library.Poses.Count > 0 )
 		{
 			var from = shape.Add( new PicassoPropertyRow( "Start from", "dropdown" ) );
-			from.SetHint( "Takes a saved pose whole (one undo step)." );
+			from.SetTip( "Takes a saved pose whole (one undo step)" );
 			var fromList = from.AddDropdown();
 			fromList.Add( "", "Pick a pose" );
 			for ( int i = 0; i < library.Poses.Count; i++ ) fromList.Add( i.ToString(), library.Poses[i].Name );
@@ -134,7 +131,7 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 			fromList.Changed = took;
 
 			var blend = shape.Add( new PicassoPropertyRow( "Blend towards", "dropdown" ) );
-			blend.SetHint( "Pick a pose, then slide from yours (0%) to it (100%)." );
+			blend.SetTip( "Pick a pose, then slide from yours (0%) to it (100%)" );
 			var blendList = blend.AddDropdown();
 			blendList.Add( "", "Pick a pose" );
 			for ( int i = 0; i < library.Poses.Count; i++ ) blendList.Add( i.ToString(), library.Poses[i].Name );
@@ -179,15 +176,17 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 		_props = AddChild( new PicassoPoseScene( _scene, _poses, _start ) );
 
 		_footer.DeleteChildren( true );
+		_footer.AddChild<Sandbox.UI.Panel>( "pose-foot-spacer" );
 		System.Action use = () =>
 		{
 			FlushSlider();
 			_poses.UsePose( Made() );
 			PicassoToasts.Show( this, "Holding it on your character", "ok", "", null );
 		};
-		_footer.AddChild( new PicassoButton( "Use", "secondary", use ) );
+		var useButton = _footer.AddChild( new PicassoButton( "Use pose", "secondary", use ) );
+		useButton.Tooltip = "Holds it on your character without saving";
 		System.Action save = Save;
-		_footer.AddChild( new PicassoButton( _savedIndex >= 0 ? "Save changes" : "Save", "primary", save ) );
+		_footer.AddChild( new PicassoButton( _savedIndex >= 0 ? "Save changes" : "Save pose", "primary", save ) );
 	}
 
 	// The back arrow: back to the poses list, the scene's props cleared
@@ -341,10 +340,9 @@ public sealed class PicassoPoseEditorPanel : Sandbox.UI.Panel
 			PicassoToasts.Show( this, why, "error", "", null );
 			return;
 		}
-		// The picture first (a frame or two): the pose on a stand-in of your model
-		var body = _poses.Body;
-		_thumbs.Picture( _poses, body.Model, pose );
+		// The picture first (a frame or two): the pose on a stand-in of your body; without one it is kept without
 		_saving = pose;
+		if ( !_thumbs.Picture( _poses, _poses.Body, pose ) ) FinishSave();
 	}
 
 	void FinishSave()

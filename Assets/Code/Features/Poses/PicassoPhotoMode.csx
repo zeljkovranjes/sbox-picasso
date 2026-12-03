@@ -1,27 +1,43 @@
 /// <summary>
-/// Photo mode (its key in play, F6 until changed, or the Poses page's camera button): the game's other screens are
-/// hidden, your character stops taking input, and a small toolbar at the bottom holds the shot:
-/// - Camera: Orbit (right-drag turns round your character, the wheel zooms) or Fly (right-drag looks, W A S D Q E
-///   move, Shift faster, Alt slower); field of view and roll.
-/// - Lens: depth of field (focus distance, blur), exposure.
-/// - Look: a mood (Natural, Warm, Cool, Noir, Faded, Vivid, Dream) and its amount, grain, vignette.
-/// - Light: the world's, or a preset (key, three point, rim, sunset, neon) turned round you; background: the world or
-///   a colour.
-/// - Pose: emotes and poses (the Poses page's), the emote's frame (scrub), freeze, hide your character, weapon, others.
-/// - Take: now, or after 3 or 10 seconds; saved as PNG to picasso/photos/ without the UI, then shown with Open
-///   gallery: view each photo large, delete with Undo.
-/// Ctrl+Z / Ctrl+Y undo and redo look and camera changes; H hides the toolbar; Escape (or the key again) leaves, and
-/// everything is put back as it was.
+/// Photo mode (its key in play, F6 until changed, or the Poses window's camera icon): the game's other screens go,
+/// your character stops taking input, and the screen is the camera's. A workspace (<see cref="PicassoWorkspace"/>)
+/// frames it:
+/// - The view: left-drag orbits round your character, right- or middle-drag pans, the wheel zooms (Ctrl + wheel the
+///   field of view); Shift is finer. Home frames your character again.
+/// - The right dock: Camera (field of view, roll), Frame (an aspect's bars, a thirds grid), Look (a filter and its
+///   strength, vignette, grain, a picture style from Picasso's post-processing), Lens (depth of field with a focus you
+///   click in the world, exposure), Pose (an emote or pose, its frame, an expression, freeze time), Scene (hide you,
+///   your weapon, other players; lights, background).
+/// - The bottom dock: the newest photos (one opens large: step, delete with Undo), the timer and Take photo (Space).
+/// - The bar: hide the tools (H), undo and redo of the look (Ctrl+Z, Ctrl+Y), close.
+/// A photo is the frame's part of the screen without the tools, saved as PNG to picasso/photos/. Escape backs out (the
+/// open popup, the photo shown large, focus picking, the hidden tools), then leaves: back to the menu when it was
+/// opened from there. Its key, and the menu's key (<see cref="Close"/>), leave entirely. Leaving puts everything back
+/// as it was at once. The look is remembered. Photo mode is yours alone: nothing in it is sent to other players.
 /// </summary>
 public sealed class PicassoPhotoMode : PanelComponent
 {
 	const string StyleSheetPath = "/Code/Features/Poses/PicassoPhotoMode.scss";
 	const string ControlsPath = "/Code/Core/Controls/PicassoControls.scss";
-	public const string PhotoFolder = "picasso/photos";
 	const string PhotoTag = "picasso-photo";
-	const float LookSpeed = 0.15f;
-	const float FlySpeed = 160f;
+	const string LookMemory = "photo/look";
+	const string TimerMemory = "photo/timer";
+	// Degrees per pixel of an orbit drag
+	const float OrbitSpeed = 0.25f;
+	// A pan's inches per pixel, per inch of distance from the pivot
+	const float PanSpeed = 0.0016f;
+	const float FineScale = 0.25f;
 	const float SnapshotRestSeconds = 0.6f;
+	// The orbit's pivot over your character's feet (its chest), inches
+	const float ChestHeight = 44f;
+	// Sandbox's camera tags (as the menu's camera uses them): first-person arms, your own body, the weapon HUD
+	const string ViewModelTag = "viewmodel";
+	const string ViewerTag = "viewer";
+	const string WeaponHudTag = "ui";
+	// Editors' helpers (gizmos, joint dots, the menu's studio): never in a photo
+	const string StudioTag = PicassoLines.StudioTag;
+	// Photo mode's name for its hold on the game's HUD (the menu system's PicassoMenuHud)
+	const string HudHolder = "photo";
 
 	CameraComponent _camera;
 	Transform _cameraWas;
@@ -29,7 +45,14 @@ public sealed class PicassoPhotoMode : PanelComponent
 	Color _backgroundWas;
 	bool _hadTag;
 	PlayerController _player;
+	bool _hadCameraControls;
+	bool _hadThirdPerson;
+	bool _hadViewModelHidden;
+	bool _hadViewerHidden;
+	bool _hadWeaponHudHidden;
+	bool _hadStudioHidden;
 	List<ScreenPanel> _hidden = new List<ScreenPanel>();
+	List<PicassoMenu> _menus = new List<PicassoMenu>();
 	// Made in OnEnabled: a field initializer here would read GameObject as the component's own
 	List<Sandbox.GameObject> _hiddenPlayers;
 	GameObject _post;
@@ -41,68 +64,132 @@ public sealed class PicassoPhotoMode : PanelComponent
 	Vignette _vignette;
 	GameObject _lights;
 	string _lightsBuilt = "";
+	string _gradedMood = "";
+	float _gradedAmount = -1f;
+	int _taggedFor = -1;
+	// The picture style shown through Picasso's post-processing (a preview: never saved), null while none
+	PicassoPostFxLook _styleLook;
 	PicassoPhotoLook _look = new PicassoPhotoLook();
 	PicassoUndoHistory _history = new PicassoUndoHistory();
 	string _restBefore = "";
 	string _restLabel = "";
 	float _restAt;
-	bool _fly;
 	Angles _view;
-	float _orbitDistance = 90f;
+	float _orbitDistance = 120f;
 	Vector3 _orbitAt;
 	float _timeScaleWas = 1f;
 	bool _weaponWas;
 	float _countdown = -1f;
 	bool _capturing;
 	int _captureFrames;
-	Sandbox.UI.Panel _root;
-	Sandbox.UI.Panel _bar;
-	Sandbox.UI.Panel _sheet;
-	Sandbox.UI.Label _count;
-	string _sheetShown = "";
-	bool _barHidden;
 	float _openedAt;
+	float _escapeAt = -1f;
+	bool _given = true;
+	// The expression on the face now, and the morphs it set
+	string _expressionShown = "";
+	List<string> _expressionMorphs = new List<string>();
 
-	/// <summary>Opens photo mode in <paramref name="scene"/> (closing the menu first); its key toggles it.</summary>
+	PicassoPhotoRoot _root;
+	PicassoPhotoFrame _frame;
+	PicassoWorkspace _workspace;
+	PicassoPhotoStage _stage;
+	PicassoPhotoViewer _viewer;
+	PicassoPhotoStrip _strip;
+	Sandbox.UI.Label _count;
+	Sandbox.UI.Label _note;
+	PicassoIconButton _undo;
+	PicassoIconButton _redo;
+	PicassoSlider _fovSlider;
+	PicassoButton _shutter;
+	string _timer = "0";
+	bool _toolsHidden;
+	bool _pickingFocus;
+	bool _controlsWanted;
+	int _versionShown = -1;
+
+	/// <summary>Whether it was opened from the menu (Escape goes back there).</summary>
+	public bool FromMenu { get; set; }
+
+	/// <summary>Whether it is on its way out (everything given back, its object going this frame).</summary>
+	public bool Leaving { get; private set; }
+
+	const string ObjectName = "Picasso Photo Mode";
+
+	/// <summary>Opens photo mode in <paramref name="scene"/>, closing the menu first.</summary>
 	public static void Open( Scene scene )
 	{
+		var fromMenu = false;
 		foreach ( var menu in scene.GetAllComponents<PicassoMenu>() )
-			if ( menu.GameObject.Enabled ) menu.GameObject.Enabled = false;
-		var found = Find( scene );
-		if ( found is null )
 		{
-			var go = new GameObject( true, "Picasso Photo Mode" );
-			go.Flags = go.Flags | GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
-			go.NetworkMode = NetworkMode.Never;
-			var screen = go.AddComponent<ScreenPanel>();
-			screen.ZIndex = 200;
-			go.AddComponent<PicassoPhotoMode>();
-			return;
+			if ( !menu.GameObject.Enabled ) continue;
+			fromMenu = true;
+			menu.LastCloseReason = "photo mode opened";
+			menu.GameObject.Enabled = false;
 		}
-		found.GameObject.Enabled = true;
+		var found = Find( scene );
+		if ( found is not null )
+		{
+			if ( found.GameObject.Enabled ) return;
+			found.GameObject.Destroy();
+		}
+		ClearStray( scene );
+		var go = new GameObject( true, ObjectName );
+		go.Flags = go.Flags | GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		go.NetworkMode = NetworkMode.Never;
+		var screen = go.AddComponent<ScreenPanel>();
+		screen.ZIndex = 200;
+		var mode = go.AddComponent<PicassoPhotoMode>();
+		mode.FromMenu = fromMenu;
 	}
 
+	/// <summary>Whether photo mode is open in <paramref name="scene"/> (false from the moment it starts leaving).</summary>
 	public static bool IsOpen( Scene scene )
 	{
 		var found = Find( scene );
 		return found is not null && found.GameObject.Enabled;
 	}
 
+	/// <summary>
+	/// Leaves photo mode entirely (the menu's key): the camera, post-processing, lights, hidden screens, players and
+	/// body, the face, time and your weapon go back at once, and every photo-mode panel goes with its object.
+	/// </summary>
 	public static void Close( Scene scene )
 	{
 		var found = Find( scene );
-		if ( found is not null ) found.GameObject.Enabled = false;
+		if ( found is not null ) found.Leave( false );
+		ClearStray( scene );
 	}
 
+	// The open one (not one on its way out), enabled or not
 	static PicassoPhotoMode Find( Scene scene )
 	{
-		foreach ( var mode in scene.GetAllComponents<PicassoPhotoMode>() ) return mode;
 		foreach ( var go in scene.GetAllObjects( false ) )
 		{
 			var mode = go.GetComponent<PicassoPhotoMode>( true );
-			if ( mode is not null ) return mode;
+			if ( mode is not null && !mode.Leaving ) return mode;
 		}
 		return null;
+	}
+
+	// Photo mode's objects without photo mode on them (a screen left when it couldn't start)
+	static void ClearStray( Scene scene )
+	{
+		foreach ( var go in scene.GetAllObjects( false ) )
+			if ( go.Name == ObjectName && go.GetComponent<PicassoPhotoMode>( true ) is null ) go.Destroy();
+	}
+
+	/// <summary>Leaves: everything put back now, the object destroyed; back to the menu when asked and it came from there.</summary>
+	public void Leave( bool toMenu )
+	{
+		if ( Leaving ) return;
+		Leaving = true;
+		GiveBack();
+		var scene = Scene;
+		var back = toMenu && FromMenu;
+		GameObject.Destroy();
+		if ( !back ) return;
+		var menus = scene.GetSystem<PicassoMenuSystem>();
+		if ( menus is not null ) menus.OpenMenu();
 	}
 
 	PicassoPoseSystem Poses => Scene.GetSystem<PicassoPoseSystem>();
@@ -115,32 +202,63 @@ public sealed class PicassoPhotoMode : PanelComponent
 		_camera = Scene.Camera;
 		if ( _camera is null || !_camera.IsValid() )
 		{
-			GameObject.Enabled = false;
+			Leaving = true;
+			GameObject.Destroy();
 			return;
 		}
+		_given = false;
 		_openedAt = RealTime.Now;
 		if ( _hiddenPlayers is null ) _hiddenPlayers = new List<Sandbox.GameObject>();
 		_cameraWas = _camera.WorldTransform;
 		_fovWas = _camera.FieldOfView;
 		_backgroundWas = _camera.BackgroundColor;
 		_hadTag = _camera.RenderTags.Has( PhotoTag );
-		_look.Fov = _fovWas;
-		_view = _camera.WorldRotation.Angles();
 		_player = Scene.GetSystem<PicassoCharacterWatch>().Player;
-		var body = Poses.Body;
-		_orbitAt = body is not null && body.IsValid() ? body.WorldPosition + Vector3.Up * 40f : _camera.WorldPosition + _camera.WorldRotation.Forward * 90f;
-		_orbitDistance = (_camera.WorldPosition - _orbitAt).Length;
 		_timeScaleWas = Scene.TimeScale;
 		_weaponWas = Poses.Prefs.HideWeapon;
 		_history.Clear();
+		_look = KeptLook();
+		_timer = PicassoUiMemory.Get( TimerMemory, "0" );
+		StartView();
 
-		// The other screens go (the menu, the HUD, chat); ours stays
+		// The camera is ours: the player's own camera control off, third person (your body shown, no first-person arms or
+		// weapon HUD), as the menu's camera does
+		if ( _player.IsValid() )
+		{
+			_hadCameraControls = _player.UseCameraControls;
+			_hadThirdPerson = _player.ThirdPerson;
+			_player.UseCameraControls = false;
+			_player.ThirdPerson = true;
+		}
+		var excluded = _camera.RenderExcludeTags;
+		_hadViewModelHidden = excluded.Has( ViewModelTag );
+		_hadViewerHidden = excluded.Has( ViewerTag );
+		_hadWeaponHudHidden = excluded.Has( WeaponHudTag );
+		_hadStudioHidden = excluded.Has( StudioTag );
+		excluded.Add( ViewModelTag );
+		excluded.Remove( ViewerTag );
+		excluded.Add( WeaponHudTag );
+		// (unless your character carries the tag itself: you always show)
+		var you = _player.IsValid() && _player.GameObject.Root.Tags.Has( StudioTag );
+		if ( !you ) excluded.Add( StudioTag );
+
+		// The other screens go (chat, other addons'); ours stays. The game's HUD is the menu system's to hide, so its
+		// screen is never switched here
 		_hidden.Clear();
 		foreach ( var screen in Scene.GetAllComponents<ScreenPanel>() )
 		{
 			if ( screen.GameObject == GameObject || !screen.Enabled ) continue;
+			if ( screen.GetComponent<HudLayer>() is not null ) continue;
 			screen.Enabled = false;
 			_hidden.Add( screen );
+		}
+		HideHud( true );
+		// The menus there are (photo mode gives way the moment one opens)
+		_menus.Clear();
+		foreach ( var go in Scene.GetAllObjects( false ) )
+		{
+			var menu = go.GetComponent<PicassoMenu>( true );
+			if ( menu is not null ) _menus.Add( menu );
 		}
 
 		_post = new GameObject( _camera.GameObject, true, "Picasso Photo Look" );
@@ -157,20 +275,108 @@ public sealed class PicassoPhotoMode : PanelComponent
 		_vignette.Roundness = 1f;
 		_vignette.Center = new Vector2( 0.5f, 0.5f );
 		_lightsBuilt = "";
+		_gradedMood = "";
+		_gradedAmount = -1f;
+		_taggedFor = -1;
 		Apply();
 	}
 
 	protected override void OnDisabled()
 	{
 		base.OnDisabled();
+		GiveBack();
+	}
+
+	// The look kept from last time (a fresh one when there is none or it can't be read)
+	static PicassoPhotoLook KeptLook()
+	{
+		var kept = PicassoUiMemory.Get( LookMemory, "" );
+		PicassoPhotoLook look = null;
+		if ( kept != "" )
+		{
+			try
+			{
+				look = Json.Deserialize<PicassoPhotoLook>( kept );
+			}
+			catch ( Exception )
+			{
+				look = null;
+			}
+		}
+		if ( look is null ) look = new PicassoPhotoLook();
+		// What hides or stops the scene starts off each time: a folded section shouldn't hide you unseen
+		look.HideCharacter = false;
+		look.HideOthers = false;
+		look.Freeze = false;
+		look.Tidy();
+		return look;
+	}
+
+	// The orbit starts where the camera is, round your chest; a camera in your head (first person) steps back first
+	void StartView()
+	{
+		var body = Poses.Body;
+		if ( body is null || !body.IsValid() )
+		{
+			_orbitAt = _camera.WorldPosition + _camera.WorldRotation.Forward * 120f;
+			_orbitDistance = 120f;
+			_view = _camera.WorldRotation.Angles();
+			return;
+		}
+		_orbitAt = body.WorldPosition + Vector3.Up * ChestHeight;
+		var offset = _camera.WorldPosition - _orbitAt;
+		if ( offset.Length < 48f )
+		{
+			FrameCharacter();
+			return;
+		}
+		_orbitDistance = offset.Length;
+		_view = Rotation.LookAt( -offset, Vector3.Up ).Angles();
+	}
+
+	// Your character from the front, a little to its right, the whole body in view
+	void FrameCharacter()
+	{
+		var body = Poses.Body;
+		if ( body is null || !body.IsValid() ) return;
+		_orbitAt = body.WorldPosition + Vector3.Up * ChestHeight;
+		_orbitDistance = 130f;
+		_view = new Angles( 8f, body.WorldRotation.Yaw() + 180f - 20f, 0f );
+	}
+
+	// The game's HUD: hidden through the menu system, which owns its state (asked each frame; let go when leaving)
+	void HideHud( bool hide )
+	{
+		var menus = Scene.GetSystem<PicassoMenuSystem>();
+		if ( menus is null ) return;
+		if ( hide ) menus.Hud.Hide( HudHolder, Scene );
+		else menus.Hud.Show( HudHolder );
+	}
+
+	// Everything as it was; once (leaving and then the object's own disable)
+	void GiveBack()
+	{
+		if ( _given ) return;
+		_given = true;
 		_countdown = -1f;
-		// The panels go with photo mode: so do the gallery's pictures
-		ReleaseGallery();
 		_capturing = false;
+		FlushRest();
+		PicassoUiMemory.Set( LookMemory, Json.Serialize( _look ) );
+		PicassoUiMemory.Flush( true );
+		if ( _viewer is not null && _viewer.IsValid() )
+		{
+			_viewer.Close();
+			_viewer.Commit();
+		}
 		foreach ( var screen in _hidden )
 			if ( screen.IsValid() ) screen.Enabled = true;
 		_hidden.Clear();
+		HideHud( false );
 		ShowOthers( true );
+		ShowExpression( "" );
+		ShowStyle( false );
+		Tag( false );
+		_taggedFor = -1;
 		if ( _post.IsValid() ) _post.Destroy();
 		_post = null;
 		if ( _lights.IsValid() ) _lights.Destroy();
@@ -181,8 +387,12 @@ public sealed class PicassoPhotoMode : PanelComponent
 			_camera.FieldOfView = _fovWas;
 			_camera.BackgroundColor = _backgroundWas;
 			if ( !_hadTag ) _camera.RenderTags.Remove( PhotoTag );
+			var excluded = _camera.RenderExcludeTags;
+			excluded.Set( ViewModelTag, _hadViewModelHidden );
+			excluded.Set( ViewerTag, _hadViewerHidden );
+			excluded.Set( WeaponHudTag, _hadWeaponHudHidden );
+			excluded.Set( StudioTag, _hadStudioHidden );
 		}
-		Tag( false );
 		Scene.TimeScale = _timeScaleWas;
 		var poses = Poses;
 		if ( poses.Mine.Active ) poses.Mine.SetFrozen( false );
@@ -193,10 +403,13 @@ public sealed class PicassoPhotoMode : PanelComponent
 		{
 			_player.UseInputControls = true;
 			_player.UseLookControls = true;
+			_player.UseCameraControls = _hadCameraControls;
+			_player.ThirdPerson = _hadThirdPerson;
 		}
+		if ( Panel is not null ) Panel.DeleteChildren( true );
 	}
 
-	// ------------------------------------------------------------------ the toolbar
+	// ------------------------------------------------------------------ the tools
 
 	protected override void OnTreeFirstBuilt()
 	{
@@ -206,123 +419,153 @@ public sealed class PicassoPhotoMode : PanelComponent
 		var dark = PicassoMenuPreferences.Load().IsDark;
 		Panel.SetClass( "theme-dark", dark );
 		Panel.SetClass( "theme-light", !dark );
-		_root = Panel.AddChild<Sandbox.UI.Panel>( "picasso-photo" );
+
+		_root = Panel.AddChild( new PicassoPhotoRoot() );
+		System.Action<PicassoPhotoGesture> typed = gesture => Key( gesture.Button, gesture.Ctrl, true );
+		_root.Typed = typed;
+		System.Action<Sandbox.UI.PanelEvent> escaped = e => Escape();
+		Panel.AddEventListener( "onescape", escaped );
+
+		// Under the tools: the frame's bars and grid (they stay while the tools hide; they go for the photo)
+		_frame = _root.AddChild( new PicassoPhotoFrame() );
+
+		_workspace = _root.AddChild( new PicassoWorkspace() );
+		_workspace.Title = "Photo";
+		System.Action leave = () => Leave( true );
+		_workspace.Closing = leave;
+
+		_stage = _workspace.Stage.AddChild( new PicassoPhotoStage() );
+		System.Action<PicassoPhotoGesture> dragged = Dragged;
+		_stage.Dragged = dragged;
+		System.Action<PicassoPhotoGesture> wheeled = Wheeled;
+		_stage.Wheeled = wheeled;
+		System.Func<bool> clicked = PickFocus;
+		_stage.Clicked = clicked;
+		_viewer = _workspace.Stage.AddChild( new PicassoPhotoViewer() );
+		System.Action viewerClosed = () => _root.SetClass( "viewing", false );
+		_viewer.Closed = viewerClosed;
+		System.Action photosChanged = () =>
+		{
+			_strip.Hidden = _viewer.Deleting;
+			_strip.Refresh();
+		};
+		_viewer.PhotosChanged = photosChanged;
+
+		// The bar: hide the tools, undo, redo (the workspace's close after them)
+		System.Action hide = ToggleTools;
+		_workspace.BarTools.AddChild( new PicassoIconButton( "preview-off", "Hide the tools", "H", hide ) );
+		System.Action undo = () => Restore( _history.Undo() );
+		_undo = _workspace.BarTools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
+		System.Action redo = () => Restore( _history.Redo() );
+		_redo = _workspace.BarTools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+
+		// The bottom: the newest photos, then the timer and the shutter at the right
+		var bottom = _workspace.BottomDock.AddChild<Sandbox.UI.Panel>( "photo-bottom" );
+		_strip = bottom.AddChild( new PicassoPhotoStrip() );
+		System.Action<string> opened = file =>
+		{
+			_viewer.Open( file );
+			_root.SetClass( "viewing", true );
+		};
+		_strip.Opened = opened;
+		bottom.AddChild<Sandbox.UI.Panel>( "photo-spacer" );
+		var timer = bottom.AddChild( new PicassoSegmented() );
+		timer.AddClass( "photo-timer" );
+		timer.Add( "0", "Now", "", "Takes the photo at once" );
+		timer.Add( "3", "3 s", "timer", "Takes the photo after 3 seconds" );
+		timer.Add( "10", "10 s", "timer", "Takes the photo after 10 seconds" );
+		timer.Set( _timer, false );
+		System.Action<string> timed = value =>
+		{
+			_timer = value;
+			PicassoUiMemory.Set( TimerMemory, value );
+		};
+		timer.Changed = timed;
+		System.Action take = TakePhoto;
+		_shutter = bottom.AddChild( new PicassoButton( "Take photo", "primary", take ) );
+		_shutter.AddClass( "photo-shutter" );
+		_shutter.Tooltip = "Take photo (Space)";
+
+		// Over everything: the countdown, a line saying what a click does now, and the way back to hidden tools
 		_count = _root.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "photo-count" );
-		_sheet = _root.AddChild<Sandbox.UI.Panel>( "photo-sheet" );
-		_bar = _root.AddChild<Sandbox.UI.Panel>( "photo-bar" );
-		// Leaving photo mode: the screen's top right corner, as any window's close (Escape does the same)
-		System.Action leave = () => GameObject.Enabled = false;
-		_root.AddChild( new PicassoIconButton( "close", "Close photo mode", "Esc", leave ) ).AddClass( "photo-close" );
-		Bar();
+		_note = _root.AddChild( new Sandbox.UI.Label( "" ) );
+		_note.AddClass( "photo-note" );
+		System.Action show = ToggleTools;
+		_root.AddChild( new PicassoIconButton( "preview", "Show the tools", "H", show ) ).AddClass( "photo-show-tools" );
+
+		Controls();
 	}
 
-	void Bar()
+	// The right dock's sections. Never made again from inside one of its own controls' callbacks (that deleted the
+	// control being used): a change that needs them again asks, and the next frame makes them
+	void Controls()
 	{
-		_bar.DeleteChildren( true );
-		_bar.AddChild( new Sandbox.UI.Label( "PHOTO" ) ).AddClass( "photo-title" );
-		Tab( "camera", "camera", "Camera" );
-		Tab( "lens", "preview", "Lens" );
-		Tab( "look", "colour", "Look" );
-		Tab( "light", "sun", "Light" );
-		Tab( "pose", "person", "Pose" );
-		Tab( "gallery", "frame", "Gallery" );
-		_bar.AddChild<Sandbox.UI.Panel>( "photo-gap" );
-		System.Action undo = () => Restore( _history.Undo() );
-		_bar.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
-		System.Action redo = () => Restore( _history.Redo() );
-		_bar.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
-		System.Action timer = () => Take( 3f );
-		_bar.AddChild( new PicassoIconButton( "timer", "Take in 3 seconds", "", timer ) );
-		System.Action timer10 = () => Take( 10f );
-		_bar.AddChild( new PicassoIconButton( "timer", "Take in 10 seconds", "", timer10 ) ).AddClass( "photo-timer-long" );
-		System.Action take = () => Take( 0f );
-		_bar.AddChild( new PicassoButton( "Take photo", "primary", take ) );
-	}
+		_controlsWanted = false;
+		var dock = _workspace.RightDock;
+		dock.DeleteChildren( true );
+		_fovSlider = null;
+		var help = dock.AddChild( new Sandbox.UI.Label( "Drag to orbit, right-drag to pan, wheel to zoom. Shift is finer." ) );
+		help.AddClass( "photo-help" );
 
-	void Tab( string sheet, string icon, string name )
-	{
-		System.Action open = () =>
+		var camera = dock.AddChild( new PicassoPropertySection( "Camera", true ) );
+		_fovSlider = Slider( camera, "Angle", 10f, 120f, 60f, "°", _look.Fov, v => _look.Fov = v );
+		camera.Rows[camera.Rows.Count - 1].SetTip( "Field of view: how wide the camera sees (Ctrl + wheel)" );
+		Slider( camera, "Roll", -45f, 45f, 0f, "°", _look.Roll, v => _look.Roll = v );
+		System.Action frame = FrameCharacter;
+		var framing = camera.Content.AddChild( new PicassoButton( "Frame your character", "secondary", frame ) );
+		framing.Tooltip = "Puts the camera in front of you (Home)";
+
+		var cut = dock.AddChild( new PicassoPropertySection( "Frame", true ) );
+		Choice( cut, "Aspect", PicassoPhotoLook.AspectCount, i => PicassoPhotoLook.AspectAt( i ), i => PicassoPhotoLook.AspectNameAt( i ), _look.Aspect, v => _look.Aspect = v );
+		Toggle( cut, "Thirds grid", false, _look.Grid, v => _look.Grid = v ).SetTip( "Lines to place things on; never in the photo" );
+
+		var look = dock.AddChild( new PicassoPropertySection( "Look", true ) );
+		Choice( look, "Filter", PicassoPhotoLook.MoodCount, i => PicassoPhotoLook.MoodAt( i ), i => PicassoPhotoLook.MoodNameAt( i ), _look.Mood, v => _look.Mood = v );
+		Slider( look, "Strength", 0f, 1f, 1f, "%", _look.MoodAmount, v => _look.MoodAmount = v );
+		Slider( look, "Vignette", 0f, 1f, 0.2f, "%", _look.Vignette, v => _look.Vignette = v );
+		Slider( look, "Grain", 0f, 1f, 0f, "%", _look.Grain, v => _look.Grain = v );
+		var styles = PicassoPostFxStyles.Names();
+		Choice( look, "Style", styles.Count, i => i.ToString(), i => styles[i], _look.Style.ToString(), v => _look.Style = v.ToInt( 0 ) );
+		Slider( look, "Style strength", 0f, 1f, 1f, "%", _look.StyleAmount, v => _look.StyleAmount = v );
+
+		var lens = dock.AddChild( new PicassoPropertySection( "Lens", false ) );
+		Toggle( lens, "Depth of field", false, _look.Focus, v => _look.Focus = v );
+		Slider( lens, "Focus distance", 4f, 2000f, 80f, " in", _look.FocusDistance, v => _look.FocusDistance = v );
+		Slider( lens, "Blur", 0f, 1f, 0.5f, "%", _look.Blur, v => _look.Blur = v );
+		System.Action pick = () =>
 		{
-			_sheetShown = _sheetShown == sheet ? "" : sheet;
-			Sheet();
+			_pickingFocus = !_pickingFocus;
+			ShowNote();
 		};
-		var button = _bar.AddChild( new PicassoIconButton( icon, name, "", open ) );
-		button.Active = _sheetShown == sheet;
+		var picking = lens.Content.AddChild( new PicassoButton( "Pick focus in the view", "secondary", pick ) );
+		picking.Tooltip = "Then click what should be sharp; depth of field turns on";
+		Slider( lens, "Exposure", -3f, 3f, 0f, "", _look.Exposure, v => _look.Exposure = v );
+
+		PoseControls( dock.AddChild( new PicassoPropertySection( "Pose", false ) ) );
+
+		var scene = dock.AddChild( new PicassoPropertySection( "Scene", false ) );
+		Toggle( scene, "Hide your character", false, _look.HideCharacter, v => _look.HideCharacter = v );
+		Toggle( scene, "Hide your weapon", true, _look.HideWeapon, v => _look.HideWeapon = v );
+		Toggle( scene, "Hide other players", false, _look.HideOthers, v => _look.HideOthers = v );
+		Choice( scene, "Light", PicassoPhotoLook.LightCount, i => PicassoPhotoLook.LightAt( i ), i => PicassoPhotoLook.LightNameAt( i ), _look.Light, v => _look.Light = v );
+		Slider( scene, "Turn the light", -180f, 180f, 0f, "°", _look.LightTurn, v => _look.LightTurn = v );
+		Choice( scene, "Background", PicassoPhotoLook.BackgroundCount, i => PicassoPhotoLook.BackgroundAt( i ), i => PicassoPhotoLook.BackgroundNameAt( i ), _look.Background, v => _look.Background = v );
+		var colour = scene.Add( new PicassoPropertyRow( "Background colour", "colour" ) );
+		colour.SetTip( "A colour as #RRGGBB, then Enter; shown with the A colour background" );
+		var field = new PicassoTextField();
+		field.AddClass( "picasso-field" );
+		field.Text = _look.BackgroundColour;
+		System.Action<Sandbox.UI.PanelEvent> typed = e =>
+		{
+			var text = (field.Text ?? "").Trim();
+			if ( text.Length == 7 && text[0] == '#' && Color.Parse( text ) is not null ) Change( "Background colour", () => _look.BackgroundColour = text );
+		};
+		field.AddEventListener( "onsubmit", typed );
+		colour.AddControl( field );
 	}
 
-	void Sheet()
-	{
-		Bar();
-		_sheet.DeleteChildren( true );
-		_sheet.SetClass( "shown", _sheetShown != "" );
-		if ( _sheetShown != "gallery" ) ReleaseGallery();
-		if ( _sheetShown == "" ) return;
-		var section = _sheet.AddChild( new PicassoPropertySection( "", true ) );
-		if ( _sheetShown == "camera" )
-		{
-			var mode = section.Add( new PicassoPropertyRow( "Camera", "segmented" ) );
-			var segments = new PicassoSegmented();
-			segments.Add( "orbit", "Orbit", "", "Right-drag turns round your character; the wheel zooms" );
-			segments.Add( "fly", "Fly", "", "Right-drag looks; W A S D Q E move" );
-			segments.Set( _fly ? "fly" : "orbit", false );
-			System.Action<string> moded = value => _fly = value == "fly";
-			segments.Changed = moded;
-			mode.AddControl( segments );
-			Slider( section, "Field of view", 10f, 120f, 60f, "°", _look.Fov, v => _look.Fov = v );
-			Slider( section, "Roll", -45f, 45f, 0f, "°", _look.Roll, v => _look.Roll = v );
-			System.Action reset = () => Change( "Reset camera", () =>
-			{
-				_camera.WorldTransform = _cameraWas;
-				_view = _cameraWas.Rotation.Angles();
-				_look.Fov = _fovWas;
-				_look.Roll = 0f;
-			} );
-			section.Content.AddChild( new PicassoButton( "Put the camera back", "secondary", reset ) );
-		}
-		else if ( _sheetShown == "lens" )
-		{
-			Toggle( section, "Depth of field", false, _look.Focus, v => _look.Focus = v );
-			Slider( section, "Focus distance", 4f, 2000f, 80f, " in", _look.FocusDistance, v => _look.FocusDistance = v );
-			Slider( section, "Blur", 0f, 1f, 0.5f, "%", _look.Blur, v => _look.Blur = v );
-			Slider( section, "Exposure", -3f, 3f, 0f, "", _look.Exposure, v => _look.Exposure = v );
-			System.Action focus = () => Change( "Focus on you", () =>
-			{
-				var body = Poses.Body;
-				if ( body is not null && body.IsValid() ) _look.FocusDistance = (body.WorldPosition + Vector3.Up * 50f - _camera.WorldPosition).Length;
-				_look.Focus = true;
-			} );
-			section.Content.AddChild( new PicassoButton( "Focus on your character", "secondary", focus ) );
-		}
-		else if ( _sheetShown == "look" )
-		{
-			Choice( section, "Mood", PicassoPhotoLook.MoodCount, i => PicassoPhotoLook.MoodAt( i ), i => PicassoPhotoLook.MoodNameAt( i ), _look.Mood, v => _look.Mood = v );
-			Slider( section, "Amount", 0f, 1f, 1f, "%", _look.MoodAmount, v => _look.MoodAmount = v );
-			Slider( section, "Grain", 0f, 1f, 0f, "%", _look.Grain, v => _look.Grain = v );
-			Slider( section, "Vignette", 0f, 1f, 0.2f, "%", _look.Vignette, v => _look.Vignette = v );
-		}
-		else if ( _sheetShown == "light" )
-		{
-			Choice( section, "Light", PicassoPhotoLook.LightCount, i => PicassoPhotoLook.LightAt( i ), i => PicassoPhotoLook.LightNameAt( i ), _look.Light, v => _look.Light = v );
-			Slider( section, "Turn the light", -180f, 180f, 0f, "°", _look.LightTurn, v => _look.LightTurn = v );
-			Choice( section, "Background", PicassoPhotoLook.BackgroundCount, i => PicassoPhotoLook.BackgroundAt( i ), i => PicassoPhotoLook.BackgroundNameAt( i ), _look.Background, v => _look.Background = v );
-			var colour = section.Add( new PicassoPropertyRow( "Background colour", "colour" ) );
-			var field = new PicassoTextField();
-			field.AddClass( "picasso-field" );
-			field.Text = _look.BackgroundColour;
-			System.Action<Sandbox.UI.PanelEvent> typed = e =>
-			{
-				var text = (field.Text ?? "").Trim();
-				if ( text.Length == 7 && text[0] == '#' ) Change( "Background colour", () => _look.BackgroundColour = text );
-			};
-			field.AddEventListener( "onsubmit", typed );
-			colour.AddControl( field );
-		}
-		else if ( _sheetShown == "pose" ) PoseSheet( section );
-		else if ( _sheetShown == "gallery" ) Gallery();
-	}
-
-	void PoseSheet( PicassoPropertySection section )
+	void PoseControls( PicassoPropertySection section )
 	{
 		var poses = Poses;
 		var pick = section.Add( new PicassoPropertyRow( "Emote or pose", "dropdown" ) );
@@ -335,10 +578,12 @@ public sealed class PicassoPhotoMode : PanelComponent
 		{
 			if ( id == "" ) poses.Stop();
 			else PicassoEmoteWheelInput.PlaySlot( poses, id );
+			// Its frame and freeze start again with it
+			_controlsWanted = true;
 		};
 		list.Changed = picked;
 		var frame = section.Add( new PicassoPropertyRow( "Frame", "slider" ) );
-		frame.SetHint( "Holds the emote at this moment." );
+		frame.SetTip( "Holds the emote at this moment" );
 		var scrub = frame.AddSlider();
 		scrub.DisplayScale = 100f;
 		scrub.Decimals = 0;
@@ -349,13 +594,12 @@ public sealed class PicassoPhotoMode : PanelComponent
 			if ( poses.Mine.Active ) poses.Mine.SetFrame( t );
 		};
 		scrub.Changed = scrubbed;
-		Toggle( section, "Freeze", false, _look.Freeze, v => _look.Freeze = v );
-		Toggle( section, "Hide your character", false, _look.HideCharacter, v => _look.HideCharacter = v );
-		Toggle( section, "Hide your weapon", true, _look.HideWeapon, v => _look.HideWeapon = v );
-		Toggle( section, "Hide other players", false, _look.HideOthers, v => _look.HideOthers = v );
+		Choice( section, "Expression", PicassoPhotoExpression.Count, i => PicassoPhotoExpression.IdAt( i ), i => PicassoPhotoExpression.NameAt( i ), _look.Expression, v => _look.Expression = v );
+		var freeze = Toggle( section, "Freeze time", false, _look.Freeze, v => _look.Freeze = v );
+		freeze.SetTip( Networking.IsActive ? "Stops your emote; others keep moving on a server" : "Stops your emote and the world" );
 	}
 
-	void Slider( PicassoPropertySection section, string title, float min, float max, float byDefault, string unit, float value, System.Action<float> set )
+	PicassoSlider Slider( PicassoPropertySection section, string title, float min, float max, float byDefault, string unit, float value, System.Action<float> set )
 	{
 		var row = section.Add( new PicassoPropertyRow( title, "slider" ) );
 		var slider = row.AddSlider();
@@ -369,9 +613,10 @@ public sealed class PicassoPhotoMode : PanelComponent
 		slider.Set( value, false );
 		System.Action<float> moved = v => Rest( title, () => set( v ) );
 		slider.Changed = moved;
+		return slider;
 	}
 
-	void Toggle( PicassoPropertySection section, string title, bool byDefault, bool value, System.Action<bool> set )
+	PicassoPropertyRow Toggle( PicassoPropertySection section, string title, bool byDefault, bool value, System.Action<bool> set )
 	{
 		var row = section.Add( new PicassoPropertyRow( title, "toggle" ) );
 		var toggle = row.AddToggle();
@@ -379,6 +624,7 @@ public sealed class PicassoPhotoMode : PanelComponent
 		toggle.Set( value, false );
 		System.Action<bool> flipped = v => Change( title, () => set( v ) );
 		toggle.Changed = flipped;
+		return row;
 	}
 
 	void Choice( PicassoPropertySection section, string title, int count, System.Func<int, string> valueAt, System.Func<int, string> nameAt, string value, System.Action<string> set )
@@ -392,13 +638,73 @@ public sealed class PicassoPhotoMode : PanelComponent
 		list.Changed = picked;
 	}
 
+	void ToggleTools()
+	{
+		_toolsHidden = !_toolsHidden;
+		_root.SetClass( "tools-hidden", _toolsHidden );
+	}
+
+	// What a click in the view does now, when it isn't the camera's
+	void ShowNote()
+	{
+		_note.Text = _pickingFocus ? "Click what should be sharp (Esc cancels)" : "";
+		_root.SetClass( "picking", _pickingFocus );
+	}
+
+	// ------------------------------------------------------------------ the camera, by mouse
+
+	void Dragged( PicassoPhotoGesture gesture )
+	{
+		var k = gesture.Shift ? FineScale : 1f;
+		var orbit = gesture.Orbit;
+		var delta = gesture.Delta;
+		if ( orbit )
+		{
+			_view.yaw -= delta.x * OrbitSpeed * k;
+			_view.pitch = Math.Clamp( _view.pitch + delta.y * OrbitSpeed * k, -89f, 89f );
+			return;
+		}
+		var facing = Rotation.From( new Angles( _view.pitch, _view.yaw, 0f ) );
+		var step = _orbitDistance * PanSpeed * k;
+		_orbitAt += (facing.Right * -delta.x + facing.Up * delta.y) * step;
+	}
+
+	void Wheeled( PicassoPhotoGesture gesture )
+	{
+		var k = gesture.Shift ? FineScale : 1f;
+		var amount = gesture.Amount;
+		if ( gesture.Ctrl )
+		{
+			var fov = Math.Clamp( _look.Fov - amount * 3f * k, 10f, 120f );
+			Rest( "Angle", () => _look.Fov = fov );
+			if ( _fovSlider is not null && _fovSlider.IsValid() ) _fovSlider.Set( fov, false );
+			return;
+		}
+		_orbitDistance = Math.Clamp( _orbitDistance * (amount > 0f ? 1f - 0.1f * k : 1f + 0.1f * k), 8f, 3000f );
+	}
+
+	// A click in the view while picking the focus: what is under it becomes sharp
+	bool PickFocus()
+	{
+		if ( !_pickingFocus || !_camera.IsValid() ) return false;
+		var ray = _camera.ScreenPixelToRay( Mouse.Position );
+		var trace = Scene.Trace.Ray( ray, 20000f ).UseHitboxes().Run();
+		var at = trace.Hit ? trace.HitPosition : _orbitAt;
+		var distance = MathF.Max( 4f, Vector3.Dot( at - _camera.WorldPosition, _camera.WorldRotation.Forward ) );
+		_pickingFocus = false;
+		ShowNote();
+		Change( "Focus", () =>
+		{
+			_look.Focus = true;
+			_look.FocusDistance = distance;
+		} );
+		_controlsWanted = true;
+		return true;
+	}
+
 	// ------------------------------------------------------------------ undo
 
-	string Snapshot()
-	{
-		var t = _camera.WorldTransform;
-		return Json.Serialize( _look ) + "\n" + t.Position.x + " " + t.Position.y + " " + t.Position.z + " " + _view.pitch + " " + _view.yaw + " " + _orbitDistance;
-	}
+	string Snapshot() => Json.Serialize( _look );
 
 	void Change( string label, System.Action change )
 	{
@@ -407,7 +713,6 @@ public sealed class PicassoPhotoMode : PanelComponent
 		change();
 		Apply();
 		_history.Record( label, before, Snapshot() );
-		Sheet();
 	}
 
 	// A slider: live, one step once it rests
@@ -435,20 +740,21 @@ public sealed class PicassoPhotoMode : PanelComponent
 	bool Restore( string snapshot )
 	{
 		if ( snapshot is null ) return false;
-		var cut = snapshot.IndexOf( '\n' );
-		var look = Json.Deserialize<PicassoPhotoLook>( snapshot.Substring( 0, cut ) );
+		PicassoPhotoLook look = null;
+		try
+		{
+			look = Json.Deserialize<PicassoPhotoLook>( snapshot );
+		}
+		catch ( Exception )
+		{
+			look = null;
+		}
 		if ( look is null ) return false;
 		look.Tidy();
 		_look = look;
-		var numbers = snapshot.Substring( cut + 1 ).Split( ' ' );
-		if ( numbers.Length == 6 )
-		{
-			_camera.WorldPosition = new Vector3( numbers[0].ToFloat( 0f ), numbers[1].ToFloat( 0f ), numbers[2].ToFloat( 0f ) );
-			_view = new Angles( numbers[3].ToFloat( 0f ), numbers[4].ToFloat( 0f ), 0f );
-			_orbitDistance = numbers[5].ToFloat( 90f );
-		}
 		Apply();
-		Sheet();
+		// The controls show it from the next frame (this may be one of them being clicked)
+		_controlsWanted = true;
 		return true;
 	}
 
@@ -457,80 +763,120 @@ public sealed class PicassoPhotoMode : PanelComponent
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
-		if ( _camera is null || !_camera.IsValid() ) return;
+		if ( _given || _camera is null || !_camera.IsValid() ) return;
 		if ( _player.IsValid() )
 		{
 			_player.UseInputControls = false;
 			_player.UseLookControls = false;
+			_player.UseCameraControls = false;
+			_player.ThirdPerson = true;
 		}
+		// A menu opened over photo mode (Sandbox's C menu, the menu key's system): photo mode gives way
+		foreach ( var menu in _menus )
+		{
+			if ( !menu.IsValid() || !menu.GameObject.Enabled ) continue;
+			Leave( false );
+			return;
+		}
+		HideHud( true );
 		Keys();
-		if ( _restLabel != "" && RealTime.Now - _restAt > SnapshotRestSeconds && !Input.Down( "attack1" ) ) FlushRest();
+		if ( Leaving ) return;
+		if ( _controlsWanted && _workspace is not null ) Controls();
+		if ( _restLabel != "" && RealTime.Now - _restAt > SnapshotRestSeconds && (_stage is null || !_stage.Dragging) ) FlushRest();
+		if ( _undo is not null && _history.Version != _versionShown )
+		{
+			_versionShown = _history.Version;
+			_undo.SetEnabled( _history.CanUndo, "Nothing to undo" );
+			_redo.SetEnabled( _history.CanRedo, "Nothing to redo" );
+		}
 		if ( _countdown >= 0f ) Countdown();
 		if ( _capturing ) Capture();
 		Move();
+		if ( _frame is not null ) _frame.Show( _look.Aspect, _look.Grid );
 		// Hidden things stay hidden (a weapon drawn, a player joining)
 		if ( _look.HideOthers ) ShowOthers( false );
 		var body = Poses.Body;
 		if ( body is not null && body.IsValid() && body.Enabled == _look.HideCharacter ) body.Enabled = !_look.HideCharacter;
 	}
 
+	// Keys while nothing in photo mode has the keyboard (else they come typed, through the root). Photo mode's key is
+	// the pose system's and the menu's key the menu system's: each closes photo mode itself, so neither reopens it
 	void Keys()
 	{
-		var ctrl = Input.Keyboard.Down( "ctrl" );
-		if ( Input.Keyboard.Pressed( "escape" ) || (Input.Keyboard.Pressed( Poses.Prefs.PhotoKey ) && Poses.Prefs.PhotoKey != "" && RealTime.Now - _openedAt > 0.25f) )
+		if ( Input.Keyboard.Pressed( "escape" ) )
 		{
-			if ( _sheetShown != "" && Input.Keyboard.Pressed( "escape" ) )
-			{
-				_sheetShown = "";
-				Sheet();
-				return;
-			}
-			GameObject.Enabled = false;
+			Escape();
 			return;
 		}
-		if ( ctrl && Input.Keyboard.Pressed( "z" ) ) Restore( _history.Undo() );
-		if ( ctrl && Input.Keyboard.Pressed( "y" ) ) Restore( _history.Redo() );
-		if ( !ctrl && Input.Keyboard.Pressed( "h" ) )
-		{
-			_barHidden = !_barHidden;
-			_root.SetClass( "bar-hidden", _barHidden );
-		}
+		var ctrl = Input.Keyboard.Down( "ctrl" );
+		if ( Input.Keyboard.Pressed( "z" ) ) Key( "z", ctrl, false );
+		if ( Input.Keyboard.Pressed( "y" ) ) Key( "y", ctrl, false );
+		if ( Input.Keyboard.Pressed( "h" ) ) Key( "h", ctrl, false );
+		if ( Input.Keyboard.Pressed( "space" ) ) Key( "space", ctrl, false );
+		if ( Input.Keyboard.Pressed( "home" ) ) Key( "home", ctrl, false );
+		if ( Input.Keyboard.Pressed( "left" ) ) Key( "left", ctrl, false );
+		if ( Input.Keyboard.Pressed( "right" ) ) Key( "right", ctrl, false );
+		if ( Input.Keyboard.Pressed( "delete" ) ) Key( "delete", ctrl, false );
 	}
 
-	// The camera: orbit or fly, by real time (a frozen scene still moves the camera)
-	void Move()
+	// A key, from the game's keyboard or typed (only typed are photo mode's and the menu's keys ours: the game's
+	// keyboard is quiet then, so their systems don't see them)
+	void Key( string button, bool ctrl, bool typed )
 	{
-		var delta = RealTime.Delta;
-		var looking = Input.Down( "attack2" );
-		if ( looking )
+		if ( Leaving ) return;
+		var photoKey = Poses.Prefs.PhotoKey;
+		if ( typed && !ctrl && RealTime.Now - _openedAt > 0.25f && ((photoKey != "" && button == photoKey) || button == PicassoMenuKeyBinding.Key()) )
 		{
-			var mouse = Input.MouseDelta;
-			_view.pitch = Math.Clamp( _view.pitch + mouse.y * LookSpeed, -89f, 89f );
-			_view.yaw -= mouse.x * LookSpeed;
-		}
-		if ( _fly )
-		{
-			var speed = FlySpeed * (Input.Keyboard.Down( "shift" ) ? 3f : 1f) * (Input.Keyboard.Down( "alt" ) ? 0.25f : 1f) * delta;
-			var turn = Rotation.From( _view );
-			var move = Vector3.Zero;
-			if ( Input.Keyboard.Down( "w" ) ) move += turn.Forward;
-			if ( Input.Keyboard.Down( "s" ) ) move -= turn.Forward;
-			if ( Input.Keyboard.Down( "d" ) ) move += turn.Right;
-			if ( Input.Keyboard.Down( "a" ) ) move -= turn.Right;
-			if ( Input.Keyboard.Down( "e" ) ) move += Vector3.Up;
-			if ( Input.Keyboard.Down( "q" ) ) move -= Vector3.Up;
-			_camera.WorldPosition += move * speed;
-			_camera.WorldRotation = Rotation.From( new Angles( _view.pitch, _view.yaw, _look.Roll ) );
+			Leave( false );
 			return;
 		}
-		var wheel = Input.MouseWheel.y;
-		if ( wheel != 0f ) _orbitDistance = Math.Clamp( _orbitDistance * (wheel > 0f ? 0.9f : 1.1f), 12f, 1200f );
+		if ( _viewer is not null && _viewer.Key( button ) ) return;
+		if ( ctrl && button == "z" ) Restore( _history.Undo() );
+		else if ( ctrl && button == "y" ) Restore( _history.Redo() );
+		else if ( ctrl ) return;
+		else if ( button == "h" ) ToggleTools();
+		else if ( button == "space" || button == "enter" ) TakePhoto();
+		else if ( button == "home" ) FrameCharacter();
+	}
+
+	// Escape backs out one thing at a time, then leaves (to the menu when it came from there)
+	void Escape()
+	{
+		// The game's keyboard and the panel's event can both bring one press
+		if ( RealTime.Now - _escapeAt < 0.1f ) return;
+		_escapeAt = RealTime.Now;
+		if ( Leaving || Panel is null ) return;
+		if ( PicassoLayer.CloseTop( Panel ) ) return;
+		if ( _countdown >= 0f )
+		{
+			_countdown = -1f;
+			_count.Text = "";
+			return;
+		}
+		if ( _viewer is not null && _viewer.Key( "escape" ) ) return;
+		if ( _pickingFocus )
+		{
+			_pickingFocus = false;
+			ShowNote();
+			return;
+		}
+		if ( _toolsHidden )
+		{
+			ToggleTools();
+			return;
+		}
+		Leave( true );
+	}
+
+	// The camera round its pivot, by real time (a frozen scene still moves the camera)
+	void Move()
+	{
 		var facing = Rotation.From( new Angles( _view.pitch, _view.yaw, 0f ) );
 		_camera.WorldPosition = _orbitAt - facing.Forward * _orbitDistance;
 		_camera.WorldRotation = Rotation.From( new Angles( _view.pitch, _view.yaw, _look.Roll ) );
 	}
 
-	// The look onto the camera, lights and scene
+	// The look onto the camera, lights, face and scene
 	void Apply()
 	{
 		_look.Tidy();
@@ -545,16 +891,7 @@ public sealed class PicassoPhotoMode : PanelComponent
 		var stops = MathF.Pow( 2f, -_look.Exposure );
 		_exposure.MinimumExposure = stops;
 		_exposure.MaximumExposure = stops;
-		var grade = PicassoPhotoLook.Grade( _look.Mood );
-		var amount = _look.MoodAmount;
-		_adjust.Saturation = 1f + (grade[0] - 1f) * amount;
-		_adjust.Contrast = 1f + (grade[1] - 1f) * amount;
-		_adjust.Brightness = 1f + (grade[2] - 1f) * amount;
-		var warmth = grade[3] * amount * 0.08f;
-		_grading.RedCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 0.5f, 0.5f + warmth, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
-		_grading.GreenCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
-		_grading.BlueCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 0.5f, 0.5f - warmth, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
-		_grading.BlendFactor = 1f;
+		Grade();
 		_grain.Intensity = _look.Grain * 0.5f;
 		_vignette.Intensity = _look.Vignette;
 		_vignette.Smoothness = 0.6f;
@@ -566,10 +903,17 @@ public sealed class PicassoPhotoMode : PanelComponent
 		// Time stops only where it is yours alone
 		Scene.TimeScale = _look.Freeze && !Networking.IsActive ? 0f : _timeScaleWas;
 		if ( !_look.HideOthers ) ShowOthers( true );
+		ShowExpression( _look.Expression );
+		ShowStyle( true );
 
 		// Background: the world, or only you, your props and the lights before a colour
 		var colour = _look.Background == "colour";
-		Tag( colour );
+		var tagged = colour ? 1 : 0;
+		if ( tagged != _taggedFor )
+		{
+			_taggedFor = tagged;
+			Tag( colour );
+		}
 		if ( colour )
 		{
 			_camera.RenderTags.Add( PhotoTag );
@@ -581,6 +925,73 @@ public sealed class PicassoPhotoMode : PanelComponent
 			_camera.BackgroundColor = _backgroundWas;
 		}
 		Lights();
+	}
+
+	// The filter's grade, made again only when the filter or its strength changed
+	void Grade()
+	{
+		if ( _look.Mood == _gradedMood && _look.MoodAmount == _gradedAmount ) return;
+		_gradedMood = _look.Mood;
+		_gradedAmount = _look.MoodAmount;
+		var grade = PicassoPhotoLook.Grade( _look.Mood );
+		var amount = _look.MoodAmount;
+		_adjust.Saturation = 1f + (grade[0] - 1f) * amount;
+		_adjust.Contrast = 1f + (grade[1] - 1f) * amount;
+		_adjust.Brightness = 1f + (grade[2] - 1f) * amount;
+		var warmth = grade[3] * amount * 0.08f;
+		_grading.RedCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 0.5f, 0.5f + warmth, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
+		_grading.GreenCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
+		_grading.BlueCurve = new Curve( new Curve.Frame[] { new Curve.Frame( 0f, 0f, -1f, 1f ), new Curve.Frame( 0.5f, 0.5f - warmth, -1f, 1f ), new Curve.Frame( 1f, 1f, -1f, 1f ) } );
+		_grading.BlendFactor = 1f;
+	}
+
+	// The face: the expression's morphs on your body (the one a pose drives); "" gives the face back to the pose
+	void ShowExpression( string id )
+	{
+		if ( id == _expressionShown ) return;
+		_expressionShown = id;
+		var poses = Poses;
+		var shown = poses.Body;
+		var body = shown is not null && shown.IsValid() ? PicassoPoseSystem.Driven( shown ) : null;
+		if ( body is not null && body.IsValid() )
+			foreach ( var name in _expressionMorphs ) body.Morphs.Clear( name );
+		_expressionMorphs.Clear();
+		// A held pose's own face comes back under it
+		if ( poses.Mine.Active && poses.Mine.Pose is not null ) poses.Mine.Face( poses.Mine.Pose.Face );
+		if ( id == "" || body is null || !body.IsValid() ) return;
+		var names = body.Morphs.Names;
+		var morphs = PicassoPhotoExpression.MorphsOf( id );
+		var weights = PicassoPhotoExpression.WeightsOf( id );
+		for ( int i = 0; i < morphs.Length; i++ )
+		{
+			if ( !names.Contains( morphs[i] ) ) continue;
+			body.Morphs.Set( morphs[i], weights[i] );
+			_expressionMorphs.Add( morphs[i] );
+		}
+	}
+
+	// The picture style through Picasso's post-processing: the look you have in play with the style on top, shown as a
+	// preview (never saved); none gives your own look back
+	void ShowStyle( bool on )
+	{
+		var fx = Scene.GetSystem<PicassoPostFxSystem>();
+		if ( fx is null ) return;
+		if ( !on || _look.Style <= 0 )
+		{
+			if ( _styleLook is not null ) fx.EndPreview();
+			_styleLook = null;
+			return;
+		}
+		if ( _styleLook is null )
+		{
+			_styleLook = new PicassoPostFxLook();
+			var showing = fx.Showing;
+			if ( showing is not null ) _styleLook.CopyFrom( showing );
+		}
+		_styleLook.Style = _look.Style;
+		_styleLook.StyleAmount = _look.StyleAmount;
+		_styleLook.Clamp();
+		fx.Preview( _styleLook );
 	}
 
 	// Your player, props and the lights carry the tag the colour background's camera draws
@@ -636,7 +1047,6 @@ public sealed class PicassoPhotoMode : PanelComponent
 			Spot( new Vector3( 50f, 60f, 60f ), new Color( 1f, 0.2f, 0.7f ), 6f );
 			Spot( new Vector3( 50f, -60f, 60f ), new Color( 0.2f, 0.7f, 1f ), 6f );
 		}
-		if ( _look.Background == "colour" ) _lights.Tags.Add( PhotoTag );
 	}
 
 	// A spot light at a place round the character (forward, left, up), aimed at its chest
@@ -677,235 +1087,63 @@ public sealed class PicassoPhotoMode : PanelComponent
 
 	// ------------------------------------------------------------------ taking the photo
 
-	void Take( float seconds )
+	/// <summary>The shutter (Take photo, Space): now, or after the timer.</summary>
+	public void TakePhoto()
 	{
+		if ( _capturing || _countdown >= 0f ) return;
 		FlushRest();
-		if ( seconds <= 0f )
+		var seconds = _timer.ToFloat( 0f );
+		if ( seconds > 0f )
 		{
-			_capturing = true;
-			_captureFrames = 0;
-			_root.SetClass( "capturing", true );
+			_countdown = seconds;
 			return;
 		}
-		_countdown = seconds;
+		Shoot();
+	}
+
+	void Shoot()
+	{
+		if ( _stage is not null ) _stage.Stop();
+		_capturing = true;
+		_captureFrames = 0;
+		if ( Panel is not null ) Panel.SetClass( "photo-capturing", true );
 	}
 
 	void Countdown()
 	{
 		_countdown -= RealTime.Delta;
 		var left = (int)MathF.Ceiling( _countdown );
-		_count.Text = left > 0 ? left.ToString() : "";
+		var text = left > 0 ? left.ToString() : "";
+		if ( _count.Text != text ) _count.Text = text;
 		if ( _countdown > 0f ) return;
 		_countdown = -1f;
 		_count.Text = "";
-		Take( 0f );
+		Shoot();
 	}
 
-	// A frame with the toolbar gone, then drawn without the UI
+	// A frame with the tools gone, then the camera drawn without the UI and cut to the frame
 	void Capture()
 	{
 		if ( _captureFrames++ < 1 ) return;
 		_capturing = false;
-		_root.SetClass( "capturing", false );
+		if ( Panel is not null ) Panel.SetClass( "photo-capturing", false );
 		var width = (int)Screen.Width;
 		var height = (int)Screen.Height;
+		if ( width <= 0 || height <= 0 || !_camera.IsValid() ) return;
 		var bitmap = new Bitmap( width, height );
 		_camera.RenderToBitmap( bitmap, false );
+		var frame = PicassoPhotoLook.FrameOf( _look.Aspect, width, height );
+		if ( frame[2] != width || frame[3] != height )
+		{
+			var cut = bitmap.Crop( new Rect( frame[0], frame[1], frame[2], frame[3] ) );
+			bitmap.Dispose();
+			bitmap = cut;
+		}
 		var png = bitmap.ToPng();
 		bitmap.Dispose();
-		FileSystem.Data.CreateDirectory( PhotoFolder );
-		var now = System.DateTime.Now;
-		var extra = 0;
-		var name = PicassoPhotoLook.FileName( now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, 0 );
-		while ( FileSystem.Data.FileExists( PhotoFolder + "/" + name ) && extra < 50 ) name = PicassoPhotoLook.FileName( now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, ++extra );
-		FileSystem.Data.WriteAllBytes( PhotoFolder + "/" + name, png );
+		PicassoPhotos.Write( png, System.DateTime.Now );
 		PicassoUiSound.Confirm();
-		System.Action open = () =>
-		{
-			_sheetShown = "gallery";
-			Sheet();
-		};
-		PicassoToasts.Show( _root, "Photo saved", "ok", "Open gallery", open );
-	}
-
-	// ------------------------------------------------------------------ the gallery
-
-	int _galleryPage;
-	string _viewing = "";
-	byte[] _deleted;
-	string _deletedName = "";
-	// The gallery's pictures, each a texture of its own: this page's cards by file (kept while the big view shows one,
-	// freed when the page turns or the gallery closes) and the big view's photo
-	const int PhotosPerPage = 9;
-	// A card's size in PicassoPhotoMode.scss (.photo-card), px at 1080p
-	const float CardWidth = 152f;
-	const float CardHeight = 86f;
-	Dictionary<string, Texture> _cards = new Dictionary<string, Texture>();
-	List<string> _leaving = new List<string>();
-	Texture _big;
-	string _bigFile = "";
-
-	public static List<string> Photos()
-	{
-		var found = new List<string>();
-		if ( !FileSystem.Data.DirectoryExists( PhotoFolder ) ) return found;
-		foreach ( var file in FileSystem.Data.FindFile( PhotoFolder, "*.png", false ) ) found.Add( file );
-		found.Sort( string.CompareOrdinal );
-		found.Reverse();
-		return found;
-	}
-
-	void Gallery()
-	{
-		var photos = Photos();
-		var holder = _sheet.AddChild<Sandbox.UI.Panel>( "photo-gallery" );
-		if ( _viewing != "" )
-		{
-			var big = holder.AddChild<Sandbox.UI.Panel>( "photo-big" );
-			if ( _bigFile != _viewing )
-			{
-				ReleaseBig();
-				_bigFile = _viewing;
-				_big = LoadPhoto( PhotoFolder + "/" + _viewing, false );
-			}
-			if ( _big is not null ) big.Style.SetBackgroundImage( _big );
-			var row = holder.AddChild<Sandbox.UI.Panel>( "photo-row" );
-			System.Action back = () =>
-			{
-				_viewing = "";
-				Sheet();
-			};
-			row.AddChild( new PicassoIconButton( "arrow-left", "Back to the gallery", "", back ) );
-			row.AddChild( new Sandbox.UI.Label( _viewing ) ).AddClass( "photo-name" );
-			var name = _viewing;
-			System.Action delete = () => DeletePhoto( name );
-			row.AddChild( new PicassoButton( "Delete", "destructive", delete ) );
-			return;
-		}
-		ReleaseBig();
-		if ( photos.Count == 0 )
-		{
-			ReleaseCards( null );
-			holder.AddChild( new Sandbox.UI.Label( "No photos yet." ) ).AddClass( "picasso-hint" );
-			return;
-		}
-		var pages = (photos.Count + PhotosPerPage - 1) / PhotosPerPage;
-		_galleryPage = Math.Clamp( _galleryPage, 0, pages - 1 );
-		var grid = holder.AddChild<Sandbox.UI.Panel>( "photo-grid" );
-		// Only this page's pictures are loaded; the last page's others are freed
-		var first = _galleryPage * PhotosPerPage;
-		var end = Math.Min( photos.Count, first + PhotosPerPage );
-		ReleaseCards( photos.GetRange( first, end - first ) );
-		for ( int i = first; i < end; i++ )
-		{
-			var file = photos[i];
-			var card = grid.AddChild<Sandbox.UI.Panel>( "photo-card" );
-			var texture = CardPicture( file );
-			if ( texture is not null ) card.Style.SetBackgroundImage( texture );
-			card.Tooltip = file;
-			System.Action view = () =>
-			{
-				_viewing = file;
-				Sheet();
-			};
-			card.AddEventListener( "onclick", view );
-		}
-		if ( pages > 1 )
-		{
-			var pager = holder.AddChild( new PicassoPager() );
-			pager.Set( _galleryPage, pages );
-			System.Action<int> turned = page =>
-			{
-				_galleryPage = page;
-				Sheet();
-			};
-			pager.Changed = turned;
-		}
-	}
-
-	// Photo `file`'s card picture, made once while its page shows
-	Texture CardPicture( string file )
-	{
-		if ( _cards.ContainsKey( file ) ) return _cards[file];
-		var made = LoadPhoto( PhotoFolder + "/" + file, true );
-		_cards[file] = made;
-		return made;
-	}
-
-	// A photo as a texture of its own (with mips, as Texture.Load makes it; the engine's copy kept by path couldn't be
-	// freed), null when it can't be read. For a card it is decoded down to twice the card's size on this screen, so the
-	// card still draws it smaller than it is, as it drew the full photo; the big view keeps every pixel
-	static Texture LoadPhoto( string path, bool card )
-	{
-		try
-		{
-			var bitmap = Bitmap.CreateFromBytes( FileSystem.Data.ReadAllBytes( path ).ToArray() );
-			if ( bitmap is null ) return null;
-			if ( card )
-			{
-				var scale = 2f * MathF.Max( 1f, Screen.Height / 1080f );
-				var k = MathF.Max( CardWidth * scale / bitmap.Width, CardHeight * scale / bitmap.Height );
-				if ( k < 1f )
-				{
-					var small = bitmap.Resize( Math.Max( 1, (int)MathF.Ceiling( bitmap.Width * k ) ), Math.Max( 1, (int)MathF.Ceiling( bitmap.Height * k ) ), true );
-					bitmap.Dispose();
-					bitmap = small;
-				}
-			}
-			var texture = bitmap.ToTexture( true );
-			bitmap.Dispose();
-			return texture;
-		}
-		catch ( Exception )
-		{
-			return null;
-		}
-	}
-
-	// Frees the card pictures of files not in `keep` (null: every one)
-	void ReleaseCards( List<string> keep )
-	{
-		_leaving.Clear();
-		foreach ( var kept in _cards.Keys )
-			if ( keep is null || !keep.Contains( kept ) ) _leaving.Add( kept );
-		foreach ( var gone in _leaving )
-		{
-			var picture = _cards[gone];
-			if ( picture is not null ) picture.Dispose();
-			_cards.Remove( gone );
-		}
-		_leaving.Clear();
-	}
-
-	void ReleaseBig()
-	{
-		if ( _big is not null ) _big.Dispose();
-		_big = null;
-		_bigFile = "";
-	}
-
-	void ReleaseGallery()
-	{
-		ReleaseCards( null );
-		ReleaseBig();
-	}
-
-	void DeletePhoto( string name )
-	{
-		var path = PhotoFolder + "/" + name;
-		if ( !FileSystem.Data.FileExists( path ) ) return;
-		_deleted = FileSystem.Data.ReadAllBytes( path ).ToArray();
-		_deletedName = name;
-		FileSystem.Data.DeleteFile( path );
-		_viewing = "";
-		Sheet();
-		System.Action undo = () =>
-		{
-			if ( _deleted is null ) return;
-			FileSystem.Data.WriteAllBytes( PhotoFolder + "/" + _deletedName, _deleted );
-			_deleted = null;
-			Sheet();
-		};
-		PicassoToasts.Show( _root, "Deleted " + name, "ok", "Undo", undo );
+		if ( _strip is not null && _strip.IsValid() ) _strip.Refresh();
+		if ( _root is not null ) PicassoMotion.Sweep( _workspace.BottomDock );
 	}
 }

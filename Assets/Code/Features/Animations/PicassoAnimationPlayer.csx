@@ -1,0 +1,204 @@
+/// <summary>
+/// Plays a custom animation on one body (yours, another player's, a scene's NPC): the animation graph steps aside
+/// and every bone is set from the clip (model-space bone overrides: the 22 humanoid bones by role, lined up with the
+/// body's own rest, the rest riding them; the pelvis's move scaled to the body's height). It blends in from the pose
+/// the body had over <see cref="BlendSeconds"/>, and a clip that doesn't loop blends back to that pose at its end
+/// (<see cref="Done"/> then). Pause, seek (scrubbing holds the frame) and <see cref="Release"/> (the graph back as it
+/// was). Nothing is allocated per frame.
+/// </summary>
+public sealed class PicassoAnimationPlayer
+{
+	public const float BlendSeconds = 0.25f;
+
+	SkinnedModelRenderer _body;
+	PicassoAnimationRig _rig;
+	PicassoAnimationClip _clip;
+	float _time;
+	float _weight;
+	bool _leaving;
+	bool _paused;
+	bool _done;
+	bool _graphWas = true;
+	Rotation[] _sample = new Rotation[PicassoAnimationBones.Count];
+	Rotation[] _turns = new Rotation[0];
+	bool[] _given = new bool[0];
+	Rotation[] _used = new Rotation[0];
+	Vector3[] _positions = new Vector3[0];
+	Rotation[] _rotations = new Rotation[0];
+	Vector3[] _fromPositions = new Vector3[0];
+	Rotation[] _fromRotations = new Rotation[0];
+
+	/// <summary>Give the graph back on at <see cref="Release"/> whatever it was at the start (players' bodies: emotes may have had it off).</summary>
+	public bool GraphOnAfter { get; set; }
+
+	public SkinnedModelRenderer Body => _body;
+	public PicassoAnimationClip Clip => _clip;
+	public bool Active => _body is not null && _clip is not null;
+	/// <summary>A clip that doesn't loop played to its end and blended out.</summary>
+	public bool Done => _done;
+	public bool Paused => _paused;
+	/// <summary>Seconds into the clip (its own time, before speed).</summary>
+	public float Time => _clip is null ? 0f : _clip.TimeAt( _time );
+	public float Seconds => _clip is null ? 0f : _clip.Seconds;
+
+	/// <summary>Plays <paramref name="code"/> on <paramref name="body"/>: "" when it started, else why not (mistakes in the code, a body without a human skeleton).</summary>
+	public string Play( SkinnedModelRenderer body, string code )
+	{
+		if ( !body.IsValid() ) return "There is no body to play it on";
+		var system = body.Scene.GetSystem<PicassoAnimationSystem>();
+		var clip = system.ClipOf( code );
+		if ( !clip.IsGood ) return PicassoAnimationCode.Why( clip );
+		return PlayClip( body, system.RigOf( body.Model ), clip );
+	}
+
+	/// <summary>Plays <paramref name="clip"/> on <paramref name="body"/> through <paramref name="rig"/>: "" or why not.</summary>
+	public string PlayClip( SkinnedModelRenderer body, PicassoAnimationRig rig, PicassoAnimationClip clip )
+	{
+		if ( !body.IsValid() || clip is null ) return "There is no body to play it on";
+		if ( rig is null || rig.Why != "" ) return rig is null ? "This character has no human skeleton to play it on" : rig.Why;
+		var same = _body is not null && _body.IsValid() && _body.GameObject.Id == body.GameObject.Id && _body.Model == body.Model;
+		if ( !same ) Release();
+		if ( _body is null ) _graphWas = body.UseAnimGraph;
+		_body = body;
+		_rig = rig;
+		_clip = clip;
+		_time = 0f;
+		_leaving = false;
+		_done = false;
+		_paused = false;
+		Size( rig.Body.Skeleton.Count );
+		// Blend in from what shows now (another animation, the graph's pose)
+		Capture();
+		_weight = 0f;
+		body.UseAnimGraph = false;
+		body.Sequence.Name = "bindPose";
+		body.Sequence.PlaybackRate = 0f;
+		Apply();
+		return "";
+	}
+
+	/// <summary>Moves on by <paramref name="delta"/> seconds (at the clip's speed) and sets the bones. Call every frame while <see cref="Active"/>.</summary>
+	public void Update( float delta )
+	{
+		if ( !Active ) return;
+		if ( !_body.IsValid() )
+		{
+			_body = null;
+			_clip = null;
+			return;
+		}
+		if ( _done ) return;
+		// Something else gave it its graph back (an emote let go): it is ours while we play
+		if ( _body.UseAnimGraph ) _body.UseAnimGraph = false;
+		if ( !_paused ) _time += delta * _clip.Speed;
+		if ( !_clip.Loop && !_leaving && _time >= _clip.Seconds && !_paused ) _leaving = true;
+		var blend = BlendSeconds > 0f ? delta / BlendSeconds : 1f;
+		_weight = _leaving ? MathF.Max( 0f, _weight - blend ) : MathF.Min( 1f, _weight + blend );
+		if ( _leaving && _weight <= 0f ) _done = true;
+		Apply();
+	}
+
+	/// <summary>Stops time (the frame holds) or lets it run again.</summary>
+	public void SetPaused( bool paused ) => _paused = paused;
+
+	/// <summary>Holds at <paramref name="seconds"/> into the clip (scrubbing), paused.</summary>
+	public void Seek( float seconds )
+	{
+		if ( !Active ) return;
+		_paused = true;
+		_leaving = false;
+		_done = false;
+		_time = Math.Clamp( seconds, 0f, _clip.Seconds );
+		_weight = 1f;
+		Apply();
+	}
+
+	/// <summary>Swaps the clip in place (the editor as you type): time, pause and blend carry on.</summary>
+	public void Swap( PicassoAnimationClip clip )
+	{
+		if ( !Active || clip is null ) return;
+		_clip = clip;
+		_done = false;
+		_leaving = false;
+		if ( !_clip.Loop && _time > _clip.Seconds ) _time = _clip.Seconds;
+		Apply();
+	}
+
+	/// <summary>Blends out to the pose it started from; <see cref="Done"/> once it has.</summary>
+	public void Leave()
+	{
+		if ( Active ) _leaving = true;
+	}
+
+	/// <summary>Lets go now: the graph and the bones as they were.</summary>
+	public void Release()
+	{
+		if ( _body is not null && _body.IsValid() )
+		{
+			if ( _body.SceneModel is not null ) _body.SceneModel.ClearBoneOverrides();
+			_body.Sequence.PlaybackRate = 1f;
+			_body.UseAnimGraph = GraphOnAfter || _graphWas;
+		}
+		_body = null;
+		_rig = null;
+		_clip = null;
+		_done = false;
+		_leaving = false;
+		_paused = false;
+	}
+
+	void Size( int count )
+	{
+		if ( _turns.Length == count ) return;
+		_turns = new Rotation[count];
+		_given = new bool[count];
+		_used = new Rotation[count];
+		_positions = new Vector3[count];
+		_rotations = new Rotation[count];
+		_fromPositions = new Vector3[count];
+		_fromRotations = new Rotation[count];
+	}
+
+	// The body's model-space bones as they show now
+	void Capture()
+	{
+		var model = _body.SceneModel;
+		var skeleton = _rig.Body.Skeleton;
+		var world = _body.WorldTransform;
+		for ( int i = 0; i < _fromPositions.Length; i++ )
+		{
+			if ( model is null )
+			{
+				_fromPositions[i] = skeleton.BindPositions[i];
+				_fromRotations[i] = skeleton.BindRotations[i];
+				continue;
+			}
+			var bone = world.ToLocal( model.GetBoneWorldTransform( i ) );
+			_fromPositions[i] = bone.Position;
+			_fromRotations[i] = bone.Rotation;
+		}
+	}
+
+	void Apply()
+	{
+		var model = _body.SceneModel;
+		if ( model is null ) return;
+		var skeleton = _rig.Body.Skeleton;
+		_clip.Sample( _time, _sample );
+		for ( int i = 0; i < _given.Length; i++ ) _given[i] = false;
+		for ( int b = 0; b < PicassoAnimationBones.Count; b++ )
+		{
+			var at = _rig.Bones[b];
+			if ( at < 0 || _given[at] ) continue;
+			_given[at] = true;
+			_turns[at] = _sample[b] * _rig.Align[b];
+		}
+		skeleton.Pose( _turns, _given, _clip.Root * _rig.HeightScale, _rig.RootBone, _positions, _rotations, _used );
+		var w = _weight;
+		for ( int i = 0; i < _positions.Length; i++ )
+		{
+			if ( w >= 1f ) model.SetBoneOverride( i, new Transform( _positions[i], _rotations[i] ) );
+			else model.SetBoneOverride( i, new Transform( _fromPositions[i] + (_positions[i] - _fromPositions[i]) * w, PicassoIkMath.Slerp( _fromRotations[i], _rotations[i], w ) ) );
+		}
+	}
+}

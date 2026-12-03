@@ -23,6 +23,9 @@ public sealed class PicassoUndoHistory
 	/// <summary>How many steps there are to undo.</summary>
 	public int Count => _done;
 
+	/// <summary>Bumps on every step kept, undone, redone or cleared (a view shows Undo and Redo again when it moves).</summary>
+	public int Version { get; private set; }
+
 	/// <summary>Keeps a step; nothing when before and after are the same.</summary>
 	public void Record( string label, string before, string after )
 	{
@@ -37,6 +40,7 @@ public sealed class PicassoUndoHistory
 		_before.Add( before ?? "" );
 		_after.Add( after ?? "" );
 		_done = _labels.Count;
+		Version++;
 		while ( _labels.Count > MostSteps )
 		{
 			_labels.RemoveAt( 0 );
@@ -51,6 +55,7 @@ public sealed class PicassoUndoHistory
 	{
 		if ( !CanUndo ) return null;
 		_done--;
+		Version++;
 		return _before[_done];
 	}
 
@@ -59,6 +64,7 @@ public sealed class PicassoUndoHistory
 	{
 		if ( !CanRedo ) return null;
 		_done++;
+		Version++;
 		return _after[_done - 1];
 	}
 
@@ -68,5 +74,6 @@ public sealed class PicassoUndoHistory
 		_before.Clear();
 		_after.Clear();
 		_done = 0;
+		Version++;
 	}
 }

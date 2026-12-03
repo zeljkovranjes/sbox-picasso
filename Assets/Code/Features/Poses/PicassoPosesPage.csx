@@ -1,39 +1,63 @@
 /// <summary>
-/// The Poses page in the menu's page frame. Tabs: Emotes (looping and one-shot), Poses (held presets) and Mine (poses
-/// you saved for this character), as cards of 12 a page with small pictures made one at a time. A click plays or holds
-/// it; right-click or More: Play, Hold this frame, Favourite, Put on the wheel ▸, Edit a copy, and for yours Rename,
-/// Publish, Delete (with Undo). Footer: Stop (secondary), New pose (primary, the editor). Folded In play: hide the
-/// weapon, the wheel key, the photo mode key. While editing, the page holds the editor's panel (see
-/// <see cref="PicassoPoseEditorPanel"/>) and the world takes joint clicks.
+/// The Poses window (a <see cref="PicassoWindow"/> in the menu's window host; the page itself is a full-screen,
+/// mouse-transparent host). Browse: a search field and the tabs Emotes (moves that play), Poses (held still), Mine
+/// (poses you made for this character) and Animations (your custom animations), over a grid of cards with pictures
+/// (made one at a time) and a footer: the count, the pager, Stop, and the primary New pose (New animation on its tab).
+/// A click plays or holds a card; right-click or More: Play, Hold a frame, Favourite, Put on the wheel, Edit a copy,
+/// and for yours Rename, Publish, Delete (with Undo). The title bar: photo mode, In play (hide the weapon, the wheel's
+/// key, photo mode's key), Undo, Redo, close. Edit pose goes one level deeper in the same window: the editor's panel
+/// (<see cref="PicassoPoseEditorPanel"/>) with Use pose and Save pose at the bottom right, while you bend your
+/// character in the 3D view beside the window (<see cref="PicassoPoseEditor"/>).
 /// </summary>
 public sealed class PicassoPosesPage : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Features/Poses/PicassoPoses.scss";
 	const string ControlsPath = "/Code/Core/Controls/PicassoControls.scss";
+	const string WindowPath = "picasso/poses-window.json";
 	const string TabMemory = "poses/tab";
 	const string PageMemory = "poses/page";
 	const int PerPage = 12;
-	const string ListHelp = "Click an emote or pose to play it, or make your own with New pose.";
+	// The narrowest a card may be and the grid's gap (PicassoPoses.scss), px at 1080p
+	const float CardLeast = 124f;
+	const float CardGap = 8f;
 
 	Scene _scene;
 	PicassoPoseSystem _poses;
-	PicassoPageFrame _frame;
-	Sandbox.UI.Panel _body;
+	PicassoWindow _window;
+	Sandbox.UI.Panel _searchField;
+	Sandbox.UI.Panel _editTools;
+	Sandbox.UI.Panel _browseFoot;
+	PicassoTextField _search;
+	PicassoSegmented _tabs;
+	Sandbox.UI.Panel _grid;
+	Sandbox.UI.Label _count;
 	PicassoPager _pager;
+	PicassoButton _stop;
+	PicassoButton _primary;
+	Sandbox.UI.Panel _editBody;
+	Sandbox.UI.Panel _editFoot;
+	PicassoIconButton _undo;
+	PicassoIconButton _redo;
+	PicassoIconButton _settings;
+	PicassoGridFit _fit = new PicassoGridFit( CardLeast, CardGap );
 	PicassoPoseThumbs _thumbs = new PicassoPoseThumbs();
 	PicassoPoseEditor _editor;
 	PicassoPoseEditorPanel _editorPanel;
-	PicassoIconButton _undo;
-	PicassoIconButton _redo;
+	bool _closeEditorWanted;
 	List<Sandbox.UI.Panel> _waiting = new List<Sandbox.UI.Panel>();
 	List<string> _waitingKeys = new List<string>();
 	List<PicassoEmote> _waitingEmotes = new List<PicassoEmote>();
 	List<PicassoPoseFile> _waitingPoses = new List<PicassoPoseFile>();
+	// Animation cards whose picture is still being made, and their animations
+	List<Sandbox.UI.Panel> _waitingAnimations = new List<Sandbox.UI.Panel>();
+	List<string> _waitingAnimationIds = new List<string>();
 	string _tab = "emotes";
 	string _query = "";
+	string _searchShown = "";
 	int _page;
 	int _shownChanges = -1;
-	string _shownPlaying = "";
+	int _shownAnimations = -1;
+	bool _rebuildWanted;
 
 	public PicassoPosesPage( Scene scene )
 	{
@@ -41,39 +65,86 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		_poses = scene.GetSystem<PicassoPoseSystem>();
 		StyleSheet.Load( ControlsPath );
 		StyleSheet.Load( StyleSheetPath );
-		AddClass( "picasso-poses" );
+		AddClass( "picasso-poses-host" );
 		_editor = new PicassoPoseEditor( scene, _poses );
 
-		_frame = AddChild( new PicassoPageFrame( "Poses", "Search emotes and poses" ) );
-		_body = _frame.Body;
+		_window = AddChild( new PicassoWindow( "Poses", WindowPath, 600f, 440f, 680f, 680f, true ) );
 		System.Action fold = () => PicassoMenuSection.Fold( this );
-		_frame.AddClose( fold );
+		_window.AddClose( fold );
 		System.Action photo = () => PicassoPhotoMode.Open( _scene );
-		_frame.Tools.AddChild( new PicassoIconButton( "camera", "Photo mode", PicassoMenuKeyName.Label( _poses.Prefs.PhotoKey ), photo ) );
-		System.Action undo = () => Undo();
-		_undo = _frame.Tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
-		System.Action redo = () => Redo();
-		_redo = _frame.Tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
-		_frame.SetHelp( ListHelp );
-		System.Action<string> searched = query =>
+		_window.Tools.AddChild( new PicassoIconButton( "camera", "Photo mode", PicassoMenuKeyName.Label( _poses.Prefs.PhotoKey ), photo ) );
+		System.Action settings = OpenSettings;
+		_settings = _window.Tools.AddChild( new PicassoIconButton( "settings", "In play: weapon and keys", "", settings ) );
+		System.Action undo = Undo;
+		_undo = _window.Tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
+		System.Action redo = Redo;
+		_redo = _window.Tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+
+		// The strip: the editor's tools while editing, else the tabs and the search (last: pushed right)
+		_editTools = _window.Strip.AddChild<Sandbox.UI.Panel>( "pose-tools hidden" );
+		_tabs = _window.Strip.AddChild( new PicassoSegmented() );
+		_tabs.AddClass( "poses-tabs" );
+		_tabs.Add( "emotes", "Emotes", "", "Moves that play" );
+		_tabs.Add( "poses", "Poses", "", "Held still" );
+		_tabs.Add( "mine", "Mine", "", "Poses you made for this character" );
+		_tabs.Add( "animations", "Animations", "", "Your custom animations" );
+		_tab = PicassoUiMemory.Get( TabMemory, "emotes" );
+		if ( _tab != "poses" && _tab != "mine" && _tab != "animations" ) _tab = "emotes";
+		_tabs.Set( _tab, false );
+		System.Action<string> picked = value =>
 		{
-			_query = (query ?? "").Trim().ToLowerInvariant();
+			_tab = value;
 			_page = 0;
-			Rebuild();
+			PicassoUiMemory.Set( TabMemory, value );
+			PicassoUiMemory.SetNumber( PageMemory, 0 );
+			_rebuildWanted = true;
 		};
-		_frame.SearchChanged = searched;
+		_tabs.Changed = picked;
+		_searchField = _window.Strip.AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
+		PicassoIcons.Add( _searchField, "search" );
+		_search = _searchField.AddChild( new PicassoTextField() );
+		_search.AddClass( "picasso-search" );
+		_search.Placeholder = "Search";
+
+		// The body, edge to edge: the grid, or the editor's panel (each scrolls with 16 inside)
+		var root = _window.Body;
+		root.AddClass( "picasso-poses" );
+		root.AddClass( "flush" );
+		_grid = root.AddChild<Sandbox.UI.Panel>( "pose-grid picasso-scroll" );
+		_editBody = root.AddChild<Sandbox.UI.Panel>( "poses-edit-body picasso-scroll hidden" );
+
+		// The footer: the count and pager at the left, Stop and the primary at the right; the editor's own while editing
+		_browseFoot = _window.Footer.AddChild<Sandbox.UI.Panel>( "poses-foot" );
+		_count = _browseFoot.AddChild( new Sandbox.UI.Label( "" ) );
+		_count.AddClass( "poses-count" );
+		_pager = _browseFoot.AddChild( new PicassoPager() );
+		System.Action<int> turned = page =>
+		{
+			_page = page;
+			PicassoUiMemory.SetNumber( PageMemory, page );
+			_rebuildWanted = true;
+		};
+		_pager.Changed = turned;
+		_browseFoot.AddChild<Sandbox.UI.Panel>( "pose-foot-spacer" );
+		System.Action stop = StopAll;
+		_stop = _browseFoot.AddChild( new PicassoButton( "Stop", "secondary", stop ) );
+		System.Action create = Create;
+		_primary = _browseFoot.AddChild( new PicassoButton( "New pose", "primary", create ) );
+		_editFoot = _window.Footer.AddChild<Sandbox.UI.Panel>( "poses-foot hidden" );
 
 		World = new PicassoWorldInput();
 		System.Action<PicassoKey> key = OnKey;
 		World.Key = key;
 		System.Action<string> pressed = button =>
 		{
+			if ( !_editor.IsOpen ) return;
 			var props = Props;
 			if ( props is null || !props.Pressed( button ) ) _editor.Pressed( button );
 		};
 		World.Pressed = pressed;
 		System.Action<string> released = button =>
 		{
+			if ( !_editor.IsOpen ) return;
 			var props = Props;
 			if ( props is null || !props.Released( button ) ) _editor.Released( button );
 		};
@@ -81,19 +152,26 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		System.Func<bool> busy = () => _editor.Busy || (Props is not null && Props.Busy);
 		World.Busy = busy;
 
-		_tab = PicassoUiMemory.Get( TabMemory, "emotes" );
 		_page = PicassoUiMemory.GetNumber( PageMemory, 0 );
 		Rebuild();
 	}
 
-	public Sandbox.UI.Panel MouseOwner => this;
+	/// <summary>The window (the menu frames your character beside it).</summary>
+	public PicassoWindow Window => _window;
+
+	/// <summary>How far (pixels) the camera moves your character to stand beside the window.</summary>
+	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
+
+	/// <summary>Set by the menu: opens the workshop's publish wizard for saved pose <c>index</c>.</summary>
+	public System.Action<int> Publish { get; set; }
+
+	/// <summary>Clicks over your character (the editor's) and keys.</summary>
+	public PicassoWorldInput World { get; private set; }
 
 	// The editor's props, while editing
 	PicassoPoseScene Props => _editorPanel is not null && _editorPanel.IsValid() ? _editorPanel.Props : null;
 
-	/// <summary>Set by the menu: opens the workshop's publish wizard for saved pose <c>index</c>.</summary>
-	public System.Action<int> Publish { get; set; }
-	public PicassoWorldInput World { get; private set; }
+	PicassoAnimationSystem Animations => _scene.GetSystem<PicassoAnimationSystem>();
 
 	/// <summary>Opens the editor on <paramref name="start"/> (null: what your character shows now).</summary>
 	public void EditPose( PicassoPoseFile start, int savedIndex )
@@ -106,27 +184,32 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			return;
 		}
 		_editor.Open( start );
-		_body.DeleteChildren( true );
-		_frame.Footer.DeleteChildren( true );
-		_frame.Title = "Edit pose";
-		// The editor has its own undo and redo beside its tools, and its own status line
-		_undo.AddClass( "hidden" );
-		_redo.AddClass( "hidden" );
-		_frame.SetHelp( "" );
-		System.Action done = CloseEditor;
-		_editorPanel = _body.AddChild( new PicassoPoseEditorPanel( _scene, _poses, _editor, _thumbs, _frame.Footer, start, savedIndex, done ) );
+		_window.Title = start is not null && savedIndex >= 0 ? "Edit " + start.Name : "New pose";
+		ShowEditing( true );
+		_editBody.DeleteChildren( true );
+		System.Action done = () => _closeEditorWanted = true;
+		_editorPanel = _editBody.AddChild( new PicassoPoseEditorPanel( _scene, _poses, _editor, _thumbs, _editTools, _editFoot, start, savedIndex, done ) );
 	}
 
-	/// <summary>Go back: the editor first (its joint, then the editor itself).</summary>
+	// Editing or browsing: what the strip, body and footer show
+	void ShowEditing( bool editing )
+	{
+		_editTools.SetClass( "hidden", !editing );
+		_tabs.SetClass( "hidden", editing );
+		_searchField.SetClass( "hidden", editing );
+		_grid.SetClass( "hidden", editing );
+		_editBody.SetClass( "hidden", !editing );
+		_browseFoot.SetClass( "hidden", editing );
+		_editFoot.SetClass( "hidden", !editing );
+	}
+
+	/// <summary>Escape: the editor first (its drag or joint, then the editor itself).</summary>
 	public bool Back()
 	{
-		if ( _editor.IsOpen )
-		{
-			if ( _editor.Picked >= 0 || _editor.Busy ) return _editor.Key( EscapeKey() );
-			CloseEditor();
-			return true;
-		}
-		return false;
+		if ( !_editor.IsOpen ) return false;
+		if ( _editor.Picked >= 0 || _editor.Busy ) return _editor.Key( EscapeKey() );
+		CloseEditor();
+		return true;
 	}
 
 	public override void OnDeleted()
@@ -141,45 +224,100 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		base.Tick();
 		if ( _poses is null ) return;
 		var body = _poses.Body;
-		_thumbs.Step( _poses, body is not null && body.IsValid() ? body.Model : null );
+		_thumbs.Step( _poses, body );
+		ShowUndo();
 		if ( _editor.IsOpen )
 		{
 			_editor.Tick();
-			if ( !_editor.IsOpen ) CloseEditor();
+			if ( _closeEditorWanted || !_editor.IsOpen ) CloseEditor();
 			return;
 		}
+		_fit.Fit( _grid, "pose-card" );
 		FillWaiting();
-		var playing = _poses.State.Emote + "|" + (_poses.State.Pose is null ? "" : _poses.State.Pose.Name);
-		if ( _poses.Changes != _shownChanges || playing != _shownPlaying ) Rebuild();
+		var text = _search.Text ?? "";
+		if ( text != _searchShown )
+		{
+			_searchShown = text;
+			_query = text.Trim().ToLowerInvariant();
+			_page = 0;
+			_rebuildWanted = true;
+		}
+		var animations = Animations;
+		var animationChanges = animations is not null ? animations.Changes : 0;
+		if ( _rebuildWanted || _poses.Changes != _shownChanges || animationChanges != _shownAnimations ) Rebuild();
+	}
+
+	// Undo and Redo: the editor's while it is open, what you play and save otherwise
+	void ShowUndo()
+	{
+		var canUndo = _editor.IsOpen ? _editor.History.CanUndo : _poses.CanUndo;
+		var canRedo = _editor.IsOpen ? _editor.History.CanRedo : _poses.CanRedo;
+		if ( _undo.HasClass( "disabled" ) == canUndo ) _undo.SetEnabled( canUndo, "Nothing to undo" );
+		if ( _redo.HasClass( "disabled" ) == canRedo ) _redo.SetEnabled( canRedo, "Nothing to redo" );
 	}
 
 	void CloseEditor()
 	{
+		_closeEditorWanted = false;
+		var props = Props;
+		if ( props is not null ) props.Clear();
 		_editor.Close();
 		_editorPanel = null;
-		_frame.Title = "Poses";
-		_undo.RemoveClass( "hidden" );
-		_redo.RemoveClass( "hidden" );
-		_frame.SetHelp( ListHelp );
-		Rebuild();
+		_editBody.DeleteChildren( true );
+		_editFoot.DeleteChildren( true );
+		_editTools.DeleteChildren( true );
+		_window.Title = "Poses";
+		ShowEditing( false );
+		_rebuildWanted = true;
 	}
 
 	void Undo()
 	{
 		if ( _editor.IsOpen ) _editor.Undo();
-		else if ( _poses.Undo() ) Rebuild();
+		else if ( _poses.Undo() ) _rebuildWanted = true;
 	}
 
 	void Redo()
 	{
 		if ( _editor.IsOpen ) _editor.Redo();
-		else if ( _poses.Redo() ) Rebuild();
+		else if ( _poses.Redo() ) _rebuildWanted = true;
+	}
+
+	void StopAll()
+	{
+		_poses.Stop();
+		var animations = Animations;
+		if ( animations is not null ) animations.Stop();
+	}
+
+	// The footer's primary: a new pose, or a new animation on its tab
+	void Create()
+	{
+		if ( _tab != "animations" )
+		{
+			EditPose( null, -1 );
+			return;
+		}
+		var animations = Animations;
+		if ( animations is not null ) animations.OpenEditor( "" );
 	}
 
 	void OnKey( PicassoKey key )
 	{
 		if ( _editor.IsOpen )
 		{
+			if ( key.Ctrl && key.Button == "z" )
+			{
+				Undo();
+				key.Used = true;
+				return;
+			}
+			if ( key.Ctrl && key.Button == "y" )
+			{
+				Redo();
+				key.Used = true;
+				return;
+			}
 			var props = Props;
 			if ( (props is not null && props.Key( key )) || _editor.Key( key ) ) key.Used = true;
 			return;
@@ -196,7 +334,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			key.Used = true;
 			return;
 		}
-		if ( _pager is not null && _pager.Key( key.Button ) ) key.Used = true;
+		if ( _pager.Key( key.Button ) ) key.Used = true;
 	}
 
 	static PicassoKey EscapeKey()
@@ -208,64 +346,67 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 
 	// ------------------------------------------------------------------ building
 
+	// The grid and the footer for the tab, page and search (the bar stays: the search keeps the keyboard)
 	void Rebuild()
 	{
-		if ( _editor.IsOpen ) return;
-		_body.DeleteChildren( true );
-		_frame.Footer.DeleteChildren( true );
-		_pager = null;
+		_rebuildWanted = false;
+		if ( _editor.IsOpen || _poses is null ) return;
+		_grid.DeleteChildren( true );
+		_grid.SetClass( "empty", false );
 		_waiting.Clear();
 		_waitingKeys.Clear();
 		_waitingEmotes.Clear();
 		_waitingPoses.Clear();
-		if ( _poses is null ) return;
+		_waitingAnimations.Clear();
+		_waitingAnimationIds.Clear();
 		_shownChanges = _poses.Changes;
-		_shownPlaying = _poses.State.Emote + "|" + (_poses.State.Pose is null ? "" : _poses.State.Pose.Name);
+		var animations = Animations;
+		_shownAnimations = animations is not null ? animations.Changes : 0;
 
-		var tabs = _body.AddChild( new PicassoSegmented() );
-		tabs.Add( "emotes", "Emotes", "", "Moves that play" );
-		tabs.Add( "poses", "Poses", "", "Held still" );
-		tabs.Add( "mine", "Mine", "", "Poses you made for this character" );
-		tabs.Set( _tab, false );
-		System.Action<string> picked = value =>
-		{
-			_tab = value;
-			_page = 0;
-			PicassoUiMemory.Set( TabMemory, value );
-			Rebuild();
-		};
-		tabs.Changed = picked;
-
-		var grid = _body.AddChild<Sandbox.UI.Panel>( "pose-grid" );
 		var count = 0;
-		if ( _tab == "mine" ) count = MineCards( grid );
-		else count = CatalogCards( grid, _tab == "poses" );
-
-		var pages = Math.Max( 1, (count + PerPage - 1) / PerPage );
-		if ( pages > 1 )
+		var noun = "emotes";
+		if ( _tab == "mine" )
 		{
-			_pager = _body.AddChild( new PicassoPager() );
-			_pager.Set( _page, pages );
-			System.Action<int> turned = page =>
-			{
-				_page = page;
-				PicassoUiMemory.SetNumber( PageMemory, page );
-				Rebuild();
-			};
-			_pager.Changed = turned;
+			count = MineCards();
+			noun = "poses";
 		}
-		InPlay();
+		else if ( _tab == "animations" )
+		{
+			count = AnimationCards( animations );
+			noun = "animations";
+		}
+		else
+		{
+			count = CatalogCards( _tab == "poses" );
+			noun = _tab == "poses" ? "poses" : "emotes";
+		}
+		_count.Text = count == 1 ? "1 " + noun.Substring( 0, noun.Length - 1 ) : count + " " + noun;
+		var pages = Math.Max( 1, (count + PerPage - 1) / PerPage );
+		_pager.Set( _page, pages );
+		_pager.SetClass( "hidden", pages <= 1 );
 
-		System.Action stop = () => _poses.Stop();
-		var stopButton = _frame.Footer.AddChild( new PicassoButton( "Stop", "secondary", stop ) );
-		if ( !_poses.State.IsActive ) stopButton.SetEnabled( false, "Nothing plays" );
-		System.Action create = () => EditPose( null, -1 );
-		var newButton = _frame.Footer.AddChild( new PicassoButton( "New pose", "primary", create ) );
-		var why = _editor.WhyNot;
-		if ( why != "" ) newButton.SetEnabled( false, why );
+		var playing = _poses.State.IsActive || (animations is not null && animations.Playing != "");
+		_stop.SetEnabled( playing, "Nothing plays" );
+		if ( _tab == "animations" )
+		{
+			_primary.Text = "New animation";
+			_primary.SetEnabled( animations is not null, "Custom animations aren't loaded" );
+		}
+		else
+		{
+			_primary.Text = "New pose";
+			var why = _editor.WhyNot;
+			_primary.SetEnabled( why == "", why );
+		}
 	}
 
-	int CatalogCards( Sandbox.UI.Panel grid, bool poses )
+	// The page that holds the last of `count` (kept in range)
+	void ClampPage( int count )
+	{
+		_page = Math.Clamp( _page, 0, Math.Max( 0, (count - 1) / PerPage ) );
+	}
+
+	int CatalogCards( bool poses )
 	{
 		var all = _poses.Catalog.Matching( poses, _query );
 		// Favourites first, the catalog's order otherwise
@@ -274,30 +415,72 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			if ( _poses.Prefs.IsFavourite( emote.Id ) ) shown.Add( emote );
 		foreach ( var emote in all )
 			if ( !_poses.Prefs.IsFavourite( emote.Id ) ) shown.Add( emote );
-		_page = Math.Clamp( _page, 0, Math.Max( 0, (shown.Count - 1) / PerPage ) );
-		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) EmoteCard( grid, shown[i] );
-		if ( shown.Count == 0 ) Hint( grid, "Nothing matches the search." ).AddClass( "empty" );
+		ClampPage( shown.Count );
+		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) EmoteCard( shown[i] );
+		if ( shown.Count == 0 ) NothingMatches();
 		return shown.Count;
 	}
 
-	int MineCards( Sandbox.UI.Panel grid )
+	int MineCards()
 	{
 		var library = _poses.Library;
 		var shown = new List<int>();
 		for ( int i = 0; i < library.Poses.Count; i++ )
 			if ( _query == "" || library.Poses[i].Name.ToLowerInvariant().Contains( _query ) ) shown.Add( i );
-		_page = Math.Clamp( _page, 0, Math.Max( 0, (shown.Count - 1) / PerPage ) );
-		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) SavedCard( grid, shown[i] );
-		if ( library.Poses.Count == 0 ) Hint( grid, "No poses yet. New pose makes one, joint by joint." ).AddClass( "empty" );
-		else if ( shown.Count == 0 ) Hint( grid, "No pose matches the search." ).AddClass( "empty" );
+		ClampPage( shown.Count );
+		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) SavedCard( shown[i] );
+		if ( library.Poses.Count == 0 )
+		{
+			System.Action create = () => EditPose( null, -1 );
+			Empty( "No poses yet", "Make one on your character, joint by joint.", "New pose", create );
+		}
+		else if ( shown.Count == 0 ) NothingMatches();
 		return shown.Count;
 	}
 
-	void EmoteCard( Sandbox.UI.Panel grid, PicassoEmote emote )
+	int AnimationCards( PicassoAnimationSystem animations )
+	{
+		if ( animations is null )
+		{
+			Empty( "Animations aren't loaded", "Custom animations come with Picasso's animations feature.", "", null );
+			return 0;
+		}
+		var saved = animations.Saved;
+		var shown = new List<PicassoAnimationEntry>();
+		foreach ( var entry in saved )
+			if ( _query == "" || entry.Name.ToLowerInvariant().Contains( _query ) ) shown.Add( entry );
+		ClampPage( shown.Count );
+		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) AnimationCard( animations, shown[i] );
+		if ( saved.Count == 0 )
+		{
+			System.Action create = () => animations.OpenEditor( "" );
+			Empty( "No animations yet", "Write one as code, then play it here.", "New animation", create );
+		}
+		else if ( shown.Count == 0 ) NothingMatches();
+		return shown.Count;
+	}
+
+	void NothingMatches()
+	{
+		System.Action clear = () => _search.Text = "";
+		Empty( "Nothing matches", "No name has \"" + _query + "\" in it.", "Clear search", clear );
+	}
+
+	// An empty state: what it is, why, and one way out
+	void Empty( string heading, string why, string action, System.Action act )
+	{
+		var empty = _grid.AddChild<Sandbox.UI.Panel>( "poses-empty" );
+		_grid.SetClass( "empty", true );
+		empty.AddChild( new Sandbox.UI.Label( heading ) ).AddClass( "poses-empty-title" );
+		empty.AddChild( new Sandbox.UI.Label( why ) ).AddClass( "picasso-hint" );
+		if ( action != "" && act is not null ) empty.AddChild( new PicassoButton( action, "secondary", act ) );
+	}
+
+	void EmoteCard( PicassoEmote emote )
 	{
 		var id = emote.Id;
 		var why = _poses.WhyNot( emote );
-		var card = Card( grid, "e:" + id, emote, null, emote.Name, emote.IsPose ? "Pose" : emote.Kind == PicassoEmoteKind.Loop ? "Loops" : "Once" );
+		var card = Card( "e:" + id, emote, null, emote.Name, emote.IsPose ? "Pose" : emote.Kind == PicassoEmoteKind.Loop ? "Loops" : "Once" );
 		card.SetClass( "playing", _poses.State.Emote == id );
 		card.SetClass( "unavailable", why != "" );
 		if ( why != "" ) card.Tooltip = why;
@@ -311,23 +494,24 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		System.Action<Sandbox.UI.PanelEvent> right = e => EmoteMenu( emote );
 		card.AddEventListener( "onrightclick", right );
 		System.Action more = () => EmoteMenu( emote );
-		card.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "pose-more" );
+		card.AddChild( new PicassoIconButton( "more", "More", "Right-click", more ) ).AddClass( "pose-more" );
 	}
 
-	void SavedCard( Sandbox.UI.Panel grid, int index )
+	void SavedCard( int index )
 	{
 		var pose = _poses.Library.Poses[index];
-		var card = Card( grid, "m:" + index + ":" + PicassoPoseStore.Print( pose ), null, pose, pose.Name, pose.Props.Count > 0 ? pose.Props.Count + " props" : "Pose" );
+		var card = Card( "m:" + index + ":" + PicassoPoseStore.Print( pose ), null, pose, pose.Name, pose.Props.Count > 0 ? pose.Props.Count + " props" : "Pose" );
 		card.SetClass( "playing", _poses.State.Pose is not null && _poses.State.Pose.Name == pose.Name );
 		var missing = _poses.MissingMounts( Json.Serialize( pose ) );
-		if ( missing.Count > 0 )
+		var why = missing.Count > 0 ? "You need these games mounted to use this pose: " + MountTitles( missing ) : "";
+		if ( why != "" )
 		{
 			card.AddClass( "unavailable" );
-			card.Tooltip = "You need these games mounted to use this pose: " + MountTitles( missing );
+			card.Tooltip = why;
 		}
 		System.Action use = () =>
 		{
-			if ( missing.Count > 0 ) PicassoToasts.Show( this, "You need these games mounted to use this pose: " + MountTitles( missing ), "error", "", null );
+			if ( why != "" ) PicassoToasts.Show( this, why, "error", "", null );
 			else _poses.UsePose( pose );
 		};
 		card.AddEventListener( "onclick", use );
@@ -336,7 +520,60 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		System.Action<Sandbox.UI.PanelEvent> right = e => SavedMenu( index );
 		card.AddEventListener( "onrightclick", right );
 		System.Action more = () => SavedMenu( index );
-		card.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "pose-more" );
+		card.AddChild( new PicassoIconButton( "more", "More", "Right-click", more ) ).AddClass( "pose-more" );
+	}
+
+	void AnimationCard( PicassoAnimationSystem animations, PicassoAnimationEntry entry )
+	{
+		var id = entry.Id;
+		var card = _grid.AddChild<Sandbox.UI.Panel>( "pose-card" );
+		// Your character posed at its most telling moment (made one at a time: filled in by FillWaiting), the length as
+		// a small caption over it; the length alone when no picture can be made
+		var picture = card.AddChild<Sandbox.UI.Panel>( "pose-picture animation" );
+		var length = picture.AddChild( new Sandbox.UI.Label( Length( entry.Seconds ) ) );
+		length.AddClass( "pose-length" );
+		var texture = animations.Picture( id );
+		if ( texture is not null ) ShowAnimationPicture( picture, texture );
+		else if ( !animations.PictureFailed( id ) )
+		{
+			picture.AddClass( "waiting" );
+			_waitingAnimations.Add( picture );
+			_waitingAnimationIds.Add( id );
+		}
+		var label = card.AddChild( new Sandbox.UI.Label( entry.Name ) );
+		label.AddClass( "pose-name" );
+		PicassoText.Clip( label );
+		card.AddChild( new Sandbox.UI.Label( entry.Loop ? "Loops" : "Once" ) ).AddClass( "pose-kind" );
+		var why = animations.WhyNot( id );
+		card.SetClass( "playing", animations.Playing == id );
+		card.SetClass( "unavailable", why != "" );
+		if ( why != "" ) card.Tooltip = why;
+		System.Action play = () =>
+		{
+			var refused = animations.Play( id );
+			if ( refused != "" ) PicassoToasts.Show( this, refused, "error", "", null );
+		};
+		card.AddEventListener( "onclick", play );
+		System.Action<Sandbox.UI.PanelEvent> right = e => AnimationMenu( animations, entry );
+		card.AddEventListener( "onrightclick", right );
+		System.Action more = () => AnimationMenu( animations, entry );
+		card.AddChild( new PicassoIconButton( "more", "More", "Right-click", more ) ).AddClass( "pose-more" );
+	}
+
+	// A picture on an animation card: the length becomes its caption
+	static void ShowAnimationPicture( Sandbox.UI.Panel picture, Texture texture )
+	{
+		picture.Style.SetBackgroundImage( texture );
+		picture.RemoveClass( "waiting" );
+		picture.AddClass( "pictured" );
+	}
+
+	// "4.2 s", "1 min 5 s"
+	static string Length( float seconds )
+	{
+		if ( seconds < 60f ) return seconds.ToString( "0.0" ) + " s";
+		var whole = (int)MathF.Round( seconds );
+		return whole / 60 + " min " + whole % 60 + " s";
 	}
 
 	string MountTitles( List<string> mounts )
@@ -346,9 +583,9 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		return string.Join( ", ", titles );
 	}
 
-	Sandbox.UI.Panel Card( Sandbox.UI.Panel grid, string key, PicassoEmote emote, PicassoPoseFile pose, string name, string kind )
+	Sandbox.UI.Panel Card( string key, PicassoEmote emote, PicassoPoseFile pose, string name, string kind )
 	{
-		var card = grid.AddChild<Sandbox.UI.Panel>( "pose-card" );
+		var card = _grid.AddChild<Sandbox.UI.Panel>( "pose-card" );
 		var picture = card.AddChild<Sandbox.UI.Panel>( "pose-picture" );
 		var texture = _thumbs.Get( key, emote, pose );
 		if ( texture is not null ) picture.Style.SetBackgroundImage( texture );
@@ -384,6 +621,18 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			_waiting[i].RemoveClass( "waiting" );
 			Forget( i );
 		}
+		var animations = _waitingAnimations.Count > 0 ? Animations : null;
+		for ( int i = _waitingAnimations.Count - 1; i >= 0 && animations is not null; i-- )
+		{
+			var id = _waitingAnimationIds[i];
+			var texture = _waitingAnimations[i].IsValid() ? animations.Picture( id ) : null;
+			var gone = !_waitingAnimations[i].IsValid() || animations.PictureFailed( id );
+			if ( texture is not null ) ShowAnimationPicture( _waitingAnimations[i], texture );
+			else if ( !gone ) continue;
+			if ( gone && _waitingAnimations[i].IsValid() ) _waitingAnimations[i].RemoveClass( "waiting" );
+			_waitingAnimations.RemoveAt( i );
+			_waitingAnimationIds.RemoveAt( i );
+		}
 	}
 
 	void Forget( int i )
@@ -393,6 +642,8 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		_waitingEmotes.RemoveAt( i );
 		_waitingPoses.RemoveAt( i );
 	}
+
+	// ------------------------------------------------------------------ menus
 
 	void EmoteMenu( PicassoEmote emote )
 	{
@@ -457,6 +708,21 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		menu.Add( "delete", "Delete", "", true, "", delete );
 	}
 
+	void AnimationMenu( PicassoAnimationSystem animations, PicassoAnimationEntry entry )
+	{
+		var id = entry.Id;
+		var why = animations.WhyNot( id );
+		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
+		System.Action play = () =>
+		{
+			var refused = animations.Play( id );
+			if ( refused != "" ) PicassoToasts.Show( this, refused, "error", "", null );
+		};
+		menu.Add( "play", "Play", "Click", why == "", why, play );
+		System.Action edit = () => animations.OpenEditor( id );
+		menu.Add( "code", "Edit as code", "", true, "", edit );
+	}
+
 	void FillWheel( PicassoContextMenu sub, string id )
 	{
 		for ( int slot = 0; slot < PicassoPosePrefs.WheelSlots; slot++ )
@@ -470,35 +736,31 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		}
 	}
 
-	// In play (folded): hide the weapon, the wheel's key, photo mode's key
-	void InPlay()
+	// In play (the title bar's settings icon): hide the weapon, the wheel's key, photo mode's key
+	void OpenSettings()
 	{
-		var section = _body.AddChild( new PicassoPropertySection( "In play", false ) );
-		var hide = section.Add( new PicassoPropertyRow( "Hide weapon", "toggle" ) );
-		hide.SetHint( "While you emote or pose, your weapon is put away (others see it too)." );
+		var popover = PicassoPopover.Below( _settings );
+		popover.StyleSheet.Load( StyleSheetPath );
+		popover.AddClass( "pose-settings" );
+		popover.AddChild( new Sandbox.UI.Label( "In play" ) ).AddClass( "popover-title" );
+		var hide = popover.AddChild( new PicassoPropertyRow( "Hide weapon", "toggle" ) );
+		hide.SetTip( "While you emote or pose, your weapon is put away (others see it too)" );
 		var toggle = hide.AddToggle();
 		toggle.Default = true;
 		toggle.Set( _poses.Prefs.HideWeapon, false );
 		System.Action<bool> hidden = on => _poses.SetHideWeapon( on );
 		toggle.Changed = hidden;
 
-		var wheel = section.Add( new PicassoPropertyRow( "Emote wheel key", "key" ) );
-		wheel.SetHint( "Hold it in play for the wheel; let go over an emote to play it." );
+		var wheel = popover.AddChild( new PicassoPropertyRow( "Emote wheel key", "key" ) );
+		wheel.SetTip( "Hold it in play for the wheel; let go over an emote to play it" );
 		System.Func<string> wheelNow = () => _poses.Prefs.WheelKey;
 		System.Action<string> wheelKey = value => _poses.SetWheelKey( value );
 		wheel.AddControl( new PicassoPoseKeyField( wheelNow, wheelKey ) );
 
-		var photo = section.Add( new PicassoPropertyRow( "Photo mode key", "key" ) );
-		photo.SetHint( "Opens photo mode in play." );
+		var photo = popover.AddChild( new PicassoPropertyRow( "Photo mode key", "key" ) );
+		photo.SetTip( "Opens and closes photo mode in play" );
 		System.Func<string> photoNow = () => _poses.Prefs.PhotoKey;
 		System.Action<string> photoKey = value => _poses.SetPhotoKey( value );
 		photo.AddControl( new PicassoPoseKeyField( photoNow, photoKey ) );
-	}
-
-	static Sandbox.UI.Label Hint( Sandbox.UI.Panel parent, string text )
-	{
-		var hint = parent.AddChild( new Sandbox.UI.Label( text ) );
-		hint.AddClass( "picasso-hint" );
-		return hint;
 	}
 }
