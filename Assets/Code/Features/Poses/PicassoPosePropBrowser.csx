@@ -1,7 +1,8 @@
 /// <summary>
 /// Picks a prop for a pose (a large modal): Game (the game's own props, every model under models/sbox_props and
 /// models/citizen_props), Mounted games (a game's models through the Models section's mount lister, everything it has
-/// matching the search, "props" by default, the game mounted its own way first; the game's logo on its chip) and
+/// matching the search, "props" by default, the game mounted its own way first; the game picked from one dropdown, so
+/// thirty mounted games never crowd out the cards) and
 /// sbox.game (model packages, 24 a page, with their pictures). Searchable, 24 cards a page filling the modal's width;
 /// game and mounted props show real previews (stills made once and kept on this machine by
 /// <see cref="PicassoModelsPictures"/>, only for the cards in view). A click adds the prop and closes; a prop that
@@ -23,6 +24,8 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	Sandbox.UI.Panel _opener;
 	Sandbox.UI.Panel _grid;
 	Sandbox.UI.Panel _chips;
+	// A game picked in the dropdown: the cards are made again next frame (never inside the dropdown's own callback)
+	bool _rebuildWanted;
 	PicassoPager _pager;
 	Sandbox.UI.Label _note;
 	PicassoModelsMountLister _lister;
@@ -116,7 +119,7 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			_modal.Close();
 			return;
 		}
-		if ( _tab == "mounts" && _game is not null && _game.Paths.Count != _listedShown ) Rebuild();
+		if ( _rebuildWanted || (_tab == "mounts" && _game is not null && _game.Paths.Count != _listedShown) ) Rebuild();
 		_fit.Fit( _grid, "pose-props-card" );
 		ShowPictures();
 		_pictures.Step( false );
@@ -124,6 +127,7 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 
 	void Rebuild()
 	{
+		_rebuildWanted = false;
 		_grid.DeleteChildren( true );
 		_chips.DeleteChildren( true );
 		_waiting.Clear();
@@ -189,32 +193,38 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	void Mounts()
 	{
 		var any = false;
+		var games = new PicassoDropdown();
+		games.AddClass( "pose-props-games" );
+		games.Add( "", "Pick a game" );
+		games.Default = "";
+		var titles = new Dictionary<string, string>();
 		foreach ( var ident in PicassoModelsMounts.Known() )
 		{
 			var title = MountedPrefabs.GameTitle( "mount://" + ident + "/models/x.vmdl" );
-			if ( string.IsNullOrEmpty( title ) ) continue;
+			if ( string.IsNullOrEmpty( title ) || titles.ContainsKey( ident ) ) continue;
 			any = true;
-			var game = ident;
-			var chip = _chips.AddChild<Sandbox.UI.Panel>( "pose-props-chip" );
-			chip.SetClass( "selected", _game is not null && _game.Game == ident );
-			var logo = PicassoModelsMounts.LogoOf( ident );
-			if ( logo != "" ) chip.AddChild<Sandbox.UI.Panel>( "pose-props-logo" ).Style.SetBackgroundImage( logo );
-			var label = chip.AddChild( new Sandbox.UI.Label( PicassoModelsMounts.Tidy( title, ident ) ) );
-			PicassoText.Clip( label );
-			System.Action pick = () =>
+			titles[ident] = title;
+			games.Add( ident, PicassoModelsMounts.Tidy( title, ident ) );
+		}
+		if ( any )
+		{
+			_chips.AddChild( games );
+			games.Set( _game is not null ? _game.Game : "", false );
+			System.Action<string> picked = game =>
 			{
+				if ( game == "" || !titles.ContainsKey( game ) ) return;
 				var source = new PicassoModelsSource();
 				source.Id = "poseprops:" + game;
 				source.Game = game;
-				source.Title = title;
+				source.Title = titles[game];
 				// Mounted the game's way first (nothing happens when it already is): a game known but not mounted listed nothing
 				source.Mounted = false;
 				_game = source;
 				_page = 0;
 				ListGame( source );
-				Rebuild();
+				_rebuildWanted = true;
 			};
-			chip.AddEventListener( "onclick", pick );
+			games.Changed = picked;
 		}
 		if ( !any )
 		{

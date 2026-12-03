@@ -17,6 +17,28 @@ public sealed class PicassoEyeMaterials
 	string[] _copied = new string[] { "g_vIrisColor", "g_flDetailSeed", "g_flPupilSize", "g_flIrisRadius", "g_vIrisCenter" };
 
 	Dictionary<string, bool> _hasEyes = new Dictionary<string, bool>();
+	// Built-in designs as frames, read once each (what animations blend into)
+	Dictionary<string, PicassoEyeFrame> _designs = new Dictionary<string, PicassoEyeFrame>();
+
+	/// <summary>Writes eye frames to attributes (shared: its names are made once).</summary>
+	public PicassoEyeWriter Writer { get; private set; } = new PicassoEyeWriter();
+
+	/// <summary>The built-in design called <paramref name="name"/> as a frame, read once; null when there is none.</summary>
+	public PicassoEyeFrame DesignFrame( string name )
+	{
+		var key = (name ?? "").Trim().ToLowerInvariant();
+		if ( key == "" ) return null;
+		if ( _designs.ContainsKey( key ) ) return _designs[key];
+		var eyes = PicassoEyeDesigns.Read( name );
+		PicassoEyeFrame frame = null;
+		if ( eyes is not null )
+		{
+			frame = new PicassoEyeFrame();
+			frame.Load( eyes );
+		}
+		_designs[key] = frame;
+		return frame;
+	}
 	Dictionary<string, Material> _made = new Dictionary<string, Material>();
 	// The eye material last found, for the model, skin and head choice it was found for
 	string _sourceFor = null;

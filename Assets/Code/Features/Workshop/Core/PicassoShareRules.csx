@@ -38,7 +38,7 @@ public sealed class PicassoShareRules
 	public const string StickerKind = "sticker";
 	/// <summary>An animation: its code as text (Animations' PicassoAnimationCode, first line <c>Animation "Name"</c>); Model = the character it was made on ("" any).</summary>
 	public const string AnimationKind = "animation";
-	/// <summary>Eyes: Customize's PicassoEyes as JSON (colours and numbers only, no path or script), at most 1 KB.</summary>
+	/// <summary>Eyes: Customize's PicassoEyes as JSON with its drawing (colours, numbers and shape names only, no path or script), at most 12 KB.</summary>
 	public const string EyesKind = "eyes";
 
 	/// <summary>Most recent first.</summary>
@@ -68,7 +68,8 @@ public sealed class PicassoShareRules
 	const int MostPose = 48 * 1024;
 	const int MostSticker = 16 * 1024;
 	const int MostAnimation = 48 * 1024;
-	const int MostEyes = 1024;
+	// Eyes with their drawing (gradient, pupil shape, up to 2 x 10 layers, an animation): about 12 KB at most
+	const int MostEyes = 12 * 1024;
 	// Rated: an average this many reviews pull towards PriorStars, so one 5-star review doesn't top a hundred 4.8s
 	const float PriorReviews = 3f;
 	const float PriorStars = 3f;

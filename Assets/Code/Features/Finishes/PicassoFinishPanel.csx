@@ -20,6 +20,8 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 	PicassoItemFinish _finish;
 	System.Action<PicassoItemFinish> _changed;
 	PicassoTurntable _ball;
+	Sandbox.UI.Panel _stage;
+	bool _ballWanted = true;
 	Material _ballMaterial;
 	Sandbox.UI.Panel _chips;
 	List<Sandbox.UI.Panel> _chipPanels = new List<Sandbox.UI.Panel>();
@@ -47,11 +49,8 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 
 		// The ball and the presets side by side (88px tall): presets first, sliders second, without a screenful of names
 		var top = AddChild<Sandbox.UI.Panel>( "pf-top" );
-		var stage = top.AddChild<Sandbox.UI.Panel>( "pf-ball" );
-		_ball = stage.AddChild( new PicassoTurntable( BallModel ) );
-		_ballMaterial = PicassoFinishMaterial.Make( _finish );
-		if ( _ballMaterial is not null ) _ball.Renderer.MaterialOverride = _ballMaterial;
-		_ball.Redraw();
+		// The ball's place now; the ball itself (a scene of its own) on the panel's first tick: see BuildBall
+		_stage = top.AddChild<Sandbox.UI.Panel>( "pf-ball" );
 		var presets = top.AddChild<Sandbox.UI.Panel>( "pf-presets" );
 		presets.AddChild( new Sandbox.UI.Label( "Presets" ) ).AddClass( "pf-caption" );
 		_chips = presets.AddChild<Sandbox.UI.Panel>( "pf-chips" );
@@ -90,6 +89,11 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 	{
 		var popover = PicassoPopover.At( anyPanel, screenPoint );
 		popover.AddClass( "picasso-finish-popover" );
+		// Its size and edges set on the panel itself: the controls' themed .picasso-popover rule (min 240 wide, 16 padding,
+		// 8 gap) kept winning over the sheet's in QA (2026-12-03: 218 wide at 1080p)
+		popover.Style.Set( "width", "320px" );
+		popover.Style.Set( "padding", "0px" );
+		popover.Style.Set( "gap", "0px" );
 		// On the layer, so the popover itself (its width, its title bar) is inside the sheet's reach, not only its children
 		popover.Layer.StyleSheet.Load( StyleSheetPath );
 		var head = popover.AddChild<Sandbox.UI.Panel>( "pf-head" );
@@ -304,8 +308,8 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 	void Changed( bool now )
 	{
 		_finish.Extras.Clamp();
-		PicassoFinishMaterial.Fill( _ballMaterial, _finish );
-		_ball.Redraw();
+		if ( _ballMaterial is not null ) PicassoFinishMaterial.Fill( _ballMaterial, _finish );
+		if ( _ball is not null ) _ball.Redraw();
 		MarkPreset();
 		_pending = true;
 		if ( now || _sinceTold >= TellSeconds ) Tell();
@@ -319,9 +323,36 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 		if ( changed is not null ) changed.Invoke( _finish );
 	}
 
+	// The material ball: a PicassoTurntable (its own scene, light and model) and the finish's own material. Made on the
+	// first tick, not in the constructor: the panel is built inside a host's click or rebuild, and the scene's first
+	// making there failed in QA runs ("A script cannot compile recursively", 2026-12-03), and failed again on this
+	// tick in the same runs (r13): then the panel goes on without it, the presets taking its room. Everything else the
+	// panel makes is plain UI.
+	void BuildBall()
+	{
+		_ballWanted = false;
+		try
+		{
+			_ball = _stage.AddChild( new PicassoTurntable( BallModel ) );
+			_ballMaterial = PicassoFinishMaterial.Make( _finish );
+			if ( _ballMaterial is not null ) _ball.Renderer.MaterialOverride = _ballMaterial;
+			_ball.Redraw();
+		}
+		catch ( System.Exception e )
+		{
+			// No ball (QA runs: "A script cannot compile recursively" making its scene): the presets take its room
+			Log.Warning( "Picasso finish editor: no material ball (" + e.Message + ")" );
+			_ball = null;
+			_ballMaterial = null;
+			_stage.DeleteChildren( true );
+			_stage.AddClass( "hidden" );
+		}
+	}
+
 	public override void Tick()
 	{
 		base.Tick();
+		if ( _ballWanted ) BuildBall();
 		// A drag's last value reaches the owner once it settles
 		if ( _pending && _sinceTold >= TellSeconds ) Tell();
 	}

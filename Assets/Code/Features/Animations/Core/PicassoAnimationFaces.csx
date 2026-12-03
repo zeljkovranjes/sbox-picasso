@@ -2,10 +2,12 @@
 /// The face shapes an animation's <c>face</c> tracks name (<see cref="PicassoAnimationCode"/>), each 0 to 1 over time:
 /// the eyes closing (<c>blink</c>, <c>blink_L</c>, <c>blink_R</c>), the mouth's vowels for lip sync (<c>a i u e o</c>)
 /// and the effects' expressions (<c>smile</c>, <c>frown</c>..., <see cref="PicassoFxFace.ExpressionOf"/>). Each is a
-/// few face morphs at a weight (<see cref="MorphsOf"/>), named both ways the game's people name them: the cartoon
-/// citizen's (<c>openjawL</c>...) and the human citizen's ARKit set (<c>jawOpen</c>, <c>eyeBlink_L</c>...); a body uses
-/// the ones it has. The cartoon citizen has no blink morph: its eyelid bones close instead (<see cref="LidsOf"/>).
-/// Engine-free.
+/// few face morphs at a weight (<see cref="MorphsOf"/>), named every way common models name them: the cartoon
+/// citizen's (<c>openjawL</c>...), ARKit's (the human citizen, Character Creator, ActorCore: <c>jawOpen</c>,
+/// <c>eyeBlink_L</c>...), VRM 0's (<c>Fcl_EYE_Close</c>, <c>Fcl_MTH_A</c>...), VRM 1's (<c>blink</c>, <c>aa</c>,
+/// <c>happy</c>...), MMD's (<c>まばたき</c>, <c>あ</c>...) and a few plain ones (<c>Blink_L</c>, <c>Smile</c>). A body uses
+/// the ones it has; names are matched without case and without _ . - or spaces (<see cref="Key"/>). A body with no
+/// blink morph closes its eyelid bones instead (<see cref="LidsOf"/>). Engine-free.
 /// </summary>
 public static class PicassoAnimationFaces
 {
@@ -56,8 +58,49 @@ public static class PicassoAnimationFaces
 	public static string MorphsOf( int face )
 	{
 		var citizen = face < 8 ? Citizen( face ) : PicassoFxFace.ExpressionOf( NameOf( face ) );
-		var human = Human( face );
-		return citizen == "" ? human : human == "" ? citizen : citizen + " " + human;
+		var text = Join( citizen, Human( face ) );
+		return Join( text, Others( face ) );
+	}
+
+	static string Join( string a, string b ) => a == "" ? b : b == "" ? a : a + " " + b;
+
+	/// <summary>A morph name as matched: lower case, without _ . - or spaces ("Fcl_EYE_Close" and "fcleyeclose" match).</summary>
+	public static string Key( string name )
+	{
+		var key = new System.Text.StringBuilder();
+		foreach ( var c in name ?? "" )
+		{
+			if ( c == '_' || c == '.' || c == '-' || c == ' ' ) continue;
+			key.Append( char.ToLowerInvariant( c ) );
+		}
+		return key.ToString();
+	}
+
+	// VRM 0 and 1, MMD (Japanese) and plain names, each at full weight
+	static string Others( int face )
+	{
+		switch ( face )
+		{
+			case 0: return "Fcl_EYE_Close 1 blink 1 まばたき 1 Blink 1 Eye_Blink 1 EyesClosed 1";
+			case 1: return "Fcl_EYE_Close_L 1 blinkLeft 1 ウィンク 1 Blink_L 1 Eye_Blink_L 1";
+			case 2: return "Fcl_EYE_Close_R 1 blinkRight 1 ウィンク右 1 Blink_R 1 Eye_Blink_R 1";
+			case 3: return "Fcl_MTH_A 1 aa 1 あ 1 vrc.v_aa 1";
+			case 4: return "Fcl_MTH_I 1 ih 1 い 1 vrc.v_ih 1";
+			case 5: return "Fcl_MTH_U 1 ou 1 う 1 vrc.v_ou 1";
+			case 6: return "Fcl_MTH_E 1 ee 1 え 1 vrc.v_e 1";
+			case 7: return "Fcl_MTH_O 1 oh 1 お 1 vrc.v_oh 1";
+			case 8: return "Fcl_ALL_Joy 1 happy 1 joy 1 にこり 1 Smile 1 Mouth_Smile 1";
+			case 9: return "Fcl_MTH_Angry 1 ∧ 1 Frown 1 Mouth_Frown 1";
+			case 10: return "Fcl_ALL_Surprised 1 surprised 1 びっくり 1 Surprise 1";
+			case 11: return "Fcl_ALL_Angry 1 angry 1 怒り 1 Angry 1";
+			case 12: return "Fcl_ALL_Sorrow 1 sad 1 sorrow 1 困る 1 Sad 1";
+			case 13: return "はぅ 1";
+			case 14: return "ω 0.6";
+			case 15: return "ω 1";
+			case 16: return "Cheek_Puff 1";
+			case 17: return "Fcl_MTH_Large 1 ▲ 1 Mouth_Open 1";
+		}
+		return "";
 	}
 
 	// The cartoon citizen's morphs for the vowels (it has none for the blinks)

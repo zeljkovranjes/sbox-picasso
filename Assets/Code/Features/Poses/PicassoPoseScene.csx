@@ -453,6 +453,8 @@ public sealed class PicassoPoseScene : Sandbox.UI.Panel
 		var path = prop.Model;
 		var start = path.LastIndexOf( '/' ) + 1;
 		var end = path.LastIndexOf( '.' );
+		// A mounted game's model keeps its own extension inside (props_vents/vent_small.mdl.vmdl)
+		if ( end > start && path.Substring( start, end - start ).EndsWith( ".mdl" ) ) end -= 4;
 		return end > start ? path.Substring( start, end - start ).Replace( "_", " " ) : path;
 	}
 

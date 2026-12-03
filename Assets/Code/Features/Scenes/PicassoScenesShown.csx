@@ -13,6 +13,9 @@ public sealed class PicassoScenesShown
 	public string AnimationShown { get; set; } = "";
 	public long AnimStartShown { get; set; }
 	public string OwnFxShown { get; set; } = "";
+	/// <summary>The arms' aim pose held over a body whose animation doesn't pose them for the weapon ("" none), and its player.</summary>
+	public string AimShown { get; set; } = "";
+	public PicassoPosePlayer AimPlayer { get; set; }
 	/// <summary>Held still while someone edits it: its animated bodies and their own playback rates.</summary>
 	public bool Held { get; set; }
 	public List<SkinnedModelRenderer> HeldBodies { get; set; } = new List<SkinnedModelRenderer>();

@@ -135,9 +135,28 @@ public sealed class PicassoEffectRun
 	/// <summary>How many afterimage copies its last tick showed (for a still to wait for).</summary>
 	public int GhostsShown { get; private set; }
 
-	/// <summary>Pretends its wearer runs (moving and sprinting at <see cref="PretendSpeed"/>): a still of an effect that shows on the move.</summary>
-	public bool PretendMoving { get; set; }
+	/// <summary>
+	/// A preview of the whole effect (a still, the workspace's "show all"): its wearer reads as running (moving and
+	/// sprinting at <see cref="PretendSpeed"/>), every layer shows as if its trigger were on
+	/// (<see cref="PicassoFxEffect.PreviewAll"/>), its scripts hear a steady round of events (<see cref="PreviewEvents"/>,
+	/// one every <see cref="PreviewEventSeconds"/>), trail layers ride a short loop round their joint so they draw a
+	/// ribbon, and afterimages drift away as a running body leaves them.
+	/// </summary>
+	public bool PreviewAll
+	{
+		get => Effect.PreviewAll;
+		set => Effect.PreviewAll = value;
+	}
 	const float PretendSpeed = 250f;
+	/// <summary>The events a preview's scripts hear, in turn: none that ends or hides an effect (death, stop moving).</summary>
+	public static List<string> PreviewEvents() => new List<string> { "startmoving", "sprint", "jump", "land", "shoot", "hit", "hurt", "reload", "kill", "crouch" };
+	public const float PreviewEventSeconds = 0.5f;
+	// A preview trail's loop round its joint: inches sideways and up, and turns a second (a sideways figure-eight)
+	const float PreviewSwayWide = 12f;
+	const float PreviewSwayHigh = 6f;
+	const float PreviewSwayTurns = 0.7f;
+	int _previewEvent;
+	float _previewEventAt;
 	// How fast a pretending body's afterimages trail away (inches a second), back and to its right (RightShare of it),
 	// so a camera three quarters from the front sees them beside the body rather than hidden behind it
 	const float PretendTrail = 120f;
@@ -327,6 +346,7 @@ public sealed class PicassoEffectRun
 		_extras.Begin( actor, body, Effect, Heavy );
 		Effect.Step();
 		if ( !paused ) Feet( body, ground, dt );
+		if ( !paused && PreviewAll ) PreviewRound();
 		if ( !paused && ScriptsRun )
 		{
 			left -= Events( actor, body, ground, left );
@@ -364,6 +384,8 @@ public sealed class PicassoEffectRun
 			var frame = bolted ? body.Turn : body.Facing;
 			if ( layer.LookTurn != 0f ) frame = frame * Rotation.FromYaw( layer.LookTurn );
 			var place = (bolted ? body.BoltedAt : body.At) + frame * body.Fit( joint, Effect.Offset + layer.Offset + layer.LookShift );
+			// A preview's trail rides a short loop round its joint, so it draws a ribbon on a body that stands still
+			if ( PreviewAll && layer.Kind == PicassoFxLayer.KindTrail ) place += PreviewSway( frame, Effect.T, scale );
 			var facing = Facing( layer.Facing, frame, place, camera );
 			PicassoFxLook.Show( layer, Effect, joint, place, dt );
 			layer.Extras.DrawnAt = place;
@@ -376,7 +398,7 @@ public sealed class PicassoEffectRun
 			if ( layer.Kind == PicassoFxLayer.KindGhost )
 			{
 				var shownGhost = !hidden && !layer.Off && allowance.TakeLayer( layer.Kind ) && (Caps is null || Caps.TakeLayer( layer.Kind ));
-				var drift = PretendMoving ? (body.Facing.Forward + body.Facing.Right * PretendRightShare) * PretendTrail : Vector3.Zero;
+				var drift = PreviewAll ? (body.Facing.Forward + body.Facing.Right * PretendRightShare) * PretendTrail : Vector3.Zero;
 				var ghostCopies = _objects[i].ShowGhost( layer, Effect, body, actor, shownGhost, allowance, Caps, Heavy, drift );
 				ghosts += ghostCopies;
 				if ( ghostCopies > 0 ) anything = true;
@@ -465,6 +487,24 @@ public sealed class PicassoEffectRun
 		return budget - left;
 	}
 
+	// A preview's next event, one every PreviewEventSeconds, in turn
+	void PreviewRound()
+	{
+		var t = Effect.T;
+		if ( t < _previewEventAt ) return;
+		var events = PreviewEvents();
+		Fire( events[_previewEvent % events.Count] );
+		_previewEvent++;
+		_previewEventAt = t + PreviewEventSeconds;
+	}
+
+	// Where a preview's trail is pulled to now, in the body's frame: a sideways figure-eight round its joint
+	static Vector3 PreviewSway( Rotation frame, float t, float scale )
+	{
+		var a = t * PreviewSwayTurns * MathF.PI * 2f;
+		return (frame.Right * (MathF.Sin( a ) * PreviewSwayWide) + frame.Up * (MathF.Sin( a * 2f ) * PreviewSwayHigh)) * scale;
+	}
+
 	// What the script and the layers asked to play this frame, through the listener's limits (PicassoFxSoundPlayer); a
 	// still or a paused preview plays nothing
 	void PlaySounds( PicassoFxActor actor, CameraComponent camera )
@@ -536,7 +576,7 @@ public sealed class PicassoEffectRun
 		e.IdleTime = actor.IdleTime;
 		e.InWater = actor.InWater;
 		e.WaterDepth = actor.WaterDepth;
-		if ( PretendMoving )
+		if ( PreviewAll )
 		{
 			e.Moving = true;
 			e.Sprinting = true;

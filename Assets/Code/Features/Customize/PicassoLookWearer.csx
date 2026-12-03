@@ -63,6 +63,9 @@ public sealed class PicassoLookWearer
 	/// <summary>Whether only the eyes of the body are drawn (Customize's and Paint's Eyes only view; your own body only).</summary>
 	public bool EyesOnly { get; set; }
 
+	/// <summary>Lays an animation's <paramref name="drive"/> over this body's eyes (renew every frame; null lets go).</summary>
+	public void DriveEyes( PicassoEyeDrive drive ) => _eyes.Drive( drive );
+
 	public PicassoLookWearer()
 	{
 		Pieces();
@@ -195,7 +198,7 @@ public sealed class PicassoLookWearer
 		_capturedModel = null;
 		_rewritten = false;
 		_morpher.Forget();
-		_eyes.Release();
+		_eyes.Release( EyeMaterials );
 	}
 
 	// The model on the body changed: the paints made for the last one come off (its copies, its overrides)

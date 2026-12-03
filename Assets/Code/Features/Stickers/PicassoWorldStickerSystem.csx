@@ -10,7 +10,9 @@ public sealed class PicassoWorldStickerSystem : GameObjectSystem
 {
 	const float LookSeconds = 1f;
 	const float LeaversSeconds = 2f;
-	const float PlaceSeconds = 0.2f;
+	// Placing is metered per player: a burst of PlaceBurst, then PlacePerSecond
+	const float PlaceBurst = 5f;
+	const float PlacePerSecond = 4f;
 	const int MostJson = 600000;
 	const int MostPlacementJson = 9000;
 
@@ -27,6 +29,7 @@ public sealed class PicassoWorldStickerSystem : GameObjectSystem
 	List<int> _gone = new List<int>();
 	HashSet<string> _hidden = new HashSet<string>();
 	Dictionary<string, float> _placedAt = new Dictionary<string, float>();
+	Dictionary<string, float> _placeTokens = new Dictionary<string, float>();
 	PicassoWorldStickerDecal _preview;
 
 	public PicassoWorldStickerSystem( Scene scene ) : base( scene )
@@ -250,8 +253,19 @@ public sealed class PicassoWorldStickerSystem : GameObjectSystem
 		if ( !IsHost || string.IsNullOrEmpty( json ) || json.Length > MostPlacementJson ) return;
 		var owner = OwnerOf( caller );
 		var now = RealTime.Now;
-		if ( _placedAt.ContainsKey( owner ) && now - _placedAt[owner] < PlaceSeconds && now >= _placedAt[owner] ) return;
+		var tokens = PlaceBurst;
+		if ( _placedAt.ContainsKey( owner ) )
+		{
+			var since = Math.Max( 0f, now - _placedAt[owner] );
+			tokens = Math.Min( PlaceBurst, _placeTokens[owner] + since * PlacePerSecond );
+		}
 		_placedAt[owner] = now;
+		if ( tokens < 1f )
+		{
+			_placeTokens[owner] = tokens;
+			return;
+		}
+		_placeTokens[owner] = tokens - 1f;
 		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
 		if ( rules is not null && caller is not null && rules.IsMuted( owner, "stickers" ) ) return;
 		PicassoStickerPlacement placement = null;

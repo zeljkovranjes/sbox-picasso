@@ -24,6 +24,8 @@ public sealed class PicassoLoadoutStills
 	const int Size = 256;
 	// Seconds the sections, once all on, are given to settle (paint pictures, the idle pose), and the most a picture waits
 	const float SettleSeconds = 0.6f;
+	// With effects: their particles and trails are given this long to show after every run is built
+	const float EffectSettleSeconds = 1.5f;
 	const float MostWait = 24f;
 
 	Scene _scene;
@@ -45,6 +47,8 @@ public sealed class PicassoLoadoutStills
 	SkinnedModelRenderer _heldRenderer;
 	PicassoItemSkinDresser _heldDresser;
 	int _handWaits;
+	// How many effects the loadout being drawn wears (its picture waits for them)
+	int _effects;
 	// The loadout being drawn, and its body as players see it (idle citizen, a picked model put on it)
 	PicassoLoadout _loadout;
 	PicassoModelsStillBody _body;
@@ -58,6 +62,8 @@ public sealed class PicassoLoadoutStills
 		_cache.Spot = new Vector3( 0f, 8000f, -30000f );
 		_cache.View = new Angles( 6f, 200f, 0f );
 		_cache.WaitSeconds = MostWait;
+		// Glowing (additive) effect layers keep their colour but no alpha over the clear background: counted as drawn
+		_cache.KeepsGlow = true;
 		System.Func<SkinnedModelRenderer, bool> dress = Dress;
 		_cache.Dress = dress;
 		System.Action<SkinnedModelRenderer> undress = Undress;
@@ -95,8 +101,9 @@ public sealed class PicassoLoadoutStills
 	{
 		var id = loadout.Id ?? "";
 		if ( _keys.ContainsKey( id ) && _keysAt[id] == loadout.Updated ) return _keys[id];
-		// "loadout2": drawn on the animated citizen (the first pictures of picked models stood in their bind pose)
-		var key = "loadout2-" + _system.ExportCode( id ).Md5();
+		// "loadout4": glowing effects drawn with alpha (pictures before that lost them); "loadout3" added effects,
+		// "loadout2" put picked models on the animated citizen
+		var key = "loadout4-" + _system.ExportCode( id ).Md5();
 		_keys[id] = key;
 		_keysAt[id] = loadout.Updated;
 		return key;
@@ -163,9 +170,13 @@ public sealed class PicassoLoadoutStills
 			// Never handed: the model is Models' own here (ModelId), and the held weapon is dressed by Hold
 			_peer.Shown[PicassoAppearanceSystem.BodySection] = _peer.Incoming[PicassoAppearanceSystem.BodySection];
 			_peer.Shown[PicassoAppearanceSystem.WeaponsSection] = _peer.Incoming[PicassoAppearanceSystem.WeaponsSection];
+			_effects = EffectCount( _loadout );
 			return false;
 		}
 
+		// Its effects carry the still's tag (the still camera draws only that), those built later too
+		var fx = _scene.GetSystem<PicassoEffectsSystem>();
+		if ( _effects > 0 && fx is not null ) fx.TagRemote( StandInId, Tag );
 		for ( int s = 0; s < PicassoAppearanceSystem.Sections; s++ )
 		{
 			if ( _peer.Incoming[s] == _peer.Shown[s] ) continue;
@@ -177,8 +188,30 @@ public sealed class PicassoLoadoutStills
 			_onSince = -1f;
 			return false;
 		}
+		// Every worn effect built (each is built on a frame of its own), then a little longer for its particles to show
+		if ( _effects > 0 && fx is not null && fx.RemoteBuilt( StandInId ) < Math.Min( _effects, PicassoEffectsNetLimits.MostWorn ) )
+		{
+			_onSince = -1f;
+			return false;
+		}
 		if ( _onSince < 0f ) _onSince = RealTime.Now;
-		return RealTime.Now - _onSince >= SettleSeconds;
+		return RealTime.Now - _onSince >= (_effects > 0 ? EffectSettleSeconds : SettleSeconds);
+	}
+
+	// How many effects the loadout wears
+	static int EffectCount( PicassoLoadout loadout )
+	{
+		var text = loadout.Section( "effects" );
+		if ( text == "" ) return 0;
+		try
+		{
+			var outfit = Json.Deserialize<PicassoEffectsOutfit>( text );
+			return outfit is null || outfit.Effects is null ? 0 : outfit.Effects.Count;
+		}
+		catch ( Exception )
+		{
+			return 0;
+		}
 	}
 
 	// The weapon the picture holds: the first one the loadout gives a skin (a weapon the game has), else the physgun
@@ -264,6 +297,7 @@ public sealed class PicassoLoadoutStills
 		_dressing = "";
 		_peer = null;
 		_onSince = -1f;
+		_effects = 0;
 	}
 
 	// One appearance section as the network sends it, made from the loadout's own section ("" for none). The model

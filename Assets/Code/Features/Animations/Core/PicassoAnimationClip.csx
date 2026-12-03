@@ -23,6 +23,9 @@ public sealed class PicassoAnimationClip
 	/// <summary>The pelvis's move in inches (forward, left, up from where it stands), or null.</summary>
 	public PicassoAnimationTrack Move { get; set; }
 
+	/// <summary>The eye tracks: fields of the eye drawing (<see cref="PicassoEyeFields"/>), blends towards designs, and the look.</summary>
+	public List<PicassoAnimationTrack> Eyes { get; set; } = new List<PicassoAnimationTrack>();
+
 	/// <summary>One track per face shape (<see cref="PicassoAnimationFaces"/>), null where the face doesn't change.</summary>
 	public PicassoAnimationTrack[] Faces { get; set; } = new PicassoAnimationTrack[PicassoAnimationFaces.Count];
 
@@ -46,6 +49,7 @@ public sealed class PicassoAnimationClip
 				if ( Bones[i] is not null ) keys += Bones[i].Count;
 			for ( int i = 0; i < Faces.Length; i++ )
 				if ( Faces[i] is not null ) keys += Faces[i].Count;
+			for ( int i = 0; i < Eyes.Count; i++ ) keys += Eyes[i].Count;
 			return keys;
 		}
 	}
@@ -86,6 +90,14 @@ public sealed class PicassoAnimationClip
 			var track = Faces[i];
 			amounts[i] = track is null || track.Count == 0 ? 0f : Math.Clamp( track.AmountAt( t, Seconds, Loop, Smooth ), 0f, 1f );
 		}
+	}
+
+	/// <summary>Eye track <paramref name="track"/>'s numbers <paramref name="seconds"/> into the clip, into <paramref name="into"/> from <paramref name="at"/>.</summary>
+	public void SampleEye( int track, float seconds, float[] into, int at )
+	{
+		var eye = Eyes[track];
+		if ( eye.Count == 0 ) return;
+		eye.ValuesAt( TimeAt( seconds ), Seconds, Loop, Smooth, into, at );
 	}
 
 	/// <summary><paramref name="seconds"/> of play as a time in the clip: round again while it loops, else held at its end.</summary>

@@ -34,7 +34,7 @@ public sealed class PicassoFxGhosts
 	}
 
 	/// <summary>
-	/// How fast the wearer moves when it only pretends to (a still's stand-in, see <c>PicassoEffectRun.PretendMoving</c>),
+	/// How fast the wearer moves when it only pretends to (a preview's stand-in, see <c>PicassoEffectRun.PreviewAll</c>),
 	/// inches a second along the world; zero for a real body. Each copy then trails back from where it was left by this
 	/// times its age, where a running body would have left it behind.
 	/// </summary>

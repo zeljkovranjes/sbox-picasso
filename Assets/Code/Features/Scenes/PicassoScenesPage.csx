@@ -44,7 +44,8 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	string _modeShown = "";
 	string _statusShown = "";
 	string _capsShown = "";
-	bool _asked;
+	// When a new scene was last asked for (the scene you worked in was deleted: one more, at most every 3 s)
+	float _askedAt = -10f;
 	// A scene being loaded: its items, sent a few a second
 	List<PicassoSceneItem> _loading = new List<PicassoSceneItem>();
 	float _loadedAt;
@@ -295,7 +296,7 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		var body = watch is null ? null : watch.Body;
 		var path = body is not null && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
 		if ( !PicassoSceneRules.SafePath( path, ".vmdl" ) ) path = PicassoSceneCatalog.Citizen;
-		PlaceCharacter( PicassoSceneRules.Npc, "npc:" + path, _system.MyName == "" ? "You" : _system.MyName, PicassoScenesInspector.MyLook( _scene ) );
+		PlaceCharacter( PicassoSceneRules.Npc, "npc:" + path, _system.MyName == "" ? "You" : _system.MyName, PicassoScenesInspector.MyLook( _scene, false ) );
 	}
 
 	// ---- Modes and keys
@@ -395,8 +396,8 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 			Wanted();
 			return;
 		}
-		if ( _asked || _system.Net is null ) return;
-		_asked = true;
+		if ( _system.Net is null || RealTime.Now - _askedAt < 3f ) return;
+		_askedAt = RealTime.Now;
 		System.Action<string> made = answer =>
 		{
 			if ( !_editor.Good( answer ) ) return;
@@ -475,7 +476,9 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 			_scenes.Add( share.Id, label );
 		}
 		_scenes.Add( "new", "New scene" );
-		_scenes.Set( _system.Working, false );
+		// A scene just deleted (cleared by its owner or the host) is never shown by its id: the picker waits for the next
+		if ( _system.Shares.Find( _system.Working ) is not null ) _scenes.Set( _system.Working, false );
+		else _scenes.Set( "", false );
 	}
 
 	void ShowList()

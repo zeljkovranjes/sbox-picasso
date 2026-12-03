@@ -480,8 +480,19 @@ public sealed class PicassoPoseEditor
 		var count = _rig.Skeleton.Count;
 		var positions = new Vector3[count];
 		var rotations = new Rotation[count];
-		if ( !_player.Active ) return;
-		_player.Capture( positions, rotations );
+		if ( _player.Active ) _player.Capture( positions, rotations );
+		else if ( _body.SceneModel is not null )
+		{
+			// Nothing plays on it (standing in its own idle): its bones as they are drawn now
+			var world = _body.WorldTransform;
+			for ( int i = 0; i < count && i < _body.Model.BoneCount; i++ )
+			{
+				var bone = world.ToLocal( _body.SceneModel.GetBoneWorldTransform( i ) );
+				positions[i] = bone.Position;
+				rotations[i] = bone.Rotation;
+			}
+		}
+		else return;
 		var turns = new Rotation[count];
 		var given = new bool[count];
 		for ( int i = 0; i < count; i++ )

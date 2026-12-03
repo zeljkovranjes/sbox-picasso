@@ -560,8 +560,10 @@ public sealed class PicassoPhotoSetPanel : Sandbox.UI.Panel
 		thing.Name = shape == "spot" ? "Spot light" : "Point light";
 		thing.Brightness = shape == "spot" ? 4f : 2f;
 		thing.Reach = shape == "spot" ? 500f : 300f;
-		// Up in front, to one side, aimed at your chest
-		var at = new Vector3( 70f, 40f, 90f );
+		// Up round you, each one a step further round (front left, front right, behind left, ...), aimed at your chest
+		var n = _set.Count( PicassoPhotoThing.Light );
+		var round = (30f + n * 75f) * MathF.PI / 180f;
+		var at = new Vector3( MathF.Cos( round ) * 80f, MathF.Sin( round ) * 80f, 90f );
 		var aim = Rotation.LookAt( new Vector3( 0f, 0f, ChestHeight ) - at, Vector3.Up ).Angles();
 		thing.Place( at, aim );
 		Add( thing );
@@ -713,6 +715,8 @@ public sealed class PicassoPhotoSetPanel : Sandbox.UI.Panel
 			{
 				var path = paths[i];
 				var name = names[i];
+				var model = Model.Load( path );
+				if ( model is null || model.IsError ) continue;
 				System.Action addBody = () => AddStandIn( path, name );
 				sub.Add( "person", name, "", characters == "", characters, addBody );
 			}

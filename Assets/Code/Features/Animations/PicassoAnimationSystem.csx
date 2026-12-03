@@ -85,6 +85,26 @@ public sealed class PicassoAnimationSystem : GameObjectSystem
 		// Only in a game's scene: a reload in the editor can't carry a script listener across
 		if ( scene.IsEditor ) return;
 		Listen( GameObjectSystem.Stage.FinishUpdate, 21, Update, "PicassoAnimations" );
+		// After the animation and the look's proportions (Customize's shape, 50): the eyes' look
+		Listen( GameObjectSystem.Stage.UpdateBones, 60, Eyes, "PicassoAnimationEyes" );
+	}
+
+	/// <summary>A player QA probes keep between their steps, stepped each frame, paused or not (nothing in the game uses it).</summary>
+	public PicassoAnimationPlayer ProbeHold { get; set; }
+
+	// Players whose clips look somewhere with the eyes (anyone's: yours, other players', scene characters)
+	List<PicassoAnimationPlayer> _lookers = new List<PicassoAnimationPlayer>();
+
+	/// <summary>Turns <paramref name="player"/>'s eyes to its clip's look each frame after the animation, while it plays.</summary>
+	public void WatchEyes( PicassoAnimationPlayer player )
+	{
+		if ( player is not null && !_lookers.Contains( player ) ) _lookers.Add( player );
+	}
+
+	void Eyes()
+	{
+		for ( int i = _lookers.Count - 1; i >= 0; i-- )
+			if ( !_lookers[i].LookEyes() ) _lookers.RemoveAt( i );
 	}
 
 	// ------------------------------------------------------------------ the API
@@ -362,6 +382,7 @@ public sealed class PicassoAnimationSystem : GameObjectSystem
 			Scan();
 		}
 		ShowRemotes();
+		if ( ProbeHold is not null && ProbeHold.Active ) ProbeHold.Update( Time.Delta );
 		if ( _cards is not null ) _cards.Step();
 	}
 

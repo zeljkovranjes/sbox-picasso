@@ -1,5 +1,6 @@
 /// <summary>
-/// What the Eyes part's panel holds (see <see cref="PicassoEyes"/>), in folding sections: Colour (the iris: your
+/// What the Eyes part's panel holds (see <see cref="PicassoEyes"/>), in folding sections: Designs (built-in eye designs
+/// and your own presets, see <see cref="PicassoEyeDesignGrid"/>), Colour (the iris: your
 /// avatar's, seven natural colours as s&amp;box's own avatar editor offers them, six bright ones, any colour), Size (iris
 /// and pupil in percent), White (the sclera's colour), Glow (its colour and strength) and Pattern (the iris's fibres:
 /// the eye's own at 0, another at each step). Every change shows at once and saves once it settles; the panel's undo
@@ -26,9 +27,17 @@ public sealed class PicassoEyesRows
 	List<string> _glowColours = new List<string> { "#ffd400", "#ff3b30", "#19c3e6", "#3be05a", "#c58cff", "#ffffff" };
 	List<string> _glowNames = new List<string> { "Gold", "Red", "Cyan", "Green", "Violet", "White" };
 
+	/// <summary>The Designs grid (built-in designs and your presets).</summary>
+	public PicassoEyeDesignGrid Designs { get; private set; }
+
 	public PicassoEyesRows( PicassoLookSystem looks, Sandbox.UI.Panel rows )
 	{
 		_looks = looks;
+
+		var designs = rows.AddChild( new PicassoPropertySection( "Designs", true ) );
+		Designs = designs.Content.AddChild( new PicassoEyeDesignGrid( looks ) );
+		var hint = designs.Content.AddChild( new Sandbox.UI.Label( "Shapes, rings and motion: edit your eyes as code" ) );
+		hint.AddClass( "hint" );
 
 		var colour = rows.AddChild( new PicassoPropertySection( "Colour", true ) );
 		_leftTitle = Title( colour.Content, "Left eye" );

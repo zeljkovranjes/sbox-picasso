@@ -195,11 +195,22 @@ public sealed class PicassoWeaponStickerTarget
 		var at = renderer.WorldTransform;
 		var eye = at.PointToLocal( camera.WorldPosition );
 		var middle = at.PointToLocal( renderer.Bounds.Center );
-		// The flank the camera sees (the model's left, Y, or right), so the sticker lands where it shows, not on a face
-		// along the barrel
+		// The flank the camera sees (the model's left, Y, or right): rays across the weapon from that side, through the
+		// middle and points round it (the middle may lie in a face's plane, as the M4's magazine well's), the first that
+		// meets a face turned to that side sticks; else the camera's own ray
 		var side = Vector3.Dot( eye - middle, Vector3.Left ) >= 0f ? Vector3.Left : Vector3.Right;
-		var reach = renderer.Model is null ? 64f : renderer.Model.Bounds.Size.Length + 8f;
-		var hit = FacingHit( shape, middle + side * reach, -side, renderer.BodyGroups );
+		var size = renderer.Model is null ? new Vector3( 32f, 4f, 12f ) : renderer.Model.Bounds.Size;
+		var reach = size.Length + 8f;
+		// Where they go, as shares of the model's length (x) and height (z) from its middle: the middle first, then round
+		// it (made here: it runs once a sticker added, and static arrays threw on hotload)
+		var flank = new float[] { 0f, 0f, 0.08f, 0f, -0.08f, 0f, 0f, 0.12f, 0f, -0.12f, 0.16f, 0.08f, -0.16f, 0.08f, 0.16f, -0.08f, -0.16f, -0.08f, 0.25f, 0f, -0.25f, 0f };
+		PicassoItemShapeHit hit = null;
+		for ( var i = 0; i < flank.Length / 2 && hit is null; i++ )
+		{
+			var across = middle + new Vector3( size.x * flank[i * 2], 0f, size.z * flank[i * 2 + 1] );
+			var found = FacingHit( shape, across + side * reach, -side, renderer.BodyGroups );
+			if ( found is not null && FacesSide( shape, found.Triangle, side ) ) hit = found;
+		}
 		if ( hit is null ) hit = FacingHit( shape, eye, middle - eye, renderer.BodyGroups );
 		var p = new PicassoStickerPlacement();
 		p.Sticker = name;
@@ -234,6 +245,14 @@ public sealed class PicassoWeaponStickerTarget
 		}
 
 		return found;
+	}
+
+	// Whether a triangle faces mostly to the given side (its normal within about 45 degrees of it)
+	static bool FacesSide( PicassoItemShape shape, int triangle, Vector3 side )
+	{
+		var a = shape.CornerAt( triangle, 0 );
+		var faces = Vector3.Cross( shape.CornerAt( triangle, 1 ) - a, shape.CornerAt( triangle, 2 ) - a );
+		return faces.LengthSquared > 0.0000001f && MathF.Abs( Vector3.Dot( faces.Normal, side ) ) >= 0.7f;
 	}
 
 	// A ray's first hit on a face it meets squarely enough to stick to: a face the ray only grazes (one lying in the

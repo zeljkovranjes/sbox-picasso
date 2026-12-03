@@ -273,6 +273,65 @@
 	.picasso-part-panel .eye-right { flex-direction: column; }
 
 	// An eye colour row: hollow "own" first, colours, then the any-colour square; picked ringed in the accent
+	// The Eyes panel's Designs: a still of one eyeball per design, its name under it
+	.picasso-eye-designs
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 4px 0 8px 0;
+
+		.design
+		{
+			width: 88px;
+			flex-direction: column;
+			align-items: center;
+			gap: 4px;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out;
+
+			&:hover { opacity: 1; }
+
+			.picture
+			{
+				width: 64px;
+				height: 64px;
+				align-items: center;
+				justify-content: center;
+				background-size: contain;
+				background-position: center;
+				background-repeat: no-repeat;
+
+				.placeholder
+				{
+					width: 40px;
+					height: 40px;
+					border-radius: 20px;
+					border: 1px solid $line;
+				}
+
+				&.stilled .placeholder { display: none; }
+			}
+
+			.name
+			{
+				max-width: 88px;
+				font-family: $font-body;
+				font-size: $fs-body;
+				color: $text-2;
+			}
+		}
+	}
+
+	.picasso-part-panel .hint
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		color: $text-2;
+		padding: 0 0 8px 0;
+	}
+
 	.picasso-eye-swatches
 	{
 		flex-direction: row;

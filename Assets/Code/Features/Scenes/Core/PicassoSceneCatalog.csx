@@ -11,11 +11,11 @@ public static class PicassoSceneCatalog
 	public static string[] Bodies() => new string[]
 	{
 		Citizen,
-		"models/citizen_human/citizen_human_male.vmdl",
-		"models/citizen_human/citizen_human_female.vmdl",
+		// The game ships one human body (its heads and bodies are body groups); citizen_human_male/female don't exist
+		"models/citizen_human/human.vmdl",
 	};
 
-	public static string[] BodyNames() => new string[] { "Citizen", "Human", "Human (female)" };
+	public static string[] BodyNames() => new string[] { "Citizen", "Human" };
 
 	public static string[] Weapons() => new string[]
 	{
@@ -49,6 +49,17 @@ public static class PicassoSceneCatalog
 		if ( path.Contains( "grenade" ) || path.Contains( "camera" ) ) return 4;
 		if ( path.Contains( "physgun" ) ) return 8;
 		return 1;
+	}
+
+	/// <summary>The aim pose a weapon is held with ("pistol", "rifle", "shotgun", "rpg"; "" for none): Poses' AimPose kinds.</summary>
+	public static string AimOf( string path )
+	{
+		var hold = HoldTypeOf( path );
+		if ( hold == 1 ) return "pistol";
+		if ( hold == 2 ) return "rifle";
+		if ( hold == 3 ) return "shotgun";
+		if ( hold == 7 ) return "rpg";
+		return "";
 	}
 
 	public static bool IsWeapon( string path ) => IndexOf( Weapons(), path ) >= 0;

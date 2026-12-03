@@ -4,8 +4,10 @@
 /// body's own rest, the rest riding them; the pelvis's move scaled to the body's height). It blends in from the pose
 /// the body had over <see cref="BlendSeconds"/>, and a clip that doesn't loop blends back to that pose at its end
 /// (<see cref="Done"/> then). Pause, seek (scrubbing holds the frame) and <see cref="Release"/> (the graph back as it
-/// was). Its face tracks show on the body's face (<see cref="PicassoAnimationFaceDriver"/>: morphs; on a body without
-/// blink morphs, blinks close the eyelid bones), blended the same way. <see cref="Jump"/> starts it partway (characters in sync). Nothing is
+/// was). Its face tracks show on the face drawn (a custom model's own over the citizen it follows;
+/// <see cref="PicassoAnimationFaceDriver"/>: morphs by any common naming; on a body without blink morphs, blinks close
+/// the eyelid bones), blended the same way; its eye tracks too (<see cref="PicassoAnimationEyeDriver"/>: the eye
+/// drawing's fields and designs, the look). <see cref="Jump"/> starts it partway (characters in sync). Nothing is
 /// allocated per frame.
 /// </summary>
 public sealed class PicassoAnimationPlayer
@@ -33,6 +35,7 @@ public sealed class PicassoAnimationPlayer
 	// where the body has none) with the axis each closes about
 	float[] _faces = new float[PicassoAnimationFaces.Count];
 	PicassoAnimationFaceDriver _face = new PicassoAnimationFaceDriver();
+	PicassoAnimationEyeDriver _eyes = new PicassoAnimationEyeDriver();
 	int[] _lids = new int[] { -1, -1, -1, -1 };
 	Vector3[] _lidAxes = new Vector3[4];
 	// Degrees an eyelid turns closed at 1 (upper down, lower up)
@@ -110,7 +113,12 @@ public sealed class PicassoAnimationPlayer
 	// The face's morphs and eyelid bones for this body and clip
 	void LearnFace()
 	{
-		_face.Learn( _body, _clip );
+		// The face drawn: a custom model's own (shown in place of the citizen it follows), else the body's
+		var shown = PicassoCharacterWatch.ShownBodyOf( _body );
+		_face.Learn( shown is null ? _body : shown, _clip );
+		_eyes.Learn( _body, _clip );
+		// The look turns eye bones after the frame's animation: the system calls LookEyes then
+		if ( _eyes.Looks ) _body.Scene.GetSystem<PicassoAnimationSystem>().WatchEyes( this );
 		var skeleton = _rig.Body.Skeleton;
 		var any = !_face.MorphBlinks && (_clip.Faces[PicassoAnimationFaces.Blink] is not null || _clip.Faces[PicassoAnimationFaces.BlinkL] is not null || _clip.Faces[PicassoAnimationFaces.BlinkR] is not null);
 		for ( int i = 0; i < 4; i++ )
@@ -142,6 +150,9 @@ public sealed class PicassoAnimationPlayer
 		if ( _leaving && _weight <= 0f ) _done = true;
 		Apply();
 	}
+
+	/// <summary>Turns the eyes to the clip's look after the frame's animation; false once there is nothing to turn.</summary>
+	public bool LookEyes() => Active && _eyes.LookNow();
 
 	/// <summary>Stops time (the frame holds) or lets it run again.</summary>
 	public void SetPaused( bool paused ) => _paused = paused;
@@ -180,6 +191,7 @@ public sealed class PicassoAnimationPlayer
 	public void Release()
 	{
 		_face.Restore();
+		_eyes.Release();
 		if ( _body is not null && _body.IsValid() )
 		{
 			if ( _body.SceneModel is not null ) _body.SceneModel.ClearBoneOverrides();
@@ -248,6 +260,7 @@ public sealed class PicassoAnimationPlayer
 			Lids();
 			_face.Apply( _faces, w );
 		}
+		if ( _clip.Eyes.Count > 0 ) _eyes.Apply( _time, w );
 		for ( int i = 0; i < _positions.Length; i++ )
 		{
 			if ( w >= 1f ) model.SetBoneOverride( i, new Transform( _positions[i], _rotations[i] ) );

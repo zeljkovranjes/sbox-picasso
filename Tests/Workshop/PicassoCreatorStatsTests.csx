@@ -80,7 +80,7 @@ public static class PicassoCreatorStatsTests
 
 		// Eyes: a kind of its own, at most 1 KB, JSON only
 		var rules = new PicassoShareRules();
-		if ( !rules.IsKind( PicassoShareRules.EyesKind ) || rules.MostBytes( PicassoShareRules.EyesKind ) != 1024 ) failures.Add( "Eyes: not a kind, or not 1 KB" );
+		if ( !rules.IsKind( PicassoShareRules.EyesKind ) || rules.MostBytes( PicassoShareRules.EyesKind ) != 12 * 1024 ) failures.Add( "Eyes: not a kind, or not 12 KB" );
 		if ( rules.KindName( PicassoShareRules.EyesKind, false ) != "eyes" || rules.KindName( PicassoShareRules.EyesKind, true ) != "eyes" ) failures.Add( "Eyes: named " + rules.KindName( PicassoShareRules.EyesKind, true ) );
 		var eyes = new PicassoShare();
 		eyes.Kind = PicassoShareRules.EyesKind;
@@ -89,8 +89,8 @@ public static class PicassoCreatorStatsTests
 		if ( rules.Refusal( eyes ) != "" ) failures.Add( "Eyes: refused: " + rules.Refusal( eyes ) );
 		eyes.Item = "Sticker";
 		if ( rules.Refusal( eyes ) == "" ) failures.Add( "Eyes: text that isn't JSON allowed" );
-		eyes.Item = "{\"Colour\":\"" + new string( 'a', 1100 ) + "\"}";
-		if ( rules.Refusal( eyes ) == "" ) failures.Add( "Eyes: over 1 KB allowed" );
+		eyes.Item = "{\"Colour\":\"" + new string( 'a', 12 * 1024 + 10 ) + "\"}";
+		if ( rules.Refusal( eyes ) == "" ) failures.Add( "Eyes: over 12 KB allowed" );
 		if ( new PicassoShareSearch().KindOf( "eye" ) != PicassoShareRules.EyesKind ) failures.Add( "Eyes: kind:eye doesn't find eyes" );
 		return failures;
 	}

@@ -156,6 +156,8 @@ public sealed class PicassoPhotoStaging
 		{
 			// The prop rides an empty body at the root (a pose's props stand on a body)
 			staged.Anchor = root.AddComponent<SkinnedModelRenderer>();
+			// Never drawn: a renderer without a model draws the engine's default cube (a white box under the prop)
+			staged.Anchor.Enabled = false;
 			staged.Props = new PicassoPoseProps();
 		}
 		else if ( thing.Shape == "spot" )
@@ -182,7 +184,8 @@ public sealed class PicassoPhotoStaging
 		var body = go.AddComponent<SkinnedModelRenderer>();
 		var models = _scene.GetSystem<PicassoModelsSystem>();
 		var picked = you && models is not null ? PicassoModelsStillBody.Picked( models.Worn ) : null;
-		body.Model = Model.Load( you ? (picked is not null ? PicassoModelsStillBody.Citizen : YourModel()) : thing.Body );
+		var model = Model.Load( you ? (picked is not null ? PicassoModelsStillBody.Citizen : YourModel()) : thing.Body );
+		body.Model = model is null || model.IsError ? Model.Load( PicassoModelsStillBody.Citizen ) : model;
 		body.UseAnimGraph = true;
 		staged.Body = body;
 		staged.Player = new PicassoPosePlayer();

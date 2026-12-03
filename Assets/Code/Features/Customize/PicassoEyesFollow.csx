@@ -60,10 +60,36 @@ public sealed class PicassoEyesFollow
 		_headLook = model.GetBoneTransform( _head ).Rotation.Inverse * forward;
 		for ( int b = 0; b < model.BoneCount; b++ )
 		{
-			if ( model.GetBoneParent( b ) != _head || !model.GetBoneName( b ).ToLowerInvariant().Contains( "eye" ) ) continue;
+			if ( !IsEyeBone( model, b, _head ) ) continue;
 			_eyes.Add( b );
 			_eyeLook.Add( model.GetBoneTransform( b ).Rotation.Inverse * forward );
 		}
+	}
+
+	/// <summary>How many eye bones the last body read has (for checks).</summary>
+	public int EyeCount => _eyes.Count;
+
+	/// <summary>
+	/// Whether <paramref name="bone"/> is an eyeball's bone: below <paramref name="head"/> (at any depth), its name has
+	/// "eye" but not lid, brow, lash or socket, and no bone between it and the head is one already (an eye's own
+	/// children turn with it).
+	/// </summary>
+	public static bool IsEyeBone( Model model, int bone, int head )
+	{
+		if ( !IsEyeName( model.GetBoneName( bone ) ) ) return false;
+		var parent = model.GetBoneParent( bone );
+		while ( parent >= 0 && parent != head )
+		{
+			if ( IsEyeName( model.GetBoneName( parent ) ) ) return false;
+			parent = model.GetBoneParent( parent );
+		}
+		return parent == head;
+	}
+
+	static bool IsEyeName( string name )
+	{
+		var low = (name ?? "").ToLowerInvariant();
+		return low.Contains( "eye" ) && !low.Contains( "lid" ) && !low.Contains( "brow" ) && !low.Contains( "lash" ) && !low.Contains( "socket" );
 	}
 
 	// The shortest turn taking direction a onto b (both unit length)

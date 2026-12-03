@@ -72,6 +72,10 @@ public sealed class PicassoCosmeticRack
 	SkinnedModelRenderer _body;
 	// The body's model the items were built and fitted for: another model on the same body builds them afresh
 	Model _bodyModel;
+	// The body's skin (material group) last seen, and whether it is a woman's: the human citizen is one model whose sex is
+	// a skin, and a change of sex wears the other version of each item (built afresh)
+	string _skinGroup = "";
+	bool _female;
 	// The body groups shown when the worn items were fitted: another head (Customize) fits them again
 	ulong _groups;
 	// Every body group of the citizen (it has one head); a field: host constants can't start a script constant
@@ -136,6 +140,19 @@ public sealed class PicassoCosmeticRack
 			Clear();
 			_body = body;
 			_bodyModel = body.Model;
+			_skinGroup = body.MaterialGroup ?? "";
+			_female = _rules.IsFemaleBody( _bodyModel.ResourcePath, _skinGroup );
+		}
+		// Another skin: rebuilt only when it is the other sex's (worn items have versions made for each)
+		if ( (body.MaterialGroup ?? "") != _skinGroup )
+		{
+			_skinGroup = body.MaterialGroup ?? "";
+			var female = _rules.IsFemaleBody( _bodyModel.ResourcePath, _skinGroup );
+			if ( female != _female )
+			{
+				_female = female;
+				Clear();
+			}
 		}
 		// The body's measure and skins are kept while someone shown wears it
 		_shape.Touch( _bodyModel );
@@ -688,7 +705,7 @@ public sealed class PicassoCosmeticRack
 	{
 		var body = (_body.Model.ResourcePath ?? "").ToLowerInvariant();
 		if ( !body.Contains( "citizen_human" ) ) return "";
-		if ( body.Contains( "female" ) && item.HumanFemaleModel != "" ) return item.HumanFemaleModel;
+		if ( _female && item.HumanFemaleModel != "" ) return item.HumanFemaleModel;
 		return item.HumanModel;
 	}
 

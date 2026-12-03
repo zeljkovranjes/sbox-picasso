@@ -81,6 +81,53 @@ public sealed class PicassoAppearanceWriter
 		if ( eyes.ScleraRgb() is not null ) Line( "Look.EyeWhite( " + Text( eyes.Sclera ) + " );" );
 		if ( eyes.GlowRgb() is not null ) Line( "Look.EyeGlow( " + Text( eyes.Glow ) + ", " + Number( eyes.Strength() ) + " );" );
 		if ( eyes.PatternSeed() >= 0f ) Line( "Look.EyePattern( " + Number( eyes.PatternSeed() ) + " );" );
+		if ( eyes.Design is not null ) WriteEyeLook( eyes.Design, false );
+		if ( eyes.Right is not null && eyes.Right.IsSet() )
+		{
+			Line( "Look.EyeSide( \"right\" );" );
+			WriteEyeLook( eyes.Right, true );
+			Line( "Look.EyeSide( \"both\" );" );
+		}
+		var anim = eyes.Anim;
+		if ( eyes.Animated() )
+			Line( "Look.EyeAnim( " + Text( anim.Target ) + ", " + Number( anim.HoldNow() ) + ", " + Number( anim.BlendNow() ) + (anim.Loop ? ", \"loop\"" : "") + " );" );
+	}
+
+	// One eye's drawing as Look.Eye… lines, each only when it differs from the plain eye
+	void WriteEyeLook( PicassoEyeLook look, bool right )
+	{
+		var inner = PicassoEyes.Rgb( look.Inner ) is null ? "" : look.Inner;
+		var outer = PicassoEyes.Rgb( look.Outer ) is null ? "" : look.Outer;
+		if ( inner != "" || outer != "" || look.FromNow() != 0f || look.ToNow() != 1f || look.TextureNow() != 1f )
+			Line( "Look.EyeIris( " + Text( inner ) + ", " + Text( outer ) + ", " + Number( look.FromNow() ) + ", " + Number( look.ToNow() ) + ", " + Number( look.TextureNow() ) + " );" );
+		var limbal = PicassoEyes.Rgb( look.Limbal ) is null ? "" : look.Limbal;
+		if ( limbal != "" || look.LimbalWidthNow() != 0.09f || look.LimbalSoftnessNow() != 0.5f )
+			Line( "Look.EyeLimbal( " + Text( limbal ) + ", " + Number( look.LimbalWidthNow() ) + ", " + Number( look.LimbalSoftnessNow() ) + " );" );
+		var pupil = PicassoEyes.Rgb( look.PupilColour ) is null ? "" : look.PupilColour;
+		if ( look.PupilIndex() != 0 || look.PupilSizeNow() != 1f || pupil != "" || look.PupilTurnNow() != 0f )
+			Line( "Look.EyePupil( " + Text( PicassoEyeShapes.PupilNameOf( look.PupilIndex() ) ) + ", " + Number( look.PupilSizeNow() ) + ", " + Text( pupil ) + ", " + Number( look.PupilTurnNow() ) + " );" );
+		if ( PicassoEyes.Rgb( look.White ) is not null )
+			Line( "Look.EyeWhite( " + Text( look.White ) + ", " + Text( look.WhitePaint ? "paint" : "tint" ) + " );" );
+		var veins = PicassoEyes.Rgb( look.Veins ) is null ? "" : look.Veins;
+		if ( veins != "" || look.VeinAmountNow() != 0f ) Line( "Look.EyeVeins( " + Text( veins ) + ", " + Number( look.VeinAmountNow() ) + " );" );
+		if ( look.ShineSizeNow() != 0f || look.ShineStrengthNow() != 1f || look.ShineAngleNow() != 45f )
+			Line( "Look.EyeShine( " + Number( look.ShineSizeNow() ) + ", " + Number( look.ShineStrengthNow() ) + ", " + Number( look.ShineAngleNow() ) + " );" );
+		if ( look.GlossNow() != 1f ) Line( "Look.EyeGloss( " + Number( look.GlossNow() ) + " );" );
+		if ( right && PicassoEyes.Rgb( look.GlowColour ) is not null )
+			Line( "Look.EyeGlow( " + Text( look.GlowColour ) + ", " + Number( look.GlowStrengthNow() ) + " );" );
+		if ( look.TurnNow() != 0f ) Line( "Look.EyeTurn( " + Number( look.TurnNow() ) + " );" );
+		for ( int i = 0; i < look.LayerCount(); i++ )
+		{
+			var layer = look.Layers[i];
+			if ( layer is null ) continue;
+			var clean = layer.Clean();
+			Line( "Look.EyeLayer( " + Text( clean.Shape ) + ", " + clean.Count + ", " + Number( clean.Radius ) + ", " + Number( clean.Size ) + ", " + Text( clean.Colour )
+				+ ", " + Number( clean.Thickness ) + ", " + Number( clean.Turn ) + ", " + Number( clean.Bend ) + ", " + Number( clean.Detail ) + ", " + Number( clean.Angle ) + " );" );
+			if ( clean.Spin != 0f || clean.Pulse != 0f || clean.Hue != 0f )
+				Line( "Look.EyeMotion( " + Number( clean.Spin ) + ", " + Number( clean.Pulse ) + ", " + Number( clean.PulseRate ) + ", " + Number( clean.Hue ) + " );" );
+			if ( clean.MorphShape != "" ) Line( "Look.EyeMorph( " + Text( clean.MorphShape ) + ", " + Number( clean.Morph ) + " );" );
+			if ( clean.Mirror ) Line( "Look.EyeMirror();" );
+		}
 	}
 
 	// Your s&box avatar's own items are worn with .Avatar(), and those taken off are written Avatar.TakeOff( item )

@@ -18,7 +18,13 @@
 /// face blink       // a face shape (PicassoAnimationFaces), then its keys: time, then how far, 0 to 1
 ///     0    0
 ///     0.1  1
+/// eye layer2.turn repeat 1 ease linear   // an eye field (PicassoEyeFields), then its keys: time, then its values
+///     0    0
+///     1    360
+/// eye blend "Mangekyo"                   // towards a built-in eye design: time, then how far, 0 to 1
+/// eye look                               // where the eyes look: time, left, up in degrees
 /// </code>
+/// A face or eye line may end with <c>ease linear|smooth|in|out|step</c> and <c>repeat seconds</c>.
 /// Comments start with //. Caps (<see cref="PicassoAnimationLimits"/>): the length, keys at least 1/30 s apart on a
 /// bone, the size, finite turns and moves within reach. Engine-free.
 /// </summary>
@@ -51,6 +57,8 @@ public static class PicassoAnimationCode
 		var length = -1f;
 		var lengthLine = 0;
 		PicassoAnimationTrack track = null;
+		// Keys under a refused bone, face or eye line: skipped (the line itself says what is wrong)
+		var skipping = false;
 		var latest = 0f;
 		var latestLine = 0;
 		// Numbers by the engine's parse while it reads a point as a decimal point (see PicassoAnimationNumbers.Quick)
@@ -83,6 +91,7 @@ public static class PicassoAnimationCode
 			var lead = word[0];
 			if ( (lead >= '0' && lead <= '9') || lead == '-' || lead == '+' || lead == '.' )
 			{
+				if ( skipping ) continue;
 				if ( track is null )
 				{
 					Fail( clip, line, "A key needs its bone first: put the bone's name (like arm_upper_R) on a line above it" );
@@ -124,6 +133,7 @@ public static class PicassoAnimationCode
 				continue;
 			}
 			var keyFrom = 1;
+			skipping = true;
 			if ( lower == "move" )
 			{
 				if ( clip.Move is null )
@@ -132,6 +142,14 @@ public static class PicassoAnimationCode
 					clip.Move.Line = line;
 				}
 				track = clip.Move;
+				skipping = false;
+			}
+			else if ( lower == "eye" )
+			{
+				track = EyeTrack( clip, body, words, line );
+				if ( track is null ) continue;
+				skipping = false;
+				keyFrom = words.Count;
 			}
 			else if ( lower == "face" )
 			{
@@ -150,7 +168,9 @@ public static class PicassoAnimationCode
 					clip.Faces[face] = made;
 				}
 				track = clip.Faces[face];
-				keyFrom = 2;
+				keyFrom = Options( clip, track, words, 2, line );
+				if ( keyFrom < 0 ) continue;
+				skipping = false;
 			}
 			else
 			{
@@ -168,6 +188,7 @@ public static class PicassoAnimationCode
 					clip.Bones[bone] = made;
 				}
 				track = clip.Bones[bone];
+				skipping = false;
 			}
 			// A key on the same line as its bone
 			if ( words.Count > keyFrom )
@@ -245,11 +266,288 @@ public static class PicassoAnimationCode
 		{
 			var track = clip.Faces[f];
 			if ( track is null || track.Count == 0 ) continue;
-			text.Append( "\nface " ).Append( PicassoAnimationFaces.NameOf( f ) ).Append( '\n' );
+			text.Append( "\nface " ).Append( PicassoAnimationFaces.NameOf( f ) );
+			WriteOptions( track, text );
+			text.Append( '\n' );
 			for ( int k = 0; k < track.Count; k++ )
 				text.Append( '\t' ).Append( PicassoAnimationNumbers.Write( track.Times[k], 2 ) ).Append( ' ' ).Append( PicassoAnimationNumbers.Write( track.Amounts[k], 2 ) ).Append( '\n' );
 		}
+		for ( int e = 0; e < clip.Eyes.Count; e++ ) WriteEye( clip.Eyes[e], text );
 		return text.ToString();
+	}
+
+	static void WriteOptions( PicassoAnimationTrack track, System.Text.StringBuilder text )
+	{
+		if ( track.Ease != PicassoAnimationTrack.EaseClip ) text.Append( " ease " ).Append( EaseName( track.Ease ) );
+		if ( track.Repeat > 0f ) text.Append( " repeat " ).Append( PicassoAnimationNumbers.Write( track.Repeat, 2 ) );
+	}
+
+	static void WriteEye( PicassoAnimationTrack track, System.Text.StringBuilder text )
+	{
+		if ( track.Count == 0 ) return;
+		text.Append( "\neye " ).Append( EyeName( track ) );
+		if ( track.Design != "" ) text.Append( " \"" ).Append( track.Design ).Append( '"' );
+		WriteOptions( track, text );
+		text.Append( '\n' );
+		var colour = !track.Look && track.Design == "" && PicassoEyeFields.IsColour( track.Eye );
+		for ( int k = 0; k < track.Count; k++ )
+		{
+			text.Append( '\t' ).Append( PicassoAnimationNumbers.Write( track.Times[k], 2 ) );
+			if ( colour )
+			{
+				text.Append( " #" );
+				for ( int c = 0; c < 3; c++ ) text.Append( ((int)MathF.Round( Math.Clamp( track.Values[k * 3 + c], 0f, 1f ) * 255f )).ToString( "x2" ) );
+			}
+			else
+				for ( int c = 0; c < track.Arity; c++ ) text.Append( ' ' ).Append( PicassoAnimationNumbers.Write( track.Values[k * track.Arity + c], 2 ) );
+			text.Append( '\n' );
+		}
+	}
+
+	static string EyeName( PicassoAnimationTrack track ) => track.Look ? "look" : track.Design != "" ? "blend" : PicassoEyeFields.NameOf( track.Eye );
+
+	static string EaseName( int ease )
+	{
+		if ( ease == PicassoAnimationTrack.EaseLinear ) return "linear";
+		if ( ease == PicassoAnimationTrack.EaseSmooth ) return "smooth";
+		if ( ease == PicassoAnimationTrack.EaseIn ) return "in";
+		if ( ease == PicassoAnimationTrack.EaseOut ) return "out";
+		return "step";
+	}
+
+	static int EaseOf( string word )
+	{
+		switch ( word.ToLowerInvariant() )
+		{
+			case "linear": return PicassoAnimationTrack.EaseLinear;
+			case "smooth": return PicassoAnimationTrack.EaseSmooth;
+			case "in": return PicassoAnimationTrack.EaseIn;
+			case "out": return PicassoAnimationTrack.EaseOut;
+			case "step": return PicassoAnimationTrack.EaseStep;
+		}
+		return -2;
+	}
+
+	// A face or eye line's options from words[from] (ease, repeat): where its inline key starts, or -1 after a mistake
+	static int Options( PicassoAnimationClip clip, PicassoAnimationTrack track, List<string> words, int from, int line )
+	{
+		var at = from;
+		while ( at < words.Count )
+		{
+			var word = words[at].ToLowerInvariant();
+			if ( word == "ease" )
+			{
+				var ease = at + 1 < words.Count ? EaseOf( words[at + 1] ) : -2;
+				if ( ease < -1 )
+				{
+					Fail( clip, line, "ease is linear, smooth, in, out or step" );
+					return -1;
+				}
+				track.Ease = ease;
+				at += 2;
+				continue;
+			}
+			if ( word == "repeat" )
+			{
+				var seconds = at + 1 < words.Count ? PicassoAnimationNumbers.ParseAll( words[at + 1] ) : float.NaN;
+				if ( float.IsNaN( seconds ) || seconds < PicassoAnimationLimits.LeastRepeat || seconds > PicassoAnimationLimits.MostSeconds )
+				{
+					Fail( clip, line, "repeat is a time in seconds, from " + PicassoAnimationNumbers.Write( PicassoAnimationLimits.LeastRepeat, 1 ) + " to " + PicassoAnimationLimits.MostSeconds );
+					return -1;
+				}
+				track.Repeat = seconds;
+				at += 2;
+				continue;
+			}
+			break;
+		}
+		return at;
+	}
+
+	// An eye line: its track (made, or the one this field already has), or null after a mistake
+	static PicassoAnimationTrack EyeTrack( PicassoAnimationClip clip, string body, List<string> words, int line )
+	{
+		if ( words.Count < 2 )
+		{
+			Fail( clip, line, "eye needs a field after it, like eye turn, eye pupil.size, eye blend \"Design\" or eye look (F1 lists them)" );
+			return null;
+		}
+		var name = words[1].ToLowerInvariant();
+		var look = name == "look";
+		var field = look ? -1 : PicassoEyeFields.IndexOf( name );
+		if ( !look && field < 0 )
+		{
+			Fail( clip, line, "\"" + Cut( words[1] ) + "\" isn't an eye field. Eye fields are like turn, pupil.size, glow.strength, layer1.spin or blend (F1 lists them)" );
+			return null;
+		}
+		var design = "";
+		var options = new List<string>();
+		if ( !look && PicassoEyeFields.IsDesign( field ) )
+		{
+			// The design: in quotes (it may have spaces), else the next word
+			var open = body.IndexOf( '"' );
+			var close = open < 0 ? -1 : body.IndexOf( '"', open + 1 );
+			if ( open >= 0 && close > open )
+			{
+				design = body.Substring( open + 1, close - open - 1 ).Trim();
+				Split( body.Substring( close + 1 ), options );
+			}
+			else if ( words.Count > 2 )
+			{
+				design = words[2];
+				for ( int w = 3; w < words.Count; w++ ) options.Add( words[w] );
+			}
+			if ( design == "" || !PicassoEyeFields.ValidDesign( design ) )
+			{
+				Fail( clip, line, design == "" ? "eye blend needs a design after it, in quotes: eye blend \"Name\"" : "\"" + Cut( design ) + "\" isn't a built-in eye design (F1 lists them)" );
+				return null;
+			}
+		}
+		else
+			for ( int w = 2; w < words.Count; w++ ) options.Add( words[w] );
+
+		PicassoAnimationTrack track = null;
+		for ( int e = 0; e < clip.Eyes.Count && track is null; e++ )
+		{
+			var other = clip.Eyes[e];
+			if ( other.Look == look && other.Eye == field && string.Equals( other.Design, design, System.StringComparison.OrdinalIgnoreCase ) ) track = other;
+		}
+		if ( track is null )
+		{
+			if ( clip.Eyes.Count >= PicassoAnimationLimits.MostEyeTracks )
+			{
+				Fail( clip, line, "An animation has at most " + PicassoAnimationLimits.MostEyeTracks + " eye tracks" );
+				return null;
+			}
+			track = new PicassoAnimationTrack();
+			track.Eye = field;
+			track.Look = look;
+			track.Design = design;
+			track.Arity = look ? 2 : design != "" ? 1 : PicassoEyeFields.Arity( field );
+			track.Line = line;
+			clip.Eyes.Add( track );
+		}
+		var used = Options( clip, track, options, 0, line );
+		if ( used < 0 ) return null;
+		if ( used < options.Count )
+		{
+			Fail( clip, line, "Put an eye track's keys on the lines under it (a time, then its values)" );
+			return null;
+		}
+		return track;
+	}
+
+	// One eye key from words[from]: a time, then the field's values (a colour as #rrggbb or three numbers 0 to 1)
+	static void EyeKey( PicassoAnimationClip clip, PicassoAnimationTrack track, List<string> words, int from, int line, bool quick )
+	{
+		var n = track.Arity;
+		var values = new float[n];
+		var got = 0;
+		var bad = false;
+		for ( int w = from + 1; w < words.Count && !bad; w++ )
+		{
+			var word = words[w];
+			if ( word.StartsWith( "#" ) )
+			{
+				if ( word.Length != 7 || got + 3 > n )
+				{
+					bad = true;
+					continue;
+				}
+				for ( int c = 0; c < 3; c++ )
+				{
+					var hi = Hex( word[1 + c * 2] );
+					var lo = Hex( word[2 + c * 2] );
+					if ( hi < 0 || lo < 0 ) bad = true;
+					values[got + c] = (hi * 16 + lo) / 255f;
+				}
+				got += 3;
+				continue;
+			}
+			if ( got >= n )
+			{
+				got++;
+				continue;
+			}
+			values[got] = Number( word, quick );
+			if ( float.IsNaN( values[got] ) ) bad = true;
+			got++;
+		}
+		var time = Number( words[from], quick );
+		if ( bad || got != n || float.IsNaN( time ) )
+		{
+			Fail( clip, line, "A key of eye " + EyeName( track ) + " is a time, then " + EyeWhat( track ) );
+			return;
+		}
+		if ( !Timed( clip, track, time, line ) ) return;
+		for ( int c = 0; c < n; c++ )
+		{
+			float least;
+			float most;
+			if ( track.Look )
+			{
+				least = -PicassoAnimationLimits.MostLook;
+				most = PicassoAnimationLimits.MostLook;
+			}
+			else if ( track.Design != "" )
+			{
+				least = 0f;
+				most = 1f;
+			}
+			else
+			{
+				least = PicassoEyeFields.Least( track.Eye, c );
+				most = PicassoEyeFields.Most( track.Eye, c );
+			}
+			if ( values[c] < least || values[c] > most )
+			{
+				Fail( clip, line, "eye " + EyeName( track ) + " goes from " + PicassoAnimationNumbers.Write( least, 2 ) + " to " + PicassoAnimationNumbers.Write( most, 2 ) );
+				return;
+			}
+		}
+		track.Times.Add( time );
+		for ( int c = 0; c < n; c++ ) track.Values.Add( values[c] );
+	}
+
+	static string EyeWhat( PicassoAnimationTrack track )
+	{
+		if ( track.Look ) return "left and up in degrees";
+		if ( track.Design != "" ) return "how far, 0 to 1";
+		if ( PicassoEyeFields.IsColour( track.Eye ) ) return "a colour (#rrggbb)";
+		return track.Arity == 1 ? "a number" : track.Arity + " numbers";
+	}
+
+	static int Hex( char c )
+	{
+		if ( c >= '0' && c <= '9' ) return c - '0';
+		if ( c >= 'a' && c <= 'f' ) return c - 'a' + 10;
+		if ( c >= 'A' && c <= 'F' ) return c - 'A' + 10;
+		return -1;
+	}
+
+	// A key's time checked against the track's last: rising, far enough apart; false (and a mistake) when it isn't
+	static bool Timed( PicassoAnimationClip clip, PicassoAnimationTrack track, float time, int line )
+	{
+		if ( time < 0f || time > PicassoAnimationLimits.MostSeconds )
+		{
+			Fail( clip, line, "Times run from 0 to " + PicassoAnimationLimits.MostSeconds + " seconds" );
+			return false;
+		}
+		if ( track.Count > 0 )
+		{
+			var before = track.Times[track.Count - 1];
+			if ( time <= before )
+			{
+				Fail( clip, line, "Times go up: " + PicassoAnimationNumbers.Write( time, 3 ) + " isn't after the key before it (" + PicassoAnimationNumbers.Write( before, 3 ) + ")" );
+				return false;
+			}
+			if ( time - before < PicassoAnimationLimits.LeastGap - 0.0001f )
+			{
+				Fail( clip, line, "Keys of one track are at least " + PicassoAnimationNumbers.Write( PicassoAnimationLimits.LeastGap, 2 ) + " s apart (at most " + PicassoAnimationLimits.MostKeysPerSecond + " a second)" );
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static void WriteMove( PicassoAnimationClip clip, System.Text.StringBuilder text )
@@ -317,6 +615,11 @@ public static class PicassoAnimationCode
 	// One key from words[from]: a time and three numbers (a face's: a time and an amount)
 	static void Key( PicassoAnimationClip clip, PicassoAnimationTrack track, List<string> words, int from, int line, bool quick )
 	{
+		if ( track.IsEye )
+		{
+			EyeKey( clip, track, words, from, line, quick );
+			return;
+		}
 		if ( track.IsFace && words.Count - from != 2 )
 		{
 			Fail( clip, line, "A face key is a time and an amount from 0 to 1: this line has " + (words.Count - from) + " numbers" );
@@ -336,25 +639,7 @@ public static class PicassoAnimationCode
 			Fail( clip, line, (track.IsFace ? "A face key is two numbers: a time, then " : "A key is four numbers: a time, then ") + What( track ) );
 			return;
 		}
-		if ( time < 0f || time > PicassoAnimationLimits.MostSeconds )
-		{
-			Fail( clip, line, "Times run from 0 to " + PicassoAnimationLimits.MostSeconds + " seconds" );
-			return;
-		}
-		if ( track.Count > 0 )
-		{
-			var before = track.Times[track.Count - 1];
-			if ( time <= before )
-			{
-				Fail( clip, line, "Times go up: " + PicassoAnimationNumbers.Write( time, 3 ) + " isn't after the key before it (" + PicassoAnimationNumbers.Write( before, 3 ) + ")" );
-				return;
-			}
-			if ( time - before < PicassoAnimationLimits.LeastGap - 0.0001f )
-			{
-				Fail( clip, line, "Keys of one bone are at least " + PicassoAnimationNumbers.Write( PicassoAnimationLimits.LeastGap, 2 ) + " s apart (at most " + PicassoAnimationLimits.MostKeysPerSecond + " a second)" );
-				return;
-			}
-		}
+		if ( !Timed( clip, track, time, line ) ) return;
 		if ( track.IsFace )
 		{
 			if ( a < 0f || a > 1f )

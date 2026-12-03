@@ -476,6 +476,8 @@ public sealed class PicassoScenesHost
 		if ( spawn.Prop is not null || spawn.Mount is not null )
 		{
 			var model = spawn.Prop is not null ? spawn.Prop.Model : spawn.Mount.Model;
+			// A character's body that won't load stands as the citizen (never effects with no body)
+			if ( (model is null || model.IsError) && item.Kind == PicassoSceneRules.Npc ) model = Model.Load( PicassoSceneCatalog.Citizen );
 			if ( model is null || model.IsError )
 			{
 				Reply( spawn.Caller, spawn.Serial, No( "This model didn't load on the host." ) );
@@ -564,6 +566,7 @@ public sealed class PicassoScenesHost
 	GameObject MakeCharacter( PicassoSceneItem item, string path )
 	{
 		var model = Model.Load( path );
+		if ( model is null || model.IsError ) model = Model.Load( PicassoSceneCatalog.Citizen );
 		if ( model is null || model.IsError ) return null;
 		return MakeCharacterOf( item, model );
 	}

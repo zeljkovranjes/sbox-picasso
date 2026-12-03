@@ -278,10 +278,18 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		dress.Set( "", false );
 		System.Action<string> dressed = value =>
 		{
-			var text = value == "me" ? MyLook( _scene ) : value.StartsWith( "loadout:" ) ? LoadoutLook( loadouts, value.Substring( 8 ) ) : "";
+			var text = value == "me" ? MyLook( _scene, false ) : value.StartsWith( "loadout:" ) ? LoadoutLook( loadouts, value.Substring( 8 ) ) : "";
 			_editor.SetText( "Dress", "look", text, "" );
 		};
 		dress.Changed = dressed;
+		// Your worn effects on it too: off unless asked for (they'd show a second copy of yours in the world)
+		var o = First();
+		if ( o is not null && (o.Look ?? "") != "" )
+		{
+			var wearing = PicassoSceneText.Get( PicassoSceneText.Fields( o.Look ), "fx" ) != "";
+			System.Action<bool> effects = on => { _editor.SetText( on ? "Wear my effects" : "No effects", "look", WithMyEffects( _scene, o.Look, on ), "" ); };
+			Switch( look, "Wear my effects too", wearing, "Your worn effects on this character as well", effects );
+		}
 	}
 
 	// Paint on the prop itself: Paint's workspace, aimed at this prop; its strokes come back here and go to everyone
@@ -750,15 +758,29 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 	// ---- Looks
 
 	/// <summary>How you look now, as a character's look (the network's sections: look, cosmetics, paint, effects).</summary>
-	public static string MyLook( Scene scene )
+	/// <summary>
+	/// Your look, clothes and paint as a character's look. Your worn effects only with <paramref name="effects"/>: a
+	/// character dressed like you used to copy them too, and one kept in the World showed your effects a second time
+	/// (floating alone when its body didn't load).
+	/// </summary>
+	public static string MyLook( Scene scene, bool effects )
 	{
 		var appearance = scene.GetSystem<PicassoAppearanceSystem>();
 		if ( appearance is null ) return "";
 		var look = appearance.Export( PicassoAppearanceSystem.LookSection ) ?? "";
 		var cosmetics = appearance.Export( PicassoAppearanceSystem.CosmeticsSection ) ?? "";
 		var paint = appearance.Export( PicassoAppearanceSystem.PaintSection ) ?? "";
-		var effects = appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "";
-		return Pack( look, cosmetics, paint, effects );
+		var worn = effects ? appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "" : "";
+		return Pack( look, cosmetics, paint, worn );
+	}
+
+	/// <summary><paramref name="look"/> (a character's packed look) with your worn effects put in, or taken out.</summary>
+	public static string WithMyEffects( Scene scene, string look, bool on )
+	{
+		var f = PicassoSceneText.Fields( look ?? "" );
+		var appearance = scene.GetSystem<PicassoAppearanceSystem>();
+		var effects = on && appearance is not null ? appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "" : "";
+		return Pack( PicassoSceneText.Get( f, "look" ), PicassoSceneText.Get( f, "cos" ), PicassoSceneText.Get( f, "paint" ), effects );
 	}
 
 	static string Pack( string look, string cosmetics, string paint, string effects )

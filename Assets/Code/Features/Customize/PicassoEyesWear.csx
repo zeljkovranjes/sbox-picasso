@@ -1,15 +1,17 @@
 /// <summary>
 /// Puts a look's eyes (<see cref="PicassoEyes"/>) on one body, owned by its <see cref="PicassoLookWearer"/>:
-/// - the iris colour and the iris and pupil sizes through the eye shader's own per-renderer attributes (eye_color,
-///   eye_size, eye_pupil_size, as the game's Dresser sets your avatar's), so nothing is copied for them;
-/// - the white's colour, the glow and the pattern need Picasso's eye shader: the body's "eyes" material slot wears
-///   Picasso's copy of the shown head's eye material (see <see cref="PicassoEyeMaterials"/>), driven by eye_sclera,
-///   eye_glow and eye_seed;
+/// - the eyes become a <see cref="PicassoEyeFrame"/> each frame: the look's eyes, its own animation's blend into a
+///   built-in design (<see cref="PicassoEyes.Anim"/>), then what an animation drives this frame (<see cref="Drive"/>);
+/// - the frame goes to the body's attributes (<see cref="PicassoEyeWriter"/>) when it changes, every frame while
+///   something moves it on the CPU (a blend, a drive, a hue cycle), after a rewrite and once a second besides (the
+///   game's Dresser writes eye_color again when it dresses). Spin and pulse run in the shader;
+/// - the iris colour and sizes are the stock eye shader's own attributes; everything else needs Picasso's eye shader:
+///   the body's "eyes" material slot wears Picasso's copy of the shown head's eye material (see
+///   <see cref="PicassoEyeMaterials"/>);
 /// - "Eyes only" (<see cref="PicassoEyesView"/>): the body's skin, face and eye shadow slots wear a clear material, so
-///   of the body only its eyes draw.
-/// What the avatar had (its eye colour and sizes) is kept and put back when the look lets the eyes go. Attributes are
-/// written when they change, after a rewrite, and once a second besides (the game's Dresser writes eye_color again
-/// when it dresses).
+///   of the body only its eyes draw. On the human model the eye materials answer to "skin" too, so the eyes' own
+///   override is put again after the clears, last, and wins (QA 2026-12-03).
+/// What the avatar had (its eye colour and sizes) is kept and put back when the look lets the eyes go.
 /// </summary>
 public sealed class PicassoEyesWear
 {
@@ -19,8 +21,8 @@ public sealed class PicassoEyesWear
 	const string ShadowTarget = "eyeao";
 	const float RewriteSeconds = 1f;
 	const float ClearSeconds = 0.25f;
-	// How bright a full glow strength is in the shader's own scale (its alpha, 0 to 1)
-	const float GlowAlpha = 1f;
+	// A drive not renewed for this long lets go (an animation drives every frame and releases when it stops)
+	const float DriveSeconds = 1f;
 
 	SkinnedModelRenderer _body;
 	Model _model;
@@ -29,22 +31,31 @@ public sealed class PicassoEyesWear
 	Vector4 _avatarColour;
 	float _avatarSize = 1f;
 	float _avatarPupil = 1f;
-	// What was written last, so an unchanged frame writes nothing
+	// The frame shown now, and the one last written
+	PicassoEyeFrame _frame = new PicassoEyeFrame();
+	PicassoEyeFrame _written = new PicassoEyeFrame();
 	bool _wrote;
-	Vector4 _colourShown;
-	float _sizeShown = 1f;
-	float _pupilShown = 1f;
-	Vector4 _scleraShown;
-	Vector4 _glowShown;
-	Vector4 _rightShown;
-	float _seedShown = -1f;
 	float _writtenAt = -100f;
-	// Picasso's eye material on the "eyes" slot, or null
+	// The look's own animation: the target it plays and when it started
+	string _animTarget = "";
+	float _animStart;
+	// Picasso's eye material on the "eyes" slot, or null; the slot's own material (for Eyes only)
 	Material _eyeMaterial;
+	Material _source;
 	// Eyes only: the clear material on the skin, face and eye shadow slots, and when it was last put there
 	bool _cleared;
 	float _clearedAt = -100f;
 	Material _clear;
+	// An animation's drive for this body, and when it was last renewed
+	PicassoEyeDrive _drive;
+	float _driveAt = -100f;
+
+	/// <summary>Lays <paramref name="drive"/> over the eyes from now (renew it every frame; null lets go).</summary>
+	public void Drive( PicassoEyeDrive drive )
+	{
+		_drive = drive;
+		_driveAt = drive is null ? -100f : RealTime.Now;
+	}
 
 	/// <summary>
 	/// Puts <paramref name="eyes"/> on <paramref name="body"/> for this frame (null: the avatar's own).
@@ -56,24 +67,54 @@ public sealed class PicassoEyesWear
 		var ended = false;
 		if ( body != _body || body.Model != _model )
 		{
-			ended = Release();
+			ended = Release( materials );
 			_body = body;
 			_model = body.Model;
 		}
 		if ( !materials.HasEyes( body.Model ) ) return ended;
 
-		var set = eyes is not null && eyes.IsSet();
+		var now = RealTime.Now;
+		var driven = _drive is not null && now - _driveAt < DriveSeconds;
+		var set = (eyes is not null && eyes.IsSet()) || driven;
 		if ( set && !_captured ) Capture( body );
 
+		// The look's eyes, its own animation, then the drive
+		_frame.Load( eyes );
+		var moving = driven;
+		if ( eyes is not null && eyes.Animated() )
+		{
+			if ( eyes.Anim.Target != _animTarget )
+			{
+				_animTarget = eyes.Anim.Target;
+				_animStart = now;
+			}
+			var target = materials.DesignFrame( eyes.Anim.Target );
+			if ( target is not null )
+			{
+				_frame.Mix( target, eyes.Anim.AmountAt( now - _animStart ) );
+				moving = true;
+			}
+		}
+		if ( driven )
+		{
+			for ( int i = 0; i < _drive.Designs.Count && i < _drive.DesignAmounts.Length; i++ )
+			{
+				var design = materials.DesignFrame( _drive.Designs[i] );
+				if ( design is not null ) _frame.Mix( design, _drive.DesignAmounts[i] );
+			}
+			_drive.ApplyFields( _frame );
+		}
+
 		// Picasso's shader on the eyes slot, while the look needs what only it has
-		var wanted = set && eyes.NeedsShader() ? materials.For( materials.SourceOf( body.Model, body.MaterialGroup ?? "", headChoice ) ) : null;
+		_source = materials.SourceOf( body.Model, body.MaterialGroup ?? "", headChoice );
+		var wanted = set && (driven || eyes.NeedsShader()) ? materials.For( _source ) : null;
 		if ( wanted != _eyeMaterial )
 		{
 			_eyeMaterial = wanted;
 			body.SetMaterialOverride( wanted, EyesTarget );
 		}
 
-		if ( set || _wrote ) Write( body, eyes, set, rewritten );
+		if ( set || _wrote ) Write( body, set, rewritten, moving || _frame.Cycles(), materials, now );
 
 		if ( eyesOnly ) Clear( body );
 		else if ( _cleared )
@@ -84,7 +125,7 @@ public sealed class PicassoEyesWear
 		return ended;
 	}
 
-	// The avatar's eye colour and sizes, as the game's Dresser left them
+	// The avatar's eye colour, as the game's Dresser left it
 	void Capture( SkinnedModelRenderer body )
 	{
 		_captured = true;
@@ -93,56 +134,19 @@ public sealed class PicassoEyesWear
 		_avatarPupil = body.Attributes.GetFloat( "eye_pupil_size", 1f );
 	}
 
-	void Write( SkinnedModelRenderer body, PicassoEyes eyes, bool set, bool rewritten )
+	void Write( SkinnedModelRenderer body, bool set, bool rewritten, bool moving, PicassoEyeMaterials materials, float now )
 	{
-		var colour = _avatarColour;
-		var size = _avatarSize;
-		var pupil = _avatarPupil;
-		var sclera = Vector4.Zero;
-		var glow = Vector4.Zero;
-		var seed = -1f;
-		var right = Vector4.Zero;
-		if ( set )
-		{
-			var rgb = eyes.ColourRgb();
-			if ( rgb is not null ) colour = new Vector4( rgb[0], rgb[1], rgb[2], 1f );
-			size = eyes.Iris();
-			pupil = eyes.Pupil();
-			var white = eyes.ScleraRgb();
-			if ( white is not null ) sclera = new Vector4( white[0], white[1], white[2], 1f );
-			var light = eyes.GlowRgb();
-			if ( light is not null && eyes.GlowOn() ) glow = new Vector4( light[0], light[1], light[2], eyes.Strength() * GlowAlpha );
-			seed = eyes.PatternSeed();
-			var other = eyes.RightRgb();
-			if ( other is not null ) right = new Vector4( other[0], other[1], other[2], 1f );
-		}
-
-		var due = rewritten || RealTime.Now - _writtenAt > RewriteSeconds;
-		var changed = colour != _colourShown || size != _sizeShown || pupil != _pupilShown || sclera != _scleraShown || glow != _glowShown || seed != _seedShown || right != _rightShown;
-		if ( !changed && !due ) return;
-
-		var attributes = body.Attributes;
-		attributes.Set( "eye_color", colour );
-		attributes.Set( "eye_size", size );
-		attributes.Set( "eye_pupil_size", pupil );
-		attributes.Set( "eye_sclera", sclera );
-		attributes.Set( "eye_glow", glow );
-		attributes.Set( "eye_seed", seed );
-		attributes.Set( "eye_color_right", right );
-		_rightShown = right;
-		_colourShown = colour;
-		_sizeShown = size;
-		_pupilShown = pupil;
-		_scleraShown = sclera;
-		_glowShown = glow;
-		_seedShown = seed;
-		_writtenAt = RealTime.Now;
+		var due = rewritten || moving || now - _writtenAt > RewriteSeconds;
+		if ( !due && _wrote == set && _written.Same( _frame ) ) return;
+		materials.Writer.Write( body.Attributes, _frame, _avatarColour, _avatarSize, _avatarPupil, set, now );
+		_written.CopyFrom( _frame );
+		_writtenAt = now;
 		// Back at the avatar's own: nothing more to write until the look sets the eyes again
 		_wrote = set;
 	}
 
-	// Eyes only: the body's skin, face and eye shadow wear the clear material (put again now and then: a face paint made
-	// meanwhile takes the face slot)
+	// Eyes only: the body's skin, face and eye shadow wear the clear material, then the eyes' own override again, last
+	// (put again now and then: a face paint made meanwhile takes the face slot)
 	void Clear( SkinnedModelRenderer body )
 	{
 		if ( _cleared && RealTime.Now - _clearedAt < ClearSeconds ) return;
@@ -150,6 +154,8 @@ public sealed class PicassoEyesWear
 		body.SetMaterialOverride( _clear, SkinTarget );
 		body.SetMaterialOverride( _clear, FaceTarget );
 		body.SetMaterialOverride( _clear, ShadowTarget );
+		body.SetMaterialOverride( null, EyesTarget );
+		body.SetMaterialOverride( _eyeMaterial ?? _source, EyesTarget );
 		_cleared = true;
 		_clearedAt = RealTime.Now;
 	}
@@ -157,11 +163,11 @@ public sealed class PicassoEyesWear
 	// The citizen's eye shadow: a translucent complex material drawn in front of the eyes without hiding them
 	const string EyeShadowMaterial = "models/citizen/skin/citizen_eyeao.vmat";
 
-	// See-through for the cleared slots: an eye shadow material at no opacity (the model's own, else the citizen's), so
-	// it keeps that material's translucent pass, which never hides the eyes behind it. The hair-cap clear
-	// (PicassoPaintLayer.Translucent) hid them: with the face and skin on it, Eyes only drew nothing, the model's own eye
-	// material included (QA 2026-12-03, the human heads, which have no eye shadow material of their own)
-	static Material ClearFor( Model model )
+	/// <summary>
+	/// See-through for cleared slots: an eye shadow material at no opacity (the model's own, else the citizen's), so it
+	/// keeps that material's translucent pass, which never hides the eyes behind it.
+	/// </summary>
+	public static Material ClearFor( Model model )
 	{
 		Material shadow = null;
 		foreach ( var material in model.Materials )
@@ -180,38 +186,37 @@ public sealed class PicassoEyesWear
 		body.SetMaterialOverride( null, SkinTarget );
 		body.SetMaterialOverride( null, FaceTarget );
 		body.SetMaterialOverride( null, ShadowTarget );
+		// The eyes' slot as the look has it (the head's own when the look needs no Picasso material)
+		body.SetMaterialOverride( null, EyesTarget );
+		if ( _eyeMaterial is not null ) body.SetMaterialOverride( _eyeMaterial, EyesTarget );
 	}
 
 	/// <summary>
 	/// Hands the body's eyes back to the avatar: its own colour and sizes, its own eye material, everything drawn. Returns
 	/// true when Eyes only was on (the wearer puts its paints back).
 	/// </summary>
-	public bool Release()
+	public bool Release( PicassoEyeMaterials materials )
 	{
 		var body = _body;
 		var ended = _cleared;
 		if ( body is not null && body.IsValid() && body.Model == _model )
 		{
-			if ( _eyeMaterial is not null ) body.SetMaterialOverride( null, EyesTarget );
-			if ( _wrote || _captured )
-			{
-				var attributes = body.Attributes;
-				attributes.Set( "eye_color", _avatarColour );
-				attributes.Set( "eye_size", _avatarSize );
-				attributes.Set( "eye_pupil_size", _avatarPupil );
-				attributes.Set( "eye_sclera", Vector4.Zero );
-				attributes.Set( "eye_glow", Vector4.Zero );
-				attributes.Set( "eye_seed", -1f );
-				attributes.Set( "eye_color_right", Vector4.Zero );
-			}
 			if ( _cleared ) Unclear( body );
+			if ( _eyeMaterial is not null ) body.SetMaterialOverride( null, EyesTarget );
+			if ( (_wrote || _captured) && materials is not null )
+			{
+				_frame.Load( null );
+				materials.Writer.Write( body.Attributes, _frame, _avatarColour, _avatarSize, _avatarPupil, false, RealTime.Now );
+			}
 		}
 		_cleared = false;
 		// Made from the model's own eye shadow: made again for the next model
 		_clear = null;
 		_eyeMaterial = null;
+		_source = null;
 		_captured = false;
 		_wrote = false;
+		_animTarget = "";
 		_body = null;
 		_model = null;
 		return ended;

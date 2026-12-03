@@ -97,6 +97,15 @@ public sealed class PicassoCosmeticRules
 	public bool TakesItsBranch( string joint ) => joint == "head";
 
 	/// <summary>
+	/// Whether a body is a woman's, for which version of an item it wears: by its model's path (older human models) or,
+	/// on the one human citizen model whose sex is a skin, by the material group it shows ("female_skin_dark" …).
+	/// </summary>
+	public bool IsFemaleBody( string modelPath, string materialGroup )
+	{
+		return (modelPath ?? "").ToLowerInvariant().Contains( "female" ) || (materialGroup ?? "").ToLowerInvariant().Contains( "female" );
+	}
+
+	/// <summary>
 	/// The joint a group's items are pinned to, or "" for those that follow the whole body. Wristwear (watches,
 	/// bracelets, rings) rides the nearer hand: following the body as clothes do, it couldn't be moved, turned or sized.
 	/// </summary>

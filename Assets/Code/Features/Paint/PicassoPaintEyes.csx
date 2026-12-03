@@ -13,6 +13,8 @@ public sealed class PicassoPaintEyes
 	public const string HolderName = "Picasso eye paint";
 	// How much larger than the eye its paint is drawn, about its middle, so it lies just over the eyeball
 	const float Lift = 1.01f;
+	// The coarse grid over the texture's square telling whether two eyes share it
+	const int Cells = 32;
 
 	string _path = "";
 	// Per eye: the bone it follows and its model (bone space)
@@ -166,10 +168,11 @@ public sealed class PicassoPaintEyes
 			indexAt += meshIndices;
 		}
 
-		// Shared: two different eyes (bind-pose middles further apart than either eye's size) whose texture boxes, wrapped
-		// into the texture's square as it repeats, overlap. Pieces of one eye (a cornea over the eyeball) overlap anyway
-		var minimums = new List<Vector2>();
-		var maximums = new List<Vector2>();
+		// Shared: two different eyes (bind-pose middles further apart than either eye's size) covering mostly the same
+		// part of the texture: each eye's triangles mark the cells of a coarse grid over the texture's square (wrapped,
+		// as the texture repeats); bounding boxes can't tell, an eye's island is far bigger than its front
+		var grids = new List<bool[]>();
+		var counts = new List<int>();
 		var centres = new List<Vector3>();
 		var radii = new List<float>();
 		for ( int g = 0; g < groupBones.Count; g++ )
@@ -178,30 +181,39 @@ public sealed class PicassoPaintEyes
 			if ( made is null ) continue;
 			_bones.Add( groupBones[g] );
 			_models.Add( made );
-			var low = new Vector2( float.MaxValue, float.MaxValue );
-			var high = new Vector2( float.MinValue, float.MinValue );
+			var corners = groupCorners[g];
+			var grid = new bool[Cells * Cells];
+			var count = 0;
+			// One cell a triangle, its middle's: an eye's triangles are dense over its island, so their middles cover the
+			// island's cells (filling each triangle's box cost tens of millions: the back of the eyeball spans the square)
+			for ( int k = 0; k + 2 < corners.Count; k += 3 )
+			{
+				var a = vertices[corners[k]].TexCoord0;
+				var b = vertices[corners[k + 1]].TexCoord0;
+				var c = vertices[corners[k + 2]].TexCoord0;
+				var x = (int)MathF.Floor( (a.x + b.x + c.x) / 3f * Cells );
+				var y = (int)MathF.Floor( (a.y + b.y + c.y) / 3f * Cells );
+				var cell = (((y % Cells) + Cells) % Cells) * Cells + ((x % Cells) + Cells) % Cells;
+				if ( grid[cell] ) continue;
+				grid[cell] = true;
+				count++;
+			}
 			var centre = Vector3.Zero;
-			foreach ( var index in groupCorners[g] )
-			{
-				var uv = vertices[index].TexCoord0;
-				low = new Vector2( MathF.Min( low.x, uv.x ), MathF.Min( low.y, uv.y ) );
-				high = new Vector2( MathF.Max( high.x, uv.x ), MathF.Max( high.y, uv.y ) );
-				centre += vertices[index].Position;
-			}
-			centre /= groupCorners[g].Count;
+			foreach ( var index in corners ) centre += vertices[index].Position;
+			centre /= corners.Count;
 			var radius = 0f;
-			foreach ( var index in groupCorners[g] ) radius = MathF.Max( radius, (vertices[index].Position - centre).Length );
-			var shiftU = MathF.Floor( (low.x + high.x) * 0.5f );
-			var shiftV = MathF.Floor( (low.y + high.y) * 0.5f );
-			low = new Vector2( low.x - shiftU, low.y - shiftV );
-			high = new Vector2( high.x - shiftU, high.y - shiftV );
-			for ( int other = 0; other < minimums.Count; other++ )
+			foreach ( var index in corners ) radius = MathF.Max( radius, (vertices[index].Position - centre).Length );
+			for ( int other = 0; other < grids.Count; other++ )
 			{
-				var apart = (centres[other] - centre).Length > MathF.Max( radius, radii[other] );
-				if ( apart && low.x < maximums[other].x && minimums[other].x < high.x && low.y < maximums[other].y && minimums[other].y < high.y ) _shared = true;
+				if ( (centres[other] - centre).Length <= MathF.Max( radius, radii[other] ) ) continue;
+				var both = 0;
+				var theirs = grids[other];
+				for ( int i = 0; i < grid.Length; i++ )
+					if ( grid[i] && theirs[i] ) both++;
+				if ( both * 2 > Math.Min( count, counts[other] ) ) _shared = true;
 			}
-			minimums.Add( low );
-			maximums.Add( high );
+			grids.Add( grid );
+			counts.Add( count );
 			centres.Add( centre );
 			radii.Add( radius );
 		}

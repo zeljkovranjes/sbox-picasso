@@ -25,6 +25,8 @@
 		width: 88px;
 		height: 88px;
 		flex-shrink: 0;
+
+		&.hidden { display: none; }
 	}
 
 	.pf-presets

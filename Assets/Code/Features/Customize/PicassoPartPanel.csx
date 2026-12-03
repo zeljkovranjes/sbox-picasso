@@ -30,6 +30,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 	bool _eyesOnly;
 	const string ViewMemory = "eyes/view";
 	PicassoButton _publish;
+	PicassoButton _save;
 	bool _publishable = true;
 
 	/// <summary>The part's body dials this model has bones for (their handles go on the body).</summary>
@@ -99,6 +100,11 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 				var menu = Game.ActiveScene.GetAllComponents<PicassoMenu>().FirstOrDefault();
 				if ( menu is not null ) menu.OpenPublish( "eyes", "yours" );
 			};
+			System.Action save = () =>
+			{
+				if ( _eyesRows is not null ) _eyesRows.Designs.SaveMine();
+			};
+			_save = footer.AddChild( new PicassoButton( "Save as preset", "secondary", save ) );
 			_publish = footer.AddChild( new PicassoButton( "Publish eyes", "primary", publish ) );
 		}
 
@@ -255,6 +261,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			{
 				_publishable = eyesSet;
 				_publish.SetEnabled( eyesSet, "Change your eyes first: they are your avatar's" );
+				_save.SetEnabled( eyesSet, "Change your eyes first: they are your avatar's" );
 			}
 		}
 		var changed = _looks.Changes != _changesAtOpen;

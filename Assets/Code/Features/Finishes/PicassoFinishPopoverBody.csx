@@ -1,9 +1,8 @@
 /// <summary>
 /// The body of the finish popover (<see cref="PicassoFinishPanel.OpenPopover"/>): it builds the editor on its first tick
-/// rather than when the popover is opened. The editor's material ball is a scene of its own, and making a scene inside
-/// the code that opened the popover fails where that code is itself a script run (a QA probe: "A script cannot compile
-/// recursively", 2026-12-03); on its own tick it is the game's frame that builds it. The popover shows its title bar for
-/// that one frame.
+/// rather than when the popover is opened, so the code that opened it (a click in a host that may be rebuilding) isn't
+/// held up. If building fails, the popover and its layer go at once (QA 2026-12-03: a failed build left the popover's
+/// title behind at the screen's corner, outside the menu's theme); the failure still reaches the log.
 /// </summary>
 public sealed class PicassoFinishPopoverBody : Sandbox.UI.Panel
 {
@@ -25,6 +24,30 @@ public sealed class PicassoFinishPopoverBody : Sandbox.UI.Panel
 		base.Tick();
 		if ( _built ) return;
 		_built = true;
-		Editor = AddChild( PicassoFinishPanel.ForCode( _code, _changed ) );
+		var done = false;
+		try
+		{
+			Editor = AddChild( PicassoFinishPanel.ForCode( _code, _changed ) );
+			done = true;
+		}
+		finally
+		{
+			if ( !done ) RemovePopover();
+		}
+	}
+
+	// The popover holding this body, and its layer, deleted now (no exit animation: nothing usable is on show)
+	void RemovePopover()
+	{
+		for ( var at = Parent; at is not null; at = at.Parent )
+		{
+			if ( at is PicassoPopover popover )
+			{
+				var layer = popover.Layer;
+				if ( layer is not null && layer.IsValid() ) layer.Delete( true );
+				else popover.Delete( true );
+				return;
+			}
+		}
 	}
 }

@@ -230,6 +230,12 @@ public static class PicassoAnimationVmdTests
 			var parts = morphs.Split( ' ' );
 			if ( parts.Length % 2 != 0 ) failures.Add( "Face shape " + PicassoAnimationFaces.NameOf( k ) + "'s morphs aren't in pairs" );
 		}
+		// Other models' faces: VRM, MMD and plain names, matched without case or separators
+		if ( PicassoAnimationFaces.Key( "Fcl_EYE_Close" ) != "fcleyeclose" || PicassoAnimationFaces.Key( "vrc.v_aa" ) != "vrcvaa" ) failures.Add( "Morph names weren't matched without case and separators" );
+		var blinks = PicassoAnimationFaces.MorphsOf( PicassoAnimationFaces.Blink );
+		if ( !blinks.Contains( "Fcl_EYE_Close" ) || !blinks.Contains( "まばたき" ) || !blinks.Contains( "blink" ) ) failures.Add( "Blink doesn't name the VRM and MMD blinks: " + blinks );
+		var vowel = PicassoAnimationFaces.MorphsOf( PicassoAnimationFaces.IndexOf( "a" ) );
+		if ( !vowel.Contains( "Fcl_MTH_A" ) || !vowel.Contains( "あ" ) || !vowel.Contains( " aa " ) ) failures.Add( "The vowel a doesn't name the VRM and MMD mouths: " + vowel );
 		var old = PicassoAnimationCode.Read( PicassoAnimationDocs.Starter( "Wave" ) );
 		if ( !old.IsGood || old.FaceCount != 0 ) failures.Add( "Code without a face changed reading" );
 	}

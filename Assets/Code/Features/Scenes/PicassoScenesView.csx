@@ -126,9 +126,13 @@ public sealed class PicassoScenesView
 		if ( character )
 		{
 			s.Body = go.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
+			// Its body didn't load on this machine (a package or a game missing here): the citizen stands in, so its look
+			// and effects never float in the air with no one under them
+			if ( s.Body is not null && s.Body.IsValid() && (s.Body.Model is null || s.Body.Model.IsError) ) s.Body.Model = Model.Load( PicassoSceneCatalog.Citizen );
 			if ( o.Look != s.LookShown ) Dress( s, o.Look );
 			Hold( s, item.Weapon, item.Weapon != "" ? skin : "" );
 			if ( o.Animation != s.AnimationShown || o.AnimStart != s.AnimStartShown ) Animate( s, o.Animation );
+			Aim( s, item.Weapon, o.Animation ?? "" );
 		}
 		if ( o.Dabs != s.DabsShown ) Stamp( s, item );
 
@@ -235,6 +239,7 @@ public sealed class PicassoScenesView
 			Hold( s, s.Item.Weapon, s.Preview != "" ? s.Preview : s.Item.Skin );
 		if ( s.Pose is not null && s.Pose.Active ) s.Pose.Update( delta );
 		if ( s.Animation is not null && s.Animation.Active ) s.Animation.Update( delta );
+		if ( s.AimPlayer is not null && s.AimPlayer.Active ) s.AimPlayer.Update( delta );
 		// Someone is editing it: a game NPC's animation holds still with its AI (off on the host), on every machine
 		HoldStill( s, s.Object is not null && s.Object.IsValid() && s.Object.LockedBy != "" && s.Item is not null && s.Item.Kind == PicassoSceneRules.Entity );
 	}
@@ -284,6 +289,58 @@ public sealed class PicassoScenesView
 		peer.Incoming[PicassoAppearanceSystem.EffectsSection] = PicassoSceneText.Get( f, "fx" );
 	}
 
+	// A body whose animation doesn't pose its arms for the weapon (every model but the game's own citizen and human, which
+	// the citizen's graph and its hold types pose) aims with Poses' aim pose, held over its animgraph; not while it plays
+	// an animation of its own
+	void Aim( PicassoScenesShown s, string weapon, string animation )
+	{
+		var body = s.Body;
+		var own = body is null || !body.IsValid() || body.Model is null || PicassoSceneCatalog.IndexOf( PicassoSceneCatalog.Bodies(), body.Model.ResourcePath ?? "" ) >= 0;
+		var want = weapon != "" && animation == "" && !own ? PicassoSceneCatalog.AimOf( weapon ) : "";
+		if ( want == s.AimShown ) return;
+		s.AimShown = want;
+		if ( s.AimPlayer is not null && s.AimPlayer.Active ) s.AimPlayer.Release();
+		if ( want == "" ) return;
+		var poses = Scene.GetSystem<PicassoPoseSystem>();
+		var pose = poses is null ? null : poses.AimPose( body.Model, want );
+		if ( pose is null ) return;
+		if ( s.AimPlayer is null ) s.AimPlayer = new PicassoPosePlayer();
+		s.AimPlayer.HoldOver( body, poses.RigOf( body.Model ), pose );
+	}
+
+	bool _gripRead;
+	Transform _grip = Transform.Zero;
+
+	/// <summary>The right hand's bone on <paramref name="body"/>'s model, by its role (the pose system's armature), "" for none.</summary>
+	string HandBoneOf( SkinnedModelRenderer body )
+	{
+		var poses = Scene.GetSystem<PicassoPoseSystem>();
+		var rig = poses is null || body.Model is null ? null : poses.RigOf( body.Model );
+		var name = rig is null || rig.BoneForRole is null ? "" : rig.BoneForRole( "hand_R" ) ?? "";
+		if ( name != "" ) return name;
+		if ( body.Model is null ) return "";
+		string[] names = new string[] { "hand_R", "hand_r", "RightHand", "ValveBiped.Bip01_R_Hand", "bip01_r_hand", "mixamorig:RightHand" };
+		for ( int i = 0; i < names.Length; i++ )
+			if ( body.Model.Bones.HasBone( names[i] ) ) return names[i];
+		return "";
+	}
+
+	/// <summary>The citizen's hold_R as it sits on its hand_R (bind pose): where a weapon goes on a hand that has no working hold bone.</summary>
+	public Transform CitizenGrip()
+	{
+		if ( _gripRead ) return _grip;
+		_gripRead = true;
+		var citizen = Model.Load( PicassoSceneCatalog.Citizen );
+		if ( citizen is null || citizen.IsError ) return _grip;
+		// Bone.LocalTransform is relative to the root bone (model space), so the grip is hold_R as hand_R sees it
+		var hold = citizen.Bones.GetBone( "hold_R" );
+		var hand = citizen.Bones.GetBone( "hand_R" );
+		if ( hold is null || hand is null ) return _grip;
+		var rel = hand.LocalTransform.ToLocal( hold.LocalTransform );
+		_grip = new Transform( rel.Position, rel.Rotation );
+		return _grip;
+	}
+
 	// The weapon in a character's hand: its world model merged onto the hand's bones, the citizen holding it so
 	void Hold( PicassoScenesShown s, string path, string skin )
 	{
@@ -299,27 +356,42 @@ public sealed class PicassoScenesView
 			if ( path == "" ) s.WeaponTries = 0;
 			if ( path != "" && PicassoSceneCatalog.IsWeapon( path ) && body is not null && body.IsValid() )
 			{
-				// In the hand as Sandbox holds a weapon: on the body's hold bone, at its origin. A body without bone
-				// objects gets them, and the weapon waits a few frames for them (Step tries again); a model with no hold
-				// bone then holds it on its hand bone, else merged onto its skeleton
+				// In the hand as Sandbox holds a weapon: on the body's hold bone, at its origin. A body without bone objects
+				// gets them, and the weapon waits two frames for them to be posed (Step tries again). Player models ported
+				// from elsewhere often have a hold bone their animation never moves (6 to 14 in from the hand, the weapon
+				// floated or sat on the head): there, and on models without one, it goes on the hand bone (found by role:
+				// hand_R, RightHand, ValveBiped's …) with the citizen's grip, hold_R as it sits on hand_R
 				if ( !body.CreateBoneObjects ) body.CreateBoneObjects = true;
-				var hand = body.GetBoneObject( "hold_r" );
-				var on = "hold";
-				if ( hand is null && s.WeaponTries < 3 )
+				var handBone = HandBoneOf( body );
+				var hold = body.GetBoneObject( "hold_r" );
+				var palm = handBone == "" ? null : body.GetBoneObject( handBone );
+				if ( (hold is null || palm is null || s.WeaponTries < 2) && s.WeaponTries < 4 )
 				{
 					s.WeaponTries++;
 					return;
 				}
-				if ( hand is null )
+				GameObject hand = null;
+				var on = "body";
+				// The game's own bodies hold on hold_R, which their graph moves with the hold type (it sits 6 to 8 in out
+				// from the wrist, and wanders 3 in or more with the pose). Any other model holds on its hand with the
+				// citizen's grip: a port's hold bone is wherever its maker left it
+				var grip = CitizenGrip();
+				var gameBody = body.Model is not null && PicassoSceneCatalog.IndexOf( PicassoSceneCatalog.Bodies(), body.Model.ResourcePath ?? "" ) >= 0;
+				if ( hold is not null && (palm is null || gameBody) )
 				{
-					hand = body.GetBoneObject( "hand_r" );
+					hand = hold;
+					on = "hold";
+				}
+				else if ( palm is not null )
+				{
+					hand = palm;
 					on = "hand";
 				}
 				var held = new GameObject( hand is not null ? hand : body.GameObject, true, "Picasso weapon" );
 				held.NetworkMode = NetworkMode.Never;
 				held.Flags = held.Flags | GameObjectFlags.NotSaved;
-				held.LocalPosition = Vector3.Zero;
-				held.LocalRotation = Rotation.Identity;
+				held.LocalPosition = on == "hand" ? grip.Position : Vector3.Zero;
+				held.LocalRotation = on == "hand" ? grip.Rotation : Rotation.Identity;
 				var r = held.Components.Create<SkinnedModelRenderer>();
 				r.Model = Model.Load( path );
 				if ( hand is null )
@@ -467,6 +539,7 @@ public sealed class PicassoScenesView
 		if ( s.Decals is not null && s.Decals.IsValid() ) s.Decals.Destroy();
 		if ( s.Pose is not null && s.Pose.Active ) s.Pose.Release();
 		if ( s.Animation is not null && s.Animation.Active ) s.Animation.Release();
+		if ( s.AimPlayer is not null && s.AimPlayer.Active ) s.AimPlayer.Release();
 		var appearance = Scene.GetSystem<PicassoAppearanceSystem>();
 		if ( s.StandIn != "" && appearance is not null ) appearance.DropStandIn( s.StandIn );
 		var effects = Scene.GetSystem<PicassoEffectsSystem>();

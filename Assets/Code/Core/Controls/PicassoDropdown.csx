@@ -323,19 +323,24 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		}
 	}
 
-	// Once the open list is laid out and placed: moves it by however far its first row's text lands from the closed
-	// value (the engine rounds the frame, padding and row inset to whole screen pixels at each UI scale), so they line
-	// up exactly; the popover then places it again
+	// Once the open list is laid out: sets its indent to exactly how far its first row's text stands in from its own
+	// left edge (the engine rounds the frame, padding and row inset to whole screen pixels at each UI scale), less how
+	// far the closed value stands in from the control's, so the two line up. Measured within the list (and within the
+	// control), never against where the list stands: on the frame it is placed its rows still sit where the last
+	// layout put them. The popover places it again with the new indent
 	void Align()
 	{
 		if ( _aligned || _rows.Count == 0 || !_popover.HasClass( "placed" ) ) return;
 		var texts = _rows[0].ChildrenCount > 0 ? _rows[0].GetChild( 0, false ) : null;
 		var first = texts is not null && texts.ChildrenCount > 0 ? texts.GetChild( 0, false ) : null;
-		if ( first is null || first.Box.Rect.Width <= 0f || _text.Box.Rect.Width <= 0f ) return;
+		var list = _popover.Box.Rect;
+		if ( first is null || first.Box.Rect.Width <= 0f || list.Width <= 0f || _text.Box.Rect.Width <= 0f ) return;
+		var inside = first.Box.Rect.Left - list.Left;
+		// Not laid out inside the list yet (its rows still at the layer's corner): next frame
+		if ( inside <= 0f || inside > list.Width * 0.5f ) return;
 		_aligned = true;
-		var off = (first.Box.Rect.Left - _text.Box.Rect.Left) * ScaleFromScreen;
-		if ( MathF.Abs( off ) < 0.5f ) return;
-		_popover.Indent = MathF.Max( _popover.Indent + off, 0f );
+		var indent = (inside - (_text.Box.Rect.Left - _field.Box.Rect.Left)) * ScaleFromScreen;
+		if ( indent > 0f && MathF.Abs( indent - _popover.Indent ) >= 0.5f ) _popover.Indent = indent;
 	}
 
 	public override void Tick()

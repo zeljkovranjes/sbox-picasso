@@ -25,6 +25,11 @@ public sealed class PicassoFxEffect
 	public bool Grounded { get; set; } = true;
 	public bool Crouching { get; set; }
 	public bool Moving { get; set; }
+	/// <summary>
+	/// A preview of the whole effect (a still, the workspace's "show all"): every layer shows as if its trigger were on
+	/// (states hold, speed counts as full, moments stay shown and burst again every <see cref="PicassoFxLook.PreviewBurstSeconds"/>).
+	/// </summary>
+	public bool PreviewAll { get; set; }
 	public bool Sprinting { get; set; }
 	public float Health { get; set; } = 100f;
 	public bool Alive { get; set; } = true;

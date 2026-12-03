@@ -29,6 +29,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 	PicassoEmoteCatalog _catalog = new PicassoEmoteCatalog();
 	Dictionary<string, PicassoEmoteTrack> _tracks = new Dictionary<string, PicassoEmoteTrack>();
 	Dictionary<string, PicassoPoseBody> _bodies = new Dictionary<string, PicassoPoseBody>();
+	Dictionary<string, PicassoPoseFile> _aims = new Dictionary<string, PicassoPoseFile>();
 	PicassoPosePlayer _mine = new PicassoPosePlayer();
 	PicassoPoseHider _hider = new PicassoPoseHider();
 	PicassoPoseProps _props = new PicassoPoseProps();
@@ -138,6 +139,21 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 		var rig = PicassoPoseBody.Read( model );
 		_bodies[path] = rig;
 		return rig;
+	}
+
+	/// <summary>
+	/// A held weapon's arms for <paramref name="model"/> (see <see cref="PicassoPoseAim"/>): "pistol", "rifle",
+	/// "shotgun" or "rpg"; made once per model and hold type. Null when the model's bones can't be posed or the hold
+	/// type is unknown. Hold it with <see cref="PicassoPosePlayer.HoldOver"/> so the rest stays the animgraph's.
+	/// </summary>
+	public PicassoPoseFile AimPose( Model model, string holdtype )
+	{
+		if ( model is null || holdtype is null ) return null;
+		var key = (model.ResourcePath ?? "") + "|" + holdtype;
+		if ( _aims.ContainsKey( key ) ) return _aims[key];
+		var aim = PicassoPoseAim.Make( RigOf( model ), holdtype, model.Bounds.Maxs.z );
+		_aims[key] = aim;
+		return aim;
 	}
 
 	/// <summary>Picasso's recording <paramref name="id"/>, read once; null when there is none.</summary>

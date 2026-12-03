@@ -7,6 +7,8 @@
 /// Look.Skin( "skin02" );  Look.BodyGroup( "head", 1 );  Look.Morph( "brow_raise", 0.4 );
 /// Look.Colour( "face", Finish.Gold, 0.12, 0.8 );                 // part, finish, hue, tint
 /// Look.Body( "height", 0.5 );  Look.Eyes( "#3a6ea5", 1.1, 0.9 );  Look.EyeRight( "#6d8065" );  Look.EyeWhite( "#f2e3c4" );  Look.EyeGlow( "#ffd400", 0.6 );  Look.EyePattern( 42 );
+/// Look.EyeIris( "#e0141c", "#9a0a10", 0.15, 1, 0.15 );  Look.EyeLimbal( "#1a0000", 0.07 );  Look.EyePupil( "slit", 1, "#000000" );
+/// Look.EyeLayer( "tomoe", 3, 0.6, 0.13, "#0a0000" );  Look.EyeMotion( 30 );  Look.EyeSide( "right" );  Look.EyeAnim( "Rinnegan", 2, 1, "loop" );
 /// var hat = Wear( "models/citizen_clothes/hat/beanie/beanie.clothing" );
 /// hat.Move( 0.5, 0, -1 );  hat.Turn( 0, 15, 0 );  hat.Size( 1.1 );
 /// hat.Colour( Finish.Clay, "#e11103", 1 );  hat.Part( "beanie_trim", Finish.Chrome, 0.1, 0.5 );
@@ -57,6 +59,8 @@ public sealed class PicassoAppearanceReader
 	PicassoViewModelLook _viewModel = new PicassoViewModelLook();
 	// The named argument (layer: id) of the statement being read; only Paint.Stroke takes it
 	PicassoAppearanceValue _named;
+	// Which eye Look.Eye… lines are for after Look.EyeSide: false both (or the left), true the right's own
+	bool _rightEye;
 
 	/// <summary>Reads <paramref name="code"/>, checking names against <paramref name="catalog"/> (null: a default one).</summary>
 	public PicassoAppearanceResult Read( string code, PicassoAppearanceCatalog catalog )
@@ -66,6 +70,7 @@ public sealed class PicassoAppearanceReader
 		_cosmetics = new Dictionary<string, PicassoCosmetic>();
 		_viewModel = new PicassoViewModelLook();
 		_viewModelCode.Begin();
+		_rightEye = false;
 		code = code ?? "";
 		if ( code.Length > MostLength )
 		{
@@ -271,6 +276,7 @@ public sealed class PicassoAppearanceReader
 			case "Eyes":
 			{
 				Count( member, args, 3, "Look.Eyes( colour, iris, pupil )" );
+				if ( _rightEye ) Fail( member, "Look.Eyes is both eyes': after Look.EyeSide( \"right\" ) give the right eye its colour with Look.EyeIris" );
 				var eyes = look.EyesOrNew();
 				eyes.Colour = EyeColour( args[0], true );
 				eyes.IrisSize = Between( args, 1, PicassoEyes.LeastIris, PicassoEyes.MostIris, "The iris size" );
@@ -285,16 +291,170 @@ public sealed class PicassoAppearanceReader
 			}
 			case "EyeWhite":
 			{
-				Count( member, args, 1, "Look.EyeWhite( colour )" );
-				look.EyesOrNew().Sclera = EyeColour( args[0], true );
+				CountBetween( member, args, 1, 2, "Look.EyeWhite( colour [, \"paint\" or \"tint\"] )" );
+				var colour = EyeColour( args[0], true );
+				if ( args.Count == 2 || _rightEye )
+				{
+					var mode = args.Count == 2 ? Text( args, 1 ).ToLowerInvariant() : "tint";
+					if ( mode != "paint" && mode != "tint" ) Fail( args[1], "The white is \"paint\" (a solid colour) or \"tint\" (keeps its shading)" );
+					var design = EyeLook( look );
+					design.White = colour;
+					design.WhitePaint = mode == "paint";
+					return;
+				}
+				look.EyesOrNew().Sclera = colour;
 				return;
 			}
 			case "EyeGlow":
 			{
 				Count( member, args, 2, "Look.EyeGlow( colour, strength )" );
+				if ( _rightEye )
+				{
+					var right = EyeLook( look );
+					right.GlowColour = EyeColour( args[0], true );
+					right.GlowStrength = Fraction( args, 1, "A glow's strength" );
+					return;
+				}
 				var eyes = look.EyesOrNew();
 				eyes.Glow = EyeColour( args[0], true );
 				eyes.GlowStrength = Fraction( args, 1, "A glow's strength" );
+				return;
+			}
+			case "EyeSide":
+			{
+				Count( member, args, 1, "Look.EyeSide( \"both\" or \"right\" )" );
+				var side = Text( args, 0 ).ToLowerInvariant();
+				if ( side != "both" && side != "right" ) Fail( args[0], "Look.EyeSide takes \"both\" (or the left eye, when the right has its own) or \"right\"" );
+				_rightEye = side == "right";
+				// The right eye's own drawing starts plain: the lines after this say all of it
+				var both = look.EyesOrNew();
+				if ( _rightEye && both.Right is null ) both.Right = new PicassoEyeLook();
+				return;
+			}
+			case "EyeIris":
+			{
+				CountBetween( member, args, 2, 5, "Look.EyeIris( inner, outer [, from, to, texture] )" );
+				var design = EyeLook( look );
+				design.Inner = EyeColour( args[0], true );
+				design.Outer = EyeColour( args[1], true );
+				if ( args.Count > 2 ) design.From = Fraction( args, 2, "Where the gradient starts" );
+				if ( args.Count > 3 ) design.To = Fraction( args, 3, "Where the gradient ends" );
+				if ( args.Count > 4 ) design.Texture = Fraction( args, 4, "The iris texture (0 drawn, 1 real)" );
+				return;
+			}
+			case "EyeLimbal":
+			{
+				CountBetween( member, args, 1, 3, "Look.EyeLimbal( colour [, width, softness] )" );
+				var design = EyeLook( look );
+				design.Limbal = EyeColour( args[0], true );
+				if ( args.Count > 1 ) design.LimbalWidth = Between( args, 1, 0f, PicassoEyeLook.MostLimbal, "The limbal ring's width" );
+				if ( args.Count > 2 ) design.LimbalSoftness = Fraction( args, 2, "The limbal ring's softness" );
+				return;
+			}
+			case "EyePupil":
+			{
+				CountBetween( member, args, 1, 4, "Look.EyePupil( shape [, size, colour, turn] )" );
+				var design = EyeLook( look );
+				var shape = Text( args, 0 );
+				if ( PicassoEyeShapes.PupilIndexOf( shape ) < 0 ) Fail( args[0], $"No pupil shape \"{shape}\": {PicassoEyeShapes.PupilAll()}" );
+				design.PupilShape = shape.Trim().ToLowerInvariant();
+				if ( args.Count > 1 ) design.PupilSize = Between( args, 1, PicassoEyeLook.LeastPupil, PicassoEyeLook.MostPupil, "The pupil's size" );
+				if ( args.Count > 2 ) design.PupilColour = EyeColour( args[2], true );
+				if ( args.Count > 3 ) design.PupilTurn = Angle( args, 3 );
+				return;
+			}
+			case "EyeVeins":
+			{
+				Count( member, args, 2, "Look.EyeVeins( colour, amount )" );
+				var design = EyeLook( look );
+				design.Veins = EyeColour( args[0], true );
+				design.VeinAmount = Fraction( args, 1, "The veins' amount" );
+				return;
+			}
+			case "EyeShine":
+			{
+				CountBetween( member, args, 1, 3, "Look.EyeShine( size [, strength, angle] )" );
+				var design = EyeLook( look );
+				design.ShineSize = Fraction( args, 0, "The shine's size" );
+				if ( args.Count > 1 ) design.ShineStrength = Between( args, 1, 0f, PicassoEyeLook.MostShine, "The shine's strength" );
+				if ( args.Count > 2 ) design.ShineAngle = Angle( args, 2 );
+				return;
+			}
+			case "EyeGloss":
+			{
+				Count( member, args, 1, "Look.EyeGloss( amount )" );
+				EyeLook( look ).Gloss = Between( args, 0, 0f, PicassoEyeLook.MostGloss, "The gloss" );
+				return;
+			}
+			case "EyeTurn":
+			{
+				Count( member, args, 1, "Look.EyeTurn( degrees )" );
+				EyeLook( look ).Turn = Angle( args, 0 );
+				return;
+			}
+			case "EyeLayer":
+			{
+				CountBetween( member, args, 5, 10, "Look.EyeLayer( shape, count, radius, size, colour [, thickness, turn, bend, detail, angle] )" );
+				var design = EyeLook( look );
+				if ( design.Layers.Count >= PicassoEyeLook.MostLayers ) Fail( member, $"An eye has at most {PicassoEyeLook.MostLayers} layers" );
+				var layer = new PicassoEyeLayer();
+				var shape = Text( args, 0 );
+				if ( PicassoEyeShapes.IndexOf( shape ) < 0 ) Fail( args[0], $"No eye shape \"{shape}\": {PicassoEyeShapes.All()}" );
+				layer.Shape = shape.Trim().ToLowerInvariant();
+				layer.Count = (int)Between( args, 1, 1f, PicassoEyeLayer.MostCount, "A layer's count" );
+				if ( layer.Count != (float)args[1].Number ) Fail( args[1], "A layer's count is a whole number" );
+				layer.Radius = Between( args, 2, 0f, PicassoEyeLayer.MostRadius, "A layer's radius" );
+				layer.Size = Between( args, 3, PicassoEyeLayer.LeastSize, PicassoEyeLayer.MostSize, "A layer's size" );
+				layer.Colour = LayerColour( args[4] );
+				if ( args.Count > 5 ) layer.Thickness = Between( args, 5, 0f, PicassoEyeLayer.MostThickness, "A layer's thickness" );
+				if ( args.Count > 6 ) layer.Turn = Angle( args, 6 );
+				if ( args.Count > 7 ) layer.Bend = Between( args, 7, -1f, 1f, "A layer's bend" );
+				if ( args.Count > 8 ) layer.Detail = Between( args, 8, 0f, 360f, "A layer's detail" );
+				if ( args.Count > 9 ) layer.Angle = Angle( args, 9 );
+				design.Layers.Add( layer );
+				return;
+			}
+			case "EyeMotion":
+			{
+				CountBetween( member, args, 1, 4, "Look.EyeMotion( spin [, pulse, pulseRate, hue] )" );
+				var layer = LastLayer( member, look, "Look.EyeMotion" );
+				layer.Spin = Between( args, 0, -PicassoEyeLayer.MostSpin, PicassoEyeLayer.MostSpin, "A layer's spin" );
+				if ( args.Count > 1 ) layer.Pulse = Fraction( args, 1, "A layer's pulse" );
+				if ( args.Count > 2 ) layer.PulseRate = Between( args, 2, 0f, PicassoEyeLayer.MostPulseRate, "A pulse's rate" );
+				if ( args.Count > 3 ) layer.Hue = Between( args, 3, 0f, PicassoEyeLayer.MostHue, "A colour cycle's speed" );
+				return;
+			}
+			case "EyeMorph":
+			{
+				Count( member, args, 2, "Look.EyeMorph( shape, amount )" );
+				var layer = LastLayer( member, look, "Look.EyeMorph" );
+				var shape = Text( args, 0 );
+				if ( PicassoEyeShapes.IndexOf( shape ) < 0 ) Fail( args[0], $"No eye shape \"{shape}\": {PicassoEyeShapes.All()}" );
+				layer.MorphShape = shape.Trim().ToLowerInvariant();
+				layer.Morph = Fraction( args, 1, "A morph's amount" );
+				return;
+			}
+			case "EyeMirror":
+			{
+				Count( member, args, 0, "Look.EyeMirror()" );
+				LastLayer( member, look, "Look.EyeMirror" ).Mirror = true;
+				return;
+			}
+			case "EyeAnim":
+			{
+				CountBetween( member, args, 1, 4, "Look.EyeAnim( design [, hold, blend, \"loop\"] )" );
+				var design = Text( args, 0 );
+				if ( !PicassoEyePresets.Has( design ) ) Fail( args[0], $"No eye design called \"{design}\"" );
+				var anim = new PicassoEyeAnim();
+				anim.Target = PicassoEyePresets.NameOf( PicassoEyePresets.IndexOf( design ) );
+				if ( args.Count > 1 ) anim.Hold = Between( args, 1, 0f, PicassoEyeAnim.MostSeconds, "The hold" );
+				if ( args.Count > 2 ) anim.Blend = Between( args, 2, 0f, PicassoEyeAnim.MostSeconds, "The blend" );
+				if ( args.Count > 3 )
+				{
+					if ( Text( args, 3 ).ToLowerInvariant() != "loop" ) Fail( args[3], "The last value is \"loop\" (or leave it out to stay)" );
+					anim.Loop = true;
+				}
+				look.EyesOrNew().Anim = anim;
 				return;
 			}
 			case "EyePattern":
@@ -307,7 +467,7 @@ public sealed class PicassoAppearanceReader
 			}
 		}
 
-		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph, Colour, Body, Eyes, EyeRight, EyeWhite, EyeGlow or EyePattern" );
+		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph, Colour, Body, Eyes, EyeRight, EyeWhite, EyeGlow, EyePattern, EyeSide, EyeIris, EyeLimbal, EyePupil, EyeVeins, EyeShine, EyeGloss, EyeTurn, EyeLayer, EyeMotion, EyeMorph, EyeMirror or EyeAnim" );
 	}
 
 	PicassoCosmetic Wear( PicassoFxToken at, List<PicassoAppearanceValue> args )
@@ -1109,6 +1269,40 @@ public sealed class PicassoAppearanceReader
 		if ( none && value.Text == "" ) return "";
 		if ( PicassoEyes.Rgb( value.Text ) is null || !value.Text.StartsWith( "#" ) ) Fail( value, "An eye colour is written \"#rrggbb\"" );
 		return value.Text.ToLowerInvariant();
+	}
+
+	// The drawing the Look.Eye… lines write into: both eyes', or the right eye's own after Look.EyeSide( "right" )
+	PicassoEyeLook EyeLook( PicassoLook look )
+	{
+		var eyes = look.EyesOrNew();
+		if ( !_rightEye ) return eyes.DesignOrNew();
+		if ( eyes.Right is null ) eyes.Right = new PicassoEyeLook();
+		return eyes.Right;
+	}
+
+	// The last Look.EyeLayer's layer, for Look.EyeMotion and Look.EyeMorph
+	PicassoEyeLayer LastLayer( PicassoFxToken member, PicassoLook look, string what )
+	{
+		var design = EyeLook( look );
+		if ( design.Layers.Count == 0 ) Fail( member, what + " goes after a Look.EyeLayer: it changes that layer" );
+		return design.Layers[design.Layers.Count - 1];
+	}
+
+	// An angle in degrees (wide: a spin written as a turn)
+	float Angle( List<PicassoAppearanceValue> args, int index ) => Between( args, index, -PicassoEyeLayer.MostAngle, PicassoEyeLayer.MostAngle, "An angle" );
+
+	// A layer's colour: "#rrggbb" or "#rrggbbaa", kept lower case
+	string LayerColour( PicassoAppearanceValue value )
+	{
+		if ( value.Kind != PicassoAppearanceValue.KindText || PicassoEyes.Rgba( value.Text ) is null || !value.Text.StartsWith( "#" ) )
+			Fail( value, "A layer's colour is written \"#rrggbb\" or \"#rrggbbaa\"" );
+		return value.Text.ToLowerInvariant();
+	}
+
+	// Between <paramref name="least"/> and <paramref name="most"/> values
+	void CountBetween( PicassoFxToken at, List<PicassoAppearanceValue> args, int least, int most, string signature )
+	{
+		if ( args.Count < least || args.Count > most ) Fail( at, $"Takes {least} to {most} values: {signature}" );
 	}
 
 	// The body proportions' names, for a mistake's message

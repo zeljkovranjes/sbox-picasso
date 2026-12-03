@@ -12,6 +12,8 @@ public sealed class PicassoPosePlayer
 	const int Sequence = 1;
 	const int Track = 2;
 	const int Still = 3;
+	// A partial pose over the animgraph (a held weapon's arms): only its bones and theirs below, on the animated parents
+	const int Over = 4;
 
 	SkinnedModelRenderer _body;
 	PicassoPoseBody _rig;
@@ -34,6 +36,8 @@ public sealed class PicassoPosePlayer
 	Vector3 _root;
 	int _rootBone = -1;
 	int[] _trackBones = new int[0];
+	// Over: each bone's highest posed ancestor (itself included), -1 for a bone the animgraph keeps
+	int[] _overTop = new int[0];
 	Rotation[] _trackTurns = new Rotation[0];
 	// The eye bones (named "eye", children of the head) and each one's bind place on the head, for sequences
 	int _head = -1;
@@ -130,6 +134,38 @@ public sealed class PicassoPosePlayer
 		return true;
 	}
 
+	/// <summary>
+	/// Holds <paramref name="pose"/>'s bones (and everything below them) on <paramref name="body"/> while its animgraph
+	/// goes on for the rest: the posed bones ride their animated parents (an aim's arms follow the torso). Re-applied
+	/// in <see cref="Update"/>, so call that every frame. False when the body or pose can't be held.
+	/// </summary>
+	public bool HoldOver( SkinnedModelRenderer body, PicassoPoseBody rig, PicassoPoseFile pose )
+	{
+		if ( !body.IsValid() || rig is null || pose is null || !rig.Skeleton.IsValid ) return false;
+		Take( body, rig );
+		body.UseAnimGraph = _graphWas;
+		_mode = Over;
+		_pose = pose;
+		_frozen = false;
+		for ( int i = 0; i < _turns.Length; i++ )
+		{
+			_turns[i] = Rotation.Identity;
+			_given[i] = false;
+		}
+		rig.Skeleton.Read( pose, rig.BoneForRole, _turns, _given );
+		_root = Vector3.Zero;
+		var parents = rig.Skeleton.Parents;
+		_overTop = new int[_turns.Length];
+		for ( int i = 0; i < _overTop.Length; i++ )
+		{
+			_overTop[i] = -1;
+			for ( var at = i; at >= 0; at = parents[at] )
+				if ( _given[at] ) _overTop[i] = at;
+		}
+		ApplyOver();
+		return true;
+	}
+
 	/// <summary>Holds <paramref name="turns"/> where <paramref name="given"/> (the pose editor, live while you drag).</summary>
 	public void HoldTurns( Rotation[] turns, bool[] given, Vector3 root )
 	{
@@ -187,7 +223,7 @@ public sealed class PicassoPosePlayer
 	public void SetFrozen( bool frozen )
 	{
 		if ( _mode == None || frozen == _frozen ) return;
-		if ( _mode == Still ) return;
+		if ( _mode == Still || _mode == Over ) return;
 		_frozen = frozen;
 		if ( _mode == Sequence && _body.IsValid() ) _body.Sequence.PlaybackRate = frozen ? 0f : _emote.Speed;
 	}
@@ -204,6 +240,11 @@ public sealed class PicassoPosePlayer
 		if ( _mode == Track )
 		{
 			if ( !_frozen ) StepTrack( delta * _emote.Speed );
+			return;
+		}
+		if ( _mode == Over )
+		{
+			ApplyOver();
 			return;
 		}
 		if ( _mode == Sequence ) KeepEyes();
@@ -317,6 +358,32 @@ public sealed class PicassoPosePlayer
 		if ( model is null ) return;
 		_rig.Skeleton.Pose( _turns, _given, _root, _rootBone, _positions, _rotations, _used );
 		for ( int i = 0; i < _positions.Length; i++ ) model.SetBoneOverride( i, new Transform( _positions[i], _rotations[i] ) );
+	}
+
+	// The posed bones on their animated parents: each posed chain as the pose has it, moved and turned so its top's
+	// parent sits where the animgraph has that parent now (model-space overrides; the other bones are left alone)
+	void ApplyOver()
+	{
+		var model = _body.SceneModel;
+		if ( model is null ) return;
+		_rig.Skeleton.Pose( _turns, _given, Vector3.Zero, _rootBone, _positions, _rotations, _used );
+		var world = _body.WorldTransform;
+		var parents = _rig.Skeleton.Parents;
+		for ( int i = 0; i < _overTop.Length && i < _positions.Length; i++ )
+		{
+			var top = _overTop[i];
+			if ( top < 0 ) continue;
+			var parent = parents[top];
+			var bone = new Transform( _positions[i], _rotations[i] );
+			if ( parent >= 0 )
+			{
+				// From the posed parent's frame to the animated parent's
+				var posedParent = new Transform( _positions[parent], _rotations[parent] );
+				var animatedParent = world.ToLocal( model.GetBoneWorldTransform( parent ) );
+				bone = animatedParent.ToWorld( posedParent.ToLocal( bone ) );
+			}
+			model.SetBoneOverride( i, bone );
+		}
 	}
 
 	// The model's eye bones and their bind places on the head (read once per model)

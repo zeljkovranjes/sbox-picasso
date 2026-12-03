@@ -66,6 +66,45 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Look, "Look.EyePattern", "EyePattern", "Look.EyePattern( pattern )",
 			"The pattern of fibres and flecks in your irises, from 0 to 100; leave it out for the eye's own.",
 			"Look.EyePattern( 42 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeSide", "EyeSide", "Look.EyeSide( side )",
+			"Which eye the Eye lines after it draw: \"right\" gives the right eye a drawing of its own (it starts plain), \"both\" goes back to both eyes (or the left one, when the right has its own).",
+			"Look.EyeSide( \"right\" );\nLook.EyeIris( \"#2a8a3a\", \"#145020\" );\nLook.EyeSide( \"both\" );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeIris", "EyeIris", "Look.EyeIris( inner, outer [, from, to, texture] )",
+			"The iris's colours: inner to outer (\"#rrggbb\"; \"\" keeps the eye's own), the gradient from and to (0 to 1 of the iris), and its texture: 0 a flat drawn iris, 1 real fibres.",
+			"Look.EyeIris( \"#e0141c\", \"#9a0a10\", 0.15, 1, 0.15 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeLimbal", "EyeLimbal", "Look.EyeLimbal( colour [, width, softness] )",
+			"The iris's dark edge: its colour, width (0 to 0.5 of the iris) and softness (0 to 1).",
+			"Look.EyeLimbal( \"#1a0000\", 0.07, 0.3 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyePupil", "EyePupil", "Look.EyePupil( shape [, size, colour, turn] )",
+			"The pupil: round, slit, bar, cross, star, ring or none; its size (0.2 to 3 times the eye's), colour (\"\" black) and turn in degrees.",
+			"Look.EyePupil( \"slit\", 1.2, \"#000000\" );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeVeins", "EyeVeins", "Look.EyeVeins( colour, amount )",
+			"Veins on the white: their colour (\"\" the eye's own red) and how many more, 0 to 1.",
+			"Look.EyeVeins( \"#9a8fb5\", 0.8 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeShine", "EyeShine", "Look.EyeShine( size [, strength, angle] )",
+			"A catchlight on the cornea: its size (0 to 1), strength (0 to 2) and where round the eye (degrees).",
+			"Look.EyeShine( 0.15, 1, 45 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeGloss", "EyeGloss", "Look.EyeGloss( amount )",
+			"How wet the eye's reflection is, 0 to 2 (1 as made).",
+			"Look.EyeGloss( 1.5 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeTurn", "EyeTurn", "Look.EyeTurn( degrees )",
+			"Turns the whole drawing (every layer) round the eye's centre.",
+			"Look.EyeTurn( 30 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeLayer", "EyeLayer", "Look.EyeLayer( shape, count, radius, size, colour [, thickness, turn, bend, detail, angle] )",
+			"Draws a shape on the eye, up to 10 layers, later ones on top. In iris radii (the iris's edge is 1): shape (circle, dot, ring, arc, petal, blade, triangle, star, spiral, tomoe, bar, cross, square, diamond, polygon, hexagon, heart, crescent, teardrop, flower, gear, hook, ripple, rays, chevron, zigzag, plus, x, bolt, almond, shuriken, roundstar, keyhole, line, ellipse, dotring), count copies evenly round the centre, radius out from it, size, colour (\"#rrggbb\" or \"#rrggbbaa\"); thickness 0 fills it, more outlines it (a ring's, arc's or spiral's line width); turn each copy (degrees), bend (-1 to 1), detail (an arc's span, a star's points, a spiral's turns, a petal's width, a tomoe's tail, a polygon's sides, a flower's petals, a gear's teeth, how many rings, rays, waves or dots), angle round the centre.",
+			"Look.EyeLayer( \"ring\", 1, 0, 0.6, \"#0a0000\", 0.03 );\nLook.EyeLayer( \"tomoe\", 3, 0.6, 0.13, \"#0a0000\", 0, 0, 0.5, 0.7, 90 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeMotion", "EyeMotion", "Look.EyeMotion( spin [, pulse, pulseRate, hue] )",
+			"Moves the layer above it: spin (degrees a second), pulse its size (0 to 1, at pulseRate times a second) and cycle its colour (hue turns a second).",
+			"Look.EyeLayer( \"tomoe\", 3, 0.6, 0.13, \"#0a0000\" );\nLook.EyeMotion( 60 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeMorph", "EyeMorph", "Look.EyeMorph( shape, amount )",
+			"Turns the layer above it part way into another shape (amount 0 to 1).",
+			"Look.EyeLayer( \"tomoe\", 3, 0.6, 0.13, \"#0a0000\" );\nLook.EyeMorph( \"blade\", 0.5 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeMirror", "EyeMirror", "Look.EyeMirror()",
+			"Mirrors the layer above it: a tomoe's tail or a blade's curl turns the other way.",
+			"Look.EyeLayer( \"tomoe\", 3, 0.6, 0.13, \"#0a0000\" );\nLook.EyeMirror();" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeAnim", "EyeAnim", "Look.EyeAnim( design [, hold, blend, \"loop\"] )",
+			"Animates your eyes into a built-in design: they hold for hold seconds, blend into it over blend seconds and stay, or with \"loop\" go back and forth.",
+			"Look.EyeAnim( \"Mangekyō (pinwheel)\", 3, 1, \"loop\" );" );
 
 		Add( PicassoFxDoc.KindFunction, Cosmetics, "Wear", "Wear", "var name = Wear( item );",
 			"Puts on a cosmetic (a clothing item's path) and names it, so the lines below can move, turn, size and colour it. Cosmetics are worn in the order written.",

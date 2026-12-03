@@ -42,6 +42,12 @@ public static class PicassoCosmeticRulesTests
 		rules.BoundFree( hat );
 		if ( hat.Forward != rules.FreeReachInches || hat.Scale != rules.FreeScaleMax ) failures.Add( $"Free placement's limits aren't the ones shown: forward {hat.Forward}, scale {hat.Scale}" );
 
+		// Which version of an item a body wears: the human citizen is one model, its sex a skin (material group)
+		var Human = "models/citizen_human/human.vmdl";
+		if ( rules.IsFemaleBody( Human, "" ) || rules.IsFemaleBody( Human, "male_skin_light" ) || rules.IsFemaleBody( null, null ) ) failures.Add( "A man's body counted as a woman's" );
+		if ( !rules.IsFemaleBody( Human, "female_skin_dark" ) || !rules.IsFemaleBody( Human, "Female_Body_02" ) ) failures.Add( "The human citizen in a woman's skin didn't count as a woman's body" );
+		if ( !rules.IsFemaleBody( "models/citizen_human/citizen_human_female.vmdl", "" ) ) failures.Add( "The old female human model didn't count as a woman's body" );
+
 		return failures;
 	}
 

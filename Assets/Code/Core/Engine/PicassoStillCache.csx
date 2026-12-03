@@ -77,6 +77,23 @@ public sealed class PicassoStillCache
 	/// </summary>
 	public System.Func<SkinnedModelRenderer, bool> Dress { get; set; }
 
+	/// <summary>
+	/// Frames part of the stand-in instead of all of it (e.g. one eye of a body): the world centre in xyz and the radius
+	/// to fit in w, asked once the look is on. A w of 0 or less, or null: framed by its bounds and then by what was
+	/// drawn. A focused picture is not framed again by what was drawn (see-through parts round it would count).
+	/// </summary>
+	public System.Func<SkinnedModelRenderer, Vector4> Focus { get; set; }
+
+	/// <summary>
+	/// Keeps glowing parts (Picasso's effects and additive sprites add light with alpha 0, which on the transparent
+	/// background would be cut by the framing and drawn as nothing): right after each render, before the alpha-box
+	/// scan, the picture is made straight-alpha with any pixel brighter than its alpha taking its brightness as alpha.
+	/// Off by default (other stills unchanged); only for pictures up to <see cref="GlowMostSize"/>², so one pass stays far
+	/// under a script call's instruction limit.
+	/// </summary>
+	public bool KeepsGlow { get; set; }
+	public const int GlowMostSize = 256;
+
 	/// <summary>The dress data of the picture being made ("" for none).</summary>
 	public string DressData => _makingData;
 
@@ -197,25 +214,30 @@ public sealed class PicassoStillCache
 	// Framed by its bounds from far enough that nothing is cut, drawn, then framed again by what was drawn
 	void FirstLook()
 	{
+		var focusOn = Focus;
+		var focus = focusOn is null ? Vector4.Zero : focusOn( _stand );
 		var bounds = _stand.Bounds;
-		if ( bounds.Size.Length < 0.5f )
+		if ( focus.w <= 0f && bounds.Size.Length < 0.5f )
 		{
 			Fail();
 			return;
 		}
-		_centre = bounds.Center;
+		_centre = focus.w > 0f ? new Vector3( focus.x, focus.y, focus.z ) : bounds.Center;
 		var view = Rotation.From( View );
 		var tan = MathF.Tan( Fov * 0.5f * MathF.PI / 180f );
-		var reach = bounds.Size.Length;
+		// A focus fits its diameter in the picture (Fill of it); bounds fit their diagonal from further out
+		var reach = focus.w > 0f ? focus.w * 2f / Fill : bounds.Size.Length;
+		var distance = focus.w > 0f ? reach * 0.5f / tan : reach * 0.65f / tan;
 		_camera.WorldRotation = view;
-		_camera.WorldPosition = _centre - view.Forward * (reach * 0.65f / tan);
-		_camera.ZNear = 0.5f;
-		_camera.ZFar = reach * 0.65f / tan + reach * 2f;
+		_camera.WorldPosition = _centre - view.Forward * distance;
+		_camera.ZNear = focus.w > 0f ? MathF.Max( 0.05f, distance * 0.2f ) : 0.5f;
+		_camera.ZFar = distance + reach * 2f;
 		if ( !Draw() )
 		{
 			Fail();
 			return;
 		}
+		if ( focus.w > 0f ) return;
 		var drawn = Drawn();
 		if ( drawn.Width <= 0f )
 		{
@@ -270,7 +292,26 @@ public sealed class PicassoStillCache
 		if ( _bitmap is null ) _bitmap = new Bitmap( Size, Size );
 		_bitmap.Clear( Color.Transparent );
 		_camera.RenderToBitmap( _bitmap, false );
+		if ( KeepsGlow && Size <= GlowMostSize ) KeepGlow();
 		return true;
+	}
+
+	// The render is premultiplied (added light has rgb over alpha 0): made straight, alpha raised to the brightness.
+	// Fixed in place in the array the bitmap hands out (one per render) and written back only when something changed.
+	void KeepGlow()
+	{
+		var pixels = _bitmap.GetPixels();
+		var changed = false;
+		for ( int i = 0; i < pixels.Length; i++ )
+		{
+			var c = pixels[i];
+			var bright = MathF.Max( c.r, MathF.Max( c.g, c.b ) );
+			if ( bright <= 0.002f || (c.a >= 0.998f && bright <= 1f) ) continue;
+			var alpha = MathF.Min( 1f, MathF.Max( c.a, bright ) );
+			pixels[i] = new Color( MathF.Min( 1f, c.r / alpha ), MathF.Min( 1f, c.g / alpha ), MathF.Min( 1f, c.b / alpha ), alpha );
+			changed = true;
+		}
+		if ( changed ) _bitmap.SetPixels( pixels );
 	}
 
 	// The drawn shape's box in the bitmap (pixels with alpha), every few pixels; empty when nothing was drawn

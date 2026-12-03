@@ -26,6 +26,12 @@ public static class PicassoAnimationLimits
 	public const int MostName = 32;
 	public const int MostSaved = 50;
 	public const int MostPaste = 4000000;
+	/// <summary>The most eye tracks one animation has (fields, blends and the look together).</summary>
+	public const int MostEyeTracks = 64;
+	/// <summary>The most degrees the eyes look away from where the head faces.</summary>
+	public const float MostLook = 35f;
+	/// <summary>The longest a track may take to repeat, and the shortest.</summary>
+	public const float LeastRepeat = 0.1f;
 	/// <summary>The network state: the code and a little JSON around it.</summary>
 	public const int MostState = MostCode + 1000;
 

@@ -23,7 +23,8 @@ public sealed class PicassoWorkshopStills
 	// "4": effects drawn with all their afterimages (made again after the effects' still fix)
 	// "5": kept by the body drawn too, and taken only once a picked model's switch glitch is over (pictures before
 	// could hold the old and the new body over each other)
-	const string BodyFolder = "picasso/workshop-bodies5";
+	// "6": effects drawn alone with their glow
+	const string BodyFolder = "picasso/workshop-bodies6";
 	// Your picked player model's id with the models feature while a body picture wears it
 	const string BodyModelId = "picasso-workshop-still-model";
 	const int Size = 256;
@@ -52,6 +53,7 @@ public sealed class PicassoWorkshopStills
 		_workshop = workshop;
 		_weapons = scene.GetSystem<PicassoWeaponSystem>();
 		_stickers = scene.GetSystem<PicassoStickerSystem>();
+		_look = scene.GetSystem<PicassoLookSystem>();
 		// Their own spots: Models' stills stand at (8000, 0, -30000), Weapons' at (-8000, 0, -30000)
 		_items = new PicassoStillCache( Tag, Folder, Size );
 		_items.Spot = new Vector3( 0f, 16000f, -30000f );
@@ -65,6 +67,8 @@ public sealed class PicassoWorkshopStills
 		_bodies.Spot = new Vector3( 0f, -16000f, -30000f );
 		_bodies.View = new Angles( 8f, 210f, 0f );
 		_bodies.WaitSeconds = BodyWaitSeconds;
+		// Glowing parts (fx lines, additive sprites, trails) stay in the picture: an effect drawn alone may be only glow
+		_bodies.KeepsGlow = true;
 		System.Func<SkinnedModelRenderer, bool> dressBody = DressBody;
 		_bodies.Dress = dressBody;
 		System.Action<SkinnedModelRenderer> undressBody = UndressBody;
@@ -157,7 +161,7 @@ public sealed class PicassoWorkshopStills
 		var kind = share.Kind;
 		if ( _workshop.StillHooks( kind ) is not null ) return true;
 		if ( kind == PicassoShareRules.StickerKind ) return _stickers is not null;
-		if ( kind == PicassoShareRules.EyesKind ) return true;
+		if ( kind == PicassoShareRules.EyesKind ) return _look is not null;
 		if ( _weapons is null ) return false;
 		return kind == PicassoShareRules.SkinKind || kind == PicassoShareRules.CosmeticSkinKind || kind == PicassoShareRules.WeaponEffectKind;
 	}
@@ -196,6 +200,7 @@ public sealed class PicassoWorkshopStills
 	{
 		_items.Hold();
 		_bodies.Hold();
+		_look?.HoldEyeStills();
 		ReleaseStickers();
 		_panels.Clear();
 		_shares.Clear();
@@ -206,6 +211,7 @@ public sealed class PicassoWorkshopStills
 	{
 		_items.Sweep();
 		_bodies.Sweep();
+		_look?.SweepEyeStills();
 	}
 
 	/// <summary>Every frame while the window is open: one stage of the picture being made, and finished ones put in place.</summary>
@@ -214,7 +220,10 @@ public sealed class PicassoWorkshopStills
 		if ( _panels.Count == 0 ) return;
 		_items.Step();
 		_bodies.Step();
+		_eyesAsking = false;
 		for ( int i = _panels.Count - 1; i >= 0; i-- ) Fill( i );
+		if ( _eyesAsking ) _eyesAskedAt = RealTime.Now;
+		_eyesAsking = false;
 	}
 
 	/// <summary>Frees every picture (the window closed).</summary>
@@ -247,8 +256,7 @@ public sealed class PicassoWorkshopStills
 		}
 		if ( share.Kind == PicassoShareRules.EyesKind )
 		{
-			FillEyes( picture, item );
-			Forget( i );
+			FillEyes( i, picture, share, item );
 			return;
 		}
 		var hooked = _workshop.StillHooks( share.Kind ) is not null;
@@ -311,21 +319,33 @@ public sealed class PicassoWorkshopStills
 		Forget( i );
 	}
 
-	// Eyes as an iris: a circle in their colour with a dark pupil (drawn, nothing rendered or loaded)
-	static void FillEyes( Sandbox.UI.Panel picture, string item )
+	// Eyes as one eyeball wearing them (Customize's close-up, kept on disk), asked for at most every EyesEvery seconds
+	// while it waits its turn; eyes that can't be read keep the kind's art
+	void FillEyes( int i, Sandbox.UI.Panel picture, PicassoShare share, string item )
 	{
 		var eyes = PicassoLookSystem.ReadEyes( item );
-		if ( eyes is null ) return;
-		var iris = picture.AddChild<Sandbox.UI.Panel>( "eyes-iris" );
-		// Their colour (red, green, blue 0 to 1); eyes that keep the body's own colour show a neutral grey
-		var rgb = eyes.ColourRgb();
-		iris.Style.BackgroundColor = rgb is null ? new Color( 0.45f, 0.45f, 0.45f, 1f ) : new Color( rgb[0], rgb[1], rgb[2], 1f );
-		iris.AddChild<Sandbox.UI.Panel>( "eyes-pupil" );
+		if ( eyes is null || _look is null )
+		{
+			Forget( i );
+			return;
+		}
+		if ( RealTime.Now - _eyesAskedAt < EyesEvery && !_eyesAsking ) return;
+		_eyesAsking = true;
+		var still = _look.EyeStill( share.Id, eyes );
+		if ( still is null ) return;
+		picture.Style.SetBackgroundImage( still );
 		picture.RemoveClass( "waiting" );
 		picture.AddClass( "ready" );
-		picture.AddClass( "eyes" );
 		if ( picture.Parent is not null ) picture.Parent.AddClass( "still-ready" );
+		Forget( i );
 	}
+
+	// Eye pictures: the look system that makes them, and when they were last asked for (every EyesEvery seconds, all
+	// waiting tiles in that frame)
+	PicassoLookSystem _look;
+	const float EyesEvery = 0.3f;
+	float _eyesAskedAt = -10f;
+	bool _eyesAsking;
 
 	void ReleaseStickers()
 	{

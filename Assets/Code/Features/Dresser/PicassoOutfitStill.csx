@@ -8,8 +8,10 @@
 public sealed class PicassoOutfitStill
 {
 	const string StandInId = "picasso-still-outfit";
-	// The bodies a picture may show besides your own: the stock citizens (never a path read from the share)
-	string[] _bodies = new string[] { "models/citizen/citizen.vmdl", "models/citizen_human/citizen_human_male.vmdl", "models/citizen_human/citizen_human_female.vmdl" };
+	// The bodies a picture may show besides your own: the stock citizen and the human citizen, one model whose sex and
+	// head are body groups (the outfit's look sets them); never a path read from the share
+	const string Human = "models/citizen_human/human.vmdl";
+	string[] _bodies = new string[] { "models/citizen/citizen.vmdl", Human };
 
 	Scene _scene;
 	PicassoAppearanceSight _sight = new PicassoAppearanceSight();
@@ -34,12 +36,14 @@ public sealed class PicassoOutfitStill
 	/// <summary>The hooks the Workshop draws outfits with.</summary>
 	public PicassoWorkshopStillHooks Hooks { get; private set; }
 
-	// The body the picture shows: the one it was made for when that is a stock citizen or yours, else yours
+	// The body the picture shows: the one it was made for when that is a stock citizen or yours, else yours. Outfits made
+	// on the human citizen's old male or female models (no longer shipped) show on the one human model
 	string ModelFor( PicassoWorkshopStillAsk ask )
 	{
 		var made = (ask.MadeFor ?? "").ToLowerInvariant();
 		var mine = ask.MyModel ?? "";
 		if ( made != "" && made == mine.ToLowerInvariant() ) return mine;
+		if ( made.StartsWith( "models/citizen_human/" ) && made.EndsWith( ".vmdl" ) ) return Human;
 		foreach ( var body in _bodies )
 			if ( body == made ) return body;
 		return mine;

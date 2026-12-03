@@ -20,6 +20,9 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	PicassoLookWearer _wearer = new PicassoLookWearer();
 	// The eye materials every wearer shares (Picasso's eye shader, one per head's eye material)
 	PicassoEyeMaterials _eyeMaterials = new PicassoEyeMaterials();
+	PicassoEyeStills _eyeStills;
+	// Animations' per-field drives, one per body driven by name (DriveEyeField)
+	Dictionary<SkinnedModelRenderer, PicassoEyeDrive> _fieldDrives = new Dictionary<SkinnedModelRenderer, PicassoEyeDrive>();
 	// The eyes view keeping your body to its eyes (Customize's and Paint's Eyes only), and when it last said so: one
 	// not kept up for a second is let go (its owner closed without putting the body back)
 	PicassoEyesView _eyesView;
@@ -166,6 +169,72 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		return "";
 	}
 
+	/// <summary>
+	/// Lays <paramref name="drive"/> (designs blended in, then fields; see <see cref="PicassoEyeDrive"/>) over the eyes of
+	/// <paramref name="shown"/> (a body drawn now: yours or another player's) for this frame. Call it every frame while an
+	/// animation with eye tracks plays; it lets go by itself a quarter second after the last call. Nothing happens on a
+	/// body without citizen eyes (<see cref="HasEyes"/>). Local: each client drives the eyes it sees.
+	/// </summary>
+	public void DriveEyes( SkinnedModelRenderer shown, PicassoEyeDrive drive )
+	{
+		var wearer = WearerOf( shown );
+		if ( wearer is not null ) wearer.DriveEyes( drive );
+	}
+
+	/// <summary>
+	/// Drives one eye field by name this frame (see <see cref="PicassoEyeFields"/>: "layer2.turn", "pupil.size",
+	/// "iris.inner" …; a colour takes red, green, blue 0 to 1 in <paramref name="a"/>, <paramref name="b"/>,
+	/// <paramref name="c"/>). Fields driven this way add up per body until <see cref="ReleaseEyes"/>.
+	/// </summary>
+	public bool DriveEyeField( SkinnedModelRenderer shown, string field, float a, float b, float c )
+	{
+		if ( shown is null || !shown.IsValid() ) return false;
+		if ( !_fieldDrives.ContainsKey( shown ) ) _fieldDrives[shown] = new PicassoEyeDrive();
+		var drive = _fieldDrives[shown];
+		if ( !drive.Set( field, a, b, c ) ) return false;
+		DriveEyes( shown, drive );
+		return true;
+	}
+
+	/// <summary>Hands <paramref name="shown"/>'s eyes back to its look (an animation with eye tracks stopped).</summary>
+	public void ReleaseEyes( SkinnedModelRenderer shown )
+	{
+		if ( shown is not null ) _fieldDrives.Remove( shown );
+		var wearer = WearerOf( shown );
+		if ( wearer is not null ) wearer.DriveEyes( null );
+	}
+
+	// The wearer showing a look on <paramref name="shown"/>, or null
+	PicassoLookWearer WearerOf( SkinnedModelRenderer shown )
+	{
+		if ( shown is null || !shown.IsValid() ) return null;
+		if ( Body == shown ) return _wearer;
+		for ( int i = 0; i < _remotes.Count; i++ )
+			if ( _remotes[i].Body == shown ) return _remotes[i];
+		return null;
+	}
+
+	/// <summary>
+	/// A close-up still of one eyeball wearing <paramref name="eyes"/> (the eye mesh alone, straight on), kept on disk;
+	/// null while it waits its turn. <paramref name="key"/> is the caller's (a preset's name, a Workshop id).
+	/// </summary>
+	public Texture EyeStill( string key, PicassoEyes eyes )
+	{
+		if ( _eyeStills is null ) _eyeStills = new PicassoEyeStills( _eyeMaterials );
+		return _eyeStills.Still( key, eyes );
+	}
+
+	/// <summary>Around a list of eye stills being built: unused ones are freed after <see cref="SweepEyeStills"/>.</summary>
+	public void HoldEyeStills()
+	{
+		if ( _eyeStills is not null ) _eyeStills.Hold();
+	}
+
+	public void SweepEyeStills()
+	{
+		if ( _eyeStills is not null ) _eyeStills.Sweep();
+	}
+
 	/// <summary>Your look's eyes as JSON (a Workshop "eyes" share), or "" when they are your avatar's.</summary>
 	public string ExportEyes()
 	{
@@ -177,67 +246,8 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// Eyes read from <paramref name="json"/> (a share), checked: colours only as "#rrggbb" (anything else is dropped),
 	/// numbers kept to their limits; null when it isn't eyes.
 	/// </summary>
-	public static PicassoEyes ReadEyes( string json )
-	{
-		if ( string.IsNullOrEmpty( json ) ) return null;
-		// Read field by field from plain JSON (deserializing into a script type fails when a running script calls this)
-		System.Text.Json.Nodes.JsonObject node = null;
-		try
-		{
-			node = System.Text.Json.Nodes.JsonNode.Parse( json ) as System.Text.Json.Nodes.JsonObject;
-		}
-		catch ( Exception e )
-		{
-			Log.Info( $"Picasso: shared eyes didn't read: {e.Message}" );
-			return null;
-		}
-		if ( node is null ) return null;
+	public static PicassoEyes ReadEyes( string json ) => PicassoEyesJson.Read( json );
 
-		// Set raw, then kept to the limits through the getters
-		var read = new PicassoEyes();
-		read.GlowStrength = Number( node, "GlowStrength", read.GlowStrength );
-		read.IrisSize = Number( node, "IrisSize", read.IrisSize );
-		read.PupilSize = Number( node, "PupilSize", read.PupilSize );
-		read.Pattern = Number( node, "Pattern", read.Pattern );
-
-		var eyes = new PicassoEyes();
-		eyes.Colour = Hex( Field( node, "Colour" ) );
-		eyes.RightColour = Hex( Field( node, "RightColour" ) );
-		eyes.Sclera = Hex( Field( node, "Sclera" ) );
-		eyes.Glow = Hex( Field( node, "Glow" ) );
-		eyes.GlowStrength = read.Strength();
-		eyes.IrisSize = read.Iris();
-		eyes.PupilSize = read.Pupil();
-		eyes.Pattern = read.PatternSeed();
-		return eyes;
-	}
-
-	// A JSON field as text ("" when missing)
-	static string Field( System.Text.Json.Nodes.JsonObject node, string name )
-	{
-		var value = node[name];
-		return value is null ? "" : value.ToString();
-	}
-
-	// A JSON field as a number, or <paramref name="fallback"/> when missing or not a number
-	static float Number( System.Text.Json.Nodes.JsonObject node, string name, float fallback )
-	{
-		var field = node[name];
-		if ( field is null ) return fallback;
-		var value = (float)fallback;
-		try
-		{
-			value = (float)field.GetValue<double>();
-		}
-		catch ( Exception )
-		{
-			return fallback;
-		}
-		return float.IsFinite( value ) ? value : fallback;
-	}
-
-	// A colour kept only as "#rrggbb", lower case; "" for anything else
-	static string Hex( string text ) => PicassoEyes.Rgb( text ) is null ? "" : "#" + text.TrimStart( '#' ).ToLowerInvariant();
 
 	/// <summary>Shows <paramref name="eyes"/> on your body over your look, saving nothing (null stops; see <see cref="TryOn"/>).</summary>
 	public void TryOnEyes( PicassoEyes eyes )
@@ -344,6 +354,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( _eyeStills is not null ) _eyeStills.Step();
 		if ( _saveAt > 0f && RealTime.Now >= _saveAt )
 		{
 			_saveAt = 0f;

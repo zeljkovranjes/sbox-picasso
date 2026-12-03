@@ -45,6 +45,21 @@ public sealed class PicassoAnimationDocs
 		Add( "face", "face", PicassoFxDoc.KindKeyword, "face shape\n\ttime amount",
 			"A face shape over time: keys of a time, then how far from 0 (none) to 1 (all the way). It shows on the citizen's face. Shapes: blink, blink_L and blink_R close the eyes; a, i, u, e and o shape the mouth for lip sync; smile, frown, surprise, angry, sad, wince, pout, kiss, puff and open are moods. MMD motions bring their blinks, vowels and smiles as face tracks.",
 			Example( "", "face blink\n\t0 0\n\t1.8 0\n\t1.9 1\n\t2 0\nface a\n\t0 0\n\t0.3 0.8\n\t0.6 0\n\t0.9 0.6\n\t1.2 0" ) );
+		Add( "eye", "eye", PicassoFxDoc.KindKeyword, "eye field\n\ttime value",
+			"Any part of the eye drawing over time, by its name: keys of a time, then its value (a colour as #rrggbb). For example turn (the whole drawing, degrees: keys that rise spin it), pupil.size, iris.inner, glow.color, glow.strength, layer1.spin, layer2.turn, layer3.morph, and right. before any of them for the right eye alone. It shows on eyes Picasso can draw (the citizen's). Fields: " + string.Join( ", ", PicassoEyeFields.Names() ) + ".",
+			Example( "length 2", "eye turn ease linear\n\t0 0\n\t2 720\neye glow.strength\n\t0 0\n\t1 1\n\t2 0" ) );
+		Add( "eye blend", "eye blend", PicassoFxDoc.KindKeyword, "eye blend \"Design\"\n\ttime amount",
+			"Blends the eyes towards a built-in eye design: keys of a time, then how far, 0 to 1. Several blends may follow each other, so one design turns into the next. Designs: " + string.Join( ", ", PicassoEyeDesigns.Names() ) + ".",
+			Example( "length 3", "eye blend \"" + FirstDesign() + "\" ease smooth\n\t0 0\n\t3 1" ) );
+		Add( "eye look", "eye look", PicassoFxDoc.KindKeyword, "eye look\n\ttime left up",
+			"Where the eyes look: keys of a time, then degrees to the left and up from where the head faces (at most " + (int)PicassoAnimationLimits.MostLook + " each way). It turns the eyes of any model with eye bones, and its look shapes when it has them.",
+			Example( "length 2", "eye look\n\t0 0 0\n\t0.5 25 0\n\t1.5 -25 10\n\t2 0 0" ) );
+		Add( "ease", "ease", PicassoFxDoc.KindKeyword, "ease linear|smooth|in|out|step",
+			"At the end of a face or eye line: how it moves between keys. linear: evenly. smooth: easing in and out. in: starting slow. out: ending slow. step: holding each key until the next. Without it, the animation's smooth setting decides.",
+			Example( "length 2", "face blink ease step\n\t0 0\n\t1.8 1\n\t1.9 0" ) );
+		Add( "repeat", "repeat", PicassoFxDoc.KindKeyword, "repeat seconds",
+			"At the end of a face or eye line: the track starts over on its own every so many seconds, whatever the animation does. A tomoe spinning once a second: eye turn repeat 1 ease linear, keys 0 0 and 1 360.",
+			Example( "length 4", "eye turn repeat 1 ease linear\n\t0 0\n\t1 360\nface blink repeat 3 ease step\n\t0 0\n\t2.9 1" ) );
 		for ( int b = 0; b < PicassoAnimationBones.Count; b++ )
 		{
 			var name = PicassoAnimationBones.NameOf( b );
@@ -65,6 +80,12 @@ public sealed class PicassoAnimationDocs
 			+ "arm_upper_R\n\t0 0 0 -100\n"
 			+ "arm_lower_R\n\t0 0 0 -30\n\t0.5 0 0 20\n\t1 0 0 -30\n\t1.5 0 0 20\n\t2 0 0 -30\n"
 			+ "head\n\t0 0 -10 0\n\t1 0 10 0\n\t2 0 -10 0\n";
+	}
+
+	static string FirstDesign()
+	{
+		var names = PicassoEyeDesigns.Names();
+		return names.Count == 0 ? "Design" : names[0];
 	}
 
 	static string Example( string setting, string keys )

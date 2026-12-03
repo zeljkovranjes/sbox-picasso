@@ -126,7 +126,8 @@ public sealed class PicassoAvatarWardrobe
 		_skin = null;
 		if ( model is null || model.MaterialGroupCount == 0 ) return null;
 
-		var female = (model.ResourcePath ?? "").ToLowerInvariant().Contains( "female" );
+		// The human citizen is one model whose sex is a skin: its group's name says it ("female_skin_dark")
+		var female = (model.ResourcePath ?? "").ToLowerInvariant().Contains( "female" ) || group.ToLowerInvariant().Contains( "female" );
 		Material any = null;
 		foreach ( var material in model.GetMaterials( group == "" ? "default" : group ) )
 		{

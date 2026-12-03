@@ -431,6 +431,13 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// </summary>
 	public bool PreviewFirstPerson { get; set; }
 
+	/// <summary>
+	/// Shows the whole previewed effect at once (<see cref="PicassoEffectRun.PreviewAll"/>): every layer as if its
+	/// trigger were on, moments bursting again and again, its scripts hearing a round of events, trails drawn as
+	/// ribbons, afterimages left behind. Your body stays as it is. Off by default.
+	/// </summary>
+	public bool PreviewAll { get; set; }
+
 	// ---- Weapon effects
 
 	/// <summary>
@@ -1211,6 +1218,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// The Workshop's real pictures of shared effects (PicassoEffectRunStill), handed over once the Workshop is there
 	PicassoEffectRunStill _still;
 
+	/// <summary>The Workshop's effect still (its hooks), null until the Workshop is there (for checks).</summary>
+	public PicassoEffectRunStill Still => _still;
+
 	void RegisterStill()
 	{
 		if ( _still is not null ) return;
@@ -1261,6 +1271,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 				Preview.ScriptsRun = OwnScripts( Preview.Source );
 				Preview.Paused = PreviewPaused;
 				Preview.FirstPerson = firstPerson;
+				Preview.PreviewAll = PreviewAll;
 				heavy = Step( Preview, heavy, _body, _me, camera, dt, FrameBudget, _allowance );
 			}
 			heavy = StepArms( heavy, camera, dt );
@@ -1670,7 +1681,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 				_playerLeft -= used;
 				_caps.Used( used );
 			}
-			else if ( !heavy && network.TakeHeavy() ) Build( run );
+			else if ( !heavy && network.TakeHeavy() )
+			{
+				Build( run );
+				if ( remote.Tag != "" ) run.Tag( remote.Tag );
+			}
 		}
 	}
 
@@ -1786,6 +1801,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		remote.ScriptsRun = scriptsRun;
 		remote.Budget = budget;
 		remote.Actor = new PicassoFxActor( id, false, _hits );
+		remote.StandIn = player is null;
 		remote.Sources = worn;
 		remote.Params = wornParams;
 		remote.WeaponSources = weapon;
@@ -1801,7 +1817,40 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	public void ForgetRemote( string id )
 	{
 		var index = RemoteIndex( id );
-		if ( index >= 0 && _remotes[index].ForgottenAt < 0f ) _remotes[index].ForgottenAt = RealTime.Now;
+		if ( index < 0 ) return;
+		// A stand-in's effects stop at once: its body stays (a still's stand-in is kept for the next picture), so they
+		// would go on there, unseen by its camera, for KeepSeconds
+		if ( _remotes[index].StandIn ) Drop( index );
+		else if ( _remotes[index].ForgottenAt < 0f ) _remotes[index].ForgottenAt = RealTime.Now;
+	}
+
+	/// <summary>
+	/// Gives every run of remote <paramref name="id"/> (worn and weapon, built now or later) the tag
+	/// <paramref name="tag"/> on its objects, so a camera that draws only that tag (a still's) draws them. Cheap and the
+	/// same each time: call it every frame a picture is dressed; nothing when there is no such remote yet.
+	/// </summary>
+	public void TagRemote( string id, string tag )
+	{
+		var index = RemoteIndex( id ?? "" );
+		if ( index < 0 || string.IsNullOrEmpty( tag ) ) return;
+		var remote = _remotes[index];
+		if ( remote.Tag == tag ) return;
+		remote.Tag = tag;
+		foreach ( var run in remote.Runs ) run.Tag( tag );
+		foreach ( var run in remote.WeaponRuns ) run.Tag( tag );
+	}
+
+	/// <summary>How many of remote <paramref name="id"/>'s worn runs are built (for a still to wait for); 0 for none.</summary>
+	public int RemoteBuilt( string id )
+	{
+		var index = RemoteIndex( id ?? "" );
+		if ( index < 0 ) return 0;
+		var built = 0;
+		foreach ( var run in _remotes[index].Runs )
+		{
+			if ( run.IsBuilt ) built++;
+		}
+		return built;
 	}
 
 	/// <summary>How many other players have effects here, and how many of one's are running, for checks.</summary>

@@ -10,6 +10,8 @@ public static class PicassoFxLook
 {
 	/// <summary>How fast a layer's place moves for FadeWithSpeed to show it fully (a run, a swing), inches a second.</summary>
 	public const float FullSpeed = 300f;
+	/// <summary>How often a moment layer bursts again in a preview of the whole effect (<see cref="PicassoFxEffect.PreviewAll"/>), seconds.</summary>
+	public const float PreviewBurstSeconds = 0.5f;
 	/// <summary>How far Jiggle wobbles a layer at amount 1, inches.</summary>
 	public const float JiggleInches = 3f;
 	/// <summary>How many bands a colour mode runs over flowing sprites (each takes the next as it appears).</summary>
@@ -93,6 +95,18 @@ public static class PicassoFxLook
 		var when = l.WhenId;
 		var came = false;
 		float shown;
+		if ( e.PreviewAll )
+		{
+			// The whole effect at once: every layer on, a moment's burst again and again
+			if ( when >= PicassoFxWhen.FirstMoment && e.T >= l.ShowUntil )
+			{
+				came = true;
+				l.ShowUntil = e.T + MathF.Max( PreviewBurstSeconds, l.ShowFor );
+				if ( l.Burst > 0 && l.Kind == PicassoFxLayer.KindSprite ) l.Swarm.Emit( l.Burst );
+			}
+			l.Shown = 1f;
+			return came;
+		}
 		if ( when < PicassoFxWhen.FirstMoment ) shown = PicassoFxWhen.Holds( when, e ) ? 1f : 0f;
 		else
 		{

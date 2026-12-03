@@ -357,10 +357,6 @@ $share-side: 288px;
 			opacity: 0;
 			transition: opacity $t-base $ease-out;
 			&.ready { opacity: 1; }
-			// Eyes: an iris in their colour with a dark pupil, centred
-			&.eyes { justify-content: center; align-items: center; }
-			.eyes-iris { width: 72px; height: 72px; border-radius: 50%; justify-content: center; align-items: center; border: 1px solid $line; }
-			.eyes-pupil { width: 26px; height: 26px; border-radius: 50%; background-color: #050505; }
 		}
 
 		// A pose's own picture over the kind's art; the games it needs as small logos in a corner
@@ -760,13 +756,15 @@ $share-side: 288px;
 		gap: $s-5;
 		padding-bottom: $s-4;
 
+		// The page scrolls: its rows keep their own height instead of shrinking to fit
+		.creator-head, .creator-totals, .creator-section, .creator-note, .picasso-empty, .section-head, .ws-chart, .creator-bar, .figure-value, .figure-label { flex-shrink: 0; }
 		.creator-head { flex-direction: row; align-items: center; gap: $s-2; }
 		.creator-back { margin-left: -8px; }
 		.creator-titles { flex-grow: 1; flex-shrink: 1; min-width: 120px; flex-direction: column; gap: $s-1; }
 		.creator-title { width: 100%; }
 		.creator-kicker { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $creator; }
 		.creator-title { font-size: $fs-display; color: $text; }
-		.creator-range { flex-shrink: 0; width: auto; }
+		.creator-range { flex-shrink: 0; width: 200px; }
 		.creator-note { font-size: $fs-body; color: $text-2; }
 
 		.creator-totals { flex-direction: row; gap: $s-4; border-top: 1px solid rgba( $creator, 0.5 ); padding-top: $s-3; }

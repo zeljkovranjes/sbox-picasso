@@ -11,6 +11,10 @@ public sealed class PicassoEffectsRemote
 {
 	public string Id { get; set; } = "";
 	public PlayerController Player { get; set; }
+	/// <summary>A stand-in's (a still's, a photo's or a scene character's body, no player): stopped at once when forgotten, nothing to play out.</summary>
+	public bool StandIn { get; set; }
+	/// <summary>A tag every run's objects carry (a still camera's, <see cref="PicassoEffectsSystem.TagRemote"/>), "" for none.</summary>
+	public string Tag { get; set; } = "";
 	public SkinnedModelRenderer Body { get; set; }
 	public PicassoAppearanceSight Sight { get; set; }
 	public List<string> Sources { get; set; } = new List<string>();
