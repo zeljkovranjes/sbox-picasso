@@ -231,7 +231,8 @@ public static class PicassoSceneRules
 			if ( type == "mount" ) return SafeMount( path );
 			return false;
 		}
-		if ( kind == Npc ) return type == "npc" && SafePath( path, ".vmdl" );
+		// A character from a player model: the game's own, a mounted game's, or a workshop package (the Models catalog's)
+		if ( kind == Npc ) return (type == "npc" && SafePath( path, ".vmdl" )) || (type == "npcmount" && SafeMount( path )) || (type == "npcpkg" && SafeIdent( path ));
 		if ( type == "entity" ) return SafePath( path, ".sent" ) || SafePath( path, ".prefab" );
 		if ( type == "mountprefab" ) return SafeMount( path );
 		return false;

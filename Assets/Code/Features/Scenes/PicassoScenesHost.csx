@@ -409,7 +409,8 @@ public sealed class PicassoScenesHost
 		var type = colon > 0 ? item.Source.Substring( 0, colon ) : "";
 		var path = colon > 0 ? item.Source.Substring( colon + 1 ) : "";
 		if ( type == "prop" ) spawn.Prop = new PropSpawner( path );
-		else if ( type == "mount" ) spawn.Mount = new MountSpawner( path, null );
+		else if ( type == "mount" || type == "npcmount" ) spawn.Mount = new MountSpawner( path, null );
+		else if ( type == "npcpkg" ) spawn.Prop = new PropSpawner( path );
 		else if ( type == "entity" ) spawn.Entity = new EntitySpawner( path );
 		else if ( type == "mountprefab" ) spawn.MountPrefab = new MountPrefabSpawner( path );
 		else
@@ -449,6 +450,15 @@ public sealed class PicassoScenesHost
 			return rules is null ? "" : rules.ItemRefusal( "mount", game, caller );
 		}
 		if ( type == "entity" ) return PicassoSceneCatalog.IndexOf( PicassoSceneCatalog.Npcs(), path ) >= 0 ? "" : "This entity isn't offered here.";
+		if ( type == "npcmount" )
+		{
+			var rest = path.Substring( 8 );
+			var game = rest.Substring( 0, rest.IndexOf( '/' ) );
+			var mount = rules is null ? "" : rules.ItemRefusal( "mount", game, caller );
+			if ( mount != "" ) return mount;
+			return rules is null ? "" : rules.ModelRefusal( PicassoAdminModelRules.SourceMount, "", path, "", "", caller ) ?? "";
+		}
+		if ( type == "npcpkg" ) return rules is null ? "" : rules.ModelRefusal( PicassoAdminModelRules.SourceWorkshop, path, "", "", "", caller ) ?? "";
 		if ( type == "npc" )
 		{
 			if ( PicassoSceneCatalog.IndexOf( PicassoSceneCatalog.Bodies(), path ) >= 0 ) return "";
@@ -472,6 +482,14 @@ public sealed class PicassoScenesHost
 				return;
 			}
 			if ( spawn.Sit ) place.Position += place.Rotation.Up * (-model.Bounds.Mins.z * item.Scale);
+			// A player model from a mounted game or sbox.game, standing as a character
+			if ( item.Kind == PicassoSceneRules.Npc )
+			{
+				var character = MakeCharacterOf( item, model );
+				character.WorldTransform = place;
+				Reply( spawn.Caller, spawn.Serial, Placed( spawn, character ) );
+				return;
+			}
 			go = new GameObject( false, "prop" );
 			go.Tags.Add( "removable" );
 			go.WorldTransform = place;
@@ -547,6 +565,11 @@ public sealed class PicassoScenesHost
 	{
 		var model = Model.Load( path );
 		if ( model is null || model.IsError ) return null;
+		return MakeCharacterOf( item, model );
+	}
+
+	GameObject MakeCharacterOf( PicassoSceneItem item, Model model )
+	{
 		var go = new GameObject( false, "Picasso character" );
 		go.Tags.Add( "removable" );
 		go.WorldTransform = PlaceOf( item );

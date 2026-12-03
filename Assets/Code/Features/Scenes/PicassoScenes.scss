@@ -21,17 +21,25 @@
 			.cells { width: 120px; }
 		}
 
-		// The bottom strip: one row, the dock's own padding only at the sides
-		&.picasso-workspace .workspace-dock.bottom { padding: 0 $s-4; }
+		// ---- Left dock (280 wide): Add's three tools, then the objects with a search once long and a footer
+		&.picasso-workspace .workspace-dock.left { width: 280px; }
 
-		// Add's three tiles and the object names need room: the left dock keeps one width
-		&.picasso-workspace .workspace-dock.left { width: 312px; }
+		.scenes-caption
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
 
-		// ---- Left dock: Add, then the objects
 		.scenes-tiles
 		{
 			flex-direction: row;
+			flex-shrink: 0;
 			gap: $s-2;
+			margin-bottom: $s-3;
 		}
 
 		.scenes-tile
@@ -41,14 +49,21 @@
 			flex-grow: 1;
 			flex-basis: 0;
 			gap: $s-1;
-			padding: $s-2 0;
-			border-bottom: 1px solid $line;
 			cursor: pointer;
 			opacity: 0.6;
-			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
+			transition: opacity $t-fast $ease-out;
 
+			.scenes-tile-icon
+			{
+				width: $hit;
+				height: $hit;
+				align-items: center;
+				justify-content: center;
+				border-bottom: 1px solid transparent;
+				transition: border-color $t-fast $ease-out;
+			}
 			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint; }
-			&:hover { opacity: 1; border-color: $line-strong; }
+			&:hover { opacity: 1; .scenes-tile-icon { border-color: $line; } }
 		}
 
 		.scenes-tile-label
@@ -60,29 +75,14 @@
 			text-transform: uppercase;
 		}
 
-		.scenes-list-tools
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: $s-2;
-
-			.picasso-icon-button:last-child { margin-right: -8px; }
-		}
-
-		.scenes-list-note
-		{
-			flex-grow: 1;
-			min-width: 0;
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-			white-space: normal;
-		}
+		.scenes-search { flex-shrink: 0; height: $row; }
 
 		.scenes-list
 		{
 			flex-direction: column;
-			max-height: 420px;
+			flex-shrink: 1;
+			min-height: 0;
+			max-height: 480px;
 			overflow-y: scroll;
 		}
 
@@ -93,13 +93,14 @@
 			gap: $s-2;
 			height: $row;
 			flex-shrink: 0;
-			border-bottom: 1px solid transparent;
+			padding-left: $s-2;
+			border-left: 1px solid transparent;
 			cursor: pointer;
 			opacity: 0.6;
 			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
 
 			.picasso-icon { width: 16px; height: 16px; background-tint: $icon-tint; flex-shrink: 0; }
-			&:hover { opacity: 1; border-color: $line; }
+			&:hover { opacity: 1; }
 			&.picked { opacity: 1; border-color: $line-strong; }
 		}
 
@@ -126,6 +127,170 @@
 			color: $text-2;
 		}
 
+		.scenes-list-foot
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: $s-2;
+			height: $row;
+			border-top: 1px solid $line;
+		}
+
+		.scenes-list-note
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
+		.scenes-caps
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			text-align: right;
+		}
+
+		.scenes-edge { margin-right: -8px; }
+		.scenes-edge-right { margin-left: auto; margin-right: -8px; }
+
+		// ---- Stage: the hint at its bottom left (a sentence, or key chips with their words), only while it says something
+		.scenes-hint
+		{
+			position: absolute;
+			left: $s-4;
+			bottom: $s-4;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			padding: $s-1 $s-2;
+			background-color: $bg-panel;
+			pointer-events: none;
+			opacity: 0;
+			transition: opacity $t-base $ease-out;
+			&.shown { opacity: 1; }
+		}
+
+		.scenes-kbd
+		{
+			height: 18px;
+			padding: 0 4px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			color: $text;
+			border: 1px solid $line;
+			white-space: nowrap;
+		}
+
+		.scenes-hint-text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			white-space: nowrap;
+			margin-right: $s-2;
+		}
+
+		// ---- Add a prop: the catalog window over the stage
+		.scenes-prop-picker { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
+		.scenes-prop-picker .picasso-window { pointer-events: all; }
+
+		.scenes-picker-top
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: $s-3;
+			.picasso-field { flex-grow: 1; }
+		}
+
+		.scenes-picker-chips
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			flex-shrink: 0;
+			gap: $s-2;
+		}
+
+		.scenes-picker-chip
+		{
+			flex-direction: row;
+			align-items: center;
+			max-width: 200px;
+			height: $row;
+			padding: 0 $s-2;
+			border-bottom: 1px solid $line;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			cursor: pointer;
+
+			label { min-width: 0; }
+			&:hover { color: $text; }
+			&.selected { color: $text; border-color: $accent; }
+		}
+
+		.scenes-picker-grid
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-height: 0;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: $s-2;
+			overflow-y: scroll;
+		}
+
+		.scenes-picker-card
+		{
+			width: 104px;
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: $s-1;
+			cursor: pointer;
+
+			&:hover .scenes-picker-picture { border-color: $line-strong; }
+			&:hover .scenes-picker-title { color: $text; }
+		}
+
+		.scenes-picker-picture
+		{
+			width: 104px;
+			height: 104px;
+			align-items: center;
+			justify-content: center;
+			border: 1px solid $line;
+			background-size: cover;
+			background-position: center;
+
+			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint-2; }
+		}
+
+		.scenes-picker-title
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+
 		// ---- Right dock: the inspector, the brush
 
 		// Finish: its button and clear icon at the row's right edge
@@ -136,8 +301,13 @@
 		.picasso-row.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
 		.scenes-inspector, .scenes-brush { flex-direction: column; gap: $s-3; }
 
+		.scenes-head-row { flex-direction: row; align-items: flex-start; gap: $s-2; }
+		.scenes-head-tools { flex-direction: row; flex-shrink: 0; margin-right: -8px; margin-top: -4px; }
+
 		.scenes-head
 		{
+			flex-grow: 1;
+			min-width: 0;
 			flex-direction: column;
 			gap: $s-1;
 			.picasso-field { font-size: $fs-name; }
@@ -231,37 +401,6 @@
 
 			&:hover { opacity: 1; }
 			&.picked { opacity: 1; border-color: $line-strong; }
-		}
-
-		// ---- Bottom: words, keys, caps
-		.scenes-status
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: $s-4;
-			flex-grow: 1;
-			height: $row;
-		}
-
-		.scenes-status-text
-		{
-			flex-grow: 1;
-			min-width: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.scenes-caps
-		{
-			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
 		}
 
 		// ---- Stage: other editors' names, the closed state
@@ -479,15 +618,6 @@
 		color: $text;
 		padding: 0 $s-1;
 		border-bottom: 1px solid $line-strong;
-	}
-
-	// The finish panel's popover: it is tall with every section open, so it scrolls
-	.scenes-finish-host
-	{
-		width: 380px;
-		max-height: 640px;
-		overflow-y: scroll;
-		flex-direction: column;
 	}
 }
 

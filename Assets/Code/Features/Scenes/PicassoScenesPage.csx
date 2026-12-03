@@ -3,10 +3,12 @@
 /// - Top bar: the scene you add to (your scenes, scenes you were invited to, the World for the map itself; New scene),
 ///   the mode (Select V, Paint B, Sticker K), grid snapping, Undo and Redo, who may edit the scene, Files (save and
 ///   load, on this computer only), and for the host the history of everyone's changes.
-/// - Left dock: Add (Prop, Character, Light) and the scene's objects (its outliner).
+/// - Left dock: Add (Prop, Character, Light) and the scene's objects (its outliner: a search once it is long, the count
+///   and your caps in its footer, Pick all).
 /// - Right dock: the picked objects' properties (<see cref="PicassoScenesInspector"/>), or the brush in Paint and
 ///   Sticker modes.
-/// - Bottom: what the gizmo does, the keys, and how much of your caps the scene uses.
+/// - Stage: what the gizmo does or the mode asks, and the keys as chips, at its bottom left while anything is picked or
+///   a mode is on (no strip of its own).
 /// - 3D view: <see cref="PicassoScenesEditor"/>; other editors' cursors and names (<see cref="PicassoScenesPresence"/>).
 /// </summary>
 public sealed class PicassoScenesPage : PicassoWorkspace
@@ -27,8 +29,11 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	PicassoIconButton _history;
 	Sandbox.UI.Panel _list;
 	Sandbox.UI.Label _listNote;
-	Sandbox.UI.Label _status;
+	PicassoTextField _search;
+	string _searchShown = "";
+	Sandbox.UI.Panel _hint;
 	Sandbox.UI.Label _caps;
+	PicassoScenesPropPicker _props;
 	Sandbox.UI.Panel _names;
 	Sandbox.UI.Panel _closed;
 	PicassoScenesInspector _inspector;
@@ -74,13 +79,8 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		BuildLeft();
 		_inspector = RightDock.AddChild( new PicassoScenesInspector( scene, _system, _editor ) );
 		_brush = new PicassoScenesBrush( _editor );
-		var bottom = BottomDock.AddChild<Sandbox.UI.Panel>( "scenes-status" );
-		_status = bottom.AddChild( new Sandbox.UI.Label( "" ) );
-		_status.AddClass( "scenes-status-text" );
-		PicassoText.Clip( _status );
-		_caps = bottom.AddChild( new Sandbox.UI.Label( "" ) );
-		_caps.AddClass( "scenes-caps" );
 		_names = Stage.AddChild<Sandbox.UI.Panel>( "scenes-names" );
+		_hint = Stage.AddChild<Sandbox.UI.Panel>( "scenes-hint" );
 
 		World = new PicassoWorldInput();
 		System.Action<string> pressed = _editor.Pressed;
@@ -159,25 +159,31 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 
 	void BuildLeft()
 	{
-		var add = LeftDock.AddChild( new PicassoPropertySection( "Add", true ) );
-		var tiles = add.Content.AddChild<Sandbox.UI.Panel>( "scenes-tiles" );
+		LeftDock.AddChild( new Sandbox.UI.Label( "Add" ) ).AddClass( "scenes-caption" );
+		var tiles = LeftDock.AddChild<Sandbox.UI.Panel>( "scenes-tiles" );
 		Tile( tiles, "prop", "Prop", "Props from the game, your mounted games and sbox.game", "prop" );
-		Tile( tiles, "person", "Character", "A character, an NPC with its own behaviour, or a ragdoll", "character" );
+		Tile( tiles, "person", "Character", "Any player model you can wear, as a character or a ragdoll, or an NPC with its own behaviour", "character" );
 		Tile( tiles, "glow", "Light", "A light you can move, colour and switch off", "light" );
 
-		var objects = LeftDock.AddChild( new PicassoPropertySection( "Objects", true ) );
-		var tools = objects.Content.AddChild<Sandbox.UI.Panel>( "scenes-list-tools" );
-		_listNote = tools.AddChild( new Sandbox.UI.Label( "" ) );
+		LeftDock.AddChild( new Sandbox.UI.Label( "Objects" ) ).AddClass( "scenes-caption" );
+		_search = LeftDock.AddChild( new PicassoTextField() );
+		_search.AddClass( "picasso-field scenes-search hidden" );
+		_search.Placeholder = "Search objects";
+		_list = LeftDock.AddChild<Sandbox.UI.Panel>( "scenes-list picasso-scroll" );
+		var foot = LeftDock.AddChild<Sandbox.UI.Panel>( "scenes-list-foot" );
+		_listNote = foot.AddChild( new Sandbox.UI.Label( "" ) );
 		_listNote.AddClass( "scenes-list-note" );
+		PicassoText.Clip( _listNote );
+		_caps = foot.AddChild( new Sandbox.UI.Label( "" ) );
+		_caps.AddClass( "scenes-caps" );
 		System.Action all = _editor.PickScene;
-		tools.AddChild( new PicassoIconButton( "select", "Pick the whole scene", "Ctrl+A", all ) );
-		_list = objects.Content.AddChild<Sandbox.UI.Panel>( "scenes-list picasso-scroll" );
+		foot.AddChild( new PicassoIconButton( "select", "Pick the whole scene", "Ctrl+A", all ) ).AddClass( "scenes-edge" );
 	}
 
 	void Tile( Sandbox.UI.Panel parent, string icon, string label, string tip, string what )
 	{
 		var tile = parent.AddChild<Sandbox.UI.Panel>( "scenes-tile" );
-		PicassoIcons.Add( tile, icon );
+		PicassoIcons.Add( tile.AddChild<Sandbox.UI.Panel>( "scenes-tile-icon" ), icon );
 		tile.AddChild( new Sandbox.UI.Label( label ) ).AddClass( "scenes-tile-label" );
 		tile.Tooltip = tip;
 		System.Action open = () => { OpenAdd( what ); };
@@ -191,17 +197,14 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		if ( Closed() ) return;
 		if ( what == "prop" )
 		{
-			var poses = _scene.GetSystem<PicassoPoseSystem>();
-			System.Action<PicassoPoseProp> picked = prop =>
+			if ( _props is not null && _props.IsValid() ) return;
+			_props = Stage.AddChild( new PicassoScenesPropPicker( this ) );
+			System.Action<PicassoSceneItem> picked = item =>
 			{
-				var item = new PicassoSceneItem();
-				item.Kind = PicassoSceneRules.Prop;
-				item.Source = prop.Package != "" ? "prop:" + prop.Package : prop.Mount != "" ? "mount:" + prop.Model : "prop:" + prop.Model;
-				item.Name = NameOfPath( prop.Package != "" ? prop.Package : prop.Model );
 				_editor.StartPlacing( item );
 				Tell( "Click where it goes. Shift places more." );
 			};
-			PicassoPosePropBrowser.Open( this, poses, picked );
+			_props.Picked = picked;
 			return;
 		}
 		if ( what == "light" )
@@ -218,15 +221,11 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		}
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
 		menu.AddHeading( "Characters" );
-		var bodies = PicassoSceneCatalog.Bodies();
-		var names = PicassoSceneCatalog.BodyNames();
-		for ( int i = 0; i < bodies.Length; i++ )
-		{
-			string path = bodies[i];
-			string name = names[i];
-			System.Action place = () => { PlaceCharacter( PicassoSceneRules.Npc, "npc:" + path, name, "" ); };
-			menu.Add( "person", name, "", true, "", place );
-		}
+		// Any player model you could wear (the Models window: its previews, recents, favourites, mounted games, sbox.game)
+		System.Action character = () => { PickModel( PicassoSceneRules.Npc ); };
+		menu.Add( "model-human", "Choose a model", "", true, "", character );
+		System.Action ragdoll = () => { PickModel( PicassoSceneRules.Ragdoll ); };
+		menu.Add( "model-recent", "Choose a model as a ragdoll", "", true, "", ragdoll );
 		System.Action me = PlaceMe;
 		menu.Add( "look", "Looking like you", "", true, "", me );
 		menu.AddSeparator();
@@ -240,18 +239,41 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 			System.Action place = () => { PlaceCharacter( PicassoSceneRules.Entity, "entity:" + path, name, "" ); };
 			menu.Add( "person", name, "", true, "", place );
 		}
-		menu.AddSeparator();
-		System.Action<PicassoContextMenu> ragdolls = sub =>
+	}
+
+	// The Models window in picker mode: the model picked stands as a character or lies as a ragdoll. Only its catalog's
+	// models: the game's own, mounted games' (mount://) and sbox.game packages; the host checks the server's rules
+	void PickModel( string kind )
+	{
+		var models = _scene.GetSystem<PicassoModelsSystem>();
+		if ( models is null ) return;
+		var system = _system;
+		System.Action<PicassoModelEntry> chosen = entry =>
 		{
-			for ( int i = 0; i < bodies.Length; i++ )
-			{
-				string path = bodies[i];
-				string name = names[i];
-				System.Action place = () => { PlaceCharacter( PicassoSceneRules.Ragdoll, "prop:" + path, name + " ragdoll", "" ); };
-				sub.Add( "person", name, "", true, "", place );
-			}
+			var item = ItemOf( entry, kind );
+			if ( item is null ) return;
+			// Picking left Scenes for the Models window: it opens again and starts placing
+			system.ComeBackPlacing( item );
 		};
-		menu.AddSubmenu( "person", "Ragdoll", ragdolls );
+		models.Pick( kind == PicassoSceneRules.Ragdoll ? "Pick a model for the ragdoll" : "Pick a model for the character", chosen );
+	}
+
+	/// <summary>A character (or ragdoll) of the Models catalog's <paramref name="entry"/>; null for one that can't be made.</summary>
+	public static PicassoSceneItem ItemOf( PicassoModelEntry entry, string kind )
+	{
+		if ( entry is null ) return null;
+		var choice = entry.Choice();
+		var item = new PicassoSceneItem();
+		item.Kind = kind;
+		item.Name = PicassoSceneRules.CleanName( entry.Title != "" ? entry.Title : PicassoModelEntry.TitleOf( entry.Model ?? "" ) );
+		var ragdoll = kind == PicassoSceneRules.Ragdoll;
+		if ( choice.Source == PicassoModelChoice.Workshop ) item.Source = (ragdoll ? "prop:" : "npcpkg:") + choice.Ident;
+		else if ( choice.Source == PicassoModelChoice.Mount ) item.Source = (ragdoll ? "mount:" : "npcmount:") + choice.Model;
+		else if ( choice.Source == PicassoModelChoice.Local ) item.Source = (ragdoll ? "prop:" : "npc:") + choice.Model;
+		else item.Source = (ragdoll ? "prop:" : "npc:") + PicassoSceneCatalog.Citizen;
+		if ( item.Name == "" ) item.Name = ragdoll ? "Ragdoll" : "Character";
+		item.Frozen = !ragdoll;
+		return PicassoSceneRules.SafeSource( kind, item.Source ) ? item : null;
 	}
 
 	void PlaceCharacter( string kind, string source, string name, string look )
@@ -274,17 +296,6 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		var path = body is not null && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
 		if ( !PicassoSceneRules.SafePath( path, ".vmdl" ) ) path = PicassoSceneCatalog.Citizen;
 		PlaceCharacter( PicassoSceneRules.Npc, "npc:" + path, _system.MyName == "" ? "You" : _system.MyName, PicassoScenesInspector.MyLook( _scene ) );
-	}
-
-	static string NameOfPath( string path )
-	{
-		var name = path ?? "";
-		var slash = name.LastIndexOf( '/' );
-		if ( slash >= 0 ) name = name.Substring( slash + 1 );
-		var dot = name.LastIndexOf( '.' );
-		if ( dot > 0 ) name = name.Substring( 0, dot );
-		name = name.Replace( '_', ' ' );
-		return PicassoSceneRules.CleanName( name.Length > 0 ? char.ToUpperInvariant( name[0] ) + name.Substring( 1 ) : name );
 	}
 
 	// ---- Modes and keys
@@ -412,6 +423,17 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		var share = _system.Shares.Find( _system.Working );
 		if ( share is null || _system.Wanted != "" ) Settle();
 		_editor.Tick();
+		var pending = _system.TakePlacing();
+		if ( pending is not null )
+		{
+			_editor.StartPlacing( pending );
+			Tell( "Click where they go. Shift places more." );
+		}
+		if ( _search.Text != _searchShown )
+		{
+			_searchShown = _search.Text ?? "";
+			ShowList();
+		}
 		_system.Studio.Follow( _editor.Picked.Count > 0 ? _editor.ObjectOf( _editor.Picked[0] ) : null, _scene.Camera );
 		if ( _system.Changes != _changesShown || _system.Working != _workingShown )
 		{
@@ -460,16 +482,22 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	{
 		_list.DeleteChildren( true );
 		var count = 0;
+		var shown = 0;
+		var query = (_search.Text ?? "").Trim().ToLowerInvariant();
 		var objects = _system.Objects;
 		for ( int i = 0; i < objects.Count; i++ )
 		{
 			var o = objects[i];
 			if ( !o.IsValid() || o.SceneId != _system.Working ) continue;
 			count++;
-			if ( count > 200 ) continue;
+			if ( query != "" && !PicassoScenesHost.NameOf( o ).ToLowerInvariant().Contains( query ) ) continue;
+			shown++;
+			if ( shown > 200 ) continue;
 			_list.AddChild( new PicassoScenesRow( o, _system, _editor ) );
 		}
-		_listNote.Text = count == 0 ? "Nothing here yet. Add a prop, a character or a light." : count == 1 ? "1 object" : count + " objects";
+		// The search shows once the list is long (or while it holds a search)
+		_search.SetClass( "hidden", count <= 8 && query == "" );
+		_listNote.Text = count == 0 ? "Nothing here yet" : query != "" ? shown + " of " + count : count == 1 ? "1 object" : count + " objects";
 	}
 
 	void ShowStatus( PicassoSceneShare share )
@@ -480,14 +508,14 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		if ( text != _statusShown )
 		{
 			_statusShown = text;
-			_status.Text = text;
+			ShowHint( text );
 		}
 		var caps = "";
 		if ( share is not null && !_system.Unlimited )
 		{
 			var props = _system.CapOf( "props", share.Owner );
 			var npcs = _system.CapOf( "npcs", share.Owner );
-			caps = "Props " + Of( _system.CountOf( share.Owner, "props" ), props ) + "   Characters " + Of( _system.CountOf( share.Owner, "npcs" ), npcs );
+			caps = Of( _system.CountOf( share.Owner, "props" ), props ) + " props, " + Of( _system.CountOf( share.Owner, "npcs" ), npcs ) + " characters";
 		}
 		else if ( share is not null ) caps = "No limits";
 		if ( caps != _capsShown )
@@ -506,8 +534,27 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		if ( mode == PicassoScenesEditor.PaintMode ) return "Drag to paint on anything. Esc stops.";
 		if ( mode == PicassoScenesEditor.StickerMode ) return "Click to stick. Esc stops.";
 		if ( mode == PicassoScenesEditor.CopyMaterial ) return "Click the prop whose material you want.";
-		if ( _editor.Picked.Count == 0 ) return "Click to pick. Hold the right mouse button and use W A S D to fly.";
-		return "G move   R turn   S size   F frame   Ctrl+D duplicate   Delete";
+		if ( _editor.Picked.Count == 0 ) return "";
+		return "G|Move|R|Turn|S|Size|F|Frame|Ctrl+D|Duplicate|Delete|Remove";
+	}
+
+	// The stage's hint: a sentence, or key chips with their words ("G|Move|R|Turn"); nothing when there is nothing to say
+	void ShowHint( string text )
+	{
+		_hint.DeleteChildren( true );
+		_hint.SetClass( "shown", text != "" );
+		if ( text == "" ) return;
+		if ( !text.Contains( "|" ) )
+		{
+			_hint.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "scenes-hint-text" );
+			return;
+		}
+		var parts = text.Split( '|' );
+		for ( int i = 0; i + 1 < parts.Length; i += 2 )
+		{
+			_hint.AddChild( new Sandbox.UI.Label( parts[i] ) ).AddClass( "scenes-kbd" );
+			_hint.AddChild( new Sandbox.UI.Label( parts[i + 1] ) ).AddClass( "scenes-hint-text" );
+		}
 	}
 
 	// Other editors' names beside their cursors
@@ -612,6 +659,7 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	public override void OnDeleted()
 	{
 		base.OnDeleted();
+		if ( _props is not null && _props.IsValid() ) _props.Delete( true );
 		_editor.Clear();
 		_system.Studio.Remove();
 		_system.Presence.Visible = false;

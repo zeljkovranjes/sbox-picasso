@@ -1164,7 +1164,7 @@ public sealed class PicassoScenesEditor
 		// A finish being worked on (its panel sends a change every 0.2 s) is one step: the first before, the latest after
 		var now = RealTime.Now;
 		var last = _undo.Count > 0 ? _undo[_undo.Count - 1] : null;
-		if ( (step.Label == "Finish" || step.Label == "Own effects") && last is not null && last.Label == step.Label && now - _keptAt < 2f && string.Join( ",", last.Keys ) == string.Join( ",", step.Keys ) )
+		if ( LiveLabel( step.Label ) && last is not null && last.Label == step.Label && now - _keptAt < 2f && string.Join( ",", last.Keys ) == string.Join( ",", step.Keys ) )
 		{
 			_keptAt = now;
 			for ( int i = 0; i < last.Afters.Count && i < step.Afters.Count; i++ ) last.Afters[i] = step.Afters[i];
@@ -1194,6 +1194,9 @@ public sealed class PicassoScenesEditor
 		System.Action undo = Undo;
 		if ( ToastHost is not null ) PicassoToasts.Show( ToastHost, "Back to original", "info", "Undo", undo );
 	}
+
+	// Changes a control sends while it is dragged (a colour, a finish, a slider): a run of them is one undo step
+	static bool LiveLabel( string label ) => label == "Finish" || label == "Own effects" || label == "Tint" || label == "Light colour" || label == "Brightness" || label == "Reach" || label == "Size";
 
 	public void Undo()
 	{

@@ -113,6 +113,7 @@ public sealed class PicassoScenesSystem : GameObjectSystem
 		if ( IsHost ) Host.Tick( now );
 		Shots();
 		SendDefaults();
+		ComeBack( now );
 		View.Tick();
 		World.Tick();
 		Presence.Tick( now );
@@ -382,6 +383,36 @@ public sealed class PicassoScenesSystem : GameObjectSystem
 		var original = PicassoSceneText.ReadItem( o.Original );
 		return PicassoSceneRules.IsDesigned( item ) || (o.Look ?? "") != "" || (o.Animation ?? "") != "" || (o.Effects ?? "") != "" || (o.Skin ?? "") != ""
 			|| (o.Cosmetics ?? "") != "" || (o.PaintCode ?? "") != "" || item.Frozen != original.Frozen || item.Scale != original.Scale;
+	}
+
+	// ---- Coming back from the Models window with a model to place
+
+	PicassoSceneItem _placing;
+	float _comeBackAt = -1f;
+
+	/// <summary>Opens Scenes again (the Models window closes itself after a pick) and starts placing <paramref name="item"/>.</summary>
+	public void ComeBackPlacing( PicassoSceneItem item )
+	{
+		_placing = item;
+		_comeBackAt = RealTime.Now + 0.05f;
+	}
+
+	/// <summary>The item waiting to be placed (taken once by the Scenes page), or null.</summary>
+	public PicassoSceneItem TakePlacing()
+	{
+		if ( _comeBackAt >= 0f ) return null;
+		var item = _placing;
+		_placing = null;
+		return item;
+	}
+
+	void ComeBack( float now )
+	{
+		if ( _comeBackAt < 0f || now < _comeBackAt ) return;
+		_comeBackAt = -1f;
+		var menus = Scene.GetSystem<PicassoMenuSystem>();
+		var menu = menus is null ? null : menus.OpenMenu();
+		if ( menu is not null ) menu.PickSection( "scenes" );
 	}
 
 	public void OpenOn( string key )

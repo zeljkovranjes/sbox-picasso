@@ -1,7 +1,8 @@
 /// <summary>
 /// The editor's own studio light on what you edit in Scenes: a soft key light in front, to the left and above, a weak
-/// cooler fill from the other side, a rim light behind for the silhouette, and a reflection probe around the object so
-/// metal and chrome finishes show something to reflect. Sized and aimed from the picked object's bounds and your view,
+/// cooler fill from the other side, a rim light behind for the silhouette. No reflection probe: a realtime probe
+/// takes over the map's own reflections and ambient inside its bounds, and one rendered from inside a big object (a
+/// building) turned the map pitch black (owner, round 11); finishes reflect the map's own probes. Sized and aimed from the picked object's bounds and your view,
 /// fading in and out over 300ms as you pick and let go. Local to this machine only (never networked or saved, so other
 /// players never see it), tagged <see cref="Tag"/> so cameras that take stills can leave it out. Off with the
 /// inspector's "Studio light" switch (remembered); taken away when the editor closes.
@@ -16,11 +17,8 @@ public sealed class PicassoScenesStudio
 	SpotLight _key;
 	SpotLight _rim;
 	PointLight _fill;
-	EnvmapProbe _probe;
 	float _fade;
 	GameObject _subject;
-	GameObject _probed;
-	Vector3 _probedAt;
 
 	/// <summary>Whether the studio light is on (the inspector's switch; remembered).</summary>
 	public bool On
@@ -83,18 +81,6 @@ public sealed class PicassoScenesStudio
 		_rim.ConeOuter = cone * 1.4f;
 		_fill.LightColor = new Color( 0.78f, 0.86f, 1f ) * (0.9f * _fade);
 		_fill.Radius = radius;
-
-		// The reflection probe: placed round the subject and rendered again when another object is picked or it moved
-		var moved = (_probedAt - aim).Length > size * 0.5f;
-		if ( _probed != _subject || moved )
-		{
-			_probed = _subject;
-			_probedAt = aim;
-			_probe.GameObject.WorldPosition = aim;
-			_probe.Bounds = new BBox( new Vector3( -size * 2f, -size * 2f, -size * 2f ), new Vector3( size * 2f, size * 2f, size * 2f ) );
-			_probe.Enabled = false;
-			_probe.Enabled = true;
-		}
 	}
 
 	void Make()
@@ -110,12 +96,6 @@ public sealed class PicassoScenesStudio
 		_rim.Shadows = false;
 		_fill = Child( "Fill" ).Components.Create<PointLight>();
 		_fill.Shadows = false;
-		_probe = Child( "Reflections" ).Components.Create<EnvmapProbe>();
-		_probe.Mode = EnvmapProbe.EnvmapProbeMode.Realtime;
-		_probe.UpdateStrategy = EnvmapProbe.CubemapDynamicUpdate.OnEnabled;
-		_probe.Resolution = EnvmapProbe.CubemapResolution.Small;
-		_probe.Priority = 100;
-		_probed = null;
 	}
 
 	GameObject Child( string name )
@@ -138,7 +118,6 @@ public sealed class PicassoScenesStudio
 		if ( _root is not null && _root.IsValid() ) _root.Destroy();
 		_root = null;
 		_subject = null;
-		_probed = null;
 		_fade = 0f;
 	}
 }

@@ -17,6 +17,7 @@ public sealed class PicassoScenesWorld
 	Dictionary<string, string> _keyOf = new Dictionary<string, string>();
 	Dictionary<string, Transform> _original = new Dictionary<string, Transform>();
 	Dictionary<string, Color> _tints = new Dictionary<string, Color>();
+	Dictionary<string, Material> _materials = new Dictionary<string, Material>();
 	Dictionary<string, Color> _lights = new Dictionary<string, Color>();
 	List<string> _edited = new List<string>();
 
@@ -72,6 +73,7 @@ public sealed class PicassoScenesWorld
 				_original[key] = go.WorldTransform;
 				var r = go.Components.Get<ModelRenderer>();
 				if ( r is not null ) _tints[key] = r.Tint;
+				if ( r is not null ) _materials[key] = r.MaterialOverride;
 				var light = go.Components.Get<Light>();
 				if ( light is not null ) _lights[key] = light.LightColor;
 			}
@@ -141,7 +143,10 @@ public sealed class PicassoScenesWorld
 			if ( r is not null )
 			{
 				r.Tint = PicassoScenesView.ColourOf( edit.Tint, _tints.ContainsKey( edit.Key ) ? _tints[edit.Key] : Color.White );
-				r.MaterialOverride = edit.Finish != "" ? PicassoFinishMaterials.Get( edit.Finish ) : PicassoScenesView.MaterialOf( edit.Material );
+				// The map's own override comes back exactly when the edit sets none
+				var own = _materials.ContainsKey( edit.Key ) ? _materials[edit.Key] : null;
+				var material = edit.Finish != "" ? PicassoFinishMaterials.Get( edit.Finish ) : PicassoScenesView.MaterialOf( edit.Material );
+				r.MaterialOverride = material ?? own;
 			}
 			var light = go.Components.Get<Light>();
 			if ( light is not null )
@@ -163,7 +168,7 @@ public sealed class PicassoScenesWorld
 		if ( r is not null )
 		{
 			if ( _tints.ContainsKey( key ) ) r.Tint = _tints[key];
-			r.MaterialOverride = null;
+			r.MaterialOverride = _materials.ContainsKey( key ) ? _materials[key] : null;
 		}
 		var light = go.Components.Get<Light>();
 		if ( light is not null )

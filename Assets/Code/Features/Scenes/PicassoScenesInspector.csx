@@ -18,6 +18,8 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 	PicassoScenesEditor _editor;
 	Sandbox.UI.Label _note;
 	string _noteShown = "";
+	// The Look section being built (the default row goes at its end)
+	Sandbox.UI.Panel _look;
 
 	public PicassoScenesInspector( Scene scene, PicassoScenesSystem system, PicassoScenesEditor editor )
 	{
@@ -70,7 +72,21 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var character = PicassoSceneRules.IsCharacter( kind ) || kind == PicassoSceneRules.Entity;
 		var paint = kind == PicassoSceneRules.Paint || kind == PicassoSceneRules.Sticker;
 
-		var head = AddChild<Sandbox.UI.Panel>( "scenes-head" );
+		// Header: its name over who placed it; Back to original and Close at the right edge
+		var top = AddChild<Sandbox.UI.Panel>( "scenes-head-row" );
+		var head = top.AddChild<Sandbox.UI.Panel>( "scenes-head" );
+		var tools = top.AddChild<Sandbox.UI.Panel>( "scenes-head-tools" );
+		if ( !paint && kind != PicassoSceneRules.Light )
+		{
+			System.Action back = () => { _editor.BackToOriginal(); };
+			var restore = tools.AddChild( new PicassoIconButton( "restore", "Back to original", "", back ) );
+			var changed = false;
+			for ( int i = 0; i < _editor.Picked.Count; i++ )
+				if ( PicassoScenesSystem.IsChanged( _system.ObjectOf( _editor.Picked[i] ) ) ) changed = true;
+			restore.SetEnabled( changed, "It is as it was made" );
+		}
+		System.Action letGo = () => { _editor.LetGo(); };
+		tools.AddChild( new PicassoIconButton( "close", "Close", "Esc", letGo ) );
 		var name = head.AddChild( new PicassoTextField() );
 		name.AddClass( "picasso-field" );
 		name.Text = PicassoScenesHost.NameOf( o );
@@ -90,10 +106,11 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		PicassoText.Clip( line );
 		_note = AddChild( new Sandbox.UI.Label( "" ) );
 		_note.AddClass( "scenes-note" );
-		if ( !paint && kind != PicassoSceneRules.Light ) BuildOriginal( o, item );
 		StudioSwitch( this );
 
+		_look = null;
 		if ( !paint ) BuildLook( item, character );
+		if ( _look is not null ) BuildDefault( _look, o, item );
 		if ( character ) BuildCharacter( o, item );
 		if ( kind == PicassoSceneRules.Light ) BuildLight( item );
 		if ( paint ) BuildPaint( item );
@@ -144,7 +161,15 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var row = parent.AddChild( new PicassoPropertyRow( title, "colour" ) );
 		var swatch = row.AddControl( new PicassoColourSwatch() ) as PicassoColourSwatch;
 		swatch.Show( hex );
-		System.Action<string> live = value => { swatch.Show( value ); };
+		// Live while you drag (at most 10 a second, one undo step: the editor merges them), so everyone sees it change
+		var sentAt = new float[] { -10f };
+		System.Action<string> live = value =>
+		{
+			swatch.Show( value );
+			if ( !PicassoSceneRules.SafeColour( value ) || RealTime.Now - sentAt[0] < 0.1f ) return;
+			sentAt[0] = RealTime.Now;
+			set.Invoke( value );
+		};
 		System.Action<string> kept = value =>
 		{
 			if ( !PicassoSceneRules.SafeColour( value ) ) return;
@@ -168,9 +193,7 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		System.Action open = () =>
 		{
 			var rect = edit.Box.Rect;
-			var popover = PicassoPopover.At( this, new Vector2( rect.Left, rect.Bottom ) );
-			var host = popover.AddChild<Sandbox.UI.Panel>( "scenes-finish-host picasso-scroll" );
-			host.AddChild( PicassoFinishPanel.ForCode( code, set ) );
+			PicassoFinishPanel.OpenPopover( this, new Vector2( rect.Left, rect.Bottom ), code, set );
 		};
 		edit = tools.AddChild( new PicassoButton( code == "" ? "Add finish" : "Edit finish", "ghost", open ) );
 		if ( code == "" ) return;
@@ -210,6 +233,7 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 	void BuildLook( PicassoSceneItem item, bool character )
 	{
 		var look = Section( "Look", true );
+		_look = look;
 		System.Action<string> tint = hex =>
 		{
 			System.Action<PicassoSceneItem> change = it => { it.Tint = hex; };
@@ -475,17 +499,13 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 	void BuildEffects( PicassoSceneObject o )
 	{
 		var section = Section( "Effects", false );
-		var effects = _scene.GetSystem<PicassoEffectsSystem>();
-		var row = section.AddChild<Sandbox.UI.Panel>( "scenes-buttons" );
-		System.Action wear = () =>
+		// Effects put on it before (from code or an older Picasso) can still be taken off
+		if ( (o.Effects ?? "") != "" )
 		{
-			if ( effects is null ) return;
-			_editor.SetText( "Effects", "fx", effects.ExportFirst( 4 ), "" );
-		};
-		row.AddChild( new PicassoButton( "Wear your effects", "secondary", wear ) );
-		System.Action none = () => { _editor.SetText( "No effects", "fx", "", "" ); };
-		var remove = row.AddChild( new PicassoButton( "None", "ghost", none ) );
-		remove.SetEnabled( (o.Effects ?? "") != "", "It has no effects" );
+			var row = section.AddChild<Sandbox.UI.Panel>( "scenes-buttons" );
+			System.Action none = () => { _editor.SetText( "No effects", "fx", "", "" ); };
+			row.AddChild( new PicassoButton( "Remove effects", "ghost", none ) );
+		}
 
 		// Its own effects (a thruster's flame, a lamp's light: recolour, off, or a Picasso effect in their place) and its
 		// behaviour ("When … then …"): WeaponRuntime's panel, saved in the thing's design
@@ -499,17 +519,12 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 	}
 
 	// Back to original (as it was before Picasso changed it), and "Use this look for every … I spawn" with its Clear
-	void BuildOriginal( PicassoSceneObject o, PicassoSceneItem item )
+	// "Use for every one I spawn" (or Update default) and its Clear, at the end of the Look section
+	void BuildDefault( Sandbox.UI.Panel parent, PicassoSceneObject o, PicassoSceneItem item )
 	{
-		var row = AddChild<Sandbox.UI.Panel>( "scenes-row-actions" );
-		System.Action back = () => { _editor.BackToOriginal(); };
-		var restore = row.AddChild( new PicassoIconButton( "restore", "Back to original", "", back ) );
-		var changed = false;
-		for ( int i = 0; i < _editor.Picked.Count; i++ )
-			if ( PicassoScenesSystem.IsChanged( _system.ObjectOf( _editor.Picked[i] ) ) ) changed = true;
-		restore.SetEnabled( changed, "It is as it was made" );
 		var ident = PicassoScenesSystem.IdentOf( o );
 		if ( _editor.Picked.Count != 1 || !PicassoSceneDefaults.SafeIdent( ident ) ) return;
+		var row = parent.AddChild<Sandbox.UI.Panel>( "scenes-row-actions" );
 		var what = PicassoSceneRules.CleanName( item.Name ) == "" ? "one" : item.Name;
 		System.Action keep = () =>
 		{
@@ -526,13 +541,15 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 			PicassoToasts.Show( this, "New ones come out as made", "info", "", null );
 			Rebuild();
 		};
-		row.AddChild( new PicassoIconButton( "clear", "Clear default", "", clear ) );
+		row.AddChild( new PicassoIconButton( "clear", "Clear default", "", clear ) ).AddClass( "scenes-edge-right" );
 	}
 
 	void BuildCosmetics( PicassoSceneObject o )
 	{
-		var section = Section( "Cosmetics", false );
+		// Only what it already wears (from code or a copy): moved with the gizmo or taken off
 		var list = _system.View.CosmeticsOf( o.Key );
+		if ( list is null || list.Count == 0 ) return;
+		var section = Section( "Cosmetics", false );
 		var dresser = _scene.GetSystem<PicassoDresserSystem>();
 		for ( int i = 0; list is not null && i < list.Count; i++ )
 		{
@@ -555,17 +572,6 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 			};
 			row.AddChild( new PicassoIconButton( "take-off", "Take it off", "", off ) );
 		}
-		System.Action add = () =>
-		{
-			if ( dresser is null ) return;
-			var now = _system.View.CosmeticsOf( o.Key ) ?? new List<PicassoCosmetic>();
-			var copy = new List<PicassoCosmetic>( now );
-			foreach ( var worn in dresser.Cosmetics.Worn ) copy.Add( Json.Deserialize<PicassoCosmetic>( Json.Serialize( worn ) ) );
-			_system.View.ShowCosmetics( o.Key, copy );
-			_editor.SendCosmetics( "Add cosmetics" );
-		};
-		var button = section.AddChild( new PicassoButton( "Add what you wear", "secondary", add ) );
-		button.SetEnabled( dresser is not null && dresser.Cosmetics.Worn.Count > 0, "You wear no cosmetics. Put some on in the Dresser." );
 	}
 
 	static string NameOfItem( string path )

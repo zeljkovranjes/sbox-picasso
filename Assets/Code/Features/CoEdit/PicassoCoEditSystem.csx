@@ -304,7 +304,9 @@ public sealed class PicassoCoEditSystem : GameObjectSystem
 		// Customize works on a copy shown on your own body; Paint and Dresser work on the owner's: fly to it
 		if ( feature == "customize" ) return;
 		var body = TargetBody();
-		if ( body is not null ) menu.FrameWorld( body.WorldPosition + Vector3.Up * 40f, 140f );
+		if ( body is null ) return;
+		var box = PicassoCharacterBounds.Of( body );
+		menu.FrameWorld( box.Center, MathF.Max( box.Size.z * 1.9f, 64f ) );
 	}
 
 	// ---- Sections' hooks
