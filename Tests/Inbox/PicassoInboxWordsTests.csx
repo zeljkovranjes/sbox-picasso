@@ -14,6 +14,9 @@ public static class PicassoInboxWordsTests
 		staff.FromRole = "moderator";
 		Check( failures, "moderator label", PicassoInboxWords.Label( staff ) == "MODERATOR" );
 		Check( failures, "notice label", PicassoInboxWords.Label( Item( "notice", "strike" ) ) == "NOTICE: STRIKE" );
+		Check( failures, "denied label", PicassoInboxWords.Label( Item( "notice", "denied" ) ) == "NOT APPROVED" );
+		Check( failures, "denied mark", PicassoInboxWords.Mark( Item( "notice", "denied" ) ) == "ban" );
+		Check( failures, "lift mark", PicassoInboxWords.Mark( Item( "notice", "lift" ) ) == "unlock" );
 		var up = Item( "notice", "upvotes" );
 		up.ShareName = "Gold Physgun";
 		up.Stars = 4;

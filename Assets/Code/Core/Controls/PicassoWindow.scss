@@ -1,10 +1,11 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// A floating window (PicassoWindow), the code editor's frame for every other window: near-black glass, a 1px hairline,
-// a 32px title bar in mono capitals to drag it by, a body under it. Its place and size are set from code (inline left,
-// top, width, height).
+// The menu's one window (PicassoWindow), shared by every catalog, list and tool window: near-black glass, a 1px
+// hairline, a 40px title bar ($bar-h, as a workspace's top bar) with the title in mono capitals, tools, then the
+// standard Minimise, Maximise/Restore and Close icons; an optional strip (tabs left, search right), a body 16px inside
+// the edges ("flush" on the body drops that for edge-to-edge lists) and an optional footer with the actions at the
+// right. Its place and size are set from code (inline left, top, width, height).
 
-$window-bar: 32px;
 $window-grip: 6px;
 
 @mixin picasso-theme
@@ -33,9 +34,9 @@ $window-grip: 6px;
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
-			height: $window-bar;
+			height: $bar-h;
 			gap: $s-2;
-			padding: 0 4px 0 12px;
+			padding: 0 $s-2 0 $s-4;
 			border-bottom: 1px solid $line;
 		}
 
@@ -49,9 +50,9 @@ $window-grip: 6px;
 			text-overflow: ellipsis;
 			font-family: $font-ui;
 			font-size: $fs-label;
-			letter-spacing: $track;
+			letter-spacing: $track-title;
 			text-transform: uppercase;
-			color: $text-2;
+			color: $text;
 			pointer-events: none;
 		}
 
@@ -61,12 +62,12 @@ $window-grip: 6px;
 		{
 			display: none;
 			flex-shrink: 0;
-			height: 22px;
-			padding: 0 6px;
+			height: 24px;
+			padding: 0 $s-2;
 			align-items: center;
 			border: 1px solid $line;
 			font-family: $font-ui;
-			font-size: $fs-label;
+			font-size: $fs-kbd;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			max-width: 240px;
@@ -90,10 +91,43 @@ $window-grip: 6px;
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
+			gap: $s-1;
 		}
 
-		// Close (AddClose): the title bar's last thing, never shrinking
+		// Minimise, Maximise/Restore, Close: the title bar's last things, never shrinking; a hairline parts them from
+		// the window's own tools
+		.window-controls
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+
+			.hidden { display: none; }
+		}
+
+		.window-tools + .window-controls
+		{
+			padding-left: $s-1;
+			border-left: 1px solid $line;
+		}
+
 		.window-close { flex-shrink: 0; }
+
+		// Tabs at the left, a search field (the last child) at the right
+		.window-strip
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: $s-2;
+			min-height: $bar-h;
+			padding: $s-1 $s-4;
+			border-bottom: 1px solid $line;
+
+			&.empty { display: none; }
+
+			> .picasso-search-field:last-child { margin-left: auto; width: 240px; flex-shrink: 1; }
+		}
 
 		.window-body
 		{
@@ -101,9 +135,36 @@ $window-grip: 6px;
 			flex-grow: 1;
 			min-height: 0;
 			min-width: 0;
+			gap: $s-2;
+			padding: $s-4;
+
+			&.flush { padding: 0; gap: 0; }
+		}
+
+		// The actions at the right, the primary one last
+		.window-footer
+		{
+			flex-direction: row;
+			align-items: center;
+			justify-content: flex-end;
+			flex-shrink: 0;
+			gap: $s-2;
+			min-height: $footer-h;
+			padding: $s-2 $s-4;
+			border-top: 1px solid $line;
+
+			&.empty { display: none; }
 		}
 
 		&.dragging .window-body { pointer-events: none; }
+
+		// Folded to its title bar: nothing under the bar, no sizing
+		&.minimised
+		{
+			.window-strip, .window-body, .window-footer, .picasso-frame-edge { display: none; }
+			.window-title { border-bottom-width: 0; }
+			.window-grip.title-grip { cursor: pointer; }
+		}
 
 		.window-grip { position: absolute; z-index: 40; }
 		.title-grip { left: 0; top: 0; right: 0; bottom: 0; z-index: 0; cursor: move; }
@@ -115,9 +176,11 @@ $window-grip: 6px;
 		.corner-top-right { right: 0; top: 0; width: 8px; height: 8px; z-index: 41; cursor: nesw-resize; }
 		.corner-bottom-left { left: 0; bottom: 0; width: 12px; height: 12px; z-index: 41; cursor: nesw-resize; }
 		.corner-bottom-right { right: 0; bottom: 0; width: 16px; height: 16px; z-index: 41; cursor: nwse-resize; }
-		&.maximised .edge-left, &.maximised .edge-right, &.maximised .edge-top, &.maximised .edge-bottom,
-		&.maximised .corner-top-left, &.maximised .corner-top-right, &.maximised .corner-bottom-left,
-		&.maximised .corner-bottom-right { display: none; }
+		&.maximised, &.minimised
+		{
+			.edge-left, .edge-right, .edge-top, .edge-bottom, .corner-top-left, .corner-top-right, .corner-bottom-left,
+			.corner-bottom-right { display: none; }
+		}
 	}
 }
 

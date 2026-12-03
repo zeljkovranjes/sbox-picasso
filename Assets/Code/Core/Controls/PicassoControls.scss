@@ -74,7 +74,7 @@
 		left: 0px;
 		top: 0px;
 		max-width: 320px;
-		padding: 6px 10px;
+		padding: 8px 12px;
 		background-color: $bg-solid;
 		border: 1px solid $line;
 		font-family: $font-ui;
@@ -136,7 +136,7 @@
 				position: absolute;
 				left: 8px;
 				right: 8px;
-				bottom: 3px;
+				bottom: 4px;
 				height: 1px;
 				background-color: $accent;
 			}
@@ -180,7 +180,7 @@
 			position: absolute;
 			left: 12px;
 			right: 12px;
-			bottom: 6px;
+			bottom: 4px;
 			height: 1px;
 			background-color: $text;
 			transform: scaleX( 0 );
@@ -247,14 +247,22 @@
 	}
 
 	// ---------------------------------------------------------------- scrolling
-	// Every scrolling list: the wheel, and a thin visible bar to drag
+	// Every scrolling list: the wheel, and a 3px hairline bar to drag that lies over the content's right padding instead
+	// of reserving a gutter (scrollbar-gutter auto), so a list's left and right insets match whether or not it scrolls.
+	// No track, no arrows, sharp ends; it shows while the list is hovered, scrolled or dragged: the thumb $line-strong
+	// at a faint strength at rest, full under the mouse or while dragged. Dark and light alike (the theme's tokens).
 	.picasso-scroll
 	{
 		overflow-y: scroll;
-		scrollbar-width: 4px;
+		scrollbar-width: 3px;
 		scrollbar-thumb-color: $line-strong;
 		scrollbar-track-color: transparent;
-		scrollbar-gutter: stable;
+		scrollbar-gutter: auto;
+
+		> scrollbar { opacity: 0; transition: opacity $t-fast $ease-out; }
+		&:hover > scrollbar, > scrollbar.visible, > scrollbar:hover, > scrollbar.dragging { opacity: 1; }
+		> scrollbar > .thumb { border-radius: 0px; opacity: 0.45; transition: opacity $t-fast $ease-out; }
+		> scrollbar > .thumb:hover, > scrollbar.dragging > .thumb { opacity: 1; }
 	}
 
 	// ---------------------------------------------------------------- fields
@@ -398,7 +406,7 @@
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 6px;
+			gap: 8px;
 			overflow: hidden;
 			cursor: default;
 		}
@@ -433,18 +441,22 @@
 			order: 10;
 			width: 100%;
 			margin-top: -4px;
-			padding-bottom: 6px;
+			padding-bottom: 8px;
 			font-family: $font-body;
 			font-size: $fs-body;
 			font-weight: 500;
 			line-height: 18px;
 			color: $text-2;
+
+			&.hidden { display: none; }
 		}
 
 		&:hover .row-name { color: $text; }
 		&.changed .changed-dot { opacity: 1; }
 		&.changed .row-name { color: $text; }
 		&.with-toggle { cursor: pointer; }
+		// A switch needs 28px: its name takes three quarters of the row
+		&.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
 		&.hidden { display: none; }
 	}
 
@@ -611,34 +623,56 @@
 	}
 
 	// ---------------------------------------------------------------- toggle
-	// A small mark at the end of its row: a hollow circle off, filled white on (200ms); the hit area is 32×32
+	// An on/off switch at the end of its row, slim and quiet: a 28×14 track drawn as a 1px hairline ($line, no fill)
+	// with an 8px knob in $text-2; on, the knob slides right and turns $text and the hairline goes $line-strong (never a
+	// filled track). 120ms. Disabled: all of it at $text-3. The hit area is the row's height.
 	.picasso-toggle
 	{
 		position: relative;
-		width: $hit;
-		height: $hit;
+		height: $row;
 		flex-shrink: 0;
 		margin-left: auto;
 		justify-content: flex-end;
 		align-items: center;
 		cursor: pointer;
 
-		.knob
+		.track
 		{
-			width: 9px;
-			height: 9px;
-			border-radius: 5px;
-			border: 1px solid $line-strong;
+			position: relative;
+			width: 28px;
+			height: 14px;
+			flex-shrink: 0;
+			border: 1px solid $line;
 			background-color: transparent;
-			transition: background-color $t-base $ease-out, border-color $t-base $ease-out;
+			transition: border-color $t-fast $ease-out;
 		}
 
-		&:hover .knob { border-color: $text; }
-
-		&.on .knob
+		.knob
 		{
-			background-color: $accent;
-			border-color: $accent;
+			position: absolute;
+			left: 2px;
+			top: 2px;
+			width: 8px;
+			height: 8px;
+			border-radius: 4px;
+			background-color: $text-2;
+			transition: transform $t-fast $ease-out, background-color $t-fast $ease-out;
+		}
+
+		&:hover .track { border-color: $line-strong; }
+		&:focus .track { border-color: $line-strong; }
+
+		&.on
+		{
+			.track { border-color: $line-strong; }
+			.knob { background-color: $text; transform: translateX( 14px ); }
+		}
+
+		&.disabled
+		{
+			cursor: default;
+			.track { border-color: $text-3; }
+			.knob { background-color: $text-3; }
 		}
 	}
 
@@ -667,8 +701,8 @@
 			flex-direction: row;
 			justify-content: center;
 			align-items: center;
-			gap: 6px;
-			padding: 0 6px;
+			gap: 8px;
+			padding: 0 8px;
 			cursor: pointer;
 			opacity: 0.5;
 			transition: opacity 300ms $ease-sine;
@@ -697,14 +731,18 @@
 			transition: transform 175ms $ease-out;
 		}
 
+		// Under the picked label's text exactly (left and width measured from the label, set by PicassoSegmented), on
+		// the row's own hairline; it slides to the next pick
 		.underline
 		{
 			position: absolute;
+			left: 0px;
 			bottom: -1px;
 			height: 1px;
 			background-color: $accent;
 			opacity: 0;
-			transition: left 500ms $ease-quint, width 500ms $ease-quint, opacity $t-base $ease-out;
+			pointer-events: none;
+			transition: left 300ms $ease-quint, width 300ms $ease-quint, opacity $t-base $ease-out;
 
 			&.shown { opacity: 1; }
 		}
@@ -729,8 +767,8 @@
 
 		.number, .gap
 		{
-			min-width: 28px;
-			height: $hit;
+			min-width: 32px;
+			height: $row;
 			justify-content: center;
 			align-items: center;
 			font-family: $font-ui;
@@ -739,8 +777,9 @@
 			color: $text-2;
 		}
 
+		// Skipped pages: three 2px squares (the owner's rule: no dot characters or round dots as separators)
 		.gap { flex-direction: row; gap: 3px; }
-		.gap .dot { width: 3px; height: 3px; border-radius: 50%; background-color: $text-2; }
+		.gap .mark { width: 2px; height: 2px; flex-shrink: 0; background-color: $text-2; }
 
 		.number
 		{
@@ -757,7 +796,7 @@
 					position: absolute;
 					left: 8px;
 					right: 8px;
-					bottom: 6px;
+					bottom: 4px;
 					height: 1px;
 					background-color: $accent;
 				}
@@ -768,53 +807,67 @@
 	}
 
 	// ---------------------------------------------------------------- dropdown
-	// The value over a line, a small chevron; open, the line goes white
+	// A value over a 1px hairline, no box: the value (Gothic 13; mono in a property row) and a 16px chevron at the right
+	// edge 8px after it, 32px tall. The line is quiet at rest, $line under the mouse, $line-strong while open. Sized by
+	// its value (flex-basis auto) and at least 120px, so it never collapses in a row that sizes to its content; a
+	// caller's width still holds (it is the basis), and it grows to fill a property row.
 	.picasso-dropdown
 	{
 		flex-grow: 1;
-		flex-basis: 0;
+		flex-shrink: 1;
+		flex-basis: auto;
 		min-width: 120px;
+		max-width: 100%;
 		flex-direction: column;
 
 		.field
 		{
-			position: relative;
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
 			height: $row;
-			padding: 0 0 0 0;
-			border-bottom: 1px solid $line;
+			padding: 0;
+			border-bottom: 1px solid $frame;
 			cursor: pointer;
 			transition: border-color $t-fast $ease-out;
-
-			&:hover { border-color: $line; }
 		}
 
 		.text
 		{
 			flex-grow: 1;
-			font-family: $font-ui;
-			font-size: $fs-label;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
 			font-weight: 400;
-			letter-spacing: 0.04em;
 			color: $text;
 			white-space: nowrap;
 			text-overflow: ellipsis;
 			overflow: hidden;
 		}
 
+		&.mono .text
+		{
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: 0.04em;
+		}
+
 		.chevron
 		{
+			flex-shrink: 0;
 			width: 16px;
 			height: 16px;
 			background-tint: $text-2;
-			transition: transform $t-base $ease-out;
+			transition: transform $t-base $ease-out, background-tint $t-fast $ease-out;
 		}
+
+		&:hover .field { border-color: $line; }
+		&:hover .chevron { background-tint: $text; }
 
 		&.open
 		{
-			.field { border-color: $accent; }
+			.field { border-color: $line-strong; }
 			.chevron { transform: rotate( 180deg ); background-tint: $text; }
 		}
 	}
@@ -854,8 +907,8 @@
 		flex-direction: column;
 		min-width: 240px;
 		max-height: 80%;
-		padding: 12px 16px;
-		gap: 4px;
+		padding: 16px;
+		gap: 8px;
 		background-color: $bg-solid;
 		border: 1px solid $line;
 		color: $text;
@@ -868,12 +921,14 @@
 			animation: picasso-pop-in $t-base $ease-out 1;
 		}
 
+		// A dropdown's list: as wide as its control at least (set when it opens) and at most 480, 4px above and below
 		&.dropdown-popover
 		{
-			min-width: 240px;
+			min-width: 120px;
 			max-width: 480px;
 			max-height: 400px;
 			padding: 4px 0;
+			gap: 0px;
 		}
 
 		&.context-popover
@@ -886,6 +941,8 @@
 		&.colour-popover { padding: 16px; }
 	}
 
+	// The open list: rows 28px tall, 12px in from each side; the rest in $text-2, under the mouse or the keys full
+	// white, the picked one full white with a 1px mark on its left; no fills
 	.dropdown-list
 	{
 		flex-direction: column;
@@ -893,12 +950,13 @@
 
 		.list-heading
 		{
+			flex-shrink: 0;
 			height: 28px;
-			padding: 0 12px;
+			padding: 0 12px 4px 12px;
 			align-items: flex-end;
 			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 500;
+			font-size: $fs-kbd;
+			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
@@ -906,7 +964,7 @@
 
 		.list-empty
 		{
-			padding: 12px;
+			padding: 8px 12px;
 			font-family: $font-body;
 			font-size: $fs-body;
 			color: $text-2;
@@ -914,43 +972,57 @@
 
 		.option
 		{
+			position: relative;
 			flex-shrink: 0;
 			flex-direction: row;
-			height: $row;
+			height: 28px;
 			padding: 0 12px;
 			align-items: center;
 			overflow: hidden;
-			border-left: 1px solid transparent;
 			cursor: pointer;
-			opacity: 0.6;
-			transition: opacity $t-base $ease-sine;
 
-			&:hover, &.highlight { opacity: 1; background-color: $bg-raised; }
-
-			&.selected
+			// The picked one's mark: a 1px line down its left edge, 6px short of top and bottom
+			&::before
 			{
-				opacity: 1;
-				border-left-color: $accent;
+				position: absolute;
+				left: 0;
+				top: 6px;
+				bottom: 6px;
+				width: 1px;
+				background-color: $accent;
+				opacity: 0;
 			}
+
+			&:hover .option-text, &.highlight .option-text { color: $text; }
+			&.highlight::before { opacity: 0.35; }
+			&.selected .option-text { color: $text; }
+			&.selected::before { opacity: 1; }
 		}
 
 		.option-text
 		{
-			font-family: $font-ui;
-			font-size: $fs-label;
+			font-family: $font-body;
+			font-size: $fs-body;
 			font-weight: 400;
-			letter-spacing: 0.04em;
-			color: $text;
+			color: $text-2;
 			white-space: nowrap;
 			flex-shrink: 0;
+			transition: color $t-fast $ease-out;
 
-			&.match { font-weight: 700; text-decoration: underline; }
+			&.match { color: $text; text-decoration: underline; }
 			// The rest of a long option: cut with an ellipsis (the row is picasso-clip-joined: the whole option on hover)
 			&:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 		}
 	}
 
-	.dropdown-popover > .picasso-search-field { margin: 4px 12px; }
+	.dropdown-popover.mono .dropdown-list .option-text
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: 0.04em;
+	}
+
+	.dropdown-popover > .picasso-search-field { margin: 4px 12px 8px 12px; flex-shrink: 0; }
 
 	// Modals: sized to their content up to a limit; a hairline frame
 	.picasso-modal
@@ -985,8 +1057,8 @@
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
-			height: $header-h;
-			padding: 0 12px 0 24px;
+			height: $bar-h;
+			padding: 0 8px 0 16px;
 			border-bottom: 1px solid $line;
 		}
 
@@ -1000,9 +1072,9 @@
 		.modal-title
 		{
 			font-family: $font-ui;
-			font-size: $fs-name;
+			font-size: $fs-label;
 			font-weight: 500;
-			letter-spacing: 0.1em;
+			letter-spacing: $track-title;
 			text-transform: uppercase;
 			white-space: nowrap;
 			text-overflow: ellipsis;
@@ -1026,8 +1098,8 @@
 		{
 			flex-grow: 1;
 			flex-direction: column;
-			gap: 12px;
-			padding: 24px;
+			gap: 8px;
+			padding: 16px;
 		}
 
 		.modal-text
@@ -1046,8 +1118,8 @@
 			justify-content: flex-end;
 			align-items: center;
 			gap: 8px;
-			height: 56px;
-			padding: 0 24px;
+			height: $footer-h;
+			padding: 0 16px;
 			border-top: 1px solid $line;
 		}
 	}
@@ -1071,9 +1143,9 @@
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 10px;
+			gap: 12px;
 			height: $row;
-			padding: 0 12px 0 11px;
+			padding: 0 16px 0 15px;
 			border-left: 1px solid transparent;
 			cursor: pointer;
 
@@ -1124,8 +1196,8 @@
 
 		.context-heading
 		{
-			height: 28px;
-			padding: 0 12px 0 38px;
+			height: 32px;
+			padding: 0 16px 0 48px;
 			align-items: flex-end;
 			font-family: $font-ui;
 			font-size: $fs-label;
@@ -1165,7 +1237,8 @@
 		pointer-events: none;
 	}
 
-	// A line of mono capitals over a hairline; a 1px mark on the left in the status's colour (white for news)
+	// A line of mono capitals in a hairline frame (no rule down its side); a 4px square before the words in the status's
+	// colour (white for news)
 	.picasso-toast
 	{
 		// The glass's grain (PicassoMenuMood, an absolute ::after) fills its nearest positioned box: this one, not the
@@ -1176,16 +1249,24 @@
 		flex-direction: row;
 		align-items: center;
 		gap: 12px;
-		padding: 0 4px 0 12px;
+		padding: 0 8px 0 16px;
 		background-color: $bg-solid;
 		border: 1px solid $line;
-		border-left: 1px solid $text-2;
 		pointer-events: all;
 		animation: picasso-toast-in 250ms $ease-out 1;
 
-		&.ok { border-left-color: $ok; }
-		&.error { border-left-color: $red; }
-		&.info { border-left-color: $accent; }
+		.toast-mark
+		{
+			width: 4px;
+			height: 4px;
+			flex-shrink: 0;
+			background-color: $text-2;
+			pointer-events: none;
+		}
+
+		&.ok .toast-mark { background-color: $accent; }
+		&.error .toast-mark { background-color: $red; }
+		&.info .toast-mark { background-color: $accent; }
 
 		// Up to three lines, then an ellipsis (the whole on hover)
 		.toast-text
@@ -1441,7 +1522,7 @@
 			flex-direction: row;
 			align-items: center;
 			gap: 8px;
-			padding: 6px 10px 6px 6px;
+			padding: 4px 12px 4px 4px;
 			background-color: $bg-solid;
 			border: 1px solid $line;
 			pointer-events: none;
@@ -1470,7 +1551,7 @@
 			top: 24px;
 			left: 50%;
 			transform: translateX( -50% );
-			padding: 6px 12px;
+			padding: 8px 12px;
 			font-family: $font-ui;
 			font-size: $fs-label;
 			font-weight: 400;
@@ -1520,7 +1601,7 @@
 		{
 			flex-grow: 1;
 			flex-direction: column;
-			gap: 6px;
+			gap: 4px;
 			overflow: hidden;
 		}
 
@@ -1565,7 +1646,7 @@
 			&.hidden { display: none; }
 		}
 
-		> .picasso-search-field { margin: 0 16px 4px 16px; }
+		> .picasso-search-field { margin: 0 16px 8px 16px; }
 
 		.page-body
 		{
@@ -1574,9 +1655,7 @@
 			gap: 4px;
 			padding: 8px 16px 16px 16px;
 
-			// The scroll bar's stable gutter (4px bar, 5px with its edge) sits inside the right padding, so the
-			// content's right inset matches its left
-			&.picasso-scroll { padding-right: 11px; }
+			// The scroll bar lies over the right padding (no gutter): 16 each side
 		}
 
 		.page-footer

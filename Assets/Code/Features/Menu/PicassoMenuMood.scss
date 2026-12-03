@@ -8,7 +8,8 @@
 // - a very faint gradient inside each panel, the mood's colour at the top fading to the glass;
 // - hairline edges tinted by the mood's light, brighter on the edges facing the key light (`.key-left`/`.key-right`
 //   on the root, from PicassoMoodSystem.KeyDirection);
-// - the mood's colour is the accent: the picked section's mark, slider fills, toggles, focus and selection.
+// - what you touch or have picked keeps the theme's $accent (white, black in light), never the mood's colour: the
+//   owner's rule allows only $red and $creator gold as hues on controls; the mood shows in the glass and in motion.
 // The menu root carries `.theme-dark`/`.theme-light`, `.mood-<name>` and `.key-left`/`.key-right`.
 
 // Every glass surface: pages, windows, Customize's part panel, Paint's dock and bar, the Dresser's shelves and bars, the
@@ -17,7 +18,7 @@
 {
 	.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 	.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
-	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 	{
 		background-color: rgba( $glass, $alpha );
 		background-image: linear-gradient( to bottom, rgba( $accent, $tint ), rgba( $accent, 0 ) );
@@ -28,7 +29,7 @@
 	{
 		.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 		.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
-		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
 			border-left-color: rgba( $accent, $lit );
 			border-top-color: rgba( $accent, $lit-side );
@@ -39,49 +40,27 @@
 	{
 		.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 		.picasso-dresser .shelf-menu, .picasso-dresser .worn-bar, .picasso-dresser .cosmetic-paint, .picasso-popover,
-		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
 			border-right-color: rgba( $accent, $lit );
 			border-top-color: rgba( $accent, $lit-side );
 		}
 	}
-}
 
-// The mood's accent on everything that marks what you touch or have picked
-@mixin picasso-mood-accent( $a )
-{
-	.toolbar-marker { background-color: $a; }
-	.picasso-icon-button.active::after { background-color: $a; }
-	.picasso-button-text.primary .underline { background-color: $a; }
-	.picasso-search, .picasso-field { caret-color: $a; }
-	.picasso-search-field:focus-within { border-color: $a; }
-	.picasso-field:focus { border-color: $a; }
-	.picasso-row .changed-dot { background-color: $a; }
-	.picasso-slider .fill { background-color: $a; }
-	.picasso-slider .knob { background-color: $a; }
-	.picasso-slider .number-entry { border-bottom-color: $a; }
-	.picasso-toggle.on .knob { background-color: $a; border-color: $a; }
-	.picasso-segmented .underline { background-color: $a; }
-	.picasso-pager .number.current::after { background-color: $a; }
-	.picasso-dropdown.open .field { border-color: $a; }
-	.dropdown-list .option.selected { border-left-color: $a; }
-	.picasso-context .item:hover { border-left-color: $a; }
-	.picasso-context .item.open { border-left-color: $a; }
-	.picasso-toast.info { border-left-color: $a; }
-	.palette-row.picked { border-left-color: $a; }
+	// A toast and a dropdown's list keep one even hairline all round: no lit side reads as a rule down its edge
+	&.key-left .picasso-toast, &.key-right .picasso-toast,
+	&.key-left .picasso-popover.dropdown-popover, &.key-right .picasso-popover.dropdown-popover { border-color: rgba( $accent, $edge ); }
 }
 
 @mixin picasso-mood-dark( $a, $g )
 {
 	@include picasso-glass-surfaces( $g, 0.84, $a, 0.07, 0.12, 0.34, 0.22 );
-	@include picasso-mood-accent( $a );
 }
 
 // Light glass at 0.92: at 0.82 it fell to 3.7:1 for $text-2 over your dark clothing (measured 2026-11-27)
 @mixin picasso-mood-light( $a, $g )
 {
 	@include picasso-glass-surfaces( $g, 0.92, $a, 0.06, 0.16, 0.42, 0.28 );
-	@include picasso-mood-accent( $a );
 }
 
 .theme-dark
@@ -108,8 +87,12 @@
 		}
 	}
 
-	// Controls sit on a lighter layer above the glass
-	.picasso-search-field, .picasso-field, .picasso-dropdown .field, .picasso-segmented
+	// A workspace's bar and docks: the same blur, no grain (a pseudo-element is a child panel: an empty dock would count
+	// it and show)
+	.workspace-bar, .workspace-dock { backdrop-filter: blur( 18px ) brightness( 0.5 ) saturate( 1.2 ); }
+
+	// Fields sit on a lighter layer above the glass (a dropdown is a value over a line: no layer)
+	.picasso-search-field, .picasso-field, .picasso-segmented
 	{
 		background-color: rgba( #ffffff, 0.045 );
 	}
@@ -154,7 +137,9 @@
 		}
 	}
 
-	.picasso-search-field, .picasso-field, .picasso-dropdown .field, .picasso-segmented
+	.workspace-bar, .workspace-dock { backdrop-filter: blur( 18px ) brightness( 1.35 ) saturate( 1.1 ); }
+
+	.picasso-search-field, .picasso-field, .picasso-segmented
 	{
 		background-color: rgba( #ffffff, 0.7 );
 	}

@@ -8,7 +8,34 @@ Most icons here were drawn for Picasso (astra). These come from Lucide and were 
 | warning.svg | Lucide `triangle-alert` (lucide-static 1.82.0, https://lucide.dev) | ISC |
 | overlay.svg | Lucide `scan-eye` (lucide-static 1.82.0, https://lucide.dev) | ISC |
 | close.svg | Lucide `x` (lucide-static 1.82.0, https://lucide.dev) | ISC |
+| window-minimize.svg | Lucide `minus` (lucide-static 1.82.0, https://lucide.dev) | ISC |
+| window-maximize.svg | Lucide `square`, sharp corners (lucide-static 1.82.0, https://lucide.dev) | ISC |
+| window-restore.svg | Lucide `copy`, sharp corners (lucide-static 1.82.0, https://lucide.dev) | ISC |
 | arrow-left.svg | Lucide `arrow-left` (lucide-static 1.82.0, https://lucide.dev) | ISC |
+| paint-pencil.svg | Lucide `pencil` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-calligraphy.svg | Lucide `pen-tool` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-crayon.svg | Lucide `pencil-line` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-watercolour.svg | Lucide `droplets` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-line.svg | Lucide `slash` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-curve.svg | Lucide `spline` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-rectangle.svg | Lucide `square`, sharp corners (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-rounded.svg | Lucide `square`, corners rounder (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-ellipse.svg | Lucide `circle`, flattened (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-triangle.svg | Lucide `triangle` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-polygon.svg | Lucide `hexagon` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-star.svg | Lucide `star` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-arrow.svg | Lucide `move-up-right` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-heart.svg | Lucide `heart` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-layers.svg | Lucide `layers` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-history.svg | Lucide `history` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-swap.svg | Lucide `arrow-left-right` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| paint-merge-down.svg | Lucide `arrow-down-to-line` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| dresser-move.svg | Lucide `move` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| dresser-rotate.svg | Lucide `rotate-cw` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| dresser-scale.svg | Lucide `scale-3d` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| workshop-heart.svg | Lucide `heart` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| workshop-heart-filled.svg | Lucide `heart`, filled (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| workshop-users.svg | Lucide `users` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 
 `star-filled.svg` and `star-outline.svg` are the astra `star.svg`, filled and as drawn.
 

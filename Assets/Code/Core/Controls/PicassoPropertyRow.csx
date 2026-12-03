@@ -56,15 +56,18 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 		_name.AddEventListener( "ondoubleclick", reset );
 	}
 
-	/// <summary>A line of help under the name, in secondary text.</summary>
+	/// <summary>A line under the name in secondary text (what is wrong, in place); "" hides it. Plain help goes in <see cref="SetTip"/>.</summary>
 	public void SetHint( string hint )
 	{
+		hint = hint ?? "";
 		if ( _hint is null )
 		{
+			if ( hint == "" ) return;
 			_hint = AddChild( new Sandbox.UI.Label( "" ) );
 			_hint.AddClass( "row-hint" );
 		}
 		_hint.Text = hint;
+		_hint.SetClass( "hidden", hint == "" );
 		_searchText = (Title + " " + hint).ToLowerInvariant();
 	}
 
@@ -84,6 +87,8 @@ public sealed class PicassoPropertyRow : Sandbox.UI.Panel
 	public PicassoDropdown AddDropdown()
 	{
 		Dropdown = _line.AddChild( new PicassoDropdown() );
+		// A row's values are mono
+		Dropdown.Mono = true;
 		return Dropdown;
 	}
 

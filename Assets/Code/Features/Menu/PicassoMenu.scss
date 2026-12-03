@@ -34,9 +34,9 @@
 		bottom: 0;
 	}
 
-	// Overlays drawn over the world, under the wordmark and the buttons (Customize's callouts, Paint, the Dresser,
-	// Effects); the mouse passes through to the camera
-	.callout-host
+	// Workspace sections (Customize, Dresser, Paint, Effects, View model, Scenes): the whole screen, under the wordmark
+	// and the buttons (hidden while one is open); the mouse passes through to the camera except over its bar and docks
+	.workspace-host
 	{
 		position: absolute;
 		top: 0;
@@ -44,6 +44,14 @@
 		right: 0;
 		bottom: 0;
 		pointer-events: none;
+		z-index: 1;
+	}
+
+	// Inside a workspace the rail, the wordmark, the back arrow and their tools step aside: the workspace's bar has the
+	// title and the close icon
+	&.in-workspace
+	{
+		.brand, .go-back, .toolbar { display: none; }
 	}
 
 	// The wordmark, top left after the back arrow's slot: PICASSO in spaced mono capitals over a short hairline, drawn
@@ -56,8 +64,9 @@
 		height: 32px;
 		flex-direction: column;
 		justify-content: center;
-		gap: 6px;
+		gap: 4px;
 		pointer-events: none;
+		z-index: 10;
 	}
 
 	.brand-name
@@ -98,6 +107,7 @@
 		left: 24px;
 		opacity: 0;
 		pointer-events: none;
+		z-index: 10;
 		transition: opacity $t-base $ease-sine;
 
 		&.shown
@@ -122,6 +132,7 @@
 		justify-content: center;
 		align-items: flex-start;
 		gap: 16px;
+		z-index: 10;
 	}
 
 	.toolbar-sections
@@ -205,33 +216,18 @@
 		pointer-events: none;
 	}
 
+	// The menu's tools under the sections (code, theme, settings, moderation, inbox): a hairline as wide as the captions'
+	// over a row of icon buttons whose first icon lines up with the section icons (its hit area reaches into the margin)
 	.toolbar-tools
 	{
 		flex-direction: row;
 		align-items: center;
+		min-width: 152px;
 		gap: 0px;
-		margin-left: -8px;
 		padding-top: 8px;
 		border-top: 1px solid $line;
-	}
 
-	// The picked section's page, on the right side of the screen
-	.page-host
-	{
-		position: absolute;
-		top: 24px;
-		bottom: 24px;
-		right: 24px;
-		width: $page-w;
-		pointer-events: none;
-	}
-
-	// First person in the studio (the View model section): the page docks beside the sections, clear of the weapon,
-	// which sits right of the middle as in play
-	&.viewmodel-eye .page-host
-	{
-		left: 200px;
-		right: auto;
+		> *:first-child { margin-left: -8px; }
 	}
 
 	// Appearance code over everything else (its sheet down the right edge); the sections stay as they were under it,
@@ -244,9 +240,11 @@
 		right: 0;
 		bottom: 0;
 		pointer-events: none;
+		z-index: 30;
 	}
 
-	// Floating windows (the Workshop, moderation, the inbox): the whole screen; each window places itself in it
+	// Floating windows (every window section, moderation): the whole screen, above the rail, the wordmark and the back
+	// arrow (a window dragged over them stays on top); each window places itself in it
 	.window-host
 	{
 		position: absolute;
@@ -255,6 +253,7 @@
 		right: 0;
 		bottom: 0;
 		pointer-events: none;
+		z-index: 20;
 	}
 
 	.under-code
@@ -426,27 +425,50 @@
 		&.selected { opacity: 1; }
 	}
 
-	// The menu's settings popover
-	.menu-settings
+	// The menu's settings popover: two columns 24 apart (the menu and sound; your look), groups under small mono titles
+	// 24 apart, the rows 32 high; help in tooltips, so it fits a 1080p screen whole. Both classes, so it beats the shared
+	// popover's column (PicassoControls.scss loads later and would win a tie)
+	.picasso-popover.menu-settings
 	{
-		width: 320px;
-		gap: 0px;
+		flex-direction: row;
+		align-items: flex-start;
+		gap: 24px;
+		max-height: 92%;
+
+		.settings-column
+		{
+			width: 320px;
+			flex-shrink: 0;
+			flex-direction: column;
+		}
 
 		.popover-title
 		{
+			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-kbd;
 			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
+			margin-top: 24px;
 			margin-bottom: 4px;
+
+			&:first-child { margin-top: 0px; }
 		}
+
+		// Names get the room they need in these narrow columns: half the row beside a slider or a dropdown, three
+		// quarters beside a switch ("Teal and orange", "High-quality effects" whole)
+		.picasso-row .row-label { width: 50%; }
+		.picasso-row.with-toggle .row-label { width: 75%; }
 
 		.picasso-row.stacked
 		{
 			.row-label { width: 100%; min-height: 24px; }
 		}
+
+		.look-style-rows { flex-direction: column; flex-shrink: 0; }
+		.look-tools { flex-direction: row; justify-content: flex-end; flex-shrink: 0; padding-top: 8px; }
 	}
 }
 

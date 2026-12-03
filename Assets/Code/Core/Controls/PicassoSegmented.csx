@@ -1,7 +1,8 @@
 /// <summary>
-/// A segmented control (or tabs, with the "tabs" class): a full-width row of equal 44px cells, for 2 to 5 options
-/// instead of a dropdown. Inactive cells are secondary text; the active one is primary text over a 2px gold underline
-/// that slides to it (250ms). An optional icon per cell. Values are strings.
+/// A segmented control (or tabs, with the "tabs" class): a full-width row of equal cells, for 2 to 5 options instead
+/// of a dropdown. Inactive cells are at half strength; the active one is full over a 1px accent line exactly under its
+/// label's text (the same left edge and width as the text, an icon included, on the row's hairline), which slides to
+/// the next pick (300ms). An optional icon per cell. Values are strings.
 /// </summary>
 public sealed class PicassoSegmented : Sandbox.UI.Panel
 {
@@ -10,7 +11,9 @@ public sealed class PicassoSegmented : Sandbox.UI.Panel
 	Sandbox.UI.Panel _cellRow;
 	Sandbox.UI.Panel _underline;
 	int _shownIndex = -2;
-	int _shownCount = -1;
+	// The line's place as last set (UI units from the control's left), so a frame with nothing moved sets nothing
+	float _lineLeft = -1f;
+	float _lineWidth = -1f;
 
 	public string Value { get; private set; } = "";
 
@@ -56,15 +59,29 @@ public sealed class PicassoSegmented : Sandbox.UI.Panel
 	{
 		var index = _values.IndexOf( Value );
 		for ( int i = 0; i < _cells.Count; i++ ) _cells[i].SetClass( "active", i == index );
-		if ( index == _shownIndex && _cells.Count == _shownCount ) return;
-
+		if ( index == _shownIndex ) return;
 		_shownIndex = index;
-		_shownCount = _cells.Count;
 		_underline.SetClass( "shown", index >= 0 );
-		if ( index < 0 || _cells.Count == 0 ) return;
+	}
 
-		var share = 100f / _cells.Count;
-		_underline.Style.Left = Sandbox.UI.Length.Percent( share * index );
-		_underline.Style.Width = Sandbox.UI.Length.Percent( share );
+	// The line follows the picked cell's content as laid out (its text, and its icon when it has one): measured every
+	// frame, set only when it moved (a new pick, a resize, a font that just loaded)
+	public override void Tick()
+	{
+		base.Tick();
+		if ( _shownIndex < 0 || _shownIndex >= _cells.Count ) return;
+		var cell = _cells[_shownIndex];
+		if ( cell.ChildrenCount == 0 ) return;
+		var scale = ScaleFromScreen;
+		var first = cell.GetChild( 0, false ).Box.Rect;
+		var last = cell.GetChild( cell.ChildrenCount - 1, false ).Box.Rect;
+		if ( last.Width <= 0f ) return;
+		var left = MathF.Round( (first.Left - Box.Rect.Left) * scale );
+		var width = MathF.Round( (last.Right - first.Left) * scale );
+		if ( left == _lineLeft && width == _lineWidth ) return;
+		_lineLeft = left;
+		_lineWidth = width;
+		_underline.Style.Left = Sandbox.UI.Length.Pixels( left );
+		_underline.Style.Width = Sandbox.UI.Length.Pixels( width );
 	}
 }

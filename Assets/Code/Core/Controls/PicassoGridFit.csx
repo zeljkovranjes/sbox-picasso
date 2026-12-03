@@ -30,8 +30,6 @@ public sealed class PicassoGridFit
 		if ( grid is null || !grid.IsValid() ) return;
 		var scale = grid.ScaleFromScreen;
 		var inner = grid.Box.RectInner.Width * scale;
-		// A scrolling grid's stable scroll bar gutter (4px bar, 5px with its edge) is inside its inner box
-		if ( grid.HasClass( "picasso-scroll" ) ) inner -= 5f;
 		if ( inner <= 0f ) return;
 		var columns = Math.Max( 1, (int)((inner + _gap) / (_minWidth + _gap)) );
 		var width = MathF.Floor( (inner - _gap * (columns - 1)) / columns );

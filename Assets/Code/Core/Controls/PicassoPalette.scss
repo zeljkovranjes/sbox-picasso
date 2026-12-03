@@ -10,9 +10,10 @@ $font-body: "Gothic A1";
 $fs-kbd: 11px;        // key chips
 $fs-label: 13px;      // mono labels and values (uppercase, $track)
 $fs-body: 13px;       // body text, hints
-$fs-name: 15px;       // names, titles of cards and callouts
+$fs-name: 15px;      // names, titles of cards and callouts
 $fs-display: 18px;    // a page's title
 $track: 0.08em;       // letter-spacing of uppercase mono labels
+$track-title: 0.12em; // a window's or workspace's title (mono capitals)
 $track-name: 0.03em;
 
 // Spacing scale
@@ -34,6 +35,8 @@ $button-h: 32px;      // a text button
 $page-w: 392px;       // the page frame
 $page-wide: 480px;    // the colour picker, Paint
 $header-h: 48px;
+$bar-h: 40px;        // a window's title bar and a workspace's top bar (icon buttons $hit in it)
+$dock-w: 320px;      // a workspace's properties dock
 $footer-h: 48px;
 
 // Motion

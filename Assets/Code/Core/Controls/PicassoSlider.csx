@@ -23,6 +23,11 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 	float _last;
 	bool _vertical;
 	int _shownUnits = int.MinValue;
+	// How the number was last shown: decimals, unit and scale set after it was made show at once (a slider made at 0
+	// with Decimals 0 read "0.00" until its value changed)
+	int _shownDecimals = -1;
+	string _shownUnit = "";
+	float _shownScale = 1f;
 	float _shownDefault = float.NaN;
 
 	public float Min { get; set; } = 0f;
@@ -107,16 +112,8 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 			else _tick.Style.Left = Sandbox.UI.Length.Percent( at );
 		}
 
-		// Only a new number makes a new string
-		var units = (int)MathF.Round( Value * DisplayScale * Power() );
-		if ( units != _shownUnits )
-		{
-			_shownUnits = units;
-			_number.Decimals = Math.Clamp( Decimals, 0, 3 );
-			_number.Suffix = Unit;
-			if ( _dragging ) _number.JumpTo( Value * DisplayScale );
-			else _number.GlideTo( Value * DisplayScale );
-		}
+		// Only a new number (or a new way of showing it) makes a new string
+		ShowNumber( false );
 		SetClass( "changed", MathF.Abs( Value - Default ) > (Max - Min) * 0.0005f );
 
 		var changed = Changed;
@@ -135,6 +132,32 @@ public sealed class PicassoSlider : Sandbox.UI.Panel
 	{
 		var decimals = Math.Clamp( Decimals, 0, 3 );
 		return decimals == 0 ? shown.ToString( "0" ) : decimals == 1 ? shown.ToString( "0.0" ) : decimals == 2 ? shown.ToString( "0.00" ) : shown.ToString( "0.000" );
+	}
+
+	// The number as it should read now: redrawn only when the value's shown digits, the decimals, the unit or the
+	// scale changed
+	void ShowNumber( bool force )
+	{
+		var decimals = Math.Clamp( Decimals, 0, 3 );
+		var unit = Unit ?? "";
+		var units = (int)MathF.Round( Value * DisplayScale * Power() );
+		if ( !force && units == _shownUnits && decimals == _shownDecimals && unit == _shownUnit && DisplayScale == _shownScale ) return;
+		var jump = _dragging || decimals != _shownDecimals || unit != _shownUnit || DisplayScale != _shownScale;
+		_shownUnits = units;
+		_shownDecimals = decimals;
+		_shownUnit = unit;
+		_shownScale = DisplayScale;
+		_number.Decimals = decimals;
+		_number.Suffix = unit;
+		if ( jump ) _number.JumpTo( Value * DisplayScale );
+		else _number.GlideTo( Value * DisplayScale );
+	}
+
+	public override void Tick()
+	{
+		base.Tick();
+		// Decimals, Unit or DisplayScale set after the last Set (cheap compares; nothing made unless they changed)
+		if ( Math.Clamp( Decimals, 0, 3 ) != _shownDecimals || DisplayScale != _shownScale || (Unit ?? "") != _shownUnit ) ShowNumber( true );
 	}
 
 	protected override void OnMouseDown( Sandbox.UI.MousePanelEvent e )

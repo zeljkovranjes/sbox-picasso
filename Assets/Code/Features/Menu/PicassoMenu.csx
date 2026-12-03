@@ -36,10 +36,13 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoMenuToolbar _toolbar;
 	PicassoIconButton _themeButton;
 	Sandbox.UI.Panel _brand;
-	Sandbox.UI.Panel _calloutHost;
+	// Workspace sections (Customize, Dresser, Paint, Effects, View model, Scenes) fill the screen here, under the rail
+	Sandbox.UI.Panel _workspaceHost;
 	Sandbox.UI.Panel _goBack;
-	Sandbox.UI.Panel _pageHost;
+	// The open window section's page (in WindowHost), its window once found, and the open workspace section's page
 	Sandbox.UI.Panel _page;
+	PicassoWindow _pageWindow;
+	Sandbox.UI.Panel _workspace;
 	/// <summary>Where floating windows (the Workshop, moderation, the inbox) stand: the whole screen, mouse-transparent itself; hidden under the code.</summary>
 	public Sandbox.UI.Panel WindowHost { get; private set; }
 	// Made in OnTreeFirstBuilt: in a PanelComponent, a field initializer naming Sandbox.UI.Panel binds "Panel" to the
@@ -58,7 +61,8 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoModelsPage _models;
 	PicassoPaintPage _paint;
 	PicassoEffectsPage _effects;
-	PicassoCallouts _callouts;
+	PicassoCustomizePage _customize;
+	PicassoScenesPage _scenes;
 	PicassoWorldInput _weaponClick;
 	// The code window over everything else (appearance code or a weapon skin), and a request to open it waiting for
 	// the tree
@@ -74,6 +78,12 @@ public sealed class PicassoMenu : PanelComponent
 	// A weapon skin asked for as code (its item, "" for appearance code, and the skin's index)
 	string _codeSkinKey = "";
 	int _codeSkin = -1;
+	// Another feature's code window waiting to be made (OpenCodePanel), or null
+	System.Func<PicassoCodeWindowPanel> _codeMake;
+	// A section asked for before the tree was built (or while it is built again), picked on the next update
+	string _sectionWanted = "";
+	// Whether Scenes (the real world, no studio) was open last frame
+	bool _scenesShown;
 	bool _darkShown;
 	bool _themeKnown;
 	// The mood class on the root now (`mood-<name>`), and which side the key light's lit edges are on (1 left, 2 right)
@@ -115,7 +125,7 @@ public sealed class PicassoMenu : PanelComponent
 		Panel.AddClass( "picasso-menu" );
 		ApplyTheme( false );
 
-		System.Action close = Close;
+		System.Action close = () => Close( "the menu key, typed in the menu" );
 		System.Action back = Back;
 		_viewport = Panel.AddChild( new PicassoMenuViewport( _camera, Camera, close ) );
 		System.Action worldMenu = OpenWorldMenu;
@@ -134,8 +144,8 @@ public sealed class PicassoMenu : PanelComponent
 		System.Action<Sandbox.UI.PanelEvent> clicked = e => PicassoUiSound.Clicked( e.Target );
 		Panel.AddEventListener( "onclick", clicked );
 
-		// Under the wordmark and the buttons
-		_calloutHost = _viewport.AddChild<Sandbox.UI.Panel>( "callout-host" );
+		// Workspaces fill the screen under the wordmark and the buttons (which hide while one is open)
+		_workspaceHost = _viewport.AddChild<Sandbox.UI.Panel>( "workspace-host" );
 		_brand = _viewport.AddChild<Sandbox.UI.Panel>( "brand" );
 		_brand.AddChild( new Sandbox.UI.Label( "Picasso" ) ).AddClass( "brand-name" );
 		_brand.AddChild<Sandbox.UI.Panel>( "brand-line" );
@@ -145,6 +155,9 @@ public sealed class PicassoMenu : PanelComponent
 		_goBack.AddClass( "go-back" );
 		System.Action<string> open = Open;
 		_toolbar = _viewport.AddChild( new PicassoMenuToolbar( open ) );
+		// Popovers opened from the rail (settings, the inbox) stand beside it, never over it or the wordmark
+		System.Func<Rect> railArea = RailArea;
+		PicassoKeepClear.Set( _toolbar, railArea );
 		System.Action<int> number = n => _toolbar.PickNumber( n );
 		_viewport.Number = number;
 
@@ -181,9 +194,9 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		_codeInput.Key = codeKey;
 
-		_pageHost = _viewport.AddChild<Sandbox.UI.Panel>( "page-host" );
+		// Windows draw above the rail, the wordmark and the back arrow (a window dragged over them stays on top); a new
+		// one opens right of them
 		WindowHost = _viewport.AddChild<Sandbox.UI.Panel>( "window-host" );
-		// Floating windows stand right of the back arrow, the wordmark and the section rail, never over them
 		System.Func<float> windowArea = WindowAreaRight;
 		PicassoWindowArea.Set( WindowHost, windowArea );
 		_codeHost = _viewport.AddChild<Sandbox.UI.Panel>( "code-host" );
@@ -196,9 +209,23 @@ public sealed class PicassoMenu : PanelComponent
 		_viewport.Focus();
 	}
 
+	/// <summary>
+	/// What closed the menu last ("Escape at the top level", "the menu key, typed in the menu", …), set by whoever
+	/// disables its GameObject and logged as it closes; "" while it is open. A close logged without one came from
+	/// elsewhere.
+	/// </summary>
+	public string LastCloseReason { get; set; } = "";
+
 	protected override void OnEnabled()
 	{
 		base.OnEnabled();
+		LastCloseReason = "";
+		var shared = Scene.GetSystem<PicassoMenuSystem>();
+		if ( shared is not null )
+		{
+			shared.MenuChanged();
+			shared.Hud.Hide( "menu", Scene );
+		}
 		_camera.Take( Scene, Camera );
 		PicassoUiSound.Use( Atmosphere.Sound );
 
@@ -211,12 +238,23 @@ public sealed class PicassoMenu : PanelComponent
 	protected override void OnDisabled()
 	{
 		base.OnDisabled();
+		Log.Info( "Picasso menu closed: " + (LastCloseReason != "" ? LastCloseReason : "not by Picasso's own close (its object was disabled elsewhere, or the scene stopped)") + (CodeOpen ? ", the code window open" : "") );
+		LastCloseReason = "";
 
 		// The menu opens on just your character next time; unsaved code goes back
 		if ( CodeOpen ) _code.GoBack();
 		_codeWanted = false;
 		_settingsWanted = false;
+		_sectionWanted = "";
 		_toolbar?.Unpick();
+		_viewport?.StopDrag();
+		var shared = Scene.GetSystem<PicassoMenuSystem>();
+		if ( shared is not null )
+		{
+			shared.Flying = false;
+			shared.MenuChanged();
+			shared.Hud.Show( "menu" );
+		}
 		_modelsRoom = 0f;
 		CloseLayers();
 		_staff?.MenuChanged( false );
@@ -230,6 +268,7 @@ public sealed class PicassoMenu : PanelComponent
 	protected override void OnDestroy()
 	{
 		if ( WindowHost is not null ) PicassoWindowArea.Clear( WindowHost );
+		if ( _toolbar is not null ) PicassoKeepClear.Clear( _toolbar );
 		base.OnDestroy();
 	}
 
@@ -240,16 +279,18 @@ public sealed class PicassoMenu : PanelComponent
 	void ForgetTree()
 	{
 		if ( WindowHost is not null ) PicassoWindowArea.Clear( WindowHost );
+		if ( _toolbar is not null ) PicassoKeepClear.Clear( _toolbar );
 		if ( _viewport.IsValid() ) _viewport.Delete( true );
 		if ( _tip is not null && _tip.IsValid() ) _tip.Delete( true );
 		_viewport = null;
 		_toolbar = null;
 		_themeButton = null;
 		_brand = null;
-		_calloutHost = null;
+		_workspaceHost = null;
 		_goBack = null;
-		_pageHost = null;
 		_page = null;
+		_pageWindow = null;
+		_workspace = null;
 		WindowHost = null;
 		_codeHost = null;
 		_code = null;
@@ -267,11 +308,21 @@ public sealed class PicassoMenu : PanelComponent
 		_models = null;
 		_paint = null;
 		_effects = null;
-		_callouts = null;
+		_customize = null;
+		_scenes = null;
 	}
 
 	// The gap (UI units) between the menu's left side and a floating window
 	const float WindowGap = 24f;
+
+	// The screen's left side the rail, the wordmark and the back arrow stand on (screen pixels), for popovers to keep clear
+	Rect RailArea()
+	{
+		if ( _toolbar is null || Panel is null ) return new Rect( 0f, 0f, 0f, 0f );
+		var right = _toolbar.Box.Rect.Right;
+		if ( _brand is not null ) right = MathF.Max( right, _brand.Box.Rect.Right );
+		return new Rect( 0f, 0f, right, Panel.Box.Rect.Height );
+	}
 
 	// The screen-pixel x floating windows stay right of: the back arrow (while shown), the wordmark and the section rail,
 	// plus the gap
@@ -300,10 +351,19 @@ public sealed class PicassoMenu : PanelComponent
 
 		// No local player yet when the menu opened (still spawning): take the camera once there is one
 		if ( !_camera.IsHeld ) _camera.Take( Scene, Camera );
+		// The game's HUD stays hidden in every section, window and workspace (asked every frame: a hotload makes a new
+		// system that has to hear it again)
+		Scene.GetSystem<PicassoMenuSystem>()?.Hud.Hide( "menu", Scene );
 
 		// Code asked for before the tree was built (the menu was just made)
 		if ( _codeWanted && _viewport is not null ) ShowCode();
 		if ( _settingsWanted && _toolbar is not null && _toolbar.IsValid() ) ShowSettings();
+		if ( _sectionWanted != "" && _toolbar is not null && _toolbar.IsValid() )
+		{
+			var wanted = _sectionWanted;
+			_sectionWanted = "";
+			_toolbar.PickSection( wanted );
+		}
 		var codeOpen = CodeOpen;
 		if ( _codeWasOpen && !codeOpen ) _viewport?.Focus();
 		_codeWasOpen = codeOpen;
@@ -322,18 +382,16 @@ public sealed class PicassoMenu : PanelComponent
 		}
 		if ( _refitWanted && !codeOpen ) Refit( false );
 
-		// Your character stands in the middle of the space between the buttons and the open page; with a part open,
-		// the part and its panel stand in the middle together; the Dresser has your character in the middle
+		// Your character stands in the middle of the free side beside an open window, of a workspace's stage, or (Customize)
+		// where its page puts it; under the code, beside the code window
 		var shift = 0f;
-		if ( _page is not null && _page.IsValid() )
-			shift = (_toolbar.Box.Rect.Right + _page.Box.Rect.Left) * 0.5f - Panel.Box.Rect.Width * 0.5f;
-		if ( CalloutsOpen && _callouts.HasOpenPart ) shift = _callouts.FocusShift;
-		// The Workshop: your character in the middle of the wider free side beside its floating window
-		if ( WorkshopOpen ) shift = _workshop.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
-		if ( ModelsOpen ) shift = _models.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
-		if ( AdminOpen ) shift = _admin.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
-		// Appearance code: your character in the middle of the wider free side beside its floating window
-		if ( CodeOpen ) shift = _code.CharacterShift( _toolbar.Box.Rect.Right, Panel.Box.Rect.Width );
+		var width = Panel is null ? 0f : Panel.Box.Rect.Width;
+		var window = PageWindow();
+		if ( window is not null ) shift = window.CharacterShift( _toolbar.Box.Rect.Right, width );
+		if ( CustomizeOpen ) shift = _customize.FocusShift;
+		else if ( _workspace is PicassoWorkspace stageOwner && stageOwner.IsValid() && stageOwner.Stage.Box.Rect.Width > 0f )
+			shift = stageOwner.Stage.Box.Rect.Center.x - width * 0.5f;
+		if ( CodeOpen ) shift = _code.CharacterShift( _toolbar.Box.Rect.Right, width );
 		_camera.ShiftPixels = shift;
 		FrameBesideModels();
 		// The View model page (or a view model try-on): your view model stands on the stage in your place, the camera
@@ -348,6 +406,9 @@ public sealed class PicassoMenu : PanelComponent
 				viewModels.StageEyeTurn, stage.OrbitYaw, stage.OrbitPitch, stage.Fit, Camera.FlightSeconds );
 		}
 		Panel?.SetClass( "viewmodel-eye", _camera.IsEye );
+		// A workspace's own camera (Effects' preview through your eyes or over your shoulder); Scenes zooms out to the world
+		_camera.View( _workspace is PicassoWorkspace viewer && viewer.IsValid() ? viewer.CameraView : 0, Camera.FlightSeconds );
+		_camera.FarLimit = ScenesOpen ? ScenesFarLimit : 0f;
 		_camera.Apply();
 
 		// The mouse over an open panel is the panel's, not the camera's (the viewport exists once the tree is built)
@@ -359,14 +420,10 @@ public sealed class PicassoMenu : PanelComponent
 				: staffMouse is not null ? staffMouse
 				: CodeOpen ? _code.MouseOwner
 				: _page is not null && _page.IsValid() ? _page
-				: DresserOpen ? _dresser.MouseOwner
-				: PaintOpen ? _paint.MouseOwner
-				: EffectsOpen ? _effects.MouseOwner
-				: CalloutsOpen ? _callouts.OpenPanel : null;
+				: WorkspaceMouse();
 			var staffKeys = _staff is null ? null : _staff.World;
-			_viewport.World = staffKeys is not null ? staffKeys
-				: CodeOpen ? _codeInput : DresserOpen ? _dresser.World : PaintOpen ? _paint.World : EffectsOpen ? _effects.World
-				: WorkshopOpen ? _workshop.World : ModelsOpen ? _models.World : AdminOpen ? _admin.World : WeaponsOpen ? _weapons.World : ViewModelOpen ? _viewModel.World : LoadoutsOpen ? _loadouts.World : PosesOpen ? _posesPage.World : _weaponClick;
+			_viewport.World = staffKeys is not null ? staffKeys : CodeOpen ? _codeInput : SectionWorld();
+			_viewport.FlyAllowed = ScenesOpen && !CodeOpen;
 		}
 		// The host set your character: what is open closes, every section is disabled (Escape and the back arrow still close)
 		var forced = Forced;
@@ -376,20 +433,22 @@ public sealed class PicassoMenu : PanelComponent
 			_toolbar?.Unpick();
 		}
 		_toolbar?.SetClass( "forced-off", forced );
-		_calloutHost?.SetClass( "forced-off", forced );
-		_pageHost?.SetClass( "forced-off", forced );
+		_workspaceHost?.SetClass( "forced-off", forced );
 		WindowHost?.SetClass( "forced-off", forced );
 		_codeHost?.SetClass( "forced-off", forced );
-		_goBack?.SetClass( "shown", forced || CodeOpen || (CalloutsOpen && _callouts.HasOpenPart) || (_toolbar is not null && _toolbar.HasPick) );
-		_calloutHost?.SetClass( "under-code", CodeOpen );
-		_pageHost?.SetClass( "under-code", CodeOpen );
+		_goBack?.SetClass( "shown", forced || CodeOpen || (CustomizeOpen && _customize.HasOpenPart) || (_toolbar is not null && _toolbar.HasPick) );
+		_workspaceHost?.SetClass( "under-code", CodeOpen );
 		WindowHost?.SetClass( "under-code", CodeOpen );
+		// A workspace has the whole screen: the rail, the wordmark and the back arrow step aside until it closes
+		Panel?.SetClass( "in-workspace", _workspace is not null && _workspace.IsValid() && !CodeOpen );
 
 		// The studio round your character while the camera is ours
 		var camera = _camera.TakenCamera;
 		var player = _camera.TakenPlayer;
 		if ( Atmosphere is null ) Atmosphere = new PicassoMenuAtmosphereSettings();
-		if ( camera.IsValid() && player.IsValid() && !_studio.IsOn ) _studio.Create( Scene, camera, player, Atmosphere );
+		// Scenes edits the real world: no studio while it is open, back once it closes
+		ShowScenes();
+		if ( camera.IsValid() && player.IsValid() && !_studio.IsOn && !ScenesOpen ) _studio.Create( Scene, camera, player, Atmosphere );
 		// The picked section's mood: the studio's light, the glass and the accent
 		var mood = Scene.GetSystem<PicassoMoodSystem>();
 		if ( mood is not null ) mood.Follow( _toolbar is null ? "" : _toolbar.Picked, _darkShown, Atmosphere.Moods );
@@ -397,7 +456,11 @@ public sealed class PicassoMenu : PanelComponent
 		ShowMood( mood );
 		// Picasso's shared UI state: its room tone, and what the pages remember (written once it settles)
 		var shared = Scene.GetSystem<PicassoMenuSystem>();
-		if ( shared is not null ) shared.UiSound.Keep( true, shared.UiMemory );
+		if ( shared is not null )
+		{
+			shared.UiSound.Keep( true, shared.UiMemory );
+			shared.Flying = _viewport is not null && _viewport.Flying;
+		}
 
 		// Pages on their way out
 		for ( int i = (_leaving is null ? 0 : _leaving.Count) - 1; i >= 0; i-- )
@@ -436,7 +499,7 @@ public sealed class PicassoMenu : PanelComponent
 		if ( picked == "customize" || picked == "dresser" || picked == "paint" ) Open( picked );
 	}
 
-	bool CalloutsOpen => _callouts is not null && _callouts.IsValid();
+	bool CustomizeOpen => _customize is not null && _customize.IsValid();
 	bool DresserOpen => _dresser is not null && _dresser.IsValid();
 	bool WorkshopOpen => _workshop is not null && _workshop.IsValid();
 	bool AdminOpen => _admin is not null && _admin.IsValid();
@@ -446,11 +509,83 @@ public sealed class PicassoMenu : PanelComponent
 	bool PosesOpen => _posesPage is not null && _posesPage.IsValid();
 	bool PaintOpen => _paint is not null && _paint.IsValid();
 	bool EffectsOpen => _effects is not null && _effects.IsValid();
+	bool ScenesOpen => _scenes is not null && _scenes.IsValid();
 	bool CodeOpen => _code is not null && _code.IsValid();
 	bool ModelsOpen => _models is not null && _models.IsValid();
 
-	/// <summary>Picks a section by its name ("paint", "dresser", "customize", "effects", "weapons", "viewmodel", "workshop", "server", "loadouts", "models", "poses").</summary>
-	public void PickSection( string name ) => _toolbar.PickSection( name );
+	// How far (inches) the camera may zoom out while Scenes is open: across a map
+	const float ScenesFarLimit = 4000f;
+
+	// The open window section's window (a page holds one PicassoWindow); looked up until it is built, then kept
+	PicassoWindow PageWindow()
+	{
+		if ( _page is null || !_page.IsValid() ) return null;
+		if ( _pageWindow is not null && _pageWindow.IsValid() ) return _pageWindow;
+		foreach ( var child in _page.Descendants )
+		{
+			if ( child is PicassoWindow found )
+			{
+				_pageWindow = found;
+				return found;
+			}
+		}
+		return null;
+	}
+
+	// The open workspace's panel under the mouse (a dock, its bar, a stage child that takes the mouse), or null
+	Sandbox.UI.Panel WorkspaceMouse()
+	{
+		if ( CustomizeOpen ) return _customize.MouseOwner;
+		if ( DresserOpen ) return _dresser.MouseOwner;
+		if ( PaintOpen ) return _paint.MouseOwner;
+		if ( EffectsOpen ) return _effects.MouseOwner;
+		if ( ViewModelOpen ) return _viewModel.MouseOwner;
+		if ( ScenesOpen ) return _scenes.MouseOwner;
+		return null;
+	}
+
+	// The open section's mouse and keys over the world; with none, a click on the held weapon opens Weapons
+	PicassoWorldInput SectionWorld()
+	{
+		if ( CustomizeOpen && _customize.World is not null ) return _customize.World;
+		if ( DresserOpen ) return _dresser.World;
+		if ( PaintOpen ) return _paint.World;
+		if ( EffectsOpen ) return _effects.World;
+		if ( ViewModelOpen ) return _viewModel.World;
+		if ( ScenesOpen ) return _scenes.World;
+		if ( WorkshopOpen ) return _workshop.World;
+		if ( ModelsOpen ) return _models.World;
+		if ( AdminOpen ) return _admin.World;
+		if ( WeaponsOpen ) return _weapons.World;
+		if ( LoadoutsOpen ) return _loadouts.World;
+		if ( PosesOpen ) return _posesPage.World;
+		return _weaponClick;
+	}
+
+	// Scenes opened: the studio goes (the real world shows, lit as it is); Scenes closed: the camera flies back to your
+	// character (the update makes the studio again)
+	void ShowScenes()
+	{
+		var open = ScenesOpen;
+		if ( open == _scenesShown ) return;
+		_scenesShown = open;
+		if ( open ) _studio.Remove();
+		else if ( _camera.IsHeld ) _camera.ResetView( Camera );
+	}
+
+	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "workshop", "server"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>
+	public void PickSection( string name )
+	{
+		// Kept for the next update as well: a menu opened this frame may still build its tree again
+		_sectionWanted = name ?? "";
+		if ( _toolbar is not null && _toolbar.IsValid() ) _toolbar.PickSection( _sectionWanted );
+	}
+
+	/// <summary>Flies the camera to look at <paramref name="target"/> from <paramref name="distance"/> inches, turned as it is (Scenes: frame the picked object).</summary>
+	public void FrameWorld( Vector3 target, float distance )
+	{
+		_camera.FocusOn( target, distance, float.NaN, float.NaN, Camera.FlightSeconds );
+	}
 
 	/// <summary>Opens the Models section and returns its window (null when it didn't open).</summary>
 	public PicassoModelsPage OpenModels()
@@ -501,6 +636,7 @@ public sealed class PicassoMenu : PanelComponent
 		_codeOutfit = outfit;
 		_codeFocus = focus ?? "";
 		_codeTarget = null;
+		_codeMake = null;
 		_codeSkinKey = "";
 		_codeWanted = true;
 		if ( _viewport is not null ) ShowCode();
@@ -516,6 +652,7 @@ public sealed class PicassoMenu : PanelComponent
 		_codeOutfit = null;
 		_codeFocus = "";
 		_codeTarget = null;
+		_codeMake = null;
 		_codeSkinKey = key;
 		_codeSkin = skin;
 		_codeWanted = true;
@@ -532,26 +669,45 @@ public sealed class PicassoMenu : PanelComponent
 		_codeOutfit = null;
 		_codeFocus = "";
 		_codeTarget = target;
+		_codeMake = null;
 		_codeSkinKey = "";
 		_codeWanted = true;
 		if ( _viewport is not null ) ShowCode();
 	}
 
-	// Models: the body you show (the worn model, or your citizen) whole, head to feet, in the free side beside its
-	// window and a little further off than the start; framed again once the window stops moving or sizing and when
-	// you change body, and flown back when Models closes. The wheel and a middle drag still move the camera as
-	// anywhere else.
+	/// <summary>
+	/// Opens another feature's code window over the menu, made by <paramref name="make"/> (a <see cref="PicassoCodeWindowPanel"/>
+	/// hosting the shared IDE: an animation, a scene prop). Code already open goes back first; asked for before the
+	/// menu's tree is built, it opens on the next update.
+	/// </summary>
+	public void OpenCodePanel( System.Func<PicassoCodeWindowPanel> make )
+	{
+		if ( Forced || make is null ) return;
+		_codeOutfit = null;
+		_codeFocus = "";
+		_codeTarget = null;
+		_codeSkinKey = "";
+		_codeMake = make;
+		_codeWanted = true;
+		if ( _viewport is not null ) ShowCode();
+	}
+
+	// Every window section: the body you show (the worn model, or your citizen) whole, head to feet and side to side, in
+	// the free side beside its window (never over the rail) and a little further off than the start; framed again once
+	// the window stops moving or sizing, when it changes size or state, and when you change body; flown back when the
+	// window section closes. The wheel and a middle drag still move the camera as anywhere else.
 	void FrameBesideModels()
 	{
-		if ( !ModelsOpen )
+		var window = CodeOpen ? null : PageWindow();
+		if ( window is null )
 		{
 			if ( _modelsRoom <= 0f ) return;
 			_modelsRoom = 0f;
 			_camera.ClearFocus( Camera.FlightSeconds );
 			return;
 		}
-		if ( _models.WindowMoving ) return;
-		var room = _models.CharacterRoom( _toolbar.Box.Rect.Right );
+		if ( window.Dragging ) return;
+		var room = window.FreeRoom( _toolbar.Box.Rect.Right );
 		if ( room <= 0f ) return;
 		if ( MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody ) return;
 		_modelsRoom = room;
@@ -568,7 +724,13 @@ public sealed class PicassoMenu : PanelComponent
 		if ( CodeOpen ) _code.GoBack();
 		CloseLayers();
 
-		if ( _codeSkinKey != "" )
+		if ( _codeMake is not null )
+		{
+			var make = _codeMake;
+			_codeMake = null;
+			_code = _codeHost.AddChild( make.Invoke() );
+		}
+		else if ( _codeSkinKey != "" )
 		{
 			var key = _codeSkinKey;
 			_codeSkinKey = "";
@@ -691,9 +853,12 @@ public sealed class PicassoMenu : PanelComponent
 		var anchor = _toolbar.Tools;
 		var popover = PicassoPopover.Below( anchor );
 		popover.AddClass( "menu-settings" );
-		popover.AddChild( new Sandbox.UI.Label( "Menu settings" ) ).AddClass( "popover-title" );
+		// Two columns, so it fits a 1080p screen without scrolling: the menu and sound on the left, your look on the right
+		var column = popover.AddChild<Sandbox.UI.Panel>( "settings-column" );
+		var lookColumn = popover.AddChild<Sandbox.UI.Panel>( "settings-column" );
+		column.AddChild( new Sandbox.UI.Label( "Menu settings" ) ).AddClass( "popover-title" );
 
-		var themeRow = popover.AddChild( new PicassoPropertyRow( "Theme", "theme" ) );
+		var themeRow = column.AddChild( new PicassoPropertyRow( "Theme", "theme" ) );
 		themeRow.AddClass( "stacked" );
 		var theme = new PicassoSegmented();
 		themeRow.AddControl( theme );
@@ -708,10 +873,10 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		theme.Changed = pickTheme;
 
-		var motionRow = popover.AddChild( new PicassoPropertyRow( "Reduce motion", "motion" ) );
+		var motionRow = column.AddChild( new PicassoPropertyRow( "Reduce motion", "motion" ) );
 		var motion = motionRow.AddToggle();
 		motion.Set( _preferences.ReduceMotion, false );
-		motionRow.SetHint( "Fades only: no slides, staggers or flicker" );
+		motionRow.SetTip( "Fades only: no slides, staggers or flicker" );
 		System.Action<bool> setMotion = on =>
 		{
 			_preferences.ReduceMotion = on;
@@ -719,7 +884,7 @@ public sealed class PicassoMenu : PanelComponent
 		};
 		motion.Changed = setMotion;
 
-		var gridRow = popover.AddChild( new PicassoPropertyRow( "Floor grid", "grid" ) );
+		var gridRow = column.AddChild( new PicassoPropertyRow( "Floor grid", "grid" ) );
 		var grid = gridRow.AddToggle();
 		grid.Default = true;
 		grid.Set( _preferences.Grid, false );
@@ -731,18 +896,18 @@ public sealed class PicassoMenu : PanelComponent
 		grid.Changed = setGrid;
 
 		// The key that opens and closes the menu (picasso/ui.json): Change waits for a key; there is always one
-		var keyRow = popover.AddChild( new PicassoPropertyRow( "Menu key", "menu-key" ) );
+		var keyRow = column.AddChild( new PicassoPropertyRow( "Menu key", "menu-key" ) );
 		keyRow.AddClass( "stacked" );
 		keyRow.AddControl( new PicassoMenuKeyControls( keyRow ) );
 
 		// Sound: off by default; your volume is kept in picasso/ui.json
-		popover.AddChild( new Sandbox.UI.Label( "Sound" ) ).AddClass( "popover-title" );
-		var soundRow = popover.AddChild( new PicassoPropertyRow( "Sound", "sound" ) );
+		column.AddChild( new Sandbox.UI.Label( "Sound" ) ).AddClass( "popover-title" );
+		var soundRow = column.AddChild( new PicassoPropertyRow( "Sound", "sound" ) );
 		var sound = soundRow.AddToggle();
 		sound.Default = false;
 		sound.Set( PicassoUiSound.IsOn(), false );
-		soundRow.SetHint( "A quiet room tone and soft clicks" );
-		var volumeRow = popover.AddChild( new PicassoPropertyRow( "Volume", "volume" ) );
+		soundRow.SetTip( "A quiet room tone and soft clicks" );
+		var volumeRow = column.AddChild( new PicassoPropertyRow( "Volume", "volume" ) );
 		var volume = volumeRow.AddSlider();
 		volume.Min = 0f;
 		volume.Max = 100f;
@@ -761,12 +926,16 @@ public sealed class PicassoMenu : PanelComponent
 			if ( on ) PicassoUiSound.Select();
 		};
 		sound.Changed = setSound;
+
+		// Your own picture look (post-processing only you see)
+		new PicassoMenuLook( lookColumn, Scene.GetSystem<PicassoPostFxSystem>() );
 	}
 
 	// ------------------------------------------------------------------ sections
 
-	// Shows what the picked section has: Paint its tools, the Dresser its badges and worn row, Customize its callouts,
-	// Effects its library and editor, the Workshop, Weapons and Server their pages; "" shows nothing
+	// Shows what the picked section has: a window section (Models, Weapons, Poses, Loadouts, Workshop, Server) as a
+	// window above the rail, a workspace section (Customize, Dresser, Paint, Effects, View model, Scenes) over the whole
+	// screen with the rail hidden; "" shows nothing
 	void Open( string section )
 	{
 		// The host set your character: nothing opens
@@ -776,38 +945,58 @@ public sealed class PicassoMenu : PanelComponent
 		CloseLayers();
 		if ( _page is not null && _page.IsValid() ) Leave( _page );
 		_page = null;
+		_pageWindow = null;
 		_workshop = null;
 		_admin = null;
 		_weapons = null;
-		_viewModel = null;
 		_loadouts = null;
 		_posesPage = null;
 		_models = null;
-		if ( CalloutsOpen )
-		{
-			_callouts.ClosePart();
-			_callouts.Delete( true );
-		}
-		_callouts = null;
+		if ( CustomizeOpen ) _customize.ClosePart();
 		// Closing the Dresser lets your character go from its pose
-		if ( DresserOpen ) _dresser.Delete( true );
+		if ( _workspace is not null && _workspace.IsValid() ) _workspace.Delete( true );
+		_workspace = null;
+		_customize = null;
 		_dresser = null;
-		if ( PaintOpen ) _paint.Delete( true );
 		_paint = null;
-		if ( EffectsOpen ) _effects.Delete( true );
 		_effects = null;
+		_viewModel = null;
+		_scenes = null;
 
 		if ( section == "paint" )
 		{
-			_paint = _calloutHost.AddChild( new PicassoPaintPage( Scene ) );
+			_paint = _workspaceHost.AddChild( new PicassoPaintPage( Scene ) );
+			_workspace = _paint;
 		}
 		else if ( section == "effects" )
 		{
-			_effects = _calloutHost.AddChild( new PicassoEffectsPage( Scene ) );
+			_effects = _workspaceHost.AddChild( new PicassoEffectsPage( Scene ) );
+			System.Action<int> publishEffect = index => OpenPublish( "effect", index.ToString() );
+			_effects.Publish = publishEffect;
+			_workspace = _effects;
 		}
 		else if ( section == "dresser" )
 		{
-			_dresser = _calloutHost.AddChild( new PicassoDresserPage( Scene.GetSystem<PicassoDresserSystem>(), Scene, Callouts, Scene.GetSystem<PicassoLookSystem>() ) );
+			_dresser = _workspaceHost.AddChild( new PicassoDresserPage( Scene.GetSystem<PicassoDresserSystem>(), Scene, Callouts, Scene.GetSystem<PicassoLookSystem>() ) );
+			_workspace = _dresser;
+		}
+		else if ( section == "viewmodel" )
+		{
+			_viewModel = _workspaceHost.AddChild( new PicassoViewModelPage( Scene ) );
+			_workspace = _viewModel;
+		}
+		else if ( section == "scenes" )
+		{
+			_scenes = _workspaceHost.AddChild( new PicassoScenesPage( Scene ) );
+			_workspace = _scenes;
+		}
+		else if ( section == "customize" )
+		{
+			System.Action<PicassoCalloutFocus> focus = shot => _camera.FocusOn( shot.Target, shot.Distance, shot.Yaw, shot.Pitch, Camera.FlightSeconds );
+			System.Action unfocus = () => _camera.ClearFocus( Camera.FlightSeconds );
+			System.Action<bool> hideCosmetics = hide => _camera.HideCosmetics( hide );
+			_customize = _workspaceHost.AddChild( new PicassoCustomizePage( Scene, Callouts, Scene.GetSystem<PicassoLookSystem>(), focus, unfocus, hideCosmetics ) );
+			_workspace = _customize;
 		}
 		else if ( section == "workshop" )
 		{
@@ -834,13 +1023,8 @@ public sealed class PicassoMenu : PanelComponent
 		}
 		else if ( section == "weapons" )
 		{
-			_weapons = _pageHost.AddChild( new PicassoWeaponsPage( Scene ) );
+			_weapons = WindowHost.AddChild( new PicassoWeaponsPage( Scene ) );
 			_page = _weapons;
-		}
-		else if ( section == "viewmodel" )
-		{
-			_viewModel = _pageHost.AddChild( new PicassoViewModelPage( Scene ) );
-			_page = _viewModel;
 		}
 		else if ( section == "models" )
 		{
@@ -851,14 +1035,14 @@ public sealed class PicassoMenu : PanelComponent
 		}
 		else if ( section == "poses" )
 		{
-			_posesPage = _pageHost.AddChild( new PicassoPosesPage( Scene ) );
+			_posesPage = WindowHost.AddChild( new PicassoPosesPage( Scene ) );
 			System.Action<int> publish = index => OpenPublish( "pose", index.ToString() );
 			_posesPage.Publish = publish;
 			_page = _posesPage;
 		}
 		else if ( section == "loadouts" )
 		{
-			_loadouts = _pageHost.AddChild( new PicassoLoadoutsPage( Scene ) );
+			_loadouts = WindowHost.AddChild( new PicassoLoadoutsPage( Scene ) );
 			_page = _loadouts;
 		}
 		else if ( section == "server" )
@@ -867,13 +1051,6 @@ public sealed class PicassoMenu : PanelComponent
 			System.Action adminDone = () => _toolbar.Unpick();
 			_admin.Done = adminDone;
 			_page = _admin;
-		}
-		else if ( section == "customize" )
-		{
-			System.Action<PicassoCalloutFocus> focus = shot => _camera.FocusOn( shot.Target, shot.Distance, shot.Yaw, shot.Pitch, Camera.FlightSeconds );
-			System.Action unfocus = () => _camera.ClearFocus( Camera.FlightSeconds );
-			System.Action<bool> hideCosmetics = hide => _camera.HideCosmetics( hide );
-			_callouts = _calloutHost.AddChild( new PicassoCallouts( Scene, Callouts, Scene.GetSystem<PicassoLookSystem>(), new PicassoCalloutParts(), null, focus, unfocus, hideCosmetics ) );
 		}
 	}
 
@@ -886,29 +1063,61 @@ public sealed class PicassoMenu : PanelComponent
 	}
 
 	// Escape: closes the topmost popup first, then the appearance code (its reference, then the code: what you wore
-	// comes back), then an open part or the page's innermost popup (the Dresser's picker, an author's view, a paint
-	// tool …), then folds the picked section, then closes the menu
+	// comes back), then the page's innermost level (an open part, the Dresser's picker, an author's view, a paint
+	// tool …), then folds the picked section (a workspace closes), then closes the menu. Escape in a text field at the top
+	// level only leaves the field, and Escapes that come together (a key repeating through a long frame) stop there: the
+	// menu closes only on an Escape of its own
 	void Back()
 	{
+		var now = RealTime.Now;
+		var together = now - _backAt < EscapeRepeatSeconds;
+		_backAt = now;
 		_viewport?.StopDrag();
 		if ( PicassoLayer.CloseTop( Panel ) ) return;
 		if ( CodeOpen && _code.Back() ) return;
 		if ( _staff is not null && _staff.Back() ) return;
 		if ( _viewport is not null && _viewport.Offer( "escape", false, false, false ) ) return;
+		if ( PageBack() ) return;
+		if ( _toolbar.HasPick ) _toolbar.Unpick();
+		else if ( LeaveTextField() ) return;
+		else if ( !together ) Close( "Escape at the top level" );
+	}
 
-		if ( CalloutsOpen && _callouts.HasOpenPart ) _callouts.ClosePart();
-		else if ( DresserOpen && _dresser.Back() ) return;
-		else if ( WorkshopOpen && _workshop.Back() ) return;
-		else if ( AdminOpen && _admin.Back() ) return;
-		else if ( WeaponsOpen && _weapons.Back() ) return;
-		else if ( ViewModelOpen && _viewModel.Back() ) return;
-		else if ( LoadoutsOpen && _loadouts.Back() ) return;
-		else if ( PosesOpen && _posesPage.Back() ) return;
-		else if ( ModelsOpen && _models.Back() ) return;
-		else if ( PaintOpen && _paint.Back() ) return;
-		else if ( EffectsOpen && _effects.Back() ) return;
-		else if ( _toolbar.HasPick ) _toolbar.Unpick();
-		else Close();
+	// Escapes closer together than this are one held or repeated key (seconds)
+	const float EscapeRepeatSeconds = 0.35f;
+	float _backAt = -1f;
+
+	// Takes the keyboard from a text field in the menu that has it; false when none has
+	bool LeaveTextField()
+	{
+		foreach ( var child in Panel.Descendants )
+		{
+			if ( child is Sandbox.UI.TextEntry entry && entry.HasFocus )
+			{
+				// Focus on the viewport takes it from the field
+				_viewport?.Focus();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// The open page's own Escape: true when it went back one level inside
+	bool PageBack()
+	{
+		if ( CustomizeOpen ) return _customize.Back();
+		if ( DresserOpen ) return _dresser.Back();
+		if ( PaintOpen ) return _paint.Back();
+		if ( EffectsOpen ) return _effects.Back();
+		if ( ViewModelOpen ) return _viewModel.Back();
+		if ( ScenesOpen ) return _scenes.Back();
+		if ( WorkshopOpen ) return _workshop.Back();
+		if ( AdminOpen ) return _admin.Back();
+		if ( WeaponsOpen ) return _weapons.Back();
+		if ( LoadoutsOpen ) return _loadouts.Back();
+		if ( PosesOpen ) return _posesPage.Back();
+		if ( ModelsOpen ) return _models.Back();
+		return false;
 	}
 
 	void CloseLayers()
@@ -920,8 +1129,9 @@ public sealed class PicassoMenu : PanelComponent
 	// Ctrl+F or /: the open page's search field
 	void FocusSearch()
 	{
-		if ( _page is null || !_page.IsValid() ) return;
-		foreach ( var child in _page.Descendants )
+		var page = _page is not null && _page.IsValid() ? _page : _workspace;
+		if ( page is null || !page.IsValid() ) return;
+		foreach ( var child in page.Descendants )
 		{
 			if ( child is PicassoPageFrame frame && frame.FocusSearch() ) return;
 			if ( child is Sandbox.UI.TextEntry entry && entry.HasClass( "picasso-search" ) )
@@ -932,8 +1142,9 @@ public sealed class PicassoMenu : PanelComponent
 		}
 	}
 
-	void Close()
+	void Close( string reason )
 	{
+		LastCloseReason = reason;
 		GameObject.Enabled = false;
 	}
 
@@ -1064,9 +1275,9 @@ public sealed class PicassoMenu : PanelComponent
 				dresser.Cosmetics.Worn[index] = Json.Deserialize<PicassoCosmetic>( was );
 				dresser.Save();
 			};
-			PicassoToasts.Show( Panel, free ? "Fits your body again" : "Stopped fitting to your body: it stays where you put it", "info", "Undo", undo );
+			PicassoToasts.Show( Panel, free ? "Fits your body again" : "Placed freely: it stays where you put it", "info", "Undo", undo );
 		};
-		menu.Add( free ? "pin" : "unlock", free ? "Fit to body" : "Stop fitting to body", "F", dresser.CanPlaceFreely( index ), "Clothes that bend with the body always fit it", placement );
+		menu.Add( free ? "pin" : "unlock", free ? "Fit to body" : "Free placement", "F", dresser.CanPlaceFreely( index ), "This item isn't loaded here", placement );
 		System.Action colour = () =>
 		{
 			_toolbar.PickSection( "dresser" );
@@ -1154,7 +1365,7 @@ public sealed class PicassoMenu : PanelComponent
 	void OpenPart( string part )
 	{
 		_toolbar.PickSection( "customize" );
-		if ( CalloutsOpen ) _callouts.OpenPartNamed( part );
+		if ( CustomizeOpen ) _customize.OpenPartNamed( part );
 	}
 
 	// ------------------------------------------------------------------ the command palette (Ctrl+K)
@@ -1230,7 +1441,7 @@ public sealed class PicassoMenu : PanelComponent
 			_preferences.Save();
 		};
 		Command( commands, "Menu", _preferences.ReduceMotion ? "Full motion" : "Reduce motion", "", "", motion );
-		System.Action close = Close;
+		System.Action close = () => Close( "Close the menu, in the command palette" );
 		Command( commands, "Menu", "Close the menu", PicassoMenuKeyBinding.Label(), "", close );
 		return commands;
 	}

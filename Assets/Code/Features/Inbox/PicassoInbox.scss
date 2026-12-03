@@ -33,22 +33,24 @@
 		&.has-unread .picasso-icon { background-tint: $text; }
 	}
 
-	// The popover: pinned under the menu's inbox icon (top 16 + 40 icon + 8 gap) at the right, so it never leaves the screen
-	.picasso-popover.inbox-popover
+	// The popover: placed beside its icon in the rail's tools (PicassoPopover.Below keeps it on screen); the inbox has
+	// its own head, so no padding round it
+	.picasso-popover.inbox-pop
 	{
-		top: 64px;
-		right: 16px;
 		padding: 0;
 	}
 
+	// The inbox: as tall as its notices (up to 560), the full 560 while a thread is open (messages and the reply box)
 	.picasso-inbox
 	{
 		width: 420px;
-		height: 560px;
+		max-height: 560px;
 		flex-direction: column;
 		font-family: $font-ui;
 		font-size: $fs-label;
 		color: $text;
+
+		&.in-thread { height: 560px; }
 
 		.hidden { display: none; }
 
@@ -59,7 +61,7 @@
 			flex-shrink: 0;
 			height: 40px;
 			gap: 8px;
-			padding: 0 4px 0 12px;
+			padding: 0 8px 0 16px;
 			border-bottom: 1px solid $line;
 		}
 
@@ -68,12 +70,15 @@
 		.inbox-list, .inbox-messages
 		{
 			flex-grow: 1;
+			flex-shrink: 1;
 			min-height: 0;
 			flex-direction: column;
 			overflow-y: scroll;
 		}
 
-		.inbox-messages { padding: 8px 12px; gap: 8px; }
+		.inbox-list { flex-grow: 0; }
+
+		.inbox-messages { padding: 8px 16px; gap: 8px; }
 
 		.inbox-thread { flex-grow: 1; min-height: 0; flex-direction: column; }
 
@@ -82,8 +87,8 @@
 			flex-direction: row;
 			align-items: flex-start;
 			flex-shrink: 0;
-			gap: 10px;
-			padding: 8px 12px;
+			gap: 12px;
+			padding: 8px 16px;
 			border-bottom: 1px solid $line;
 			opacity: 0.7;
 			cursor: pointer;
@@ -106,7 +111,7 @@
 		.inbox-note
 		{
 			flex-shrink: 0;
-			padding: 8px 12px;
+			padding: 8px 16px;
 			font-family: $font-body;
 			font-size: $fs-body;
 			color: $text-2;
@@ -117,12 +122,12 @@
 		.row-meta.inbox-caps { flex-shrink: 1; min-width: 0; white-space: normal; }
 	}
 
+	// The inbox icon: in the rail's tools row, in its flow (never over a window's or a workspace's title bar); the rail,
+	// and so the icon, hides inside a workspace
 	.menu-inbox
 	{
-		position: absolute;
-		top: 16px;
-		right: 16px;
-		z-index: 40;
+		position: relative;
+		flex-shrink: 0;
 		&.hidden { display: none; }
 	}
 }

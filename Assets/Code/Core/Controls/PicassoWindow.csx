@@ -1,15 +1,21 @@
 /// <summary>
-/// A floating window over the 3D view, like the code editor's: a 32px title bar (its title in mono capitals, a slot for
-/// tools on its right) to drag it by, a body its owner fills, and, when resizable, edges and corners to size it by and
-/// a double-click on the title bar to maximise or restore it. Where it stands and its size are
-/// <see cref="PicassoWindowFrame"/>, kept on this machine in its JSON file (<c>FileSystem.Data</c>), saved when a drag
-/// ends and on maximise, loaded when it is made, and fitted to the screen whenever the screen changes. Put it in a
-/// parent that covers the screen (the menu's <c>WindowHost</c>, or a full-screen page); Escape is its owner's. Its
-/// title also stands huge and thin behind the title bar, and its hairlines draw in as it opens (<see cref="PicassoMotion"/>).
+/// The one window of the menu (every catalog, list and tool window shares it): a 40px title bar to drag it by (its
+/// title in mono capitals, a chip, a slot for tools, then the standard Minimise, Maximise/Restore and Close icons at its
+/// right end), an optional strip under it (tabs left, search right), a padded body its owner fills and an optional
+/// footer (actions at the right, the primary last). Resizable windows size by their edges and corners; a double-click
+/// on the title bar maximises or restores. Minimised, it folds to its title bar where it stands: a click on the bar
+/// (or the Minimise icon again) opens it. Where it stands, its size and its state are <see cref="PicassoWindowFrame"/>,
+/// kept on this machine in its JSON file (<c>FileSystem.Data</c>), saved when a drag ends and on every state change,
+/// loaded when it is made, and fitted to the screen whenever the screen changes. A press anywhere on it brings it to
+/// the front of its host. Put it in a parent that covers the screen (the menu's <c>WindowHost</c>, or a full-screen
+/// page); Escape is its owner's. Its title also stands huge and thin behind the title bar, and its hairlines draw in as
+/// it opens (<see cref="PicassoMotion"/>).
 /// </summary>
 public sealed class PicassoWindow : Sandbox.UI.Panel
 {
 	const string StyleSheetPath = "/Code/Core/Controls/PicassoWindow.scss";
+	// The title bar's height with the window's two 1px borders (PicassoPalette.scss $bar-h): a minimised window's height
+	const float MinimisedHeight = 42f;
 
 	PicassoWindowFrame _frame;
 	string _path;
@@ -17,6 +23,10 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	Sandbox.UI.Label _title;
 	// A chip after the title (which workshop a window shows), hidden while it has no words
 	Sandbox.UI.Label _chip;
+	PicassoIconButton _minimise;
+	PicassoIconButton _maximise;
+	PicassoIconButton _close;
+	System.Action _closeAction;
 	float _leastWidth;
 	float _leastHeight;
 	float _startWidth;
@@ -31,12 +41,21 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	bool _areaLooked;
 	// Whether it was placed once on this screen (its remembered place restored, or centred)
 	bool _restored;
+	// The strip and footer as last shown (shown once they hold something)
+	bool _stripShown;
+	bool _footerShown;
 
-	/// <summary>The title bar's right side, for a few tools.</summary>
+	/// <summary>The title bar's right side, before the window's own icons: a few tools.</summary>
 	public Sandbox.UI.Panel Tools { get; private set; }
 
-	/// <summary>What the window holds (a column filling the window under its title bar).</summary>
+	/// <summary>The row under the title bar for tabs (left) and a search field (its last child, pushed right); hidden while empty.</summary>
+	public Sandbox.UI.Panel Strip { get; private set; }
+
+	/// <summary>What the window holds: a column filling the window, 16px inside its edges.</summary>
 	public Sandbox.UI.Panel Body { get; private set; }
+
+	/// <summary>The row along the bottom for the window's actions, at its right (the primary one last); hidden while empty.</summary>
+	public Sandbox.UI.Panel Footer { get; private set; }
 
 	/// <summary>Where it stands and how big it is, in the UI's units.</summary>
 	public PicassoWindowFrame Frame => _frame;
@@ -73,10 +92,22 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		_chip.AddClass( "window-chip" );
 		bar.AddChild<Sandbox.UI.Panel>( "window-spacer" );
 		Tools = bar.AddChild<Sandbox.UI.Panel>( "window-tools" );
+		var controls = bar.AddChild<Sandbox.UI.Panel>( "window-controls" );
+		System.Action minimise = ToggleMinimised;
+		_minimise = controls.AddChild( new PicassoIconButton( "window-minimize", "Minimise", "", minimise ) );
+		System.Action maximise = ToggleMaximised;
+		_maximise = controls.AddChild( new PicassoIconButton( "window-maximize", "Maximise", "", maximise ) );
+		_maximise.SetClass( "hidden", !resizable );
+		System.Action close = Close;
+		_close = controls.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) );
+		_close.AddClass( "window-close" );
+		_close.AddClass( "hidden" );
 		// The window's name in huge thin capitals behind its title bar
 		PicassoMotion.AddDisplay( bar, title );
 
+		Strip = AddChild<Sandbox.UI.Panel>( "window-strip empty" );
 		Body = AddChild<Sandbox.UI.Panel>( "window-body" );
+		Footer = AddChild<Sandbox.UI.Panel>( "window-footer empty" );
 		PicassoMotion.AddFrameEdges( this );
 
 		if ( !resizable ) return;
@@ -90,10 +121,18 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		AddChild( new PicassoWindowGrip( this, 1, 1 ) );
 	}
 
-	/// <summary>Puts the close icon at the title bar's right end, after its tools (its owner's Escape does the same).</summary>
+	/// <summary>Shows the standard close icon (the title bar's last) and has it do <paramref name="close"/> (its owner's Escape does the same).</summary>
 	public void AddClose( System.Action close )
 	{
-		_bar.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "window-close" );
+		_closeAction = close;
+		_close.SetClass( "hidden", close is null );
+	}
+
+	// The close icon: its owner's close
+	void Close()
+	{
+		var close = _closeAction;
+		if ( close is not null ) close();
 	}
 
 	/// <summary>Its title.</summary>
@@ -119,6 +158,25 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	{
 		base.Tick();
 		FitToScreen();
+		var strip = Strip.HasChildren;
+		if ( strip != _stripShown )
+		{
+			_stripShown = strip;
+			Strip.SetClass( "empty", !strip );
+		}
+		var footer = Footer.HasChildren;
+		if ( footer != _footerShown )
+		{
+			_footerShown = footer;
+			Footer.SetClass( "empty", !footer );
+		}
+	}
+
+	// A press anywhere on it: it comes in front of the other windows of its host
+	protected override void OnMouseDown( Sandbox.UI.MousePanelEvent e )
+	{
+		base.OnMouseDown( e );
+		PicassoWindowArea.Raise( this );
 	}
 
 	/// <summary>
@@ -147,10 +205,21 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 	/// <summary>Whether it is maximised.</summary>
 	public bool IsMaximised => _frame.Maximised;
 
-	/// <summary>Maximised, or back to where it was (a double-click on the title bar); kept. Only a resizable window maximises.</summary>
+	/// <summary>Whether it is folded to its title bar.</summary>
+	public bool IsMinimised => _frame.Minimised;
+
+	/// <summary>Maximised, or back to where it was (the Maximise icon, a double-click on the title bar); kept. Only a resizable window maximises.</summary>
 	public void ToggleMaximised()
 	{
 		_frame.ToggleMaximised();
+		UseFrame();
+		Save();
+	}
+
+	/// <summary>Folded to its title bar where it stands, or open again (the Minimise icon, a click on a folded title bar); kept.</summary>
+	public void ToggleMinimised()
+	{
+		_frame.ToggleMinimised();
 		UseFrame();
 		Save();
 	}
@@ -217,7 +286,7 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		_screenHeight = height;
 		_clearLeft = clear;
 		_frame.KeepClearLeft( clear );
-		// The first fit opens it where it was left if that is whole on this screen, else centred; later ones hold it
+		// The first fit opens it where it was left if that is whole on this screen, else placed anew; later ones hold it
 		if ( _restored ) _frame.Fit( width, height );
 		else _frame.Restore( width, height );
 		_restored = true;
@@ -237,17 +306,24 @@ public sealed class PicassoWindow : Sandbox.UI.Panel
 		return MathF.Max( MathF.Round( (_area() - origin) / scale ), 0f );
 	}
 
-	// The frame on screen: its place and size, or the whole screen when maximised
+	// The frame on screen: its place and size, the free area when maximised, its title bar when minimised; the icons
+	// say what they do now
 	void UseFrame()
 	{
 		var maximised = _frame.Maximised;
+		var minimised = _frame.Minimised;
 		SetClass( "maximised", maximised );
+		SetClass( "minimised", minimised );
 		RemoveClass( "placing" );
 		var area = _frame.AreaLeft( _screenWidth );
 		Style.Left = Sandbox.UI.Length.Pixels( maximised ? area : _frame.Left );
 		Style.Top = Sandbox.UI.Length.Pixels( maximised ? 0f : _frame.Top );
 		Style.Width = Sandbox.UI.Length.Pixels( maximised ? _screenWidth - area : _frame.Width );
-		Style.Height = Sandbox.UI.Length.Pixels( maximised ? _screenHeight : _frame.Height );
+		Style.Height = Sandbox.UI.Length.Pixels( maximised ? _screenHeight : minimised ? MinimisedHeight : _frame.Height );
+		_minimise.SetIcon( minimised ? "window-restore" : "window-minimize" );
+		_minimise.Rename( minimised ? "Open" : "Minimise" );
+		_maximise.SetIcon( maximised ? "window-restore" : "window-maximize" );
+		_maximise.Rename( maximised ? "Restore" : "Maximise" );
 	}
 
 	PicassoWindowFrame Load()

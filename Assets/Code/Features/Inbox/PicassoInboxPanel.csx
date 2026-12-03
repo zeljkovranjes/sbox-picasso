@@ -20,6 +20,10 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 	PicassoButton _send;
 	PicassoTextCheck _check;
 	int _checkChanges = -1;
+	PicassoWorkshopSystem _workshop;
+	PicassoProfanity _profanity;
+	int _allowVersion;
+	PicassoButton _readAll;
 	Sandbox.UI.Label _title;
 	PicassoModerationPager _pager;
 	PicassoIconButton _more;
@@ -48,7 +52,9 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_title = PicassoModerationUi.Text( head, "Inbox", "inbox-title" );
 		PicassoModerationUi.Box( head, "mod-spacer" );
 		System.Action readAll = ReadAll;
-		head.AddChild( new PicassoButton( "Mark all read", "ghost", readAll ) ).AddClass( "mod-small" );
+		_readAll = head.AddChild( new PicassoButton( "Mark all read", "ghost", readAll ) );
+		_readAll.AddClass( "mod-small" );
+		_readAll.AddClass( "hidden" );
 		System.Action menu = OpenMenu;
 		_more = head.AddChild( new PicassoIconButton( "settings", "Inbox settings", "", menu ) );
 		System.Action close = CloseInbox;
@@ -70,7 +76,11 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_reply.AddClass( "mod-message-field" );
 		_reply.Multiline = true;
 		_reply.Placeholder = "Reply to staff";
-		_check = _compose.AddChild( new PicassoTextCheck( _reply, new PicassoProfanity( new PicassoProfanityWords() ) ) );
+		// The word check with the words staff allowed on this cloud workshop, kept up to date while the inbox is open
+		_workshop = Game.ActiveScene is null ? null : Game.ActiveScene.GetSystem<PicassoWorkshopSystem>();
+		_profanity = _workshop is not null ? _workshop.NewProfanity() : new PicassoProfanity( new PicassoProfanityWords() );
+		_allowVersion = _workshop is not null ? _workshop.CloudAllowVersion : 0;
+		_check = _compose.AddChild( new PicassoTextCheck( _reply, _profanity ) );
 		var foot = PicassoModerationUi.Box( _compose, "mod-tools" );
 		_caps = PicassoModerationUi.Text( foot, "", "row-meta inbox-caps" );
 		PicassoModerationUi.Box( foot, "mod-spacer" );
@@ -93,6 +103,11 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 	public override void Tick()
 	{
 		base.Tick();
+		if ( _workshop is not null && _workshop.CloudAllowVersion != _allowVersion )
+		{
+			_allowVersion = _workshop.CloudAllowVersion;
+			_profanity.Allow( _workshop.CloudAllow );
+		}
 		if ( _thread == "" ) return;
 		var length = (_reply.Text ?? "").Length;
 		if ( length > _replyChars )
@@ -127,6 +142,8 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 			var unread = 0;
 			foreach ( var item in _items ) if ( !item.Read ) unread++;
 			_title.Text = unread > 0 ? "Inbox (" + unread + " new)" : "Inbox";
+			// Mark all read only while something is unread
+			_readAll.SetClass( "hidden", unread == 0 );
 			if ( _items.Count == 0 ) PicassoModerationUi.State( _list, "empty", "Nothing here. Notices about your shares and messages from staff arrive here." );
 			for ( int i = 0; i < _items.Count; i++ ) AddRow( _items[i] );
 			if ( _thread != "" ) ShowThread( _thread );
@@ -169,6 +186,7 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_list.SetClass( "hidden", true );
 		_pager.SetClass( "hidden", true );
 		_threadView.SetClass( "hidden", false );
+		SetClass( "in-thread", true );
 		PicassoModerationUi.Clear( _messages );
 		var canReply = false;
 		// Oldest first (the list is newest first), with the replies sent from here merged in by time
@@ -204,6 +222,7 @@ public sealed class PicassoInboxPanel : Sandbox.UI.Panel
 		_list.SetClass( "hidden", false );
 		_pager.SetClass( "hidden", false );
 		_threadView.SetClass( "hidden", true );
+		SetClass( "in-thread", false );
 	}
 
 	// The close icon: the popover's layer goes, as a press outside or Escape does

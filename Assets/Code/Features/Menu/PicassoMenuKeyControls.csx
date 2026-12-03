@@ -35,8 +35,10 @@ public sealed class PicassoMenuKeyControls : Sandbox.UI.Panel
 			_row.SetHint( WaitingHint );
 			return;
 		}
+		// What is wrong stays in place under the row; the plain help is the row's tooltip
 		var conflicts = PicassoMenuKeyBinding.Conflicts( PicassoMenuKeyBinding.Key() );
-		_row.SetHint( conflicts != "" ? conflicts : "Opens and closes this menu" );
+		_row.SetHint( conflicts );
+		_row.SetTip( "Opens and closes this menu" );
 		_row.SetClass( "warned", conflicts != "" );
 	}
 

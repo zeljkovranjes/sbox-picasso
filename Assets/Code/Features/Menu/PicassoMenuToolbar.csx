@@ -8,13 +8,15 @@
 /// </summary>
 public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 {
-	// The sections, top to bottom; each icon is Assets/ui/badges/<section>.svg
-	string[] _sections = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "loadouts", "workshop", "server" };
-	string[] _titles = new string[] { "Models", "Customize", "Dresser", "Paint", "Effects", "Weapons", "View model", "Poses", "Loadouts", "Workshop", "Server" };
+	// The sections, top to bottom, and each one's icon (Assets/ui/badges/<name>.svg, or a whole path: Scenes has no
+	// badge of its own yet and shows the prop action icon)
+	string[] _sections = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "workshop", "server" };
+	string[] _titles = new string[] { "Models", "Customize", "Dresser", "Paint", "Effects", "Weapons", "View model", "Poses", "Scenes", "Loadouts", "Workshop", "Server" };
+	string[] _badges = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "/ui/actions/prop.svg", "loadouts", "workshop", "server" };
 
 	// The groups' captions and the index of each group's first section
 	string[] _groups = new string[] { "Character", "Gear", "Play", "Share" };
-	int[] _groupStarts = new int[] { 0, 5, 7, 9 };
+	int[] _groupStarts = new int[] { 0, 5, 7, 10 };
 
 	// A section row's height in px, as in PicassoMenu.scss (.picasso-button); the indicator steps by it
 	const float RowHeight = 48f;
@@ -58,7 +60,7 @@ public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 			for ( int i = _groupStarts[g]; i < end; i++ )
 			{
 				var index = i;
-				var button = group.AddChild( new PicassoMenuButton( _sections[i], _titles[i], KeyOf( i ) ) );
+				var button = group.AddChild( new PicassoMenuButton( _badges[i], _titles[i], KeyOf( i ) ) );
 				// Past the tenth there is no number key: say where else to find it
 				if ( KeyOf( i ) == "" ) button.Tooltip = _titles[i] + " (no number key, Ctrl+K finds it)";
 				System.Action click = () => Pick( index == _pick ? -1 : index );

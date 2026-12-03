@@ -50,6 +50,8 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 	public string OfferedStickerName { get; set; } = "";
 	/// <summary>The design the Stickers tool last offered to publish: its code ("" for none).</summary>
 	public string OfferedStickerCode { get; set; } = "";
+	/// <summary>Whether the menu's camera is in free flight now (Scenes: the right button held over the 3D view); set by the menu every frame.</summary>
+	public bool Flying { get; set; }
 
 	/// <summary>The active scene's system; null when there is no scene. Look it up once per build or click, not per frame.</summary>
 	public static PicassoMenuSystem Current()
@@ -58,24 +60,65 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 		return scene is null ? null : scene.GetSystem<PicassoMenuSystem>();
 	}
 
+	// Frames and time after the menu opened or closed in which the menu key is not taken again: the one press can reach
+	// both the menu (a typed key) and Input.Keyboard (a frame later, after a long frame), and would open what it closed
+	const int GuardFrames = 2;
+	const float GuardSeconds = 0.3f;
+	int _guardFrames;
+	float _guardUntil;
+
+	/// <summary>The game's HUD, hidden while the menu or photo mode asks (<see cref="PicassoMenuHud"/>): the one owner of that state.</summary>
+	public PicassoMenuHud Hud { get; private set; } = new PicassoMenuHud();
+
+	/// <summary>Told by the menu as it opens or closes: the menu key rests for a moment.</summary>
+	public void MenuChanged()
+	{
+		_guardFrames = GuardFrames;
+		_guardUntil = RealTime.Now + GuardSeconds;
+	}
+
+	/// <summary>Whether the menu key rests now (the menu just opened or closed).</summary>
+	public bool KeyGuarded => _guardFrames > 0 || RealTime.Now < _guardUntil;
+
 	void Update()
 	{
 		// Every scene gets this system: only the game's scene has the menu
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		var guarded = KeyGuarded;
+		if ( _guardFrames > 0 ) _guardFrames--;
+		Hud.Update( Scene );
 
 		_sandboxEntry.Follow( Scene );
 
 		// Keys typed into a text entry, chat included, go to the UI and never reach Input.Keyboard
-		if ( !PicassoMenuKeyBinding.Pressed() ) return;
+		if ( !PicassoMenuKeyBinding.Pressed() || guarded ) return;
 
 		var screen = FindScreen();
+		// In photo mode the key leaves photo mode and the menu together: nothing of either stays on screen
+		if ( PicassoPhotoMode.IsOpen( Scene ) )
+		{
+			PicassoPhotoMode.Close( Scene );
+			if ( screen.IsValid() )
+			{
+				Reason( screen, "the menu key, leaving photo mode" );
+				screen.Enabled = false;
+			}
+			return;
+		}
 		if ( !screen.IsValid() )
 		{
 			CreateScreen();
 			return;
 		}
 
+		if ( screen.Enabled ) Reason( screen, "the menu key (Input.Keyboard, outside the menu's keys)" );
 		screen.Enabled = !screen.Enabled;
+	}
+
+	static void Reason( GameObject screen, string reason )
+	{
+		var menu = screen.GetComponent<PicassoMenu>( true );
+		if ( menu is not null ) menu.LastCloseReason = reason;
 	}
 
 	/// <summary>Opens the menu (made the first time) and returns it; null outside the game's scene.</summary>
@@ -89,10 +132,21 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 		return screen.GetComponent<PicassoMenu>( true );
 	}
 
+	/// <summary>Flies the open menu's camera to look at <paramref name="target"/> from <paramref name="distance"/> (Scenes: frame the picked object); nothing while the menu is closed.</summary>
+	public void FrameWorld( Vector3 target, float distance )
+	{
+		var screen = FindScreen();
+		if ( !screen.IsValid() || !screen.Enabled ) return;
+		var menu = screen.GetComponent<PicassoMenu>( true );
+		if ( menu is not null ) menu.FrameWorld( target, distance );
+	}
+
 	// Gone (the scene or the scripts unloaded): Sandbox's C menu loses the entry
 	public override void Dispose()
 	{
 		if ( _sandboxEntry is not null ) _sandboxEntry.Remove();
+		// A hotload replaces this system: the HUD goes back, and the menu asks the new one to hide it again
+		Hud.Restore();
 		base.Dispose();
 	}
 

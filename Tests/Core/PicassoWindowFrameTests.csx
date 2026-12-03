@@ -110,8 +110,8 @@ public static class PicassoWindowFrameTests
 		beside.MoveBy( 9000f, 0f, w, h );
 		Near( failures, "room left of a window on the right", beside.FreeRoom( 100f, w ), w - 600f - 100f );
 
-		// The menu's left side kept clear (wordmark, Go back, section rail): first place, a remembered place, drags,
-		// sizes and maximised all stay right of it, at every screen width
+		// The menu's left side kept clear (wordmark, Go back, section rail) for the first place and maximised; a drag or a
+		// size may cover it (windows draw above the rail), and a place left there stays, at every screen width
 		foreach ( var screen in new float[] { 1280f, 1920f, 2560f } )
 		{
 			var clear = new PicassoWindowFrame();
@@ -122,10 +122,12 @@ public static class PicassoWindowFrameTests
 			if ( clear.Left + clear.Width > screen ) failures.Add( "WindowFrame: first place off the right at " + screen );
 			clear.Grab();
 			clear.MoveBy( -9000f, 0f, screen, h );
-			Near( failures, "dragged left stops at the clear side (" + screen + ")", clear.Left, 260f );
+			Near( failures, "dragged left over the rail to the edge (" + screen + ")", clear.Left, 0f );
+			clear.Grab();
+			clear.MoveBy( 9000f, 0f, screen, h );
 			clear.Grab();
 			clear.SizeBy( -9000f, 0f, -1, 0, screen, h );
-			Near( failures, "sized left stops at the clear side (" + screen + ")", clear.Left, 260f );
+			Near( failures, "sized left to the edge (" + screen + ")", clear.Left, 0f );
 		}
 		var remembered = new PicassoWindowFrame();
 		remembered.Setup( 760f, 520f, 1120f, 800f, true );
@@ -135,11 +137,30 @@ public static class PicassoWindowFrameTests
 		remembered.Width = 1900f;
 		remembered.Height = 900f;
 		remembered.KeepClearLeft( 260f );
-		remembered.Fit( w, h );
-		Near( failures, "remembered place moved clear", remembered.Left, 260f );
-		Near( failures, "remembered place narrowed to the free area", remembered.Width, w - 260f );
+		remembered.Restore( w, h );
+		Near( failures, "remembered place over the rail stays", remembered.Left, 0f );
+		Near( failures, "remembered width stays", remembered.Width, 1900f );
 		remembered.ToggleMaximised();
 		Near( failures, "maximised starts at the clear side", remembered.AreaLeft( w ), 260f );
+		remembered.ToggleMaximised();
+
+		// Minimised: folds where it stands, keeps its size, doesn't size; Maximise opens it maximised; kept apart from maximised
+		var folded = new PicassoWindowFrame();
+		folded.Setup( 400f, 300f, 600f, 400f, true );
+		folded.Fit( w, h );
+		var foldedLeft = folded.Left;
+		folded.ToggleMinimised();
+		if ( !folded.Minimised ) failures.Add( "WindowFrame: didn't minimise" );
+		folded.Grab();
+		folded.SizeBy( 100f, 100f, 1, 1, w, h );
+		Near( failures, "minimised keeps its width", folded.Width, 600f );
+		folded.Grab();
+		folded.MoveBy( -50f, 0f, w, h );
+		Near( failures, "minimised still moves", folded.Left, foldedLeft - 50f );
+		folded.ToggleMaximised();
+		if ( folded.Minimised || !folded.Maximised ) failures.Add( "WindowFrame: Maximise on a minimised window didn't open it maximised" );
+		folded.ToggleMinimised();
+		if ( folded.Maximised ) failures.Add( "WindowFrame: minimised while still maximised" );
 		// A screen too narrow for the least width beside the clear side: the least width wins
 		var narrow = new PicassoWindowFrame();
 		narrow.Setup( 760f, 520f, 1120f, 800f, true );

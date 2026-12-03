@@ -1,6 +1,6 @@
 /// <summary>
-/// Takes the game camera while the menu is open: points it at your character, hides your first-person arms, the
-/// weapon's crosshair and the HUD, and stops mouse look. The weapon in your character's hands stays in view. In the
+/// Takes the game camera while the menu is open: points it at your character, hides your first-person arms and the
+/// weapon's crosshair, and stops mouse look (the game's HUD is <see cref="PicassoMenuHud"/>'s). The weapon in your character's hands stays in view. In the
 /// View model section it turns to your view model standing on the stage in your place, or looks through your eyes
 /// there (<see cref="Hands"/>). Remembers how each of those was, and puts every one back on release.
 /// </summary>
@@ -21,7 +21,6 @@ public sealed class PicassoMenuCamera
 
 	PlayerController _player;
 	CameraComponent _camera;
-	ScreenPanel _hud;
 
 	bool _hadCameraControls;
 	bool _hadLookControls;
@@ -30,7 +29,6 @@ public sealed class PicassoMenuCamera
 	bool _hadViewerHidden;
 	bool _hadWeaponHudHidden;
 	bool _hadCosmeticsHidden;
-	float _hudOpacity;
 	// Where your character stands while the menu is open: it doesn't walk or slide on (held horizontally; it can
 	// still settle onto the ground)
 	Vector3 _heldAt;
@@ -78,13 +76,6 @@ public sealed class PicassoMenuCamera
 		tags.Add( ViewModelTag );
 		tags.Remove( ViewerTag );
 		tags.Add( WeaponHudTag );
-
-		_hud = scene.GetAllComponents<HudLayer>().FirstOrDefault()?.GetComponent<ScreenPanel>();
-		if ( _hud.IsValid() )
-		{
-			_hudOpacity = _hud.Opacity;
-			_hud.Opacity = 0f;
-		}
 
 		// In front of the character, turned round to look back at it, far enough away for all of it to show
 		_orbit.Target = _player.WorldPosition + Vector3.Up * (CharacterHeight() * 0.5f);
@@ -135,7 +126,7 @@ public sealed class PicassoMenuCamera
 		return MathF.Max( radius * fit / MathF.Tan( HalfVerticalFov() ), 1f );
 	}
 
-	/// <summary>Puts the camera, controls, tags and HUD back as they were before <see cref="Take"/>.</summary>
+	/// <summary>Puts the camera, controls and tags back as they were before <see cref="Take"/>.</summary>
 	public void Release()
 	{
 		if ( !IsHeld ) return;
@@ -160,14 +151,12 @@ public sealed class PicassoMenuCamera
 			tags.Set( CosmeticsTag, _hadCosmeticsHidden );
 		}
 		_hands = false;
+		_view = 0;
+		_freeFlying = false;
 		_eye = false;
-
-		if ( _hud.IsValid() )
-			_hud.Opacity = _hudOpacity;
 
 		_player = null;
 		_camera = null;
-		_hud = null;
 	}
 
 	/// <summary>The camera taken, or null.</summary>
@@ -213,10 +202,10 @@ public sealed class PicassoMenuCamera
 		// Your hand on the camera ends a flight
 		_flying = false;
 		// Through your eyes: turning looks round from them; nothing else moves them
-		if ( _eye )
+		if ( _eye || _view == 1 )
 		{
 			if ( drag != PicassoMenuDrag.Turn ) return;
-			_orbit.Target = _eyeAt;
+			_orbit.Target = _view == 1 ? _viewAt : _eyeAt;
 			_orbit.Distance = 0f;
 		}
 		if ( drag == PicassoMenuDrag.Turn ) _orbit.Turn( pixels, settings.TurnSpeed );
@@ -225,12 +214,99 @@ public sealed class PicassoMenuCamera
 		else if ( drag == PicassoMenuDrag.Zoom ) Zoom( pixels.y / settings.ZoomDragPixels, settings );
 	}
 
+	/// <summary>How far (inches) the camera may zoom out; 0 keeps the settings' <see cref="PicassoMenuCameraSettings.MaxDistance"/> (Scenes sets a world-size one).</summary>
+	public float FarLimit { get; set; }
+
 	/// <summary>Moves nearer or further by wheel notches; negative is nearer.</summary>
 	public void Zoom( float notches, PicassoMenuCameraSettings settings )
 	{
-		if ( _eye ) return;
+		if ( _eye || _view == 1 || _freeFlying ) return;
 		_flying = false;
-		_orbit.Zoom( notches, settings.ZoomStep, settings.MinDistance, settings.MaxDistance );
+		_orbit.Zoom( notches, settings.ZoomStep, settings.MinDistance, FarLimit > 0f ? FarLimit : settings.MaxDistance );
+	}
+
+	// A workspace's camera view (0 the orbit, 1 your eyes, 2 over your shoulder) and the eyes it looks from
+	int _view;
+	Vector3 _viewAt;
+	// Over the shoulder: how far behind (inches) and how far to the right of your eyes
+	const float ShoulderDistance = 110f;
+	const float ShoulderSide = 16f;
+
+	/// <summary>
+	/// A workspace's camera (<see cref="PicassoWorkspace.CameraView"/>): 0 the studio orbit, 1 through your character's
+	/// eyes, level along where it faces, as in play (first person: your body hidden from this camera, your view model
+	/// drawn), 2 behind its shoulder looking where it faces. Call every frame; it flies only on a change, and back to the
+	/// orbit from 1 or 2 (third person and the hidden view model come back with it).
+	/// </summary>
+	public void View( int view, float seconds )
+	{
+		if ( !IsHeld || !_player.IsValid() ) return;
+		if ( view < 0 || view > 2 ) view = 0;
+		var eyes = _player.EyePosition;
+		if ( view == 1 ) _viewAt = eyes;
+		if ( view == _view ) return;
+		_view = view;
+		var first = view == 1;
+		if ( _camera.IsValid() )
+		{
+			_camera.RenderExcludeTags.Set( ViewerTag, first );
+			// The View model section's stage owns the view model tag while it shows hands
+			if ( !_hands ) _camera.RenderExcludeTags.Set( ViewModelTag, !first );
+		}
+		// Sandbox draws the first-person arms and weapon from this
+		_player.ThirdPerson = !first;
+		if ( view == 0 )
+		{
+			ClearFocus( seconds );
+			return;
+		}
+		var look = _player.EyeAngles;
+		if ( first ) FocusOn( eyes, 0f, look.yaw, 0f, seconds );
+		else FocusOn( eyes + look.ToRotation().Right * ShoulderSide, ShoulderDistance, look.yaw, look.pitch, seconds );
+	}
+
+	// Free flight (Scenes: the right button held over the 3D view): the camera turns where it stands and moves with
+	// W A S D (Q down, E up); released, the orbit's pivot is set ahead of it
+	bool _freeFlying;
+	// How far ahead of the camera the pivot is set when a free flight ends (inches)
+	const float FlyPivotAhead = 200f;
+	// Degrees the view turns per pixel of mouse movement in free flight
+	const float FlyLookSpeed = 0.2f;
+
+	/// <summary>Whether the camera is in free flight.</summary>
+	public bool IsFreeFlying => _freeFlying;
+
+	/// <summary>Starts free flight from where the camera stands (it turns about itself from now on).</summary>
+	public void FlyStart()
+	{
+		if ( !IsHeld || _freeFlying ) return;
+		_flying = false;
+		_hasHome = false;
+		_orbit.Target = _orbit.Position;
+		_orbit.Distance = 0f;
+		_freeFlying = true;
+	}
+
+	/// <summary>Free flight: turns the view by a mouse move of <paramref name="pixels"/> and moves it by <paramref name="move"/> (x forward, y left, z up) at <paramref name="speed"/> inches a second.</summary>
+	public void FlyMove( Vector2 pixels, Vector3 move, float speed )
+	{
+		if ( !_freeFlying ) return;
+		_orbit.Yaw -= pixels.x * FlyLookSpeed;
+		_orbit.Pitch = Math.Clamp( _orbit.Pitch + pixels.y * FlyLookSpeed, -89f, 89f );
+		if ( move.Length < 0.01f ) return;
+		var turn = _orbit.Orientation;
+		var step = (turn.Forward * move.x + turn.Left * move.y + Vector3.Up * move.z).Normal * (speed * Time.Delta);
+		_orbit.Target += step;
+	}
+
+	/// <summary>Ends free flight: the orbit's pivot goes ahead of the camera, so turning and sliding carry on from there.</summary>
+	public void FlyEnd()
+	{
+		if ( !_freeFlying ) return;
+		_freeFlying = false;
+		var at = _orbit.Target;
+		_orbit.Target = at + _orbit.Orientation.Forward * FlyPivotAhead;
+		_orbit.Distance = FlyPivotAhead;
 	}
 
 	/// <summary>
@@ -258,6 +334,12 @@ public sealed class PicassoMenuCamera
 				target = box.Center;
 			}
 		}
+		// Everything your character holds and wears (the weapon in its hands reaches past the body) widens the framing, up
+		// to the body's height: the player's bounds also take in things far wider than a weapon. The body's own middle
+		// stays the middle
+		var all = _player.GameObject.GetBounds();
+		var reach = MathF.Max( all.Size.x, all.Size.y );
+		if ( all.Size.z > 1f && reach > width ) width = MathF.Min( reach, MathF.Max( height, width ) );
 		var tan = MathF.Tan( HalfVerticalFov() );
 		var margin = 1f + Math.Clamp( settings.WindowMargin, 0f, 1f );
 		var distance = MathF.Min( HomeDistance( settings ) * MathF.Max( settings.WindowZoomOut, 1f ), settings.MaxDistance );

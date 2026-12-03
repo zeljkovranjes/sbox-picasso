@@ -23,6 +23,9 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 	/// </summary>
 	public System.Func<Rect> Avoid { get; set; }
 
+	/// <summary>The least screen x its left edge may take (0: none), so it never covers the menu's section rail.</summary>
+	public float MinLeft { get; set; }
+
 	/// <summary>Offered the keys typed while it has the keyboard (lower case); returns true when it used one.</summary>
 	public System.Func<string, bool> Keys { get; set; }
 
@@ -96,6 +99,7 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 			at = new Vector2( away.x, away.y );
 		}
 		else at = _anchor is not null ? Layer.PlaceBeside( _anchor.Box.Rect, size, Gap ) : Layer.PlaceAt( _point, size, Gap );
+		if ( MinLeft > 0f ) at.x = MathF.Max( at.x, (MinLeft - Layer.Box.Rect.Left) * Layer.ScaleFromScreen );
 		if ( MathF.Abs( at.x - _placed.x ) < 0.5f && MathF.Abs( at.y - _placed.y ) < 0.5f ) return;
 
 		_placed = at;

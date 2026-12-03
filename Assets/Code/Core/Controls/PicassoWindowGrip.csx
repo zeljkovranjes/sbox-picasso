@@ -6,6 +6,9 @@
 /// </summary>
 public sealed class PicassoWindowGrip : Sandbox.UI.Panel
 {
+	// A press on the title bar that moves less than this (UI units) is a click
+	const float ClickSlop = 4f;
+
 	PicassoWindow _window;
 	Vector2 _grabbedAt;
 	bool _dragging;
@@ -55,6 +58,8 @@ public sealed class PicassoWindowGrip : Sandbox.UI.Panel
 		var moved = (Mouse.Position - _grabbedAt) * ScaleFromScreen;
 		_window.GripMoved( this, moved.x, moved.y );
 		_window.GripEnded();
+		// A click (no drag) on a minimised window's title bar opens it again
+		if ( Sideways == 0 && Upwards == 0 && _window.IsMinimised && moved.Length < ClickSlop ) _window.ToggleMinimised();
 	}
 
 	protected override void OnDoubleClick( Sandbox.UI.MousePanelEvent e )

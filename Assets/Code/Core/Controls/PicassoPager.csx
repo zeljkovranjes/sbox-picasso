@@ -1,6 +1,7 @@
 /// <summary>
-/// A pager: ‹ 1 2 … 9 › with the current page in primary text over a gold underline; the ends dim when there is no
-/// page that way. ← and → turn pages while it (or its list) has the keyboard: the owner passes keys to
+/// A pager: arrows either side of the page numbers (1, 2, a gap, 9), the current page in primary text over a 1px
+/// underline, skipped pages a gap of three 2px squares (drawn marks, never a dot character); the ends dim when there
+/// is no page that way. ← and → turn pages while it (or its list) has the keyboard: the owner passes keys to
 /// <see cref="Key"/>. Pages count from 0.
 /// </summary>
 public sealed class PicassoPager : Sandbox.UI.Panel
@@ -41,7 +42,7 @@ public sealed class PicassoPager : Sandbox.UI.Panel
 		_next.SetEnabled( Page < Count - 1, "This is the last page" );
 
 		_numbers.DeleteChildren( true );
-		// The first, the last, and the current one with its neighbours; gaps become three drawn dots
+		// The first, the last, and the current one with its neighbours; a gap is three drawn 2px squares
 		var last = -1;
 		for ( int i = 0; i < Count; i++ )
 		{
@@ -51,7 +52,7 @@ public sealed class PicassoPager : Sandbox.UI.Panel
 			if ( last >= 0 && i - last > 1 )
 			{
 				var gap = _numbers.AddChild<Sandbox.UI.Panel>( "gap" );
-				for ( int d = 0; d < 3; d++ ) gap.AddChild<Sandbox.UI.Panel>( "dot" );
+				for ( int d = 0; d < 3; d++ ) gap.AddChild<Sandbox.UI.Panel>( "mark" );
 			}
 			// A panel holding the label, not a label: a label with a child (the current page's ::after underline) is
 			// laid out as inline text again every frame, some 580 KB of garbage a frame

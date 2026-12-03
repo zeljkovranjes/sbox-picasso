@@ -1,6 +1,8 @@
 /// <summary>
-/// An on/off switch: a 40×22 track with an 18px round knob. Off: the knob dim on a sunken track; on: a gold track and
-/// an ink knob, 150ms. Put it in a <see cref="PicassoPropertyRow"/>; clicking anywhere on the row flips it.
+/// An on/off switch, slim and quiet: a 28×14 hairline track (no fill) with an 8px knob that slides across (120ms). Off:
+/// a $line track and a $text-2 knob; on: a $line-strong track and a $text knob. Put it in a
+/// <see cref="PicassoPropertyRow"/>: clicking anywhere on the row, its label included, flips it. It takes the keyboard
+/// when clicked; Space or Enter flips it then.
 /// </summary>
 public sealed class PicassoToggle : Sandbox.UI.Panel
 {
@@ -15,7 +17,9 @@ public sealed class PicassoToggle : Sandbox.UI.Panel
 	public PicassoToggle()
 	{
 		AddClass( "picasso-toggle" );
-		AddChild<Sandbox.UI.Panel>( "knob" );
+		var track = AddChild<Sandbox.UI.Panel>( "track" );
+		track.AddChild<Sandbox.UI.Panel>( "knob" );
+		AcceptsFocus = true;
 	}
 
 	/// <summary>Shows a state; <paramref name="notify"/> also tells <see cref="Changed"/>.</summary>
@@ -33,6 +37,19 @@ public sealed class PicassoToggle : Sandbox.UI.Panel
 	{
 		base.OnClick( e );
 		e.StopPropagation();
+		Focus();
 		Flip();
+	}
+
+	public override void OnButtonTyped( Sandbox.UI.ButtonEvent e )
+	{
+		var button = e.Button.ToLowerInvariant();
+		if ( button == "space" || button == "enter" )
+		{
+			e.StopPropagation();
+			Flip();
+			return;
+		}
+		base.OnButtonTyped( e );
 	}
 }

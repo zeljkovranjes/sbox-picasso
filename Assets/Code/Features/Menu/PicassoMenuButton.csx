@@ -5,7 +5,7 @@
 /// </summary>
 public sealed class PicassoMenuButton : Sandbox.UI.Panel
 {
-	/// <param name="badge">The icon's file name in Assets/ui/badges, without ".svg".</param>
+	/// <param name="badge">The icon's file name in Assets/ui/badges, without ".svg", or a whole icon path (starting with "/").</param>
 	/// <param name="title">The section's name, shown beside the icon.</param>
 	/// <param name="key">Its number key ("1" …).</param>
 	public PicassoMenuButton( string badge, string title, string key )
@@ -15,7 +15,7 @@ public sealed class PicassoMenuButton : Sandbox.UI.Panel
 		TooltipClass = "picasso-tooltip";
 
 		var art = AddChild<Sandbox.UI.Panel>( "badge" );
-		art.Style.SetBackgroundImage( PicassoIcons.Badge( badge ) );
+		art.Style.SetBackgroundImage( badge.StartsWith( "/" ) ? badge : PicassoIcons.Badge( badge ) );
 		AddChild( new Sandbox.UI.Label( title ) ).AddClass( "section-name" );
 	}
 }

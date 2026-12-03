@@ -1,12 +1,15 @@
 /// <summary>
-/// A dropdown (combobox): a 44px field with a 1px border, 4px radius and a chevron. It opens a popover at least 360px
-/// wide and up to 480px tall below it (above when there's no room), on the menu's root so no list clips it:
-/// - more than 7 choices: a search field on top that filters as you type, matches in gold, and your recent choices
-///   pinned under "Recent";
-/// - keyboard: ↑ ↓ move, Enter picks, Escape closes (the menu's Escape closes the top layer);
-/// - the picked choice is gold with a bar on its left; the list scrolls with a thin scrollbar and keeps the
-///   highlighted row in view.
-/// Values are strings. Prefer <see cref="PicassoSegmented"/> for five choices or fewer.
+/// A dropdown: its value over a 1px hairline (no box) and a small chevron at the right edge, 32px tall; the line
+/// shows under the mouse and goes strong while open. A long value ends in an ellipsis, the whole in its tooltip. Its
+/// list opens below it (above when there's no room), lined up with its left edge, at least as wide as it and at most
+/// 480 by 400, on the menu's root so nothing clips it and never over the section rail:
+/// - rows 28px tall in $text-2, full white under the mouse or the keys; the picked one full white with a 1px mark on
+///   its left (no fills); it scrolls (picasso-scroll) and keeps the highlighted row in view;
+/// - eight choices or more: a search field on top that filters as you type, the typed letters underlined, and your
+///   recent choices pinned under "Recent"; fewer: typing a letter jumps to the next choice starting with it;
+/// - keyboard: Up and Down move, Enter picks, Escape closes (the menu's Escape closes the top layer).
+/// Gothic by default; <see cref="Mono"/> in a property row (its values are mono). Values are strings. Prefer
+/// <see cref="PicassoSegmented"/> for five choices or fewer.
 /// </summary>
 public sealed class PicassoDropdown : Sandbox.UI.Panel
 {
@@ -27,6 +30,7 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 	// The rows shown in the open list and their values, in order
 	List<Sandbox.UI.Panel> _rows = new List<Sandbox.UI.Panel>();
 	List<string> _rowValues = new List<string>();
+	List<string> _rowLabels = new List<string>();
 	int _highlight = -1;
 
 	public string Value { get; private set; } = "";
@@ -41,6 +45,13 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 	public System.Action<PicassoDropdown> Opened { get; set; }
 
 	public bool IsOpen => _popover is not null && _popover.IsOpen;
+
+	/// <summary>Its value and list in mono type (a property row's values are mono); Gothic otherwise.</summary>
+	public bool Mono
+	{
+		get => HasClass( "mono" );
+		set => SetClass( "mono", value );
+	}
 
 	public PicassoDropdown()
 	{
@@ -79,6 +90,12 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		if ( notify && changed is not null ) changed( value );
 	}
 
+	/// <summary>Opens its list, as a click on it does (nothing when open).</summary>
+	public void Open()
+	{
+		if ( !IsOpen ) Toggle();
+	}
+
 	public void Close()
 	{
 		if ( IsOpen ) _popover.Close();
@@ -96,6 +113,11 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 
 		_popover = PicassoPopover.Below( _field );
 		_popover.AddClass( "dropdown-popover" );
+		_popover.SetClass( "mono", Mono );
+		// At least as wide as the control, lined up with its left edge (PicassoLayer.PlaceBeside), clear of the rail
+		_popover.Style.MinWidth = Sandbox.UI.Length.Pixels( _field.Box.Rect.Width * ScaleFromScreen );
+		var rail = PicassoWindowArea.For( this );
+		if ( rail is not null ) _popover.MinLeft = rail();
 		System.Func<string, bool> keys = Key;
 		_popover.Keys = keys;
 		System.Action closed = () => RemoveClass( "open" );
@@ -133,6 +155,7 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		_list.DeleteChildren( true );
 		_rows.Clear();
 		_rowValues.Clear();
+		_rowLabels.Clear();
 
 		if ( _query == "" && _values.Count >= SearchFrom && _recent.Count > 0 )
 		{
@@ -182,6 +205,7 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		row.AddEventListener( "onclick", pick );
 		_rows.Add( row );
 		_rowValues.Add( value );
+		_rowLabels.Add( label );
 	}
 
 	void Highlight()
@@ -219,10 +243,15 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		_text.Text = picked >= 0 ? _labels[picked] : Value;
 	}
 
-	/// <summary>↑ ↓ Enter while its list is open; true when it used the key.</summary>
+	/// <summary>Up, Down, Enter and (without a search field) a letter to jump to, while its list is open; true when it used the key.</summary>
 	public bool Key( string button )
 	{
 		if ( !IsOpen ) return false;
+		if ( _search is null && button.Length == 1 && char.IsLetterOrDigit( button[0] ) )
+		{
+			Jump( button[0] );
+			return true;
+		}
 		if ( button == "down" || button == "up" )
 		{
 			if ( _rows.Count == 0 ) return true;
@@ -236,6 +265,21 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 			return true;
 		}
 		return false;
+	}
+
+	// The next row after the highlighted one whose label starts with `letter` (round to the top)
+	void Jump( char letter )
+	{
+		var wanted = char.ToLowerInvariant( letter );
+		for ( int step = 1; step <= _rows.Count; step++ )
+		{
+			var i = (_highlight + step + _rows.Count) % _rows.Count;
+			var label = _rowLabels[i];
+			if ( label.Length == 0 || char.ToLowerInvariant( label[0] ) != wanted ) continue;
+			_highlight = i;
+			Highlight();
+			return;
+		}
 	}
 
 	public override void Tick()

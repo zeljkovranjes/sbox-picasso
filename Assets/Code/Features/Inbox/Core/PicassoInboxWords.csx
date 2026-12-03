@@ -13,7 +13,7 @@ public static class PicassoInboxWords
 		if ( item is null ) return "inbox";
 		if ( item.Kind == "message" || item.Kind == "reply" ) return "message";
 		var type = item.Type ?? "";
-		if ( type == "ban" ) return "ban";
+		if ( type == "ban" || type == "denied" ) return "ban";
 		if ( type == "unban" || type == "lift" ) return "unlock";
 		if ( type == "held" ) return "hold";
 		if ( type == "deleted" ) return "delete";
@@ -41,6 +41,7 @@ public static class PicassoInboxWords
 		var type = item.Type ?? "";
 		if ( type == "upvotes" ) return "UPVOTES";
 		if ( type == "review" ) return "REVIEW";
+		if ( type == "denied" ) return "NOT APPROVED";
 		return type == "" ? "NOTICE" : "NOTICE: " + type.ToUpperInvariant();
 	}
 

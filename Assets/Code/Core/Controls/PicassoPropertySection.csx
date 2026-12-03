@@ -70,10 +70,15 @@ public sealed class PicassoPropertySection : Sandbox.UI.Panel
 		return row;
 	}
 
-	/// <summary>Puts every row back to its default.</summary>
+	/// <summary>Puts every row back to its default. A row's change may rebuild the page (this section deleted with it): the rows are walked from a copy and a deleted one is skipped.</summary>
 	public void ResetAll()
 	{
-		foreach ( var row in Rows ) row.Reset();
+		var rows = new List<PicassoPropertyRow>( Rows );
+		foreach ( var row in rows )
+		{
+			if ( !IsValid ) return;
+			if ( row.IsValid() ) row.Reset();
+		}
 	}
 
 	/// <summary>

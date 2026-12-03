@@ -60,21 +60,31 @@ for ( int round = 0; round <= files.Count; round++ )
 	module = new ScriptModule( system, Budget, null, null, new ScriptAssemblyOptions { Name = "picasso_tests" }, "picasso_tests" );
 	var changes = files.Where( f => !dropped.ContainsKey( f ) ).Select( f => ScriptFileChange.Add( ScriptDocument.Parse( File.ReadAllText( f ), f ) ) ).ToList();
 	string thrown = null;
+	string thrownFile = null;
 	try
 	{
 		module.ApplyBatch( changes, default );
 	}
 	catch ( Exception e )
 	{
-		thrown = e.Message;
+		// A compile error throws before any diagnostics exist; its script frame names the file to leave out
+		var frame = ScriptStackTrace.GetFrames( e ).FirstOrDefault( x => files.Contains( x.FilePath ) );
+		thrownFile = frame?.FilePath;
+		thrown = frame is null ? e.Message : $"({frame.Line},{frame.Column}): {(e as ScriptException)?.Code} {e.Message}";
 	}
 
 	var broken = module.Diagnostics.Where( d => d.Severity == Severity.Error && d.FilePath is not null ).GroupBy( d => d.FilePath ).ToList();
 	if ( broken.Count == 0 )
 	{
 		if ( thrown is null ) break;
-		Console.WriteLine( "Loading failed: " + thrown );
-		return 2;
+		if ( thrownFile is null || dropped.ContainsKey( thrownFile ) )
+		{
+			Console.WriteLine( "Loading failed: " + thrown );
+			return 2;
+		}
+
+		dropped[thrownFile] = thrown;
+		continue;
 	}
 
 	foreach ( var file in broken )
@@ -91,6 +101,12 @@ foreach ( var pair in dropped.OrderBy( x => x.Key, StringComparer.Ordinal ) )
 	if ( counts ) problems++;
 	Console.WriteLine( $"{(counts ? "NOT ENGINE-FREE" : "left out")} {Path.GetRelativePath( root, pair.Key )}{pair.Value}" );
 }
+
+// Breen turns each script method into IL the first time it runs, one at a time: most of a run's time. Compile them all
+// on spare cores meanwhile (a method a test reaches first is compiled by the test, the same Lazy, once).
+var warming = new CancellationTokenSource();
+var bodies = MethodBodies( module );
+var warmup = Task.Run( () => WarmMethods( bodies, warming.Token ) );
 
 foreach ( var test in tests )
 {
@@ -125,6 +141,8 @@ foreach ( var test in tests )
 	}
 }
 
+warming.Cancel();
+warmup.Wait();
 Console.WriteLine( problems == 0 ? "All passed." : $"{problems} problem(s)." );
 return problems == 0 ? 0 : 1;
 
@@ -133,6 +151,35 @@ static string FindRoot( string from )
 	for ( var dir = new DirectoryInfo( from ); dir is not null; dir = dir.Parent )
 		if ( File.Exists( Path.Combine( dir.FullName, "picasso.sbproj" ) ) ) return dir.FullName;
 	return null;
+}
+
+// Every method body factory of the module's IL cache, read before any test runs (running a test adds to the cache).
+// Reaches into Breen's private cache, so it gives up quietly if a Breen version names it differently: the tests then
+// compile as they go.
+static List<object> MethodBodies( ScriptModule module )
+{
+	const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+	var factories = new List<object>();
+	var cache = typeof( ScriptModule ).GetField( "compilationCache", flags )?.GetValue( module );
+	if ( cache?.GetType().GetField( "bodies", flags )?.GetValue( cache ) is not System.Collections.IDictionary bodies ) return factories;
+	foreach ( var body in bodies.Values )
+		if ( body.GetType().GetProperty( "Factory" )?.GetValue( body ) is { } factory ) factories.Add( factory );
+	return factories.Distinct().ToList();
+}
+
+// Compiles the bodies on up to 8 threads (Breen's own WarmupAsync uses one)
+static void WarmMethods( List<object> factories, CancellationToken token )
+{
+	try
+	{
+		var threads = Math.Clamp( Environment.ProcessorCount - 2, 1, 8 );
+		Parallel.ForEach( factories, new ParallelOptions { MaxDegreeOfParallelism = threads, CancellationToken = token }, factory =>
+		{
+			// A body that fails to compile reports it when a test calls it
+			try { factory.GetType().GetProperty( "Value" ).GetValue( factory ); } catch ( TargetInvocationException ) { }
+		} );
+	}
+	catch ( OperationCanceledException ) { }
 }
 
 static Assembly FindSandboxSystem()
