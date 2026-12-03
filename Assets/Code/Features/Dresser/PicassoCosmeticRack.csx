@@ -48,8 +48,10 @@ public sealed class PicassoCosmeticRack
 	// Each direction's size carried from the citizen onto you stays within this band
 	const float LeastCarry = 0.45f;
 	const float MostCarry = 1.6f;
-	// About 2 px at 1080p (HighlightOutline's Width is ~15 px per unit there)
+	// About 2 px at 1080p (HighlightOutline's Width is ~15 px per unit there); the hovered item's about 1 px, fainter
 	const float OutlineWidth = 0.14f;
+	const float HoverWidth = 0.07f;
+	Color _hoverColour = new Color( 1f, 1f, 1f, 0.45f );
 	const string TintAttribute = "g_vColorTint";
 	// How fast a lit part pulses, and the colour it pulses towards
 	const float LitSpeed = 5f;
@@ -90,6 +92,8 @@ public sealed class PicassoCosmeticRack
 	Vector3 _toward;
 	int _outlined = -1;
 	HighlightOutline _outline;
+	int _hovered = -1;
+	HighlightOutline _hover;
 	// This frame's auto-fit work so far (see WorkAFrame)
 	int _spent;
 	// Work going on over frames, and whose: the depths being noted (on the item's MadeDepths), the skin points carried
@@ -158,11 +162,13 @@ public sealed class PicassoCosmeticRack
 			// Workshop item whose package is still being mounted: built once its clothing loads (Resolve tries again every
 			// few seconds)
 			else if ( on.Item is null && (worn[i].Avatar || !string.IsNullOrEmpty( worn[i].Package )) && _catalog.Resolve( worn[i].Item ) is not null ) on = BuildAgain( i, worn[i] );
+			// Clothes placed freely ride a bone, and follow the body again once not: built again the other way
+			else if ( on.Item is not null && on.Joint != _rules.JointFor( on.Item.Joint, worn[i].Free ) ) on = BuildAgain( i, worn[i] );
 			if ( on.Object is null || !on.Object.IsValid() ) continue;
 
-			// Placed freely: shown at once, no fit waited for; your own items are still fitted in the background, so
-			// turning auto-fit back on keeps them where they are
-			var free = on.Pinned && worn[i].Free;
+			// Placed freely, or on a joint auto-fit doesn't know (wristwear): shown at once, no fit waited for; your own
+			// items auto-fit knows are still fitted in the background, so turning auto-fit back on keeps them where they are
+			var free = on.Pinned && (worn[i].Free || !on.Fits);
 			if ( on.Pinned && !on.Fitted && !free )
 			{
 				if ( busy ) continue;
@@ -397,45 +403,68 @@ public sealed class PicassoCosmeticRack
 		return _meshes[path].PartAt( from, along );
 	}
 
-	/// <summary>Outlines the cosmetic at <paramref name="index"/> (-1 for none).</summary>
+	/// <summary>Outlines the cosmetic at <paramref name="index"/> (-1 for none): the picked one, full white.</summary>
 	public void Outline( int index )
 	{
-		var on = At( index );
-		var target = on is not null && on.Object is not null && on.Object.IsValid() ? index : -1;
+		var target = Outlinable( index );
 		if ( target == _outlined && (target < 0 || (_outline is not null && _outline.IsValid())) ) return;
-
-		if ( _outline is not null && _outline.IsValid() ) _outline.Destroy();
-		_outline = null;
+		_outline = Mark( target, _outline, Color.White, OutlineWidth );
 		_outlined = target;
-		if ( target < 0 ) return;
+	}
 
-		_outline = on.Object.Components.Create<HighlightOutline>();
-		_outline.Color = Color.White;
-		_outline.Width = OutlineWidth;
+	/// <summary>Outlines the cosmetic under the mouse (-1 for none), fainter: what a click would pick (never the picked one).</summary>
+	public void Hover( int index )
+	{
+		var target = index == _outlined ? -1 : Outlinable( index );
+		if ( target == _hovered && (target < 0 || (_hover is not null && _hover.IsValid())) ) return;
+		_hover = Mark( target, _hover, _hoverColour, HoverWidth );
+		_hovered = target;
+	}
+
+	// <paramref name="index"/> when that cosmetic has an object to outline, else -1
+	int Outlinable( int index )
+	{
+		var on = At( index );
+		return on is not null && on.Object is not null && on.Object.IsValid() ? index : -1;
+	}
+
+	// <paramref name="outline"/> let go and a new one made on the cosmetic at <paramref name="target"/> (null for -1)
+	HighlightOutline Mark( int target, HighlightOutline outline, Color colour, float width )
+	{
+		if ( outline is not null && outline.IsValid() ) outline.Destroy();
+		if ( target < 0 ) return null;
+		var made = At( target ).Object.Components.Create<HighlightOutline>();
+		made.Color = colour;
+		made.Width = width;
+		return made;
 	}
 
 	/// <summary>
-	/// The worn cosmetic <paramref name="ray"/> meets first (by its bounds), or -1: what a click on your character picks.
+	/// The worn cosmetic <paramref name="ray"/> meets (by its bounds), or -1: what a click on your character picks. Of
+	/// several, the smallest: a watch or a hat inside the box of the jacket you wear is what you point at.
 	/// </summary>
 	public int Hit( Ray ray )
 	{
 		var found = -1;
-		var nearest = float.MaxValue;
+		var smallest = float.MaxValue;
 		for ( int i = 0; i < _worn.Count; i++ )
 		{
 			var on = _worn[i];
-			if ( on.Renderer is null || !on.Renderer.IsValid() ) continue;
+			if ( on.Renderer is null || !on.Renderer.IsValid() || !on.Renderer.Enabled || !on.Object.Enabled ) continue;
 
-			var distance = Enters( ray, on.Renderer.Bounds );
-			if ( distance < 0f || distance >= nearest ) continue;
-			nearest = distance;
+			var box = on.Renderer.Bounds;
+			if ( Enters( ray, box ) < 0f ) continue;
+			var size = box.Size;
+			var volume = MathF.Max( size.x, 0.1f ) * MathF.Max( size.y, 0.1f ) * MathF.Max( size.z, 0.1f );
+			if ( volume >= smallest ) continue;
+			smallest = volume;
 			found = i;
 		}
 		return found;
 	}
 
-	// How far along <paramref name="ray"/> it enters <paramref name="box"/>, or -1 when it misses (the slab test)
-	static float Enters( Ray ray, BBox box )
+	/// <summary>How far along <paramref name="ray"/> it enters <paramref name="box"/>, or -1 when it misses (the slab test).</summary>
+	public static float Enters( Ray ray, BBox box )
 	{
 		var near = 0f;
 		var far = float.MaxValue;
@@ -473,6 +502,8 @@ public sealed class PicassoCosmeticRack
 		_worn.Clear();
 		_outline = null;
 		_outlined = -1;
+		_hover = null;
+		_hovered = -1;
 		_depthsFor = null;
 		_skinFor = null;
 		_roundFor = null;
@@ -496,19 +527,33 @@ public sealed class PicassoCosmeticRack
 		return true;
 	}
 
+	/// <summary>
+	/// Whether <paramref name="worn"/> is on, all of it: built for these items, and every item that could be built shown
+	/// (fitted or placed); one the catalog lacks here counts as on (it shows nothing). For a picture taken once it is.
+	/// </summary>
+	public bool Dressed( List<PicassoCosmetic> worn )
+	{
+		if ( !Matches( worn ) ) return false;
+		foreach ( var on in _worn )
+			if ( on.Object is not null && on.Object.IsValid() && on.Renderer is not null && on.Renderer.IsValid() && !on.Renderer.Enabled ) return false;
+		return true;
+	}
+
 	void Rebuild( List<PicassoCosmetic> worn )
 	{
 		Clear();
 		foreach ( var cosmetic in worn ) _worn.Add( Build( cosmetic ) );
 	}
 
-	// The item at <paramref name="index"/> made anew (its object was destroyed under it)
+	// The item at <paramref name="index"/> made anew: its object was destroyed under it, or it rides another joint now
+	// (placed freely or back), when the old object goes with it
 	PicassoWornCosmetic BuildAgain( int index, PicassoCosmetic cosmetic )
 	{
 		var old = _worn[index];
 		// Lets its shared skin materials go first
 		if ( old.Skin is not null ) old.Skin.Clear();
 		if ( old.Strokes is not null ) old.Strokes.Clear();
+		if ( old.Object is not null && old.Object.IsValid() ) old.Object.Destroy();
 		Forget( old );
 		var on = Build( cosmetic );
 		_worn[index] = on;
@@ -527,6 +572,10 @@ public sealed class PicassoCosmeticRack
 			if ( !string.IsNullOrEmpty( cosmetic.Package ) ) _catalog.Want( cosmetic.Package );
 			return on;
 		}
+
+		// What it rides: its item's joint, or (one that follows the whole body) none, or once placed freely, a bone. Noted
+		// before the model loads, so an item whose model won't load isn't built again every frame (see Apply)
+		on.Joint = _rules.JointFor( on.Item.Joint, cosmetic.Free );
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
 		var made = MadeFor( on.Item );
@@ -555,7 +604,7 @@ public sealed class PicassoCosmeticRack
 			on.Shown.Add( material );
 		}
 
-		if ( !on.Item.Pinned )
+		if ( on.Joint == "" )
 		{
 			on.Renderer.BoneMergeTarget = _body;
 			// Skin it brings (underwear's legs) in the body's own skin, as the game dresses it; only on items of several
@@ -564,14 +613,18 @@ public sealed class PicassoCosmeticRack
 			return on;
 		}
 
+		// Pinned: drawn at its rest pose (a bone-merged renderer takes the body's transform and ignores its own, so
+		// nothing bone-merged can be moved, turned or sized) and carried by its bone every frame
 		on.Renderer.UseAnimGraph = false;
-		on.Bone = FindBone( _body.Model, _rules.BonesOf( on.Item.Joint ) );
-		var next = FindBone( _body.Model, _rules.BonesOf( on.Item.Joint == "head" ? "neck" : "head" ) );
+		on.Bone = _rules.PicksNearest( on.Joint ) ? NearestBone( model, on.Joint ) : FindBone( _body.Model, _rules.BonesOf( on.Joint ) );
+		on.Fits = _rules.Fits( on.Joint );
+		var next = on.Fits ? FindBone( _body.Model, _rules.BonesOf( on.Joint == "head" ? "neck" : "head" ) ) : "";
 		on.NextBone = next != on.Bone ? next : "";
 		if ( on.Bone == "" )
 		{
 			// A model without the joint: worn as clothes are
 			on.Renderer.BoneMergeTarget = _body;
+			on.Fits = false;
 			return on;
 		}
 
@@ -583,11 +636,51 @@ public sealed class PicassoCosmeticRack
 		var size = model.Bounds.Size;
 		on.ItemSize = MathF.Max( size.x, MathF.Max( size.y, size.z ) );
 
+		// A joint auto-fit doesn't know (wristwear, clothes placed freely): it sits on its bone as made, at once, nothing
+		// carried, swollen or pushed (Base, Fit, Stretch and the sizes stay as they start: none)
+		if ( !on.Fits )
+		{
+			on.Fitted = true;
+			return on;
+		}
+
 		// Fitted over the next frames (see FitStep), shown once it is: carried from the citizen unless a version made for
 		// your body ships
 		on.Carried = made == "";
 		on.Renderer.Enabled = false;
 		return on;
+	}
+
+	// The bone of the body an item on <paramref name="joint"/> rides: of the joint's bones (wristwear: either hand), or
+	// of every bone a cosmetic may ride (one placed freely), the one nearest the middle of the item's model as made
+	// (each bone where the item's own skeleton has it, else where the body's has it); "" when the body has none
+	string NearestBone( Model item, string joint )
+	{
+		var middle = item.Bounds.Center;
+		var found = "";
+		var nearest = float.MaxValue;
+		var any = _rules.AnyBone( joint );
+		var bones = _body.Model.Bones.AllBones;
+		var names = any ? null : _rules.BonesOf( joint );
+		for ( int i = 0; i < bones.Count; i++ )
+		{
+			var name = bones[i].Name;
+			if ( any ? !_rules.Rides( name ) : !Named( names, name ) ) continue;
+			var own = item.Bones.GetBone( name );
+			var at = own is not null ? own.LocalTransform.Position : bones[i].LocalTransform.Position;
+			var distance = (at - middle).LengthSquared;
+			if ( distance >= nearest ) continue;
+			nearest = distance;
+			found = name;
+		}
+		return found;
+	}
+
+	static bool Named( string[] names, string name )
+	{
+		foreach ( var one in names )
+			if ( one == name ) return true;
+		return false;
 	}
 
 	// The item's version made for the body worn on, or "": the human citizen's (male or female) on a human citizen
@@ -1067,7 +1160,8 @@ public sealed class PicassoCosmeticRack
 	// A pinned item to fit again (another head): hidden until it is
 	void Unfit( PicassoWornCosmetic on )
 	{
-		if ( !on.Pinned || on.Renderer is null || !on.Renderer.IsValid() ) return;
+		// Only what auto-fit fits: an item sitting on its bone as made (wristwear) has no fit to lose
+		if ( !on.Pinned || !on.Fits || on.Renderer is null || !on.Renderer.IsValid() ) return;
 		on.Fitted = false;
 		on.Rounds = -1;
 		on.Renderer.Enabled = false;
@@ -1089,14 +1183,18 @@ public sealed class PicassoCosmeticRack
 	void Place( PicassoWornCosmetic on )
 	{
 		var c = on.Cosmetic;
+		// Placed freely, or on a joint auto-fit doesn't know: your settings alone
+		var free = c.Free || !on.Fits;
 		var joint = _body.SceneModel.GetBoneWorldTransform( on.Bone );
-		var size = _body.WorldScale.x;
+		// The joint's own size: the body's, times any growth Customize's body morpher gave that bone (a thickened limb's
+		// scale isn't uniform: its average)
+		var size = (joint.Scale.x + joint.Scale.y + joint.Scale.z) / 3f;
 		var heading = joint.Rotation * on.Rest.Rotation.Inverse;
 		var turned = heading * Rotation.From( c.Pitch, c.Yaw, c.Roll );
 		var moved = new Vector3( c.Forward, c.Left, c.Up );
-		var scale = c.Free ? Vector3.One * (c.Scale * size) : on.Stretch * (c.Scale * on.FitScale * size * on.Swell);
-		var pivot = joint.Position + heading * ((c.Free ? moved : moved + on.Base) * size);
-		if ( !c.Free )
+		var scale = free ? Vector3.One * (c.Scale * size) : on.Stretch * (c.Scale * on.FitScale * size * on.Swell);
+		var pivot = joint.Position + heading * ((free ? moved : moved + on.Base) * size);
+		if ( !free )
 		{
 			var middle = joint.Position + heading * (on.SwellAbout * size);
 			var push = heading * ((on.Fit - on.Base) * size);
@@ -1105,6 +1203,7 @@ public sealed class PicassoCosmeticRack
 		on.Object.WorldTransform = new Transform( pivot - turned * Times( on.Rest.Position, scale ), turned, scale );
 		on.Heading = heading;
 		on.Pivot = pivot;
+		on.Size = size;
 		on.Centre = on.Renderer.Bounds.Center;
 	}
 }

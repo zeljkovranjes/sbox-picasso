@@ -17,6 +17,10 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	PicassoBodyShape _shape;
 	PicassoCosmeticShapes _shapes = new PicassoCosmeticShapes();
 	PicassoCosmeticRack _rack;
+	// Cosmetics on things that aren't bodies (Scenes' props)
+	PicassoCosmeticProps _props;
+	// The Workshop's pictures of shared outfits (registered once the Workshop system is there)
+	PicassoOutfitStill _still;
 	PicassoPoser _poser = new PicassoPoser();
 	List<PicassoCosmeticsRemote> _remotes = new List<PicassoCosmeticsRemote>();
 	// Which other player's rack fits first this frame: turns round, so one player's fitting can't hold up the rest
@@ -52,6 +56,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		Catalog = new PicassoCosmeticCatalog( Rules );
 		_shape = new PicassoBodyShape( Rules );
 		_rack = new PicassoCosmeticRack( Rules, Catalog, _shape, _shapes );
+		_props = new PicassoCosmeticProps( Rules, Catalog );
 		_wardrobe = new PicassoAvatarWardrobe( Catalog );
 		_rack.Wardrobe = _wardrobe;
 		// The pose you picked last (PicassoUiMemory "dresser/pose")
@@ -184,6 +189,13 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 		_shapes.NewFrame();
+		// Props' cosmetics ride their props (cheap: no fitting)
+		_props.Place();
+		if ( _still is null && Scene.GetSystem<PicassoWorkshopSystem>() is PicassoWorkshopSystem workshop )
+		{
+			_still = new PicassoOutfitStill( Scene );
+			workshop.RegisterStill( _still.Hooks );
+		}
 		// The stock catalog first, a share a frame from the start of play: every rack and your avatar's clothing look items
 		// up in it (the frame it is done in does nothing more)
 		var catalogReady = Catalog.Loaded;
@@ -348,6 +360,31 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	/// <summary>Takes <paramref name="id"/>'s cosmetics off their body (they left, or changed character).</summary>
 	public void ForgetRemote( string id ) => ShowRemote( id, null, null, null );
 
+	/// <summary>Whether <paramref name="id"/>'s cosmetics are all on (built and placed, or not loadable here); false while none are shown for it.</summary>
+	public bool RemoteDressed( string id )
+	{
+		var at = RemoteIndex( id );
+		return at >= 0 && _remotes[at].Rack.Dressed( _remotes[at].Worn );
+	}
+
+	/// <summary>
+	/// Wears <paramref name="worn"/> on <paramref name="target"/>, a thing that isn't a body (a scene's prop), for
+	/// <paramref name="id"/>, in place of what it wore (null or empty: none). Each item is rigid, its middle at the
+	/// target's origin moved by its Forward/Left/Up (the target's directions, inches at its size), turned and sized as set
+	/// (free placement's limits), placed every frame from these very cosmetics. Local: the caller sends the list to every
+	/// machine (see <see cref="PicassoCosmeticProps"/>).
+	/// </summary>
+	public void ShowOnObject( string id, GameObject target, List<PicassoCosmetic> worn ) => _props.Show( id, target, worn );
+
+	/// <summary>Takes <paramref name="id"/>'s cosmetics off its target.</summary>
+	public void ForgetObject( string id ) => _props.Forget( id );
+
+	/// <summary>The cosmetic on <paramref name="id"/>'s target that <paramref name="ray"/> meets (the smallest of several), or -1.</summary>
+	public int CosmeticAtObject( string id, Ray ray ) => _props.Hit( id, ray );
+
+	/// <summary>The cosmetic at <paramref name="index"/> on <paramref name="id"/>'s target as placed now (Pivot, Heading for the gizmo), or null.</summary>
+	public PicassoWornCosmetic ObjectWornAt( string id, int index ) => _props.At( id, index );
+
 	/// <summary>How many other players' racks there are, and the worn item of one, for checks.</summary>
 	public int RemoteCount => _remotes.Count;
 	public PicassoWornCosmetic RemoteWornAt( string id, int index )
@@ -403,17 +440,20 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	}
 
 	/// <summary>
-	/// Whether the cosmetic at <paramref name="index"/> can be placed freely: one pinned to a joint (hats, glasses,
-	/// hair, necklaces …). Clothes that bend with the body have no auto-fit to turn off.
+	/// Whether the cosmetic at <paramref name="index"/> can be placed freely: any whose item is known here. A pinned one
+	/// (hats, glasses, hair, necklaces, wristwear …) stops auto-fitting; clothes that follow the whole body then ride the
+	/// bone nearest their middle, at the shape they were made, and stop bending with the body.
 	/// </summary>
 	public bool CanPlaceFreely( int index )
 	{
 		if ( index < 0 || index >= Cosmetics.Worn.Count ) return false;
 		var on = _tryOn is null ? _rack.At( index ) : null;
-		if ( on is not null && on.Item is not null && on.Built == (Cosmetics.Worn[index].Item ?? "") ) return on.Pinned;
-		var item = Catalog.Resolve( Cosmetics.Worn[index].Item );
-		return item is not null && item.Pinned;
+		if ( on is not null && on.Item is not null && on.Built == (Cosmetics.Worn[index].Item ?? "") ) return true;
+		return Catalog.Resolve( Cosmetics.Worn[index].Item ) is not null;
 	}
+
+	/// <summary>Outlines the worn cosmetic under the mouse (-1 for none), fainter than the picked one.</summary>
+	public void Hover( int index ) => _rack.Hover( index );
 
 	/// <summary>
 	/// Places the cosmetic at <paramref name="index"/> freely (<paramref name="free"/>) or by auto-fit again, keeping

@@ -22,32 +22,6 @@
 
 		&.hidden { display: none; }
 		&.dimmed { opacity: 0.35; }
-
-		// Reset to original: bottom right, over the view, clickable though the layer isn't
-		.reset-original
-		{
-			position: absolute;
-			right: 24px;
-			bottom: 24px;
-			pointer-events: all;
-		}
-
-		// Customize's first step, in words: bottom centre over the view; gone while a part is open
-		.customize-help
-		{
-			position: absolute;
-			left: 50%;
-			bottom: 32px;
-			transform: translateX( -50% );
-			font-family: $font-body;
-			font-size: $fs-body;
-			line-height: 18px;
-			white-space: nowrap;
-			color: $text-2;
-			transition: opacity $t-base $ease-out;
-
-			&.hidden { opacity: 0; }
-		}
 	}
 
 	.picasso-callout

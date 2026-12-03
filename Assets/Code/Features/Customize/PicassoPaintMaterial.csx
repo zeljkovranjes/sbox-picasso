@@ -104,7 +104,8 @@ public sealed class PicassoPaintMaterial
 
 		var own = colours.Of( finishes.Find( paint.Finish ), paint.Hue, paint.Tint );
 		var speed = Math.Clamp( paint.Speed, 0f, PicassoSkinAnimator.MaxSpeed );
-		_animator.ColourAt( paint.Motion, speed, now, 0, 1, 0.5, own.r, own.g, own.b, _frame );
+		// The clock every machine shares, so other players see the same colour at the same time
+		_animator.ColourAt( paint.Motion, speed, PicassoSkinAnimator.SharedSeconds( DateTime.UtcNow.Ticks ), 0, 1, 0.5, own.r, own.g, own.b, _frame );
 		var f = _frame;
 		Tint = new Color( f.ColourR + f.GlowR * GlowLift, f.ColourG + f.GlowG * GlowLift, f.ColourB + f.GlowB * GlowLift, 1f );
 		_made.Set( TintAttribute, Tint );

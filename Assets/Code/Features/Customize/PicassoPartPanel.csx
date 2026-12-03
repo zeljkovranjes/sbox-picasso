@@ -1,118 +1,103 @@
 /// <summary>
-/// The panel a callout opens beside its part: everything the player's current model lets you change on that part,
-/// read from the model itself (see <see cref="PicassoPartOptions"/>), so it fits any player model. Laid out by
-/// progressive disclosure:
-/// - header: the type line ("PART"), the part's name in the display style, a reset icon once anything changed (puts
-///   every control back to where it stood when the panel opened);
-/// - "Basic", open: each body group the part owns (a segmented control for up to five looks, a searchable dropdown
-///   for more) and the skin tone;
-/// - the face shapes, one folding section per region, all closed but the first;
-/// - a search field once there are more than three sections.
-/// Every change shows at once and is written to your look; sliders drag live, go finer with Shift, reset with a
-/// double-click. The close icon at the header's right end (or Escape) closes the part.
+/// The small panel a callout opens beside its part (every part but the Face, which is shaped on the face itself), read
+/// from the worn model so it fits any player model (see <see cref="PicassoPartOptions"/>):
+/// - header: the part's name, an undo icon once anything changed (back to how the part was when the panel opened),
+///   the close icon (Esc);
+/// - "Proportions": the part's body dials as sliders in percent (see <see cref="PicassoBodyDialRows"/>); the same dials
+///   have handles on the body to drag (see <see cref="PicassoBodyHandles"/>);
+/// - "Style": each body group the part owns, and the skin tone on the Torso, as tiles (rest on one to see it on your
+///   character, click to keep it; see <see cref="PicassoChoiceTiles"/>);
+/// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>).
+/// Each section folds, remembered by its title. Every change shows at once and is saved once it settles.
 /// </summary>
 public sealed class PicassoPartPanel : Sandbox.UI.Panel
 {
-	const string StyleSheetPath = "/Code/Features/Customize/PicassoPartPanel.scss";
-	const string AvatarChoice = "From your avatar";
-	const string FaceKind = "face";
-	// Slider drags change the look every frame; it is written to disk once they settle
-	const float SaveDelaySeconds = 0.5f;
-	const int MostSegments = 5;
+	const string StyleSheetPath = "/Code/Features/Customize/PicassoCustomize.scss";
+	const string AvatarChoice = "Avatar";
 
 	PicassoLookSystem _looks;
-	PicassoPartOptions _options;
-	bool _unsaved;
-	float _changedAt;
-
-	// Where each control stood when the panel opened, for the reset
+	PicassoBodyDialRows _rows;
+	// Your look as the panel opened, for its undo; the save count then, to know when something changed
+	string _opened;
+	int _changesAtOpen;
 	PicassoIconButton _revert;
-	bool _reverting;
-	List<PicassoSlider> _sliders = new List<PicassoSlider>();
-	List<float> _sliderStarts = new List<float>();
-	List<PicassoDropdown> _dropdowns = new List<PicassoDropdown>();
-	List<string> _dropdownStarts = new List<string>();
-	List<PicassoSegmented> _segments = new List<PicassoSegmented>();
-	List<string> _segmentStarts = new List<string>();
-	List<PicassoPropertySection> _sections = new List<PicassoPropertySection>();
-	Sandbox.UI.TextEntry _search;
-	string _typed = "";
+	bool _revertShown;
 
-	public PicassoPartPanel( PicassoCalloutPart part, PicassoPartOptions options, PicassoLookSystem looks, SkinnedModelRenderer body )
+	/// <summary>The part's body dials this model has bones for (their handles go on the body).</summary>
+	public List<PicassoBodyDial> Dials { get; private set; } = new List<PicassoBodyDial>();
+
+	/// <summary>Called by the close icon.</summary>
+	public System.Action Closed { get; set; }
+
+	public PicassoPartPanel( PicassoCalloutPart part, PicassoPartOptions options, PicassoLookSystem looks, SkinnedModelRenderer body, PicassoCalloutParts parts )
 	{
 		_looks = looks;
-		_options = options;
+		_rows = new PicassoBodyDialRows( looks );
+		_opened = Json.Serialize( looks.Look );
+		_changesAtOpen = looks.Changes;
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-part-panel" );
 
 		var header = AddChild<Sandbox.UI.Panel>( "part-header" );
-		var titles = header.AddChild<Sandbox.UI.Panel>( "part-titles" );
-		titles.AddChild( new Sandbox.UI.Label( "Part" ) ).AddClass( "part-type" );
-		titles.AddChild( new Sandbox.UI.Label( part.Name ) ).AddClass( "part-title" );
+		PicassoText.Clip( header.AddChild( new Sandbox.UI.Label( part.Name ) ) ).AddClass( "part-title" );
 		System.Action revert = Revert;
-		_revert = header.AddChild( new PicassoIconButton( "reset", "Undo your changes to this part", "", revert ) );
+		_revert = header.AddChild( new PicassoIconButton( "undo", "Undo changes to the " + part.Name.ToLowerInvariant(), "", revert ) );
 		_revert.AddClass( "part-revert" );
-		// Less used: the look as code, in the … menu
-		PicassoIconButton more = null;
-		System.Action openMore = () =>
-		{
-			var menu = PicassoContextMenu.OpenAt( more, Mouse.Position );
-			System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
-			menu.Add( "code", "Edit your look as code", "", true, "", code );
-		};
-		more = header.AddChild( new PicassoIconButton( "more", "More", "", openMore ) );
-		System.Action close = () =>
-		{
-			if ( Parent is PicassoCallouts callouts ) callouts.ClosePart();
-		};
-		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "part-close" );
-
-		var searchField = AddChild<Sandbox.UI.Panel>( "picasso-search-field part-search" );
-		PicassoIcons.Add( searchField, "search" );
-		_search = searchField.AddChild( new Sandbox.UI.TextEntry() );
-		_search.AddClass( "picasso-search" );
-		_search.Placeholder = "Search " + part.Name.ToLowerInvariant();
+		System.Action close = () => { if ( Closed is not null ) Closed(); };
+		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) );
 
 		var rows = AddChild<Sandbox.UI.Panel>( "part-rows picasso-scroll" );
 		var model = body.Model;
-		var basic = new PicassoPropertySection( "Basic", true );
-		foreach ( var group in options.BodyGroups( part, model ) ) BodyGroup( basic, model, group, part.Name );
-		if ( options.HasSkin( part, model ) ) Skin( basic, model );
-		if ( basic.Rows.Count > 0 )
-		{
-			rows.AddChild( basic );
-			_sections.Add( basic );
-		}
-		Face( rows, options.Face( part, body ) );
 
-		// Search only where there is enough to search
-		searchField.SetClass( "hidden", _sections.Count <= 3 );
-		if ( _sections.Count == 0 )
+		var rig = looks.RigOf( model );
+		if ( rig is not null )
+			foreach ( var dial in looks.Dials.For( part.Name ) )
+				if ( rig.TopOf( dial.Segments, 0 ) >= 0 ) Dials.Add( dial );
+		if ( Dials.Count > 0 )
+		{
+			var shape = rows.AddChild( new PicassoPropertySection( "Proportions", true ) );
+			foreach ( var dial in Dials ) _rows.Add( shape, dial ).SetTip( "Or drag its handle on the body" );
+		}
+
+		var groups = options.BodyGroups( part, model );
+		var skin = options.HasSkin( part, model );
+		if ( groups.Count > 0 || skin )
+		{
+			var style = rows.AddChild( new PicassoPropertySection( "Style", true ) );
+			foreach ( var group in groups ) Group( style.Content, options, model, group, part.Name );
+			if ( skin ) Skins( style.Content, model );
+		}
+
+		if ( part.Paint != "" )
+		{
+			var paint = rows.AddChild( new PicassoPropertySection( "Paint", true ) );
+			paint.Content.AddChild( new PicassoPartPaint( part, looks, parts ) );
+		}
+
+		if ( !rows.HasChildren )
 		{
 			var empty = rows.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
-			empty.AddChild( new Sandbox.UI.Label( "Nothing to change here yet" ) ).AddClass( "empty-title" );
-			empty.AddChild( new Sandbox.UI.Label( "This model has no looks for this part. Paint it from the Paint section." ) ).AddClass( "empty-text" );
+			empty.AddChild( new Sandbox.UI.Label( "Nothing to change here" ) ).AddClass( "empty-title" );
+			empty.AddChild( new Sandbox.UI.Label( "This model has no looks or proportions for this part." ) ).AddClass( "empty-text" );
 		}
 		PicassoMotion.Stagger( rows );
 	}
 
-	// A body group's looks; one named as the part itself (the citizen's Head) is simply its shape. Up to five looks
-	// are a segmented control, more a searchable dropdown
-	void BodyGroup( PicassoPropertySection section, Model model, string group, string partName )
+	// A body group's looks as tiles under its name (a group named as the part itself, the citizen's Head, is its "Look")
+	void Group( Sandbox.UI.Panel into, PicassoPartOptions options, Model model, string group, string partName )
 	{
-		var title = group.ToLowerInvariant() == partName.ToLowerInvariant() ? "Shape" : PicassoLabel.Words( group );
+		var title = group.ToLowerInvariant() == partName.ToLowerInvariant() ? "Look" : PicassoLabel.Words( group );
 		var values = new List<string>();
 		var labels = new List<string>();
 		values.Add( "" );
 		labels.Add( AvatarChoice );
-		foreach ( var part in model.BodyParts )
+		foreach ( var bodyPart in model.BodyParts )
 		{
-			if ( part.Name != group ) continue;
-
+			if ( bodyPart.Name != group ) continue;
 			var index = 0;
-			foreach ( var choice in part.Choices )
+			foreach ( var choice in bodyPart.Choices )
 			{
-				if ( _options.Choices.Shows( choice.Name ) )
+				if ( options.Choices.Shows( choice.Name ) )
 				{
 					values.Add( index.ToString() );
 					labels.Add( PicassoLabel.Words( choice.Name ) );
@@ -121,130 +106,54 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			}
 		}
 
-		var picked = _looks.Look.BodyGroup( group );
-		var start = picked < 0 ? "" : picked.ToString();
-		System.Action<string> pick = value =>
+		System.Func<string> get = () =>
 		{
-			_looks.Look.SetBodyGroup( group, value == "" ? -1 : int.Parse( value ) );
-			Changed();
+			var picked = _looks.Look.BodyGroup( group );
+			return picked < 0 ? "" : picked.ToString();
 		};
-
-		var row = section.Add( new PicassoPropertyRow( title, "" ) );
-		if ( values.Count <= MostSegments )
-		{
-			row.AddClass( "stacked" );
-			var segments = new PicassoSegmented();
-			row.AddControl( segments );
-			for ( int i = 0; i < values.Count; i++ ) segments.Add( values[i], i == 0 ? "Avatar" : labels[i], "", labels[i] );
-			segments.Set( start, false );
-			segments.Changed = pick;
-			_segments.Add( segments );
-			_segmentStarts.Add( start );
-			return;
-		}
-
-		var dropdown = row.AddDropdown();
-		for ( int i = 0; i < values.Count; i++ ) dropdown.Add( values[i], labels[i] );
-		dropdown.Default = "";
-		dropdown.Set( start, false );
-		dropdown.Changed = pick;
-		_dropdowns.Add( dropdown );
-		_dropdownStarts.Add( start );
+		System.Action<string> set = value => _looks.Look.SetBodyGroup( group, value == "" ? -1 : int.Parse( value ) );
+		Titled( into, title, new PicassoChoiceTiles( _looks, values, labels, get, set ) );
 	}
 
-	void Skin( PicassoPropertySection section, Model model )
+	// The model's skins as tiles
+	void Skins( Sandbox.UI.Panel into, Model model )
 	{
-		var row = section.Add( new PicassoPropertyRow( "Skin tone", "" ) );
-		var dropdown = row.AddDropdown();
-		dropdown.Add( "", AvatarChoice );
+		var values = new List<string>();
+		var labels = new List<string>();
+		values.Add( "" );
+		labels.Add( AvatarChoice );
 		for ( int i = 0; i < model.MaterialGroupCount; i++ )
 		{
 			var name = model.GetMaterialGroupName( i );
 			dropdown.Add( name, PicassoLabel.Words( name ) );
 		}
 
-		dropdown.Default = "";
-		dropdown.Set( _looks.Look.Skin, false );
-		_dropdowns.Add( dropdown );
-		_dropdownStarts.Add( dropdown.Value );
-		System.Action<string> pick = value =>
-		{
-			_looks.Look.Skin = value;
-			Changed();
-		};
-		dropdown.Changed = pick;
+		System.Func<string> get = () => _looks.Look.Skin;
+		System.Action<string> set = value => _looks.Look.Skin = value;
+		Titled( into, "Skin tone", new PicassoChoiceTiles( _looks, values, labels, get, set ) );
 	}
 
-	// The face shapes, one folding section per region; the first starts open
-	void Face( Sandbox.UI.Panel rows, List<PicassoFaceSlider> sliders )
+	static void Titled( Sandbox.UI.Panel into, string title, Sandbox.UI.Panel tiles )
 	{
-		string region = null;
-		PicassoPropertySection section = null;
-		foreach ( var slider in sliders )
-		{
-			if ( slider.Region != region )
-			{
-				section = rows.AddChild( new PicassoPropertySection( slider.Region, region is null && _sections.Count == 0 ) );
-				_sections.Add( section );
-				region = slider.Region;
-			}
-
-			var control = section.Add( new PicassoPropertyRow( slider.Label, FaceKind ) ).AddSlider();
-			control.DisplayScale = 100f;
-			control.Decimals = 0;
-			control.Unit = "%";
-			control.Set( _looks.Look.Morph( slider.Morphs[0] ), false );
-			_sliders.Add( control );
-			_sliderStarts.Add( control.Value );
-			List<string> morphs = slider.Morphs;
-			System.Action<float> set = weight =>
-			{
-				for ( int i = 0; i < morphs.Count; i++ ) _looks.Look.SetMorph( morphs[i], weight );
-				Changed();
-			};
-			control.Changed = set;
-		}
+		var block = into.AddChild<Sandbox.UI.Panel>( "style-block" );
+		PicassoText.Clip( block.AddChild( new Sandbox.UI.Label( title ) ) ).AddClass( "style-title" );
+		block.AddChild( tiles );
 	}
 
 	// Every control back to where it stood when the panel opened, written to your look as if you had set it
 	void Revert()
 	{
-		_reverting = true;
-		for ( int i = 0; i < _sliders.Count; i++ ) _sliders[i].Set( _sliderStarts[i], true );
-		for ( int i = 0; i < _dropdowns.Count; i++ ) _dropdowns[i].Set( _dropdownStarts[i], true );
-		for ( int i = 0; i < _segments.Count; i++ ) _segments[i].Set( _segmentStarts[i], true );
-		_reverting = false;
-		_revert.RemoveClass( "shown" );
-	}
-
-	void Changed()
-	{
-		_unsaved = true;
-		_changedAt = RealTime.Now;
-		if ( !_reverting ) _revert.AddClass( "shown" );
+		_looks.Wear( Json.Deserialize<PicassoLook>( _opened ) );
+		_changesAtOpen = _looks.Changes;
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
-		if ( _unsaved && RealTime.Now - _changedAt > SaveDelaySeconds ) SaveNow();
-
-		var typed = _search.Text ?? "";
-		if ( typed == _typed ) return;
-		_typed = typed;
-		var query = typed.Trim().ToLowerInvariant();
-		foreach ( var section in _sections ) section.Filter( query );
-	}
-
-	public override void OnDeleted()
-	{
-		base.OnDeleted();
-		if ( _unsaved ) SaveNow();
-	}
-
-	void SaveNow()
-	{
-		_unsaved = false;
-		_looks.Save();
+		_rows.Sync();
+		var changed = _looks.Changes != _changesAtOpen;
+		if ( changed == _revertShown ) return;
+		_revertShown = changed;
+		_revert.SetClass( "shown", changed );
 	}
 }

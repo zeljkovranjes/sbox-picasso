@@ -53,31 +53,16 @@ public sealed class PicassoCalloutPart
 	public float FocusDistance { get; set; } = 50f;
 
 	/// <summary>
-	/// Whether the part opens as a cycler instead of a panel: the camera looks straight at it, an arrow either side
-	/// steps through its own body group's looks (the Head's shapes) or, with none, the model's skins (the Torso), and
-	/// its paint (finishes and colour) stands above it.
+	/// Whether the camera looks straight at the part when it opens (at its <see cref="FocusPoints"/>, or between a pair's
+	/// two sides), from <see cref="FocusDown"/> degrees above, rather than coming at its anchor from the side.
 	/// </summary>
-	public bool Cycles { get; set; }
+	public bool LooksStraight { get; set; }
 
 	/// <summary>
 	/// The piece its paint goes over: "face" (the Head), "chest" (the Torso and Arms), "legs", "hands", "feet", or ""
 	/// for a part without paint. Parts naming the same piece share one paint.
 	/// </summary>
 	public string Paint { get; set; } = "";
-
-	/// <summary>
-	/// A cycler's layout, in inches on a citizen-sized model: how far either side of the part's middle its arrows
-	/// stand, and how far over it its paint stands (the paint's bottom edge sits there).
-	/// </summary>
-	public float CycleGap { get; set; } = 9f;
-	public float LookRise { get; set; } = 7f;
-
-	/// <summary>
-	/// Whether its paint stands beside the part instead, upright, on the side of its column (the Torso and the parts
-	/// below it), <see cref="LookSide"/> inches from its middle (its near edge sits there).
-	/// </summary>
-	public bool PaintBeside { get; set; }
-	public float LookSide { get; set; } = 12f;
 
 	/// <summary>How far the camera looks down when it looks straight at the part, in degrees (the feet from above).</summary>
 	public float FocusDown { get; set; }

@@ -1,32 +1,39 @@
 /// <summary>
-/// The Dresser's gizmo, the Player Model Selector's (after Blender's), drawn in the world over everything: arrows to move
-/// the picked item along an axis, rings to turn it, boxes to size it, a white ring to turn it round the view and a small
-/// white circle to move it in the view; the handle under the mouse lights yellow. An operation makes the item's pose
-/// from where the mouse is against where it began (or from a typed number), so it never drifts. Axes are the item's
-/// joint's forward (X, red), left (Y, green) and up (Z, blue). An item is only ever sized as a whole.
+/// The Dresser's gizmo, the Player Model Selector's (after Blender's), drawn in the world over everything, one mode at a
+/// time (<see cref="Mode"/>, as Blender's move, rotate and scale tools): arrows to move the picked item along an axis
+/// and a small white circle to move it in the view; rings to turn it and a white ring to turn it round the view; lines
+/// ending in boxes to size it and a white ring to size it from its middle. The handle under the mouse lights white. An
+/// operation makes the item's pose from where the mouse is against where it began (or from a typed number), so it
+/// never drifts. Axes are the item's joint's forward (X, red), left (Y, green) and up (Z, blue). An item is only ever
+/// sized as a whole.
 /// </summary>
 public sealed class PicassoTransformGizmo
 {
-	// What an operation changes
+	// What an operation changes, and the gizmo's modes
 	public const int Move = 0;
 	public const int Rotate = 1;
 	public const int Scale = 2;
 
-	// The handles: none, the three move arrows, moving in the view, the three rings, turning round the view, the boxes
+	// The handles: none, the three move arrows, moving in the view, the three rings, turning round the view, the boxes,
+	// sizing from the middle
 	public const int None = 0;
 	public const int MoveX = 1;
 	public const int MoveView = 4;
 	public const int RotateX = 5;
 	public const int RotateView = 8;
 	public const int ScaleX = 9;
+	public const int ScaleView = 12;
+
+	/// <summary>Which handles show and take the mouse: <see cref="Move"/>, <see cref="Rotate"/> or <see cref="Scale"/>.</summary>
+	public int Mode { get; set; } = Move;
 
 	// How big the gizmo is for how far away it is, and how near the mouse has to be to a handle, in pixels
 	const float SizeForDistance = 0.16f;
 	const float GrabPixels = 12f;
 	const int RingSegments = 48;
 	const float ViewRing = 1.18f;
-	// Where the boxes sit along the arrows
-	const float BoxAlong = 0.7f;
+	// Where the boxes sit along the size lines
+	const float ScaleAlong = 0.9f;
 	// How wide its lines are, as a share of its size (about 2px on screen)
 	const float LineWidth = 0.012f;
 
@@ -54,35 +61,37 @@ public sealed class PicassoTransformGizmo
 	/// <summary>How long the gizmo's arrows are, so it stays the same size on screen.</summary>
 	public float SizeAt( PicassoGizmoFrame frame, CameraComponent camera ) => (frame.Pivot - camera.WorldPosition).Length * SizeForDistance;
 
-	/// <summary>The handle under <paramref name="mouse"/> (screen pixels), or <see cref="None"/>.</summary>
+	/// <summary>The handle of the <see cref="Mode"/> under <paramref name="mouse"/> (screen pixels), or <see cref="None"/>.</summary>
 	public int HandleAt( PicassoGizmoFrame frame, CameraComponent camera, Vector2 mouse )
 	{
 		var length = SizeAt( frame, camera );
 		var centre = camera.PointToScreenPixels( frame.Pivot );
 		var best = None;
 		var nearest = GrabPixels;
+		var viewRadius = (camera.PointToScreenPixels( frame.Pivot + camera.WorldRotation.Up * length * ViewRing ) - centre).Length;
 
 		for ( int axis = 0; axis < 3; axis++ )
 		{
 			var direction = AxisOf( frame, axis );
-			var distance = ToSegment( mouse, centre, camera.PointToScreenPixels( frame.Pivot + direction * length ) );
-			if ( distance < nearest ) { nearest = distance; best = MoveX + axis; }
-
-			distance = (mouse - camera.PointToScreenPixels( frame.Pivot + direction * length * BoxAlong )).Length;
-			if ( distance < nearest ) { nearest = distance; best = ScaleX + axis; }
-
-			distance = ToRing( mouse, frame.Pivot, direction, length, camera );
-			if ( distance < nearest ) { nearest = distance; best = RotateX + axis; }
+			var distance = float.MaxValue;
+			if ( Mode == Move ) distance = ToSegment( mouse, centre, camera.PointToScreenPixels( frame.Pivot + direction * length ) );
+			else if ( Mode == Scale ) distance = ToSegment( mouse, centre, camera.PointToScreenPixels( frame.Pivot + direction * length * ScaleAlong ) );
+			else distance = ToRing( mouse, frame.Pivot, direction, length, camera );
+			if ( distance >= nearest ) continue;
+			nearest = distance;
+			best = (Mode == Move ? MoveX : Mode == Scale ? ScaleX : RotateX) + axis;
 		}
 
-		var viewRadius = (camera.PointToScreenPixels( frame.Pivot + camera.WorldRotation.Up * length * ViewRing ) - centre).Length;
+		if ( Mode == Move )
+		{
+			// Inside the centre circle it is the free move, even over an arrow's start (as in Blender)
+			var inside = MathF.Max( 0f, (mouse - centre).Length - viewRadius * 0.15f );
+			if ( inside <= nearest ) best = MoveView;
+			return best;
+		}
+
 		var around = MathF.Abs( (mouse - centre).Length - viewRadius );
-		if ( around < nearest ) { nearest = around; best = RotateView; }
-
-		// Inside the centre circle it is the free move, even over an arrow's start (as in Blender)
-		var inside = MathF.Max( 0f, (mouse - centre).Length - viewRadius * 0.15f );
-		if ( inside <= nearest ) best = MoveView;
-
+		if ( around < nearest ) best = Mode == Scale ? ScaleView : RotateView;
 		return best;
 	}
 
@@ -105,6 +114,7 @@ public sealed class PicassoTransformGizmo
 			operation.Axis = handle - RotateX;
 		}
 		else if ( handle == RotateView ) operation.Kind = Rotate;
+		else if ( handle == ScaleView ) operation.Kind = Scale;
 		else
 		{
 			operation.Kind = Scale;
@@ -231,23 +241,37 @@ public sealed class PicassoTransformGizmo
 			return;
 		}
 
-		for ( int axis = 0; axis < 3; axis++ )
+		var colour = _free;
+		if ( Mode == Move )
 		{
-			var direction = AxisOf( frame, axis );
-			var colour = hovered == MoveX + axis ? _hover : _axisColours[axis];
-			lines.Line( frame.Pivot, frame.Pivot + direction * length * 0.86f, colour, width );
-			lines.Cone( frame.Pivot + direction * length * 0.86f, frame.Pivot + direction * length * 1.08f, colour, length * 0.1f );
-
-			// The size handle: a short, thick piece of line, as wide as it is long
-			colour = hovered == ScaleX + axis ? _hover : _axisColours[axis];
-			var box = frame.Pivot + direction * length * BoxAlong;
-			lines.Line( box - direction * length * 0.04f, box + direction * length * 0.04f, colour, length * 0.08f );
-
-			lines.Ring( frame.Pivot, direction, length, hovered == RotateX + axis ? _hover : _axisColours[axis], width, RingSegments );
+			for ( int axis = 0; axis < 3; axis++ )
+			{
+				var direction = AxisOf( frame, axis );
+				colour = hovered == MoveX + axis ? _hover : _axisColours[axis];
+				lines.Line( frame.Pivot, frame.Pivot + direction * length * 0.86f, colour, width );
+				lines.Cone( frame.Pivot + direction * length * 0.86f, frame.Pivot + direction * length * 1.08f, colour, length * 0.1f );
+			}
+			lines.Ring( frame.Pivot, camera.WorldRotation.Forward, length * ViewRing * 0.15f, hovered == MoveView ? _hover : _free, width, RingSegments / 2 );
 		}
-
-		lines.Ring( frame.Pivot, camera.WorldRotation.Forward, length * ViewRing, hovered == RotateView ? _hover : _free, width, RingSegments );
-		lines.Ring( frame.Pivot, camera.WorldRotation.Forward, length * ViewRing * 0.15f, hovered == MoveView ? _hover : _free, width, RingSegments / 2 );
+		else if ( Mode == Rotate )
+		{
+			for ( int axis = 0; axis < 3; axis++ )
+				lines.Ring( frame.Pivot, AxisOf( frame, axis ), length, hovered == RotateX + axis ? _hover : _axisColours[axis], width, RingSegments );
+			lines.Ring( frame.Pivot, camera.WorldRotation.Forward, length * ViewRing, hovered == RotateView ? _hover : _free, width, RingSegments );
+		}
+		else
+		{
+			for ( int axis = 0; axis < 3; axis++ )
+			{
+				// A line ending in a box: a short, thick piece of line, as wide as it is long
+				var direction = AxisOf( frame, axis );
+				colour = hovered == ScaleX + axis ? _hover : _axisColours[axis];
+				var box = frame.Pivot + direction * length * ScaleAlong;
+				lines.Line( frame.Pivot, box, colour, width );
+				lines.Line( box - direction * length * 0.04f, box + direction * length * 0.04f, colour, length * 0.08f );
+			}
+			lines.Ring( frame.Pivot, camera.WorldRotation.Forward, length * ViewRing, hovered == ScaleView ? _hover : _free, width, RingSegments );
+		}
 		lines.End();
 	}
 

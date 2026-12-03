@@ -19,11 +19,9 @@ public sealed class PicassoCalloutParts
 		var head = Add( "Head", 1, 0f, -1f, new string[] { "hat", "head", "Head" }, new string[0] );
 		head.BodyGroups.AddRange( new string[] { "head", "hair", "hat", "helmet", "beard", "eyebrows" } );
 		head.FocusDistance = 30f;
-		// Opens as arrows either side of the head (its shapes) with its paint above, not a panel
-		head.Cycles = true;
+		// The camera looks straight at the face; the panel stands beside it
+		head.LooksStraight = true;
 		head.Paint = "face";
-		head.CycleGap = 9f;
-		head.LookRise = 7f;
 		head.FocusPoints.AddRange( new string[] { "eyes", "head", "Head" } );
 
 		var face = Add( "Face", -1, 1.5f, -1.5f, new string[] { "eyes", "head", "Head" }, new string[0] );
@@ -40,12 +38,8 @@ public sealed class PicassoCalloutParts
 		torso.BodyGroups.AddRange( new string[] { "chest", "torso", "body", "shirt", "jacket" } );
 		torso.TakesOtherGroups = true;
 		torso.FocusDistance = 60f;
-		// Opens as the Head does: arrows either side (its own group's looks, else the skins), its paint upright beside it
-		torso.Cycles = true;
+		torso.LooksStraight = true;
 		torso.Paint = "chest";
-		torso.CycleGap = 15f;
-		torso.PaintBeside = true;
-		torso.LookSide = 22f;
 		torso.FocusPoints.AddRange( new string[] { "spine_2", "spine_1", "chest", "Chest", "spine", "Spine" } );
 
 		var arms = Add( "Arms", -1, 0f, 0f,
@@ -54,40 +48,35 @@ public sealed class PicassoCalloutParts
 		arms.BodyGroups.AddRange( new string[] { "arms", "sleeves" } );
 		arms.FocusDistance = 70f;
 		// The citizen's arms are part of its chest piece, so they share the torso's paint
-		Limb( arms, "chest", 22f, 4f );
+		Limb( arms, "chest", 4f );
 
 		var hands = Add( "Hands", 1, 0f, 0f,
 			new string[] { "hand_R", "hand_r", "RightHand" },
 			new string[] { "hand_L", "hand_l", "LeftHand" } );
 		hands.BodyGroups.AddRange( new string[] { "hands", "gloves" } );
 		hands.FocusDistance = 45f;
-		Limb( hands, "hands", 18f, 6f );
+		Limb( hands, "hands", 6f );
 
 		var legs = Add( "Legs", -1, 1f, 0f,
 			new string[] { "leg_lower_L", "calf_l", "shin_L", "LeftLeg" },
 			new string[] { "leg_lower_R", "calf_r", "shin_R", "RightLeg" } );
 		legs.BodyGroups.AddRange( new string[] { "legs", "pants", "trousers" } );
 		legs.FocusDistance = 64f;
-		Limb( legs, "legs", 20f, 12f );
+		Limb( legs, "legs", 12f );
 
 		var feet = Add( "Feet", 1, 2f, 0f,
 			new string[] { "ankle_R", "foot_R", "foot_r", "RightFoot" },
 			new string[] { "ankle_L", "foot_L", "foot_l", "LeftFoot" } );
 		feet.BodyGroups.AddRange( new string[] { "feet", "shoes" } );
 		feet.FocusDistance = 42f;
-		Limb( feet, "feet", 22f, 22f );
+		Limb( feet, "feet", 22f );
 	}
 
-	// Arms, hands, legs and feet open as the Torso does, with their piece's paint upright beside them and arrows only
-	// for a group of their own. The camera looks at the pair together, from <paramref name="down"/> degrees above
-	// level; the paint stands <paramref name="side"/> inches out from between them, clear of both.
-	static void Limb( PicassoCalloutPart part, string piece, float side, float down )
+	// Arms, hands, legs and feet: the camera looks at the pair together, from <paramref name="down"/> degrees above level
+	static void Limb( PicassoCalloutPart part, string piece, float down )
 	{
-		part.Cycles = true;
+		part.LooksStraight = true;
 		part.Paint = piece;
-		part.CycleGap = 8f;
-		part.PaintBeside = true;
-		part.LookSide = side;
 		part.FocusDown = down;
 	}
 

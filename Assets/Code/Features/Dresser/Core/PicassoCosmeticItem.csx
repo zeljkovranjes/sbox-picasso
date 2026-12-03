@@ -21,7 +21,7 @@ public sealed class PicassoCosmeticItem
 	/// <summary>Whether its picture drew (<see cref="PicassoCosmeticPicture"/>: unknown, drawn, failed), found once.</summary>
 	public int Picture { get; set; }
 
-	/// <summary>The joint it is pinned to ("head", "neck"), or "" when it follows the whole body.</summary>
+	/// <summary>The joint it is pinned to ("head", "neck", "hand"), or "" when it follows the whole body.</summary>
 
 	/// <summary>
 	/// Its versions made for the human citizen body, male and female, where they ship ("" where they don't): worn on

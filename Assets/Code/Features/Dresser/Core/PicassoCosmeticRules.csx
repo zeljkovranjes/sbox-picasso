@@ -2,10 +2,10 @@
 /// The Dresser's rules, the same as the Player Model Selector's where it has them:
 /// - you wear at most <see cref="Cap"/> cosmetics (its cap, 8), any mix, two hats if you like;
 /// - clothing categories sort onto shelves, and pinned kinds (hats, glasses, hair, facial hair, head pieces,
-///   necklaces) ride one joint while the rest follow the whole body;
-/// - a pinned item's size and reach are bounded by the size of the body part it sits on, measured on the player's
-///   own model, so nothing can be scaled to absurd lengths or moved off the body: its size within a band round the
-///   size auto-fit gives it, and never more than a little past the part itself.
+///   necklaces, watches and wristwear) ride one joint while the rest follow the whole body;
+/// - auto-fit fits head and neck items (<see cref="Fits"/>) to the skin, and bounds their size and reach by the size
+///   of the body part they sit on, so nothing can be scaled to absurd lengths or moved off the body; every other
+///   pinned item (wristwear, and clothes placed freely) sits on its bone as made, within <see cref="BoundFree"/>.
 /// </summary>
 public sealed class PicassoCosmeticRules
 {
@@ -35,6 +35,11 @@ public sealed class PicassoCosmeticRules
 	const float MostTurn = 180f;
 
 	string[] _joints = new string[] { "head", "neck" };
+
+	// The joint wristwear rides (the nearer hand), and the one a cosmetic that follows the whole body rides once you
+	// place it freely (the body's bone nearest the item's middle)
+	const string HandJoint = "hand";
+	const string AnyJoint = "body";
 
 	string[] _shelves = new string[] { "Head", "Face", "Torso", "Arms", "Hands", "Legs", "Feet", "Accessories" };
 
@@ -82,24 +87,56 @@ public sealed class PicassoCosmeticRules
 		return "Accessories";
 	}
 
-	/// <summary>The joints pinned items ride.</summary>
+	/// <summary>The joints auto-fit measures and fits items to (head and neck).</summary>
 	public string[] Joints => _joints;
+
+	/// <summary>Whether auto-fit fits items on <paramref name="joint"/> to the skin; items on any other joint sit on it as made.</summary>
+	public bool Fits( string joint ) => joint == "head" || joint == "neck";
 
 	/// <summary>Whether a joint's part takes the bones below it too (the head its face's), measured from the mesh.</summary>
 	public bool TakesItsBranch( string joint ) => joint == "head";
 
-	/// <summary>The joint a group's items are pinned to, or "" for those that follow the whole body.</summary>
+	/// <summary>
+	/// The joint a group's items are pinned to, or "" for those that follow the whole body. Wristwear (watches,
+	/// bracelets, rings) rides the nearer hand: following the body as clothes do, it couldn't be moved, turned or sized.
+	/// </summary>
 	public string JointOf( string group )
 	{
 		if ( group == "Neck" ) return "neck";
 		if ( group == "Eyewear" || group == "Hats" || group == "Hair" || group == "Facial hair" || group == "Head" ) return "head";
+		if ( group == "Wrist" ) return HandJoint;
 		return "";
 	}
 
-	/// <summary>The citizen bone a joint rides, most likely first.</summary>
+	/// <summary>
+	/// The joint a worn cosmetic rides: its item's (<paramref name="itemJoint"/>), or, for one that follows the whole
+	/// body, none until it is placed freely (<paramref name="free"/>), then the body's bone nearest its middle.
+	/// </summary>
+	public string JointFor( string itemJoint, bool free )
+	{
+		if ( !string.IsNullOrEmpty( itemJoint ) ) return itemJoint;
+		return free ? AnyJoint : "";
+	}
+
+	/// <summary>Whether an item on <paramref name="joint"/> rides the bone nearest its middle (of <see cref="BonesOf"/>, or of every bone) instead of the first the body has.</summary>
+	public bool PicksNearest( string joint ) => joint == HandJoint || joint == AnyJoint;
+
+	/// <summary>Whether <paramref name="joint"/> may take any of the body's bones (<see cref="Rides"/> says which).</summary>
+	public bool AnyBone( string joint ) => joint == AnyJoint;
+
+	/// <summary>Whether a cosmetic may ride bone <paramref name="bone"/> of the body: not the root, nor an IK target (they don't move with the limbs).</summary>
+	public bool Rides( string bone )
+	{
+		if ( string.IsNullOrEmpty( bone ) ) return false;
+		var name = bone.ToLowerInvariant();
+		return name != "root" && !name.StartsWith( "root_" ) && !name.StartsWith( "ik_" ) && !name.Contains( "_ik" );
+	}
+
+	/// <summary>The citizen bone a joint rides, most likely first (both hands for wristwear: the nearer is taken).</summary>
 	public string[] BonesOf( string joint )
 	{
 		if ( joint == "neck" ) return new string[] { "neck_0", "neck_1", "neck", "Neck" };
+		if ( joint == HandJoint ) return new string[] { "hand_L", "hand_R", "Hand_L", "Hand_R", "hand_l", "hand_r" };
 		return new string[] { "head", "Head" };
 	}
 
@@ -139,6 +176,11 @@ public sealed class PicassoCosmeticRules
 	const float FreeReach = 24f;
 	const float FreeLeastScale = 0.2f;
 	const float FreeMostScale = 4f;
+
+	/// <summary>Free placement's limits: inches along each axis, and the least and most size.</summary>
+	public float FreeReachInches => FreeReach;
+	public float FreeScaleMin => FreeLeastScale;
+	public float FreeScaleMax => FreeMostScale;
 
 	/// <summary>Puts <paramref name="worn"/>, placed freely, within sane limits (not tied to the part), in place.</summary>
 	public void BoundFree( PicassoCosmetic worn )

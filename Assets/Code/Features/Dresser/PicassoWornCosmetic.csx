@@ -71,7 +71,14 @@ public sealed class PicassoWornCosmetic
 	/// <summary>Goes up whenever <see cref="LitMaterial"/> is a new material (a look made with an older one isn't shown again).</summary>
 	public int LitVersion { get; set; }
 
-	/// <summary>The body's bone a pinned item rides; "" for clothes that follow the whole body.</summary>
+	/// <summary>
+	/// The joint it rides ("head", "neck", "hand", "body" for clothes placed freely; "" for clothes that follow the
+	/// whole body), and whether auto-fit fits it there (head and neck items; the rest sit on their bone as made).
+	/// </summary>
+	public string Joint { get; set; } = "";
+	public bool Fits { get; set; }
+
+	/// <summary>The body's bone a pinned item rides; "" for clothes that follow the whole body (bone-merged: they can't be moved, turned or sized).</summary>
 	public string Bone { get; set; } = "";
 
 	/// <summary>The joint next to it ("" for none): the neck's for a head item, the head's for a neck item. Its skin keeps the item out too (a beard moved down meets the neck).</summary>
@@ -133,6 +140,9 @@ public sealed class PicassoWornCosmetic
 	/// <summary>Where it is this frame, for the gizmo: its middle, and the joint's rest directions, in the world.</summary>
 	public Vector3 Centre { get; set; }
 	public Rotation Heading { get; set; } = Rotation.Identity;
+
+	/// <summary>How big its joint is this frame (the body's size, times any growth of that bone): inches of its move are this many world units.</summary>
+	public float Size { get; set; } = 1f;
 
 	// The settings the fit was found for: a change in any finds it again
 	float _foundForward = float.NaN;

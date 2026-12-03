@@ -1,13 +1,15 @@
 /// <summary>
 /// Works the Dresser's gizmo (see <see cref="PicassoTransformGizmo"/>) on your character, as the Player Model Selector's
 /// editor viewport does:
-/// - a left click on one of your cosmetics picks it (outlined), on nothing lets it go; on a handle, drags it;
-/// - G, R or S moves, turns or sizes the picked item with the mouse; X, Y, Z keep it to an axis (Shift+X: off it);
-///   digits type an exact amount; a left click, Enter or Space confirms, a right click or Escape cancels;
+/// - the cosmetic under the mouse is outlined faintly; a left click on one picks it (outlined), on nothing lets it go;
+///   on a handle of the gizmo's mode (<see cref="Mode"/>: move, rotate or scale), drags it;
+/// - G, R or S switches the gizmo to move, rotate or scale and moves, turns or sizes the picked item with the mouse;
+///   X, Y, Z keep it to an axis (Shift+X: off it); digits type an exact amount; a left click, Enter or Space confirms,
+///   a right click or Escape cancels;
 /// - Ctrl snaps and Shift slows the mouse while dragging; Alt+G, Alt+R, Alt+S put it back; Shift+D wears a copy of it;
-///   Delete takes it off; F switches it between auto-fit and free placement; Ctrl+Z / Ctrl+Y undo and redo.
-/// Every change goes straight into the cosmetic, bounded by the part it sits on and kept out of the body by auto-fit
-/// (placed freely: within sane limits only, where you put it).
+///   Delete takes it off; F switches free placement; Ctrl+Z / Ctrl+Y undo and redo.
+/// Every change goes straight into the cosmetic: an auto-fitted one bounded by the part it sits on and kept out of the
+/// body; one placed freely (or sitting on its bone as made, as wristwear does) within sane limits only.
 /// </summary>
 public sealed class PicassoCosmeticEditor
 {
@@ -50,6 +52,16 @@ public sealed class PicassoCosmeticEditor
 	/// <summary>Whether an operation is under way.</summary>
 	public bool Busy => _operation is not null;
 
+	/// <summary>The gizmo's mode: <see cref="PicassoTransformGizmo.Move"/>, <see cref="PicassoTransformGizmo.Rotate"/> or <see cref="PicassoTransformGizmo.Scale"/>.</summary>
+	public int Mode => _gizmo.Mode;
+
+	/// <summary>Shows the gizmo's <paramref name="mode"/> (the bar's Move, Rotate, Scale); an operation under way is confirmed first.</summary>
+	public void SetMode( int mode )
+	{
+		if ( _operation is not null ) Confirm();
+		_gizmo.Mode = mode;
+	}
+
 	/// <summary>The colour panel: a click on the picked item picks its part there instead of another cosmetic.</summary>
 	public PicassoCosmeticPainter Painter { get; set; }
 
@@ -62,22 +74,28 @@ public sealed class PicassoCosmeticEditor
 		_pickChanged();
 	}
 
-	/// <summary>Moves the operation under way with the mouse, finds the handle under it, and draws the gizmo. Every frame.</summary>
-	public void Tick()
+	/// <summary>
+	/// Moves the operation under way with the mouse, finds the handle (or else the cosmetic) under it while it is over
+	/// the 3D view (<paramref name="inWorld"/>), and draws the gizmo. Every frame.
+	/// </summary>
+	public void Tick( bool inWorld )
 	{
 		if ( Picked >= _dresser.Cosmetics.Worn.Count ) Pick( -1 );
 		_dresser.Outline( Picked );
 
 		var camera = _scene.Camera;
-		if ( camera is null || !camera.IsValid() || !Frame() )
+		if ( camera is null || !camera.IsValid() )
 		{
 			if ( _operation is not null ) Cancel();
 			_hovered = PicassoTransformGizmo.None;
+			_dresser.Hover( -1 );
 			_lines.Hide();
 			return;
 		}
 
 		var mouse = Mouse.Position;
+		var framed = Frame();
+		if ( !framed && _operation is not null ) Cancel();
 		if ( _operation is not null )
 		{
 			// Ctrl snaps and Shift slows the mouse while they are held
@@ -85,27 +103,44 @@ public sealed class PicassoCosmeticEditor
 			Write( pose );
 			Status = _gizmo.Describe( _operation, pose );
 		}
-		else _hovered = _gizmo.HandleAt( _frame, camera, mouse );
+		else _hovered = framed && inWorld ? _gizmo.HandleAt( _frame, camera, mouse ) : PicassoTransformGizmo.None;
 
+		// What a click would pick: the cosmetic under the mouse, while no handle and no operation is
+		var hover = inWorld && _operation is null && _hovered == PicassoTransformGizmo.None && !_picking ? _dresser.CosmeticAt( camera.ScreenPixelToRay( mouse ) ) : -1;
+		_dresser.Hover( hover );
+
+		if ( !framed )
+		{
+			_lines.Hide();
+			return;
+		}
 		_gizmo.Draw( _lines, _frame, camera, _hovered, _operation );
 	}
 
-	/// <summary>Removes the gizmo's lines (the Dresser closed).</summary>
+	/// <summary>Removes the gizmo's lines and the hover outline (the Dresser closed).</summary>
 	public void Clear()
 	{
+		_dresser.Hover( -1 );
 		_lines.Destroy();
 	}
 
-	// The picked item's frame now (a pinned one only: clothes follow the body); false for none
+	/// <summary>Whether the cosmetic at <paramref name="index"/> can be moved, turned and sized now: one riding a bone (not clothes bending with the body), placed.</summary>
+	public bool Movable( int index )
+	{
+		var on = _dresser.WornAt( index );
+		return on is not null && on.Pinned && on.Placed && on.Object is not null && on.Object.IsValid();
+	}
+
+	// The picked item's frame now (one riding a bone only: clothes bending with the body can't be moved); false for none
 	bool Frame()
 	{
-		var on = _dresser.WornAt( Picked );
 		var body = _dresser.Body;
-		if ( on is null || !on.Pinned || !on.Placed || on.Object is null || !on.Object.IsValid() || body is null || !body.IsValid() ) return false;
+		if ( !Movable( Picked ) || body is null || !body.IsValid() ) return false;
 
+		var on = _dresser.WornAt( Picked );
 		_frame.Pivot = on.Pivot;
 		_frame.Axes = on.Heading;
-		_frame.Scale = body.WorldScale.x;
+		_frame.Scale = on.Size;
 		return true;
 	}
 
@@ -189,14 +224,18 @@ public sealed class PicassoCosmeticEditor
 			Redo();
 			return true;
 		}
-		if ( Picked < 0 ) return false;
-
-		if ( (name == "g" || name == "r" || name == "s") && !key.Ctrl )
+		if ( (name == "g" || name == "r" || name == "s") && !key.Ctrl && !key.Shift )
 		{
-			if ( key.Alt ) Clear( name );
-			else Start( name == "g" ? PicassoTransformGizmo.Move : name == "r" ? PicassoTransformGizmo.Rotate : PicassoTransformGizmo.Scale );
+			var kind = name == "g" ? PicassoTransformGizmo.Move : name == "r" ? PicassoTransformGizmo.Rotate : PicassoTransformGizmo.Scale;
+			// The gizmo shows that mode from now on (nothing picked: only that); with an item picked, the move starts too
+			if ( !key.Alt ) _gizmo.Mode = kind;
+			if ( Picked < 0 ) return !key.Alt;
+			if ( key.Alt ) Reset( name );
+			else Start( kind );
 			return true;
 		}
+		if ( Picked < 0 ) return false;
+
 		if ( name == "f" && !key.Ctrl && !key.Alt && !key.Shift )
 		{
 			SetFree( !_dresser.Cosmetics.Worn[Picked].Free );
@@ -288,7 +327,7 @@ public sealed class PicassoCosmeticEditor
 	}
 
 	// Alt+G, Alt+R, Alt+S: back to where it fits, unturned, at the size it fits at
-	void Clear( string key )
+	void Reset( string key )
 	{
 		Remember( Snapshot() );
 		var c = _dresser.Cosmetics.Worn[Picked];
@@ -334,7 +373,7 @@ public sealed class PicassoCosmeticEditor
 
 	/// <summary>
 	/// Places the picked cosmetic freely, or by auto-fit again, where it shows now (one undo step); false when nothing
-	/// that can be is picked (clothes that bend with the body have no auto-fit to turn off).
+	/// that can be is picked (an item not known here). Clothes placed freely ride a bone and stop bending with the body.
 	/// </summary>
 	public bool SetFree( bool free )
 	{
