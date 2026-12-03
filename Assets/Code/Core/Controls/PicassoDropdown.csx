@@ -1,10 +1,14 @@
 /// <summary>
-/// A dropdown: its value over a 1px hairline (no box) and a small chevron at the right edge, 32px tall; the line
-/// shows under the mouse and goes strong while open. A long value ends in an ellipsis, the whole in its tooltip. Its
-/// list opens below it (above when there's no room), lined up with its left edge, at least as wide as it and at most
-/// 480 by 400, on the menu's root so nothing clips it and never over the section rail:
-/// - rows 28px tall in $text-2, full white under the mouse or the keys; the picked one full white with a 1px mark on
-///   its left (no fills); it scrolls (picasso-scroll) and keeps the highlighted row in view;
+/// A dropdown: its value over a 1px hairline (no box) and a 12px chevron at the right edge, 32px tall; the line shows
+/// under the mouse and goes $line-strong while open, the chevron turned over. A long value ends in an ellipsis, the
+/// whole in its tooltip. Its list is a frosted card ($bg-panel, 1px $frame, 4px inside) 4px below the line (above when
+/// there's no room), fading in and sliding 4px (150ms), placed so each row's text starts exactly under the closed
+/// value, in every host (window, workspace, dock, popover, any UI scale); as wide as the control plus that inset on
+/// each side, wider for longer choices, at most 480 by 400, on the menu's root so nothing clips it:
+/// - rows 32px with 12px each side in $text-2; under the mouse or the keys full white over a faint $line underline;
+///   the picked one full white with a 1px mark on its left (no fills); a choice's secondary text (a hint, a shortcut:
+///   <see cref="AddWithHint"/>) right-aligned in $text-2; group headings (<see cref="AddGroup"/>) in mono capitals;
+///   it scrolls (picasso-scroll) and keeps the highlighted row in view;
 /// - eight choices or more: a search field on top that filters as you type, the typed letters underlined, and your
 ///   recent choices pinned under "Recent"; fewer: typing a letter jumps to the next choice starting with it;
 /// - keyboard: Up and Down move, Enter picks, Escape closes (the menu's Escape closes the top layer).
@@ -15,11 +19,18 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 {
 	const int SearchFrom = 8;
 	const int MostRecent = 3;
+	// How far the list stands out past the control on each side: its 1px frame, 4px inside and a row's 12px, so a
+	// row's text starts where the closed value does (UI pixels; PicassoControls.scss sets those three)
+	const float Indent = 17f;
 
 	Sandbox.UI.Panel _field;
 	Sandbox.UI.Label _text;
 	List<string> _values = new List<string>();
 	List<string> _labels = new List<string>();
+	List<string> _hints = new List<string>();
+	// Each choice's group heading ("" when it doesn't start a group), and the heading the next choice added starts
+	List<string> _groups = new List<string>();
+	string _nextGroup = "";
 	List<string> _recent = new List<string>();
 
 	PicassoPopover _popover;
@@ -66,9 +77,24 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 
 	public void Add( string value, string label )
 	{
+		AddWithHint( value, label, "" );
+	}
+
+	/// <summary>A choice with secondary text (a hint or a shortcut) shown right-aligned in its row.</summary>
+	public void AddWithHint( string value, string label, string hint )
+	{
 		_values.Add( value );
 		_labels.Add( label );
+		_hints.Add( hint ?? "" );
+		_groups.Add( _nextGroup );
+		_nextGroup = "";
 		Show();
+	}
+
+	/// <summary>Starts a group: the choices added next sit under <paramref name="title"/> (mono capitals) in the list.</summary>
+	public void AddGroup( string title )
+	{
+		_nextGroup = title ?? "";
 	}
 
 	/// <summary>Takes every choice away (to list others).</summary>
@@ -77,6 +103,9 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		Close();
 		_values.Clear();
 		_labels.Clear();
+		_hints.Clear();
+		_groups.Clear();
+		_nextGroup = "";
 		_recent.Clear();
 		Show();
 	}
@@ -114,10 +143,14 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		_popover = PicassoPopover.Below( _field );
 		_popover.AddClass( "dropdown-popover" );
 		_popover.SetClass( "mono", Mono );
-		// At least as wide as the control, lined up with its left edge (PicassoLayer.PlaceBeside), clear of the rail
-		_popover.Style.MinWidth = Sandbox.UI.Length.Pixels( _field.Box.Rect.Width * ScaleFromScreen );
-		var rail = PicassoWindowArea.For( this );
-		if ( rail is not null ) _popover.MinLeft = rail();
+		// Always straight under its line (above when there's no room), never moved aside for what a page keeps clear
+		// (PicassoKeepClear put it beside the body, right of the control), 4px below the line. It reaches Indent past the
+		// control on each side, so a row's text starts exactly where the closed value does (its 1px frame, 4px inside
+		// and the row's 12px), and is at least that wide; longer choices widen it up to 480
+		_popover.Avoid = null;
+		_popover.Gap = 4f;
+		_popover.Indent = Indent;
+		_popover.Style.MinWidth = Sandbox.UI.Length.Pixels( _field.Box.Rect.Width * ScaleFromScreen + Indent * 2f );
 		System.Func<string, bool> keys = Key;
 		_popover.Keys = keys;
 		System.Action closed = () => RemoveClass( "open" );
@@ -171,6 +204,8 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		for ( int i = 0; i < _values.Count; i++ )
 		{
 			if ( _query != "" && !_labels[i].ToLowerInvariant().Contains( _query ) ) continue;
+			// A group's heading before its first choice (while nothing is typed)
+			if ( _query == "" && _groups[i] != "" ) _list.AddChild( new Sandbox.UI.Label( _groups[i] ) ).AddClass( "list-heading" );
 			Row( i );
 		}
 
@@ -186,20 +221,23 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		var value = _values[index];
 		var label = _labels[index];
 		var row = _list.AddChild<Sandbox.UI.Panel>( "option" );
-		// Its text in pieces round the typed letters: the whole option is the tooltip when the last piece is cut
-		row.AddClass( "picasso-clip-joined" );
 		row.SetClass( "selected", value == Value );
+		// Its text in pieces round the typed letters: the whole text is the tooltip when the last piece is cut
+		var texts = row.AddChild<Sandbox.UI.Panel>( "option-texts" );
+		texts.AddClass( "picasso-clip-joined" );
 
-		// The typed letters in gold
+		// The typed letters underlined
 		var at = _query == "" ? -1 : label.ToLowerInvariant().IndexOf( _query );
-		if ( at < 0 ) row.AddChild( new Sandbox.UI.Label( label ) ).AddClass( "option-text" );
+		if ( at < 0 ) texts.AddChild( new Sandbox.UI.Label( label ) ).AddClass( "option-text" );
 		else
 		{
-			if ( at > 0 ) row.AddChild( new Sandbox.UI.Label( label.Substring( 0, at ) ) ).AddClass( "option-text" );
-			row.AddChild( new Sandbox.UI.Label( label.Substring( at, _query.Length ) ) ).AddClass( "option-text match" );
+			if ( at > 0 ) texts.AddChild( new Sandbox.UI.Label( label.Substring( 0, at ) ) ).AddClass( "option-text" );
+			texts.AddChild( new Sandbox.UI.Label( label.Substring( at, _query.Length ) ) ).AddClass( "option-text match" );
 			var end = at + _query.Length;
-			if ( end < label.Length ) row.AddChild( new Sandbox.UI.Label( label.Substring( end ) ) ).AddClass( "option-text" );
+			if ( end < label.Length ) texts.AddChild( new Sandbox.UI.Label( label.Substring( end ) ) ).AddClass( "option-text" );
 		}
+		// Secondary text (a hint, a shortcut) at the row's right end
+		if ( _hints[index] != "" ) row.AddChild( new Sandbox.UI.Label( _hints[index] ) ).AddClass( "option-hint" );
 
 		System.Action pick = () => Pick( value );
 		row.AddEventListener( "onclick", pick );

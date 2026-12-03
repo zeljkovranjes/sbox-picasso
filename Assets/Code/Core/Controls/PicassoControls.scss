@@ -818,10 +818,10 @@
 	}
 
 	// ---------------------------------------------------------------- dropdown
-	// A value over a 1px hairline, no box: the value (Gothic 13; mono in a property row) and a 16px chevron at the right
-	// edge 8px after it, 32px tall. The line is quiet at rest, $line under the mouse, $line-strong while open. Sized by
-	// its value (flex-basis auto) and at least 120px, so it never collapses in a row that sizes to its content; a
-	// caller's width still holds (it is the basis), and it grows to fill a property row.
+	// A value over a 1px hairline, no box: the value (Gothic 13; mono in a property row) and a 12px chevron at the right
+	// edge 8px after it, 32px tall. The line is quiet at rest, $line under the mouse, $line-strong while open (the
+	// chevron turned over). Sized by its value (flex-basis auto) and at least 120px, so it never collapses in a row
+	// that sizes to its content; a caller's width still holds (it is the basis), and it grows to fill a property row.
 	.picasso-dropdown
 	{
 		flex-grow: 1;
@@ -867,8 +867,8 @@
 		.chevron
 		{
 			flex-shrink: 0;
-			width: 16px;
-			height: 16px;
+			width: 12px;
+			height: 12px;
 			background-tint: $text-2;
 			transition: transform $t-base $ease-out, background-tint $t-fast $ease-out;
 		}
@@ -932,14 +932,20 @@
 			animation: picasso-pop-in $t-base $ease-out 1;
 		}
 
-		// A dropdown's list: as wide as its control at least (set when it opens) and at most 480, 4px above and below
+		// A dropdown's list: a frosted card, a 1px $frame, 4px inside; the control's width plus 17px each side (set when
+		// it opens, so rows' text lines up with the closed value), wider for longer choices up to 480; fades in and
+		// slides 4px (150ms)
 		&.dropdown-popover
 		{
 			min-width: 120px;
 			max-width: 480px;
 			max-height: 400px;
-			padding: 4px 0;
+			padding: 4px;
 			gap: 0px;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+
+			&.placed { animation: picasso-dropdown-in 150ms $ease-out 1; }
 		}
 
 		&.context-popover
@@ -952,8 +958,9 @@
 		&.colour-popover { padding: 16px; }
 	}
 
-	// The open list: rows 28px tall, 12px in from each side; the rest in $text-2, under the mouse or the keys full
-	// white, the picked one full white with a 1px mark on its left; no fills
+	// The open list: rows 32px, 12px in from each side, in $text-2; under the mouse or the keys full white over a faint
+	// $line underline; the picked one full white with a 1px mark on its left; no fills. Secondary text right-aligned
+	// in $text-2; group headings in mono capitals
 	.dropdown-list
 	{
 		flex-direction: column;
@@ -986,28 +993,50 @@
 			position: relative;
 			flex-shrink: 0;
 			flex-direction: row;
-			height: 28px;
+			gap: 12px;
+			height: $row;
 			padding: 0 12px;
 			align-items: center;
 			overflow: hidden;
 			cursor: pointer;
 
-			// The picked one's mark: a 1px line down its left edge, 6px short of top and bottom
+			// The picked one's mark: a 1px line down its left edge, 8px short of top and bottom
 			&::before
 			{
 				position: absolute;
 				left: 0;
-				top: 6px;
-				bottom: 6px;
+				top: 8px;
+				bottom: 8px;
 				width: 1px;
 				background-color: $accent;
 				opacity: 0;
 			}
 
+			// Under the mouse or the keys: a faint underline across the row's text
+			&::after
+			{
+				position: absolute;
+				left: 12px;
+				right: 12px;
+				bottom: 4px;
+				height: 1px;
+				background-color: $line;
+				opacity: 0;
+				transition: opacity $t-fast $ease-out;
+			}
+
 			&:hover .option-text, &.highlight .option-text { color: $text; }
-			&.highlight::before { opacity: 0.35; }
+			&:hover::after, &.highlight::after { opacity: 1; }
 			&.selected .option-text { color: $text; }
 			&.selected::before { opacity: 1; }
+		}
+
+		.option-texts
+		{
+			flex-direction: row;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
 		}
 
 		.option-text
@@ -1021,8 +1050,19 @@
 			transition: color $t-fast $ease-out;
 
 			&.match { color: $text; text-decoration: underline; }
-			// The rest of a long option: cut with an ellipsis (the row is picasso-clip-joined: the whole option on hover)
+			// The rest of a long option: cut with an ellipsis (its texts are picasso-clip-joined: the whole on hover)
 			&:last-child { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+		}
+
+		.option-hint
+		{
+			flex-shrink: 0;
+			margin-left: auto;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: 0.04em;
+			color: $text-2;
+			white-space: nowrap;
 		}
 	}
 
@@ -1724,7 +1764,7 @@
 	// Reduce motion: no slides (PicassoMotion.scss turns its own motion off)
 	&.reduce-motion
 	{
-		.picasso-page, .picasso-popover.placed, .picasso-modal, .picasso-toast
+		.picasso-page, .picasso-popover.placed, .picasso-popover.dropdown-popover.placed, .picasso-modal, .picasso-toast
 		{
 			animation: picasso-fade-in 100ms linear 1;
 		}
@@ -1740,6 +1780,13 @@
 @keyframes picasso-pop-in
 {
 	0% { opacity: 0; transform: translateY( 8px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+// A dropdown's list: fades in and slides 4px down into place
+@keyframes picasso-dropdown-in
+{
+	0% { opacity: 0; transform: translateY( -4px ); }
 	100% { opacity: 1; transform: translateY( 0px ); }
 }
 

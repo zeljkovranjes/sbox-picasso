@@ -28,8 +28,8 @@ public sealed class PicassoPhotoMode : PanelComponent
 	const float PanSpeed = 0.0016f;
 	const float FineScale = 0.25f;
 	const float SnapshotRestSeconds = 0.6f;
-	// The orbit's pivot over your character's feet (its chest), inches
-	const float ChestHeight = 44f;
+	// How much of the clear view your whole character fills when framed
+	const float FrameFill = 0.9f;
 	// Sandbox's camera tags (as the menu's camera uses them): first-person arms, your own body, the weapon HUD
 	const string ViewModelTag = "viewmodel";
 	const string ViewerTag = "viewer";
@@ -316,7 +316,8 @@ public sealed class PicassoPhotoMode : PanelComponent
 		return look;
 	}
 
-	// The orbit starts where the camera is, round your chest; a camera in your head (first person) steps back first
+	// The orbit starts where the camera looks from, round the middle of your character, at least far enough back to
+	// see all of it (a camera in your head, first person, gets the framed view)
 	void StartView()
 	{
 		var body = Poses.Body;
@@ -327,25 +328,51 @@ public sealed class PicassoPhotoMode : PanelComponent
 			_view = _camera.WorldRotation.Angles();
 			return;
 		}
-		_orbitAt = body.WorldPosition + Vector3.Up * ChestHeight;
-		var offset = _camera.WorldPosition - _orbitAt;
-		if ( offset.Length < 48f )
+		var box = PicassoCharacterBounds.Of( body );
+		var offset = _camera.WorldPosition - box.Center;
+		if ( offset.Length < MathF.Max( 48f, box.Size.z * 0.6f ) )
 		{
 			FrameCharacter();
 			return;
 		}
-		_orbitDistance = offset.Length;
+		_orbitAt = box.Center;
 		_view = Rotation.LookAt( -offset, Vector3.Up ).Angles();
+		_view.roll = 0f;
+		_orbitDistance = MathF.Max( offset.Length, FitDistance( box ) );
 	}
 
-	// Your character from the front, a little to its right, the whole body in view
-	void FrameCharacter()
+	// Your character from the front, a little to its right, all of it in view: its real box (its proportions, size,
+	// pose, cosmetics and weapon), in the photo's frame and clear of the docks
+	/// <summary>Frames your whole character (the Frame your character button, Home).</summary>
+	public void FrameCharacter()
 	{
 		var body = Poses.Body;
 		if ( body is null || !body.IsValid() ) return;
-		_orbitAt = body.WorldPosition + Vector3.Up * ChestHeight;
-		_orbitDistance = 130f;
+		var box = PicassoCharacterBounds.Of( body );
 		_view = new Angles( 8f, body.WorldRotation.Yaw() + 180f - 20f, 0f );
+		_orbitAt = box.Center;
+		_orbitDistance = Math.Clamp( FitDistance( box ), 8f, 3000f );
+	}
+
+	// How far back the camera stands for the whole box to fill the view's clear middle at the view's angle
+	float FitDistance( BBox box )
+	{
+		var width = MathF.Max( Screen.Width, 1f );
+		var height = MathF.Max( Screen.Height, 1f );
+		var frame = PicassoPhotoLook.FrameOf( _look.Aspect, (int)width, (int)height );
+		var cutWidth = (float)frame[2];
+		var cutHeight = (float)frame[3];
+		// The docks cover the screen's sides and the bar and strip its top and bottom: the box keeps to the middle they leave
+		if ( _workspace is not null && !_toolsHidden )
+		{
+			var side = MathF.Max( _workspace.LeftDock.Box.Rect.Right, width - _workspace.RightDock.Box.Rect.Left );
+			if ( _workspace.RightDock.Box.Rect.Width <= 0f ) side = _workspace.LeftDock.Box.Rect.Right;
+			var edge = MathF.Max( _workspace.Bar.Box.Rect.Bottom, _workspace.BottomDock.Box.Rect.Height > 0f ? height - _workspace.BottomDock.Box.Rect.Top : 0f );
+			if ( side > 0f && side < width * 0.45f ) cutWidth = MathF.Min( cutWidth, width - 2f * side );
+			if ( edge > 0f && edge < height * 0.45f ) cutHeight = MathF.Min( cutHeight, height - 2f * edge );
+		}
+		var tangents = PicassoFraming.HalfTangents( _look.Fov, _camera.FovAxis == CameraComponent.Axis.Horizontal, width, height, cutWidth, cutHeight );
+		return PicassoCharacterBounds.Distance( box, Rotation.From( new Angles( _view.pitch, _view.yaw, _look.Roll ) ), tangents, FrameFill );
 	}
 
 	// The game's HUD: hidden through the menu system, which owns its state (asked each frame; let go when leaving)
@@ -466,7 +493,7 @@ public sealed class PicassoPhotoMode : PanelComponent
 
 		// The left: you and what you add to the shot (stand-ins, props, lights), round where you stand now
 		var body = Poses.Body;
-		var origin = body is not null && body.IsValid() ? new Transform( body.WorldPosition, Rotation.FromYaw( body.WorldRotation.Yaw() ) ) : new Transform( _orbitAt - Vector3.Up * ChestHeight, Rotation.FromYaw( _view.yaw + 180f ) );
+		var origin = body is not null && body.IsValid() ? new Transform( body.WorldPosition, Rotation.FromYaw( body.WorldRotation.Yaw() ) ) : new Transform( _orbitAt, Rotation.FromYaw( _view.yaw + 180f ) );
 		_set = _workspace.LeftDock.AddChild( new PicassoPhotoSetPanel( Scene, Poses, origin ) );
 		System.Action<string> setChanged = SetChanged;
 		_set.Changed = setChanged;

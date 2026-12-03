@@ -17,14 +17,14 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 	/// <summary>The gap to its anchor, in screen pixels.</summary>
 	public float Gap { get; set; } = 8f;
 
+	/// <summary>How far (UI pixels) it stands left of its anchor's left edge (a dropdown's list, so its rows' text lines up with the control's); kept on screen.</summary>
+	public float Indent { get; set; }
+
 	/// <summary>
 	/// What must stay visible while it is open (screen pixels, an empty rectangle for nothing): it is placed clear of
 	/// it. <see cref="Below"/> takes it from the page holding the anchor (<see cref="PicassoKeepClear"/>).
 	/// </summary>
 	public System.Func<Rect> Avoid { get; set; }
-
-	/// <summary>The least screen x its left edge may take (0: none), so it never covers the menu's section rail.</summary>
-	public float MinLeft { get; set; }
 
 	/// <summary>Offered the keys typed while it has the keyboard (lower case); returns true when it used one.</summary>
 	public System.Func<string, bool> Keys { get; set; }
@@ -99,7 +99,7 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 			at = new Vector2( away.x, away.y );
 		}
 		else at = _anchor is not null ? Layer.PlaceBeside( _anchor.Box.Rect, size, Gap ) : Layer.PlaceAt( _point, size, Gap );
-		if ( MinLeft > 0f ) at.x = MathF.Max( at.x, (MinLeft - Layer.Box.Rect.Left) * Layer.ScaleFromScreen );
+		if ( Indent > 0f ) at.x = MathF.Max( at.x - Indent, Gap * Layer.ScaleFromScreen );
 		if ( MathF.Abs( at.x - _placed.x ) < 0.5f && MathF.Abs( at.y - _placed.y ) < 0.5f ) return;
 
 		_placed = at;

@@ -78,7 +78,7 @@ public sealed class PicassoMenuCamera
 		tags.Add( WeaponHudTag );
 
 		// In front of the character, turned round to look back at it, far enough away for all of it to show
-		_orbit.Target = _player.WorldPosition + Vector3.Up * (CharacterHeight() * 0.5f);
+		_orbit.Target = HomeTarget();
 		_orbit.Yaw = _player.EyeAngles.yaw + 180f + settings.Yaw;
 		_orbit.Pitch = settings.Pitch;
 		_orbit.Distance = HomeDistance( settings );
@@ -181,7 +181,7 @@ public sealed class PicassoMenuCamera
 			return;
 		}
 		_hasHome = false;
-		Fly( _player.WorldPosition + Vector3.Up * (CharacterHeight() * 0.5f), HomeDistance( settings ), _player.EyeAngles.yaw + 180f + settings.Yaw, settings.Pitch, settings.FlightSeconds );
+		Fly( HomeTarget(), HomeDistance( settings ), _player.EyeAngles.yaw + 180f + settings.Yaw, settings.Pitch, settings.FlightSeconds );
 	}
 
 	/// <summary>
@@ -322,16 +322,19 @@ public sealed class PicassoMenuCamera
 		var target = _orbit.Target;
 		var height = CharacterHeight();
 		var width = 32f;
-		// The worn model's own size and middle (a tall model stands well above the citizen's middle)
+		// The worn model's own size and middle (a tall model stands well above the citizen's middle): its height and
+		// middle height as the character really stands (Customize's proportions and scale, what it wears;
+		// PicassoCharacterBounds), its width and side-to-side middle from the body itself
 		var body = PicassoCharacterWatch.ShownBodyOf( _player.Renderer );
 		if ( body is not null && body.Model is not null )
 		{
 			var box = body.Bounds;
+			var real = PicassoCharacterBounds.Of( body );
 			if ( box.Size.z > 1f )
 			{
-				height = box.Size.z;
+				height = real.Size.z > 1f ? real.Size.z : box.Size.z;
 				width = MathF.Max( MathF.Max( box.Size.x, box.Size.y ), 1f );
-				target = box.Center;
+				target = new Vector3( box.Center.x, box.Center.y, real.Size.z > 1f ? real.Center.z : box.Center.z );
 			}
 		}
 		// Everything your character holds and wears (the weapon in its hands reaches past the body) widens the framing, up
@@ -482,13 +485,25 @@ public sealed class PicassoMenuCamera
 		return half;
 	}
 
-	// Your character's height in inches: the body you show (the worn model, else your citizen) at its scale; 72 without one
+	// Your character's height in inches as it really stands (PicassoCharacterBounds: posed bones grown by Customize's
+	// proportions and scale, a hat on top); 72 without a body
 	float CharacterHeight()
 	{
 		var body = _player.IsValid() ? PicassoCharacterWatch.ShownBodyOf( _player.Renderer ) : null;
 		if ( body is null || !body.IsValid() || body.Model is null ) return 72f;
-		var height = body.Model.Bounds.Size.z * body.WorldScale.z;
+		var height = PicassoCharacterBounds.Of( body ).Size.z;
 		return height > 1f ? height : 72f;
+	}
+
+	// Where the start looks: above your feet, at the middle height of your character as it really stands
+	Vector3 HomeTarget()
+	{
+		var feet = _player.WorldPosition;
+		var body = PicassoCharacterWatch.ShownBodyOf( _player.Renderer );
+		if ( body is null || !body.IsValid() || body.Model is null ) return feet + Vector3.Up * 36f;
+		var box = PicassoCharacterBounds.Of( body );
+		if ( box.Size.z <= 1f ) return feet + Vector3.Up * (CharacterHeight() * 0.5f);
+		return new Vector3( feet.x, feet.y, box.Center.z );
 	}
 
 	// How far the start stands from your character's middle so the top of its head is Headroom of the screen's height

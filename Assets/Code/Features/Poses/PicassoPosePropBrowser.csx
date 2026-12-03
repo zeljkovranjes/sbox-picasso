@@ -1,13 +1,18 @@
 /// <summary>
 /// Picks a prop for a pose (a large modal): Game (the game's own props, every model under models/sbox_props and
 /// models/citizen_props), Mounted games (a game's models through the Models section's mount lister, everything it has
-/// matching the search, "props" by default; the game's logo on its chip) and sbox.game (model packages, 24 a page,
-/// with their pictures). Searchable, 24 cards a page; a click adds the prop and closes. Nothing is loaded until a prop
-/// is picked, and a prop that doesn't load is never shown (see <see cref="PicassoPoseProps"/>).
+/// matching the search, "props" by default, the game mounted its own way first; the game's logo on its chip) and
+/// sbox.game (model packages, 24 a page, with their pictures). Searchable, 24 cards a page filling the modal's width;
+/// game and mounted props show real previews (stills made once and kept on this machine by
+/// <see cref="PicassoModelsPictures"/>, only for the cards in view). A click adds the prop and closes; a prop that
+/// doesn't load is never shown (see <see cref="PicassoPoseProps"/>).
 /// </summary>
 public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 {
 	const int PerPage = 24;
+	const float PictureSeconds = 0.25f;
+	const float CardWidth = 132f;
+	const float CardGap = 8f;
 	string[] StockFolders = new string[] { "models/sbox_props", "models/citizen_props" };
 	List<string> _stock;
 
@@ -24,11 +29,18 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	string _query = "";
 	int _page;
 	int _listedShown = -1;
+	// Real previews: the cards still waiting for a still, and their models
+	PicassoModelsPictures _pictures = new PicassoModelsPictures();
+	List<Sandbox.UI.Panel> _waiting = new List<Sandbox.UI.Panel>();
+	List<string> _waitingPaths = new List<string>();
+	float _picturesAt;
+	PicassoGridFit _fit = new PicassoGridFit( CardWidth, CardGap );
 	// sbox.game
 	List<Package> _packages = new List<Package>();
 	int _packagesTotal = -1;
 	bool _packagesLoading;
-	string _packagesFor = "";
+	string _packagesFor = "?";
+	bool _packagesFailed;
 
 	public static void Open( Sandbox.UI.Panel anyPanel, PicassoPoseSystem poses, System.Action<PicassoPoseProp> picked )
 	{
@@ -73,7 +85,9 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 		_note.AddClass( "picasso-hint" );
 		_grid = AddChild<Sandbox.UI.Panel>( "pose-props-grid" );
 		_grid.AddClass( "picasso-scroll" );
-		_lister = AddChild( new PicassoModelsMountLister() );
+		// The mount lister works off screen: on the modal's layer, never inside its clipped body (its browser only builds
+		// the rows it thinks are in view)
+		_lister = modal.Layer.AddChild( new PicassoModelsMountLister() );
 		_lister.Bodies = false;
 		Rebuild();
 	}
@@ -81,22 +95,33 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	public override void OnDeleted()
 	{
 		base.OnDeleted();
-		_lister.Stop();
+		if ( _lister is not null && _lister.IsValid() )
+		{
+			_lister.Stop();
+			_lister.Delete( true );
+		}
+		_pictures.Destroy();
 	}
 
 	public override void Tick()
 	{
 		base.Tick();
 		if ( _tab == "mounts" && _game is not null && _game.Paths.Count != _listedShown ) Rebuild();
+		_fit.Fit( _grid, "pose-props-card" );
+		ShowPictures();
+		_pictures.Step( false );
 	}
 
 	void Rebuild()
 	{
 		_grid.DeleteChildren( true );
 		_chips.DeleteChildren( true );
-		if ( _pager is not null ) _pager.Delete( true );
+		_waiting.Clear();
+		_waitingPaths.Clear();
+		if ( _pager is not null && _pager.IsValid() ) _pager.Delete( true );
 		_pager = null;
 		_note.Text = "";
+		_chips.SetClass( "hidden", _tab != "mounts" );
 		if ( _tab == "game" ) Paths( Stock(), "" );
 		else if ( _tab == "mounts" ) Mounts();
 		else Workshop();
@@ -134,7 +159,9 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			var prop = new PicassoPoseProp();
 			prop.Model = path;
 			prop.Mount = mount;
-			Card( PicassoPoseScene.PropName( prop ), Folder( path ), "", prop );
+			var card = Card( PicassoPoseScene.PropName( prop ), Folder( path ), "", prop );
+			_waiting.Add( card );
+			_waitingPaths.Add( path );
 		}
 		if ( shown.Count == 0 && _note.Text == "" ) _note.Text = all.Count == 0 ? "No props here." : "Nothing matches the search.";
 		Pager( pages );
@@ -162,14 +189,16 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			chip.SetClass( "selected", _game is not null && _game.Game == ident );
 			var logo = PicassoModelsMounts.LogoOf( ident );
 			if ( logo != "" ) chip.AddChild<Sandbox.UI.Panel>( "pose-props-logo" ).Style.SetBackgroundImage( logo );
-			chip.AddChild( new Sandbox.UI.Label( PicassoModelsMounts.Tidy( title, ident ) ) );
+			var label = chip.AddChild( new Sandbox.UI.Label( PicassoModelsMounts.Tidy( title, ident ) ) );
+			PicassoText.Clip( label );
 			System.Action pick = () =>
 			{
 				var source = new PicassoModelsSource();
 				source.Id = "poseprops:" + game;
 				source.Game = game;
 				source.Title = title;
-				source.Mounted = true;
+				// Mounted the game's way first (nothing happens when it already is): a game known but not mounted listed nothing
+				source.Mounted = false;
 				_game = source;
 				_page = 0;
 				ListGame( source );
@@ -188,7 +217,7 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			return;
 		}
 		_listedShown = _game.Paths.Count;
-		if ( _game.Loading ) _note.Text = "Looking through " + _game.Title + ", " + _game.Paths.Count + " found";
+		if ( _game.Loading ) _note.Text = "Looking through " + PicassoModelsMounts.Tidy( _game.Title, _game.Game ) + ": " + _game.Paths.Count + " found";
 		Paths( _game.Paths, _game.Game );
 	}
 
@@ -207,12 +236,17 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			_packagesFor = _query;
 			_packages.Clear();
 			_packagesTotal = -1;
-			FetchPackages();
+			_packagesFailed = false;
+			// Kept in a local: a bare call to an async method is never started
+			var task = FetchPackages();
 		}
 		var have = _packages.Count;
 		var pages = Math.Max( 1, _packagesTotal < 0 ? 1 : (_packagesTotal + PerPage - 1) / PerPage );
 		_page = Math.Clamp( _page, 0, pages - 1 );
-		if ( have < (_page + 1) * PerPage && have < _packagesTotal && !_packagesLoading ) FetchPackages();
+		if ( have < (_page + 1) * PerPage && have < _packagesTotal && !_packagesLoading )
+		{
+			var more = FetchPackages();
+		}
 		for ( int i = _page * PerPage; i < Math.Min( have, (_page + 1) * PerPage ); i++ )
 		{
 			var package = _packages[i];
@@ -223,6 +257,7 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			Card( PicassoModelsMounts.Tidy( package.Title, package.FullIdent ), package.Org is not null ? package.Org.Title ?? "" : "", package.Thumb ?? "", prop );
 		}
 		if ( _packagesLoading ) _note.Text = "Asking sbox.game";
+		else if ( _packagesFailed ) _note.Text = "sbox.game didn't answer. Try again in a moment.";
 		else if ( _packagesTotal == 0 ) _note.Text = "Nothing matches the search.";
 		Pager( pages );
 	}
@@ -235,9 +270,10 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 		var result = await Package.FindAsync( query, PerPage, _packages.Count );
 		_packagesLoading = false;
 		if ( asked != _packagesFor || !IsValid ) return;
-		if ( result is null )
+		if ( result is null || result.Packages is null )
 		{
-			_note.Text = "sbox.game didn't answer.";
+			_packagesFailed = true;
+			if ( _tab == "workshop" ) Rebuild();
 			return;
 		}
 		_packagesTotal = result.TotalCount;
@@ -248,7 +284,7 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 
 	// ------------------------------------------------------------------ cards
 
-	void Card( string title, string under, string picture, PicassoPoseProp prop )
+	Sandbox.UI.Panel Card( string title, string under, string picture, PicassoPoseProp prop )
 	{
 		var card = _grid.AddChild<Sandbox.UI.Panel>( "pose-props-card" );
 		var image = card.AddChild<Sandbox.UI.Panel>( "pose-props-picture" );
@@ -265,6 +301,38 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 			_modal.Close();
 		};
 		card.AddEventListener( "onclick", add );
+		return card;
+	}
+
+	// Stills for the cards in view still waiting for one (asked again each look, so only those in view are made)
+	void ShowPictures()
+	{
+		var time = RealTime.Now;
+		if ( time - _picturesAt < PictureSeconds || _waiting.Count == 0 ) return;
+		_picturesAt = time;
+		_pictures.Forget();
+		var view = _grid.Box.Rect;
+		for ( int i = _waiting.Count - 1; i >= 0; i-- )
+		{
+			var card = _waiting[i];
+			if ( !card.IsValid() ) continue;
+			var rect = card.Box.Rect;
+			if ( rect.Width <= 0f || rect.Bottom < view.Top || rect.Top > view.Bottom ) continue;
+			var path = _waitingPaths[i];
+			var still = _pictures.Still( path, PicassoModelChoice.GameOf( path ) );
+			var picture = card.Children.FirstOrDefault();
+			if ( still is not null && picture is not null )
+			{
+				picture.DeleteChildren( true );
+				picture.Style.SetBackgroundImage( still );
+				picture.AddClass( "shown" );
+			}
+			if ( still is not null || _pictures.Failed( path ) )
+			{
+				_waiting.RemoveAt( i );
+				_waitingPaths.RemoveAt( i );
+			}
+		}
 	}
 
 	void Pager( int pages )

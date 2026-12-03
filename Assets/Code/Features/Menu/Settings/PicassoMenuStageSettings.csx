@@ -21,10 +21,10 @@ public sealed class PicassoMenuStageSettings
 	[Property, Range( 20f, 600f )] public float ReflectReach { get; set; } = 150f;
 
 	/// <summary>The grid lines' glow in the dark theme (linear grey).</summary>
-	[Property, Range( 0f, 0.5f )] public float GridGlowDark { get; set; } = 0.05f;
+	[Property, Range( 0f, 0.5f )] public float GridGlowDark { get; set; } = 0.12f;
 
 	/// <summary>How much the grid lines darken the floor in the light theme (0 none, 1 black).</summary>
-	[Property, Range( 0f, 1f )] public float GridInkLight { get; set; } = 0.22f;
+	[Property, Range( 0f, 1f )] public float GridInkLight { get; set; } = 0.3f;
 
 	/// <summary>The grid's spacing, in inches.</summary>
 	[Property, Range( 1f, 64f )] public float GridStep { get; set; } = 8f;
@@ -33,7 +33,7 @@ public sealed class PicassoMenuStageSettings
 	[Property, Range( 1f, 16f )] public float GridMajorEvery { get; set; } = 8f;
 
 	/// <summary>How far from your character the grid reaches before it has faded, in inches.</summary>
-	[Property, Range( 10f, 600f )] public float GridReach { get; set; } = 90f;
+	[Property, Range( 10f, 600f )] public float GridReach { get; set; } = 150f;
 
 	/// <summary>The pool of light round your character's feet: its glow in the dark theme (linear, times the key's colour).</summary>
 	[Property, Range( 0f, 0.5f )] public float PoolDark { get; set; } = 0.06f;

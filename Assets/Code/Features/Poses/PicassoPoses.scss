@@ -296,18 +296,24 @@
 			.picasso-field { flex-grow: 1; }
 		}
 
+		// One row per mounted game chip set: it never shrinks under the grid (it wrapped over the cards)
 		.pose-props-chips
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
+			flex-shrink: 0;
 			gap: $s-2;
+
+			&.hidden { display: none; }
 		}
 
 		.pose-props-chip
 		{
 			flex-direction: row;
+			flex-shrink: 0;
 			align-items: center;
 			gap: $s-2;
+			max-width: 240px;
 			height: $hit;
 			padding: 0 $s-3;
 			border: 1px solid $line;
@@ -316,6 +322,7 @@
 			color: $text-2;
 			cursor: pointer;
 
+			label { min-width: 0; flex-shrink: 1; }
 			&:hover { color: $text; border: 1px solid $line-strong; }
 			&.selected { color: $text; border: 1px solid $accent; }
 		}
@@ -336,9 +343,12 @@
 			color: $text-2;
 		}
 
+		// Cards share the grid's width (PicassoGridFit), so no strip is left empty at the right
 		.pose-props-grid
 		{
 			flex-grow: 1;
+			flex-shrink: 1;
+			min-height: 0;
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-content: flex-start;
@@ -348,7 +358,8 @@
 
 		.pose-props-card
 		{
-			width: 140px;
+			width: 132px;
+			flex-shrink: 0;
 			flex-direction: column;
 			gap: 4px;
 			padding: $s-2;
@@ -361,6 +372,7 @@
 
 		.pose-props-picture
 		{
+			width: 100%;
 			height: 96px;
 			align-items: center;
 			justify-content: center;

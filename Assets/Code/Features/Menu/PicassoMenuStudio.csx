@@ -107,6 +107,9 @@ public sealed class PicassoMenuStudio
 		// The stage's level of detail: the shared one for Picasso's shaders, at your feet
 		var lod = camera.Scene.GetSystem<PicassoShaderLodSystem>();
 		var level = lod is null ? 0 : lod.LevelFor( _centre );
+		// The lowest level draws no grid at all: while you want the grid, the stage stays at most at the reduced level
+		// (its major lines; a few instructions a pixel), so the Floor grid switch always shows
+		if ( grid && level > 1 ) level = 1;
 
 		_lights.Follow( camera, _centre, _scale, lights, mood );
 		_stage.Follow( _centre, _lights.Aim, _scale, atmosphere.Stage, mood, dark, grid, level );
