@@ -4,17 +4,25 @@
 /// strokes lying there played again, kept inside it). A new rectangle while one is being drawn joins it and starts
 /// over. While busy, whoever shows the canvas keeps showing the last picture (<see cref="Busy"/>), so nothing flickers.
 /// Stroke ids renumbered by an edit that removes or moves a stroke (<see cref="Renumber"/>) are done first, a share a
-/// step too. One replay belongs to one canvas. With <see cref="Sheets"/> (a body canvas), strokes on hidden layers are
-/// skipped and the rest laid as opaque as their layer, each still numbered by its place in the list. Engine-free.
+/// step too. Once the strokes are laid, whether anything is painted is worked out again, a share a step as well (a
+/// look over every texel is too much for one frame). One replay belongs to one canvas. With <see cref="Sheets"/> (a
+/// body canvas), strokes on hidden layers are skipped and the rest laid as opaque as their layer, each still numbered
+/// by its place in the list. Engine-free.
 /// </summary>
 public sealed class PicassoPaintReplay
 {
 	/// <summary>How many texels' stroke ids are renumbered a step (a 512-texel canvas in four).</summary>
 	public const int RenumberPerStep = 65536;
 
+	/// <summary>How many texels a step looks over for paint once the strokes are laid (a 512-texel canvas in four).</summary>
+	public const int CountPerStep = 65536;
+
 	PicassoItemPaintPlayer _player = new PicassoItemPaintPlayer();
 	PicassoPaintRaster _raster;
+	// Strokes being laid; then the texels being looked over for paint, from this one on
 	bool _busy;
+	bool _counting;
+	int _countAt;
 	bool _whole;
 	int _left;
 	int _top;
@@ -24,8 +32,14 @@ public sealed class PicassoPaintReplay
 	int[] _map;
 	int _mapAt;
 
-	/// <summary>Whether strokes are still being drawn again (or their ids renumbered).</summary>
-	public bool Busy => _busy || _map is not null;
+	/// <summary>Whether strokes are still being drawn again (or their ids renumbered, or the paint counted).</summary>
+	public bool Busy => _busy || _counting || _map is not null;
+
+	/// <summary>Whether pixels or stroke ids are still being changed (busy, not just counting the paint).</summary>
+	public bool Drawing => _busy || _map is not null;
+
+	/// <summary>Stops a count of the paint under way (a stroke painted live sets whether there is paint itself).</summary>
+	public void Interrupt() => _counting = false;
 
 	/// <summary>The layers the strokes lie on (null: every stroke shows as painted).</summary>
 	public PicassoPaintSheets Sheets { get; set; }
@@ -35,6 +49,7 @@ public sealed class PicassoPaintReplay
 	{
 		_raster = raster;
 		_whole = true;
+		_counting = false;
 		_map = null;
 		raster.Unclip();
 		raster.ResetRect( 0, 0, raster.Size - 1, raster.Size - 1 );
@@ -75,6 +90,7 @@ public sealed class PicassoPaintReplay
 		}
 		_raster = raster;
 		_whole = false;
+		_counting = false;
 		_left = Math.Max( 0, left );
 		_top = Math.Max( 0, top );
 		_right = Math.Min( raster.Size - 1, right );
@@ -94,6 +110,33 @@ public sealed class PicassoPaintReplay
 		_busy = true;
 	}
 
+	/// <summary>
+	/// Lays the strokes of <paramref name="strokes"/> at <paramref name="places"/> over the canvas as it is (nothing is
+	/// drawn again under them): a stroke just kept on top that is too much to lay at once, like a fill. Call it while
+	/// nothing is drawn (<see cref="Drawing"/>); anything under way would be finished first, at once.
+	/// </summary>
+	public void Append( PicassoPaintRaster raster, List<PicassoItemPaintStroke> strokes, int part, List<int> places )
+	{
+		if ( Drawing ) Finish();
+		_counting = false;
+		_raster = raster;
+		// An edit's rectangle while these are laid can't be merged with them: the whole canvas is drawn again then
+		_whole = true;
+		raster.Unclip();
+		_player.StartOnly( raster, Sheets is null ? strokes : Sheets.Played( strokes ), part, places );
+		_busy = true;
+	}
+
+	/// <summary>Works out again whether anything is painted (the eraser may have taken it all), a share a step.</summary>
+	public void Recount( PicassoPaintRaster raster )
+	{
+		// Laying strokes ends with a count anyway
+		if ( _busy ) return;
+		_raster = raster;
+		_counting = true;
+		_countAt = 0;
+	}
+
 	/// <summary>Draws until about <paramref name="texels"/> texels are touched; true once done (or idle).</summary>
 	public bool Step( float texels )
 	{
@@ -104,13 +147,27 @@ public sealed class PicassoPaintReplay
 			_mapAt = end;
 			if ( _mapAt < _raster.Ids.Length ) return false;
 			_map = null;
-			return !_busy;
+			return !Busy;
 		}
-		if ( !_busy ) return true;
-		if ( !_player.Step( texels ) ) return false;
-		_raster.Unclip();
-		_raster.Recount();
-		_busy = false;
+		if ( _busy )
+		{
+			if ( !_player.Step( texels ) ) return false;
+			_raster.Unclip();
+			_busy = false;
+			_counting = true;
+			_countAt = 0;
+		}
+		if ( !_counting ) return true;
+		var length = _raster.Pixels.Length;
+		var to = Math.Min( length, _countAt + CountPerStep );
+		if ( _raster.Painted( _countAt, to ) ) _raster.HasPaint = true;
+		else if ( to < length )
+		{
+			_countAt = to;
+			return false;
+		}
+		else _raster.HasPaint = false;
+		_counting = false;
 		return true;
 	}
 
@@ -125,6 +182,7 @@ public sealed class PicassoPaintReplay
 	{
 		if ( _busy && _raster is not null ) _raster.Unclip();
 		_busy = false;
+		_counting = false;
 		_map = null;
 	}
 }

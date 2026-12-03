@@ -2,9 +2,10 @@
 /// The Paint workspace's options bar, as in Photoshop or Krita: a strip at the top of the 3D view with the picked tool's
 /// name and only its own settings. Brushes: Size, Opacity, Hardness (the soft ones: brush, eraser) and Finish (not the
 /// eraser). Fill: Opacity and Finish. Shapes: how drawn (outline, fill, or both; not a line or curve), Width (its
-/// outline's), Sides or Points (a polygon, a star), Opacity and Finish. At its right, what needs saying in place: why
-/// the last stroke couldn't start, the character still being read, a curve waiting to be bent. Rebuilt only when the
-/// tool changes; its contents slide in.
+/// outline's), Sides or Points (a polygon, a star), Opacity and Finish. While the eyes are what you paint on, the
+/// Eyes only / Eyes and body switch follows (Customize's eye view, see <see cref="PicassoEyesView"/>). At its right,
+/// what needs saying in place: why the last stroke couldn't start, the character still being read, a curve waiting to
+/// be bent, that both eyes share one picture. Rebuilt only when the tool changes; its contents slide in.
 /// </summary>
 public sealed class PicassoPaintOptions : Sandbox.UI.Panel
 {
@@ -17,6 +18,12 @@ public sealed class PicassoPaintOptions : Sandbox.UI.Panel
 	string _statusShown = "";
 	PicassoSlider _size;
 	PicassoSlider _opacity;
+	Sandbox.UI.Panel _eyes;
+	PicassoSegmented _eyesView;
+	int _eyesShown = -1;
+
+	/// <summary>Told when the eye view is switched: true for Eyes only.</summary>
+	public System.Action<bool> EyesViewChanged { get; set; }
 
 	/// <summary>Told after any setting changed (the page remembers them).</summary>
 	public System.Action Changed { get; set; }
@@ -30,6 +37,20 @@ public sealed class PicassoPaintOptions : Sandbox.UI.Panel
 		_caption = head.AddChild( new Sandbox.UI.Label( "" ) );
 		_caption.AddClass( "options-caption" );
 		_fields = AddChild<Sandbox.UI.Panel>( "options-fields" );
+		_eyes = AddChild<Sandbox.UI.Panel>( "options-field" );
+		_eyes.AddClass( "options-eyes" );
+		_eyes.AddChild( new Sandbox.UI.Label( "View" ) ).AddClass( "options-label" );
+		_eyesView = _eyes.AddChild( new PicassoSegmented() );
+		_eyesView.AddClass( "options-modes" );
+		_eyesView.Add( "eyes", "Eyes only", "", "Only the eyes are drawn while you paint them" );
+		_eyesView.Add( "body", "Eyes and body", "", "Everything is drawn as usual" );
+		System.Action<string> view = value =>
+		{
+			var told = EyesViewChanged;
+			if ( told is not null ) told( value == "eyes" );
+		};
+		_eyesView.Changed = view;
+		_eyes.Style.Display = DisplayMode.None;
 		_status = AddChild( new Sandbox.UI.Label( "" ) );
 		_status.AddClass( "options-status" );
 		PicassoText.Clip( _status );
@@ -139,6 +160,16 @@ public sealed class PicassoPaintOptions : Sandbox.UI.Panel
 	{
 		_size?.Set( _paint.Brush.Size, false );
 		_opacity?.Set( _paint.Brush.Opacity, false );
+	}
+
+	/// <summary>Shows the eye view switch (only while the eyes are painted), set to Eyes only or Eyes and body.</summary>
+	public void ShowEyesView( bool shown, bool eyesOnly )
+	{
+		var state = !shown ? 0 : eyesOnly ? 1 : 2;
+		if ( state == _eyesShown ) return;
+		_eyesShown = state;
+		_eyes.Style.Display = shown ? DisplayMode.Flex : DisplayMode.None;
+		if ( shown ) _eyesView.Set( eyesOnly ? "eyes" : "body", false );
 	}
 
 	/// <summary>Shows <paramref name="text"/> at the bar's right ("" for nothing).</summary>

@@ -70,7 +70,8 @@ public sealed class PicassoPaintFocus
 		if ( hoverKey != _hoverKey || (_hover is not null && !_hover.IsValid()) )
 		{
 			Drop( _hover );
-			_hover = hoverKey == "" ? null : Outline( hover, HoverWidth, new Color( 1f, 1f, 1f, 0.55f ) );
+			// The eyes get no outline: a body's outline would ring the whole body (Eyes only shows only the eyes)
+			_hover = hoverKey == "" || hover.BodyPart == PicassoPaintParts.Eyes ? null : Outline( hover, HoverWidth, new Color( 1f, 1f, 1f, 0.55f ) );
 			_hoverKey = hoverKey;
 		}
 
@@ -142,7 +143,7 @@ public sealed class PicassoPaintFocus
 
 	void Isolate( PicassoPaintTarget isolated, PicassoBodyPaintSystem paint )
 	{
-		_isolated = Outline( isolated, IsolatedWidth, Color.White );
+		_isolated = isolated.Kind == PicassoPaintTarget.Body && isolated.BodyPart == PicassoPaintParts.Eyes ? null : Outline( isolated, IsolatedWidth, Color.White );
 
 		var weapons = Weapons;
 		var renderer = weapons is null ? null : weapons.HeldRenderer;
@@ -254,7 +255,8 @@ public sealed class PicassoPaintFocus
 			_bodyShade.Show( body, "all", Shade(), "all", Shade(), true );
 			return;
 		}
-		if ( isolated.BodyPart == PicassoPaintParts.None )
+		// The eyes: the face's shade would lie over them too (the eyes share its copy), so nothing is shaded
+		if ( isolated.BodyPart == PicassoPaintParts.None || isolated.BodyPart == PicassoPaintParts.Eyes )
 		{
 			_bodyShade.Hide();
 			return;

@@ -98,6 +98,8 @@ public sealed class PicassoItemPainter
 		if ( weapons is null ) return;
 		var held = weapons.HeldRenderer;
 		if ( held is not null && held.Model is not null && !Read( weapons, held.Model ) ) ready = false;
+		// One mesh read or bound a frame, whatever is worn: each costs a large share of the frame's script work
+		var bound = false;
 		var dresser = Dresser;
 		var worn = dresser is null ? 0 : dresser.Cosmetics.Worn.Count;
 		for ( int i = 0; i < worn; i++ )
@@ -106,12 +108,12 @@ public sealed class PicassoItemPainter
 			if ( on is null || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() ) continue;
 			if ( !Read( weapons, on.Model ) ) ready = false;
 			if ( on.Pinned ) continue;
-			Bind( on.Model, on.Renderer );
-			if ( MeshOf( on.Model, on.Renderer ).Usable && !MeshReady( on.Model ) ) ready = false;
+			if ( !bound ) bound = Bind( on.Model, on.Renderer );
+			if ( !MeshReady( on.Model ) && Usable( on.Model ) ) ready = false;
 		}
 		if ( body is not null && body.IsValid() ) FindCovers( body );
 		foreach ( var cover in _covers )
-			if ( cover.IsValid() && cover.Model is not null ) Bind( cover.Model, cover );
+			if ( !bound && cover.IsValid() && cover.Model is not null ) bound = Bind( cover.Model, cover );
 		WornReady = ready;
 		if ( ready && WornReadyAfter < 0f ) WornReadyAfter = RealTime.Now - _openedAt;
 	}
@@ -123,10 +125,25 @@ public sealed class PicassoItemPainter
 		return shape is null || shape.Ready || shape.Failed;
 	}
 
-	void Bind( Model model, SkinnedModelRenderer renderer )
+	// Reads (the first time) or binds a share of a clothing mesh; true when that took this frame's share of work (a mesh
+	// bound already only checks that what it shows is still bound)
+	bool Bind( Model model, SkinnedModelRenderer renderer )
 	{
+		var path = model.ResourcePath ?? "";
+		var known = _meshes.ContainsKey( path );
 		var mesh = MeshOf( model, renderer );
-		if ( mesh.Usable ) _meshReady[model.ResourcePath ?? ""] = mesh.Prepare( Shown( renderer, mesh ) );
+		if ( !mesh.Usable ) return !known;
+		var was = MeshReady( model );
+		var now = mesh.Prepare( Shown( renderer, mesh ) );
+		_meshReady[path] = now;
+		return !known || !was || !now;
+	}
+
+	// Whether model's mesh can be bound (not read yet counts as can)
+	bool Usable( Model model )
+	{
+		var path = model.ResourcePath ?? "";
+		return !_meshes.ContainsKey( path ) || _meshes[path].Usable;
 	}
 
 	/// <summary>
@@ -182,9 +199,15 @@ public sealed class PicassoItemPainter
 			if ( !cover.IsValid() || !cover.Enabled || !cover.GameObject.Active || cover.Model is null ) continue;
 			var enter = PicassoItemShape.Enters( ray.Position, ray.Forward, cover.Bounds.Mins, cover.Bounds.Maxs );
 			if ( enter < 0f ) continue;
-			var mesh = MeshOf( cover.Model, cover );
-			if ( !mesh.Usable ) continue;
+			// Read only by Tick (one mesh a frame); till then it is a thing still being read
 			var path = cover.Model.ResourcePath ?? "";
+			if ( !_meshes.ContainsKey( path ) )
+			{
+				Pend( enter );
+				continue;
+			}
+			var mesh = _meshes[path];
+			if ( !mesh.Usable ) continue;
 			if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame )
 			{
 				_meshFrames[path] = _frame;
@@ -413,9 +436,15 @@ public sealed class PicassoItemPainter
 			if ( shape is null || !shape.Failed ) Pend( enter );
 			return null;
 		}
-		var mesh = MeshOf( model, renderer );
-		if ( !mesh.Usable ) return null;
 		var path = model.ResourcePath ?? "";
+		// Read only by Tick (one mesh a frame); till then it is a thing still being read
+		if ( !_meshes.ContainsKey( path ) )
+		{
+			Pend( enter );
+			return null;
+		}
+		var mesh = _meshes[path];
+		if ( !mesh.Usable ) return null;
 		if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame )
 		{
 			_meshFrames[path] = _frame;
@@ -489,7 +518,11 @@ public sealed class PicassoItemPainter
 
 		if ( _brush.Tool.Fills )
 		{
-			_canvas.Raster.Fill( 1, _brush.Colour() );
+			// A fill is too much to lay in one frame: the canvas draws the part again with it, a share a frame
+			var all = new List<PicassoItemPaintStroke>( _before );
+			all.Add( _stroke );
+			var size = _canvas.Raster.Size;
+			_canvas.Rerender( all, 0, 0, size - 1, size - 1 );
 			End();
 			return true;
 		}

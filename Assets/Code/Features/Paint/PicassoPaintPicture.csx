@@ -1,12 +1,19 @@
 /// <summary>
 /// Copies what changed of a <see cref="PicassoPaintRaster"/> into the bitmap its texture is uploaded from: only the
-/// rectangle dabs touched (a texel at a time), or every pixel at once when most of the picture changed (a fill, an
-/// undo); its surface's changed rectangle is marked for the finish maps when it has any (drawn a share a frame). The
-/// stroke the raster highlights is drawn lit up over it: its edge white, its inside brightened. Textures can only be
-/// updated whole from scripts, so the caller then updates its texture once.
+/// rectangle dabs touched (a texel at a time), or every pixel at once when more than <see cref="MostTexelsByHand"/>
+/// changed (a fill, an undo, a stroke jumping across the picture: a texel at a time costs script work); its surface's
+/// changed rectangle is marked for the finish maps when it has any (drawn a share a frame). The stroke the raster
+/// highlights is drawn lit up over it: its edge white, its inside brightened (not for one covering more than
+/// <see cref="MostTexelsLit"/>, like a fill: the part's own outline shows it). Textures can only be updated whole from
+/// scripts, so the caller then updates its texture once.
 /// </summary>
 public static class PicassoPaintPicture
 {
+	/// <summary>The most changed texels copied one by one; more are copied whole.</summary>
+	public const int MostTexelsByHand = 16384;
+	/// <summary>The most texels of a highlighted stroke's rectangle drawn lit up.</summary>
+	public const int MostTexelsLit = 65536;
+
 	// A highlighted stroke's inside: this share of the way to white, and at least this opaque
 	const float HighlightLift = 0.45f;
 	const float HighlightAlpha = 0.75f;
@@ -29,7 +36,16 @@ public static class PicassoPaintPicture
 		var top = raster.DirtyTop;
 		var right = raster.DirtyRight;
 		var bottom = raster.DirtyBottom;
-		if ( raster.DirtyEverywhere ) bitmap.SetPixels( pixels );
+		var whole = (right - left + 1) * (bottom - top + 1) > MostTexelsByHand;
+		if ( whole )
+		{
+			// Every pixel is replaced: the highlight is drawn again wherever it is
+			bitmap.SetPixels( pixels );
+			left = 0;
+			top = 0;
+			right = size - 1;
+			bottom = size - 1;
+		}
 		else
 		{
 			for ( int y = top; y <= bottom; y++ )
@@ -40,8 +56,11 @@ public static class PicassoPaintPicture
 		}
 		if ( raster.Highlight != 0 )
 		{
-			Lit( raster, bitmap, Math.Max( left, raster.HighlightLeft ), Math.Max( top, raster.HighlightTop ),
-				Math.Min( right, raster.HighlightRight ), Math.Min( bottom, raster.HighlightBottom ) );
+			var litLeft = Math.Max( left, raster.HighlightLeft );
+			var litTop = Math.Max( top, raster.HighlightTop );
+			var litRight = Math.Min( right, raster.HighlightRight );
+			var litBottom = Math.Min( bottom, raster.HighlightBottom );
+			if ( (litRight - litLeft + 1) * (litBottom - litTop + 1) <= MostTexelsLit ) Lit( raster, bitmap, litLeft, litTop, litRight, litBottom );
 		}
 		raster.Shown();
 		return true;

@@ -41,6 +41,14 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 	PicassoBodyPaintSystem _paint;
 	PicassoPaintToolColumn _tools;
 	PicassoPaintOptions _options;
+	// Customize's eye view while the eyes are painted: Eyes only, or Eyes and body (remembered), and whether it is on
+	PicassoEyesView _eyesView = new PicassoEyesView();
+	bool _eyesOnly;
+	bool _eyesViewing;
+	// The Layers and History sections (hidden while you paint someone else's character as their guest)
+	PicassoPropertySection _layersSection;
+	PicassoPropertySection _historySection;
+	int _guestShown = -1;
 	PicassoPaintSwatches _swatches;
 	PicassoDropdown _things;
 	PicassoDropdown _parts;
@@ -110,6 +118,13 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		_options = Stage.AddChild( new PicassoPaintOptions( _paint ) );
 		System.Action told = () => { ShowBrush(); _remember = true; };
 		_options.Changed = told;
+		System.Action<bool> eyesView = only =>
+		{
+			_eyesOnly = only;
+			PicassoUiMemory.Set( Memory + "eyes-view", only ? "eyes" : "body" );
+		};
+		_options.EyesViewChanged = eyesView;
+		_eyesOnly = PicassoUiMemory.Get( Memory + "eyes-view", "body" ) == "eyes";
 
 		var colour = RightDock.AddChild( new PicassoPropertySection( "Colour", true ) );
 		_swatches = colour.Content.AddChild( new PicassoPaintSwatches() );
@@ -117,10 +132,10 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		_swatches.Picked = swatch;
 		System.Action<string> swatchSecond = hex => Swatch( hex, true );
 		_swatches.PickedSecond = swatchSecond;
-		var layers = RightDock.AddChild( new PicassoPropertySection( "Layers", true ) );
-		layers.Content.AddChild( new PicassoPaintLayersPanel( _paint ) );
-		var history = RightDock.AddChild( new PicassoPropertySection( "History", false ) );
-		history.Content.AddChild( new PicassoPaintHistoryPanel( _paint ) );
+		_layersSection = RightDock.AddChild( new PicassoPropertySection( "Layers", true ) );
+		_layersSection.Content.AddChild( new PicassoPaintLayersPanel( _paint ) );
+		_historySection = RightDock.AddChild( new PicassoPropertySection( "History", false ) );
+		_historySection.Content.AddChild( new PicassoPaintHistoryPanel( _paint ) );
 
 		Pick( _picked );
 
@@ -174,6 +189,7 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		base.Tick();
 		ShowState();
 		ShowTargets();
+		ShowEyes();
 		if ( _remember ) Remember();
 		// The stroke menu closed: its stroke is no longer outlined
 		if ( _strokeMenu is not null && !_strokeMenu.IsValid() )
@@ -244,7 +260,44 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 			: !_paint.Ready ? "Getting your character ready to paint"
 			: _paint.Bending ? "Move to bend the curve, click to keep it"
 			: _hoverProblem != "" ? _hoverProblem
+			: _paint.EyesIsolated && _paint.EyesShared ? "Both eyes share one picture: what you paint on one shows on the other, mirrored"
+			: _paint.Guest ? GuestWords()
 			: "" );
+		// A guest's layers and history would be its preview's: the owner keeps both
+		var guest = _paint.Guest ? 1 : 0;
+		if ( guest != _guestShown )
+		{
+			_guestShown = guest;
+			_layersSection.Style.Display = guest == 1 ? DisplayMode.None : DisplayMode.Flex;
+			_historySection.Style.Display = guest == 1 ? DisplayMode.None : DisplayMode.Flex;
+		}
+	}
+
+	// What a guest is told in the bar: whose body it paints and who keeps the strokes
+	string GuestWords()
+	{
+		var co = _scene.GetSystem<PicassoCoEditSystem>();
+		var session = co is null ? null : co.Joined;
+		var owner = session is null || session.OwnerName == "" ? "the owner" : session.OwnerName;
+		return "Painting " + owner + "'s character: " + owner + " keeps your strokes, and their undo";
+	}
+
+	// While the eyes are what you paint on: the Eyes only / Eyes and body switch, and Customize's eye view kept as it
+	// says (every frame); anything else puts everything back
+	void ShowEyes()
+	{
+		var body = _paint.Body;
+		var eyes = !_paint.Guest && _paint.EyesIsolated && body.IsValid() && PicassoEyesView.Supports( body );
+		_options.ShowEyesView( eyes, _eyesOnly );
+		if ( eyes )
+		{
+			_eyesView.Show( body, _eyesOnly );
+			_eyesViewing = true;
+			return;
+		}
+		if ( !_eyesViewing ) return;
+		_eyesViewing = false;
+		_eyesView.Restore();
 	}
 
 	public override void OnDeleted()
@@ -257,6 +310,8 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		_paint.Lift();
 		_held = false;
 		_paint.Active = false;
+		_eyesView.Restore();
+		_eyesViewing = false;
 		if ( _remember ) Remember();
 	}
 
@@ -501,6 +556,7 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		_chip.AddChild( new PicassoIconButton( "preview", "Stop isolating: paint whatever is under the brush", "Esc", stop ) ).AddClass( "isolated-stop" );
 
 		BarTools.AddChild<Sandbox.UI.Panel>( "bar-divider" );
+		BarTools.AddChild( new PicassoCoEditButton( "paint" ) );
 		System.Action undo = () => { _paint.Undo(); };
 		_undo = BarTools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = () => { _paint.Redo(); };
@@ -527,7 +583,7 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 			_targets = targets;
 			_things.ClearChoices();
 			_things.Add( Anything, "Painting: under the brush" );
-			for ( int i = 0; i < targets.Count; i++ ) _things.Add( "" + i, "Painting: " + targets[i].Title );
+			for ( int i = 0; i < targets.Count; i++ ) _things.Add( "" + i, "Painting: " + (targets[i].BodyPart == PicassoPaintParts.Eyes ? "Eyes" : targets[i].Title) );
 		}
 
 		var isolated = _paint.Isolated;
@@ -546,7 +602,7 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		}
 		var part = isolated is null || isolated.Whole ? -1 : IndexOfPart( isolated );
 		_parts.Set( part < 0 ? "" : "" + part, false );
-		_parts.SetClass( "off", thing < 0 );
+		_parts.SetClass( "off", thing < 0 || _targets[thing].BodyPart == PicassoPaintParts.Eyes );
 
 		_chip.SetClass( "shown", isolated is not null );
 		if ( isolated is not null ) _chipText.Text = "ISOLATED: " + isolated.Label();
@@ -554,8 +610,11 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 
 	int IndexOfThing( PicassoPaintTarget target )
 	{
+		// The eyes are listed apart from the body: an exact match first
 		for ( int i = 0; i < _targets.Count; i++ )
-			if ( _targets[i].SameThing( target ) ) return i;
+			if ( _targets[i].BodyPart == PicassoPaintParts.Eyes && _targets[i].Same( target ) ) return i;
+		for ( int i = 0; i < _targets.Count; i++ )
+			if ( _targets[i].SameThing( target ) && _targets[i].BodyPart != PicassoPaintParts.Eyes ) return i;
 		return -1;
 	}
 
@@ -763,6 +822,8 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 
 	void Pick( string id )
 	{
+		// A guest paints: picking strokes and stickers stay the owner's
+		if ( _paint.Guest && (id == PicassoPaintToolColumn.Select || id == PicassoPaintToolColumn.Stickers) ) return;
 		if ( id == PicassoPaintToolColumn.Eyedropper )
 		{
 			OpenEyedropper();

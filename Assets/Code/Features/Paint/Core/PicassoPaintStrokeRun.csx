@@ -76,11 +76,14 @@ public sealed class PicassoPaintStrokeRun
 		return true;
 	}
 
-	/// <summary>Roughly how many texels the next <see cref="Add"/> to this point would touch (to spread play-back over frames).</summary>
+	/// <summary>
+	/// Roughly how many texels the next <see cref="Add"/> to this point would touch (to spread play-back over frames), each
+	/// dab counted as 16 more for the work done whatever its size.
+	/// </summary>
 	public float Cost( float u, float v, float radius )
 	{
 		if ( _raster is not null && _brush.Tool.Solid ) return Closes( u, v ) ? Area() : 4f;
-		var area = radius * radius * 4f + 4f;
+		var area = radius * radius * 4f + 16f;
 		if ( !_started || _raster is null ) return area;
 		var du = (u - _lastU) * _raster.Size;
 		var dv = (v - _lastV) * _raster.Size;

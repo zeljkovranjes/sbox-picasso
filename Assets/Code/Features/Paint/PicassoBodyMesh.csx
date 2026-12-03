@@ -21,6 +21,8 @@ public sealed class PicassoBodyMesh
 	const int OrderStride = 100000;
 	const string FaceTarget = "face";
 	const string SkinTarget = "skin";
+	/// <summary>The material target of an eye layer's paint: drawn on Paint's own eye meshes (see PicassoPaintEyes).</summary>
+	public const string EyesTarget = "eyes";
 
 	PicassoPaintParts _parts = new PicassoPaintParts();
 	string _path = "";
@@ -93,6 +95,17 @@ public sealed class PicassoBodyMesh
 
 	/// <summary>Whether its vertices were read (<see cref="Use"/>), not only its layers (<see cref="UseLayers"/>).</summary>
 	public bool Full => _full;
+
+	/// <summary>When set ("eyes"), hits meet only pieces painting on that target: the eyes are painted through the lids.</summary>
+	public string HitOnly { get; set; } = "";
+
+	/// <summary>Whether the model read has a piece painting on <paramref name="target"/> (its eyes: "eyes").</summary>
+	public bool HasTarget( string target )
+	{
+		foreach ( var piece in _pieces )
+			if ( piece.Target == target ) return true;
+		return false;
+	}
 
 	/// <summary>Reads <paramref name="model"/> whole (vertices to bind and hit), unless it is the one read whole already.</summary>
 	public void Use( Model model )
@@ -250,7 +263,7 @@ public sealed class PicassoBodyMesh
 		for ( int pi = 0; pi < _pieces.Count; pi++ )
 		{
 			var piece = _pieces[pi];
-			if ( !piece.Ready || !piece.ShownBy( mask ) ) continue;
+			if ( !piece.Ready || !piece.ShownBy( mask ) || (HitOnly != "" && piece.Target != HitOnly) ) continue;
 
 			var bones = piece.Bones;
 			for ( int g = 0; g < bones.Count; g++ )
@@ -445,7 +458,14 @@ public sealed class PicassoBodyMesh
 				piece.VertexCount = mesh.Vertices;
 
 				var name = MaterialName( call.Material );
-				if ( name != "" && !IsFeature( name ) )
+				if ( IsEye( name ) )
+				{
+					// Both eyes share one picture on the citizen (the same UV square, mirrored): a layer of their own
+					piece.Layer = name;
+					piece.Target = EyesTarget;
+					piece.GroupPart = PicassoPaintParts.Eyes;
+				}
+				else if ( name != "" && !IsFeature( name ) )
 				{
 					piece.Layer = name;
 					piece.Target = name.Contains( "head" ) || name.Contains( "face" ) ? FaceTarget : SkinTarget;
@@ -514,6 +534,12 @@ public sealed class PicassoBodyMesh
 
 	// The face's features take no paint: as Customize tells them, by name
 	static bool IsFeature( string name ) => name.Contains( "eye" ) || name.Contains( "mouth" ) || name.Contains( "teeth" ) || name.Contains( "tongue" );
+
+	/// <summary>Whether a material (its file name, lower case) draws an eyeball (see <see cref="PicassoPaintParts.IsEyeMaterial"/>).</summary>
+	public static bool IsEye( string name ) => PicassoPaintParts.IsEyeMaterial( name );
+
+	/// <summary>A material's file name, lower case, without its folder or extension.</summary>
+	public static string NameOf( Material material ) => MaterialName( material );
 
 	PicassoBodyMeshPiece NextToBind( ulong mask )
 	{

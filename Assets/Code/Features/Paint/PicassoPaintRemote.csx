@@ -2,9 +2,10 @@
 /// Another player's paint as this client shows it: whose (their connection id), the body it is on, their paint
 /// (<see cref="Record"/>, and its content hash), each painted layer's material by key (pictures from
 /// <see cref="PicassoPaintPictures"/>, nothing kept to paint with), the copies showing it
-/// (<see cref="PicassoPaintOverlay"/>), and which layers the body shows on its skin and face, worked out again only
-/// when <see cref="Stale"/> or what the body shows changes. Let go (<see cref="Unload"/>) while the player is far away
-/// and when they go: the pictures it showed are released, its finish maps freed.
+/// (<see cref="PicassoPaintOverlay"/>, and <see cref="PicassoPaintEyes"/> for the eyes), and which layers the body
+/// shows on its skin, face and eyes, worked out again only when <see cref="Stale"/> or what the body shows changes. Let
+/// go (<see cref="Unload"/>) while the player is far away and when they go: the pictures it showed are released, its
+/// finish maps freed.
 /// </summary>
 public sealed class PicassoPaintRemote
 {
@@ -21,6 +22,7 @@ public sealed class PicassoPaintRemote
 	// The picture each layer's material shows, by layer key: its key in the pictures (one use of it each)
 	Dictionary<string, string> _pictures = new Dictionary<string, string>();
 	public PicassoPaintOverlay Overlay { get; set; } = new PicassoPaintOverlay();
+	public PicassoPaintEyes Eyes { get; set; } = new PicassoPaintEyes();
 
 	/// <summary>Whether its materials were let go (far away): <see cref="Take"/> makes them again.</summary>
 	public bool Unloaded { get; set; } = true;
@@ -35,6 +37,8 @@ public sealed class PicassoPaintRemote
 	public Material SkinLook { get; set; }
 	public string FaceKey { get; set; } = "";
 	public Material FaceLook { get; set; }
+	public string EyesKey { get; set; } = "";
+	public Material EyesLook { get; set; }
 
 	/// <summary><paramref name="key"/> when one of the layers has it, else "" (nothing painted there).</summary>
 	public string Known( string key ) => key != "" && Looks.ContainsKey( key ) ? key : "";
@@ -132,6 +136,7 @@ public sealed class PicassoPaintRemote
 	public void Unload( PicassoPaintPictures pictures )
 	{
 		Overlay.Hide();
+		Eyes.Hide();
 		Looks.Clear();
 		var none = new List<string>();
 		ReleasePictures( none, pictures );

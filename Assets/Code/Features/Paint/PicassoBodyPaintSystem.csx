@@ -31,9 +31,11 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	const float MaxDabTexels = 48f;
 	const string SkinTarget = "skin";
 	const string FaceTarget = "face";
+	const string EyesTarget = PicassoBodyMesh.EyesTarget;
 
 	PicassoBodyMesh _mesh = new PicassoBodyMesh();
 	PicassoPaintOverlay _overlay = new PicassoPaintOverlay();
+	PicassoPaintEyes _eyes = new PicassoPaintEyes();
 	PicassoItemPainter _items;
 	PicassoPaintFocus _focus;
 	// Other players' paint, their pictures (shared by content), and the body models' pieces read to tell which of their
@@ -80,8 +82,9 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	// The body stroke being laid, as it is recorded (its points packed as they are laid)
 	PicassoItemPaintStroke _bodyStroke;
 	System.Text.StringBuilder _bodyPoints = new System.Text.StringBuilder();
-	// Texels drawn again a frame when body strokes are replayed (an edit, an undo, a load)
-	const float ReplayTexelsPerFrame = 40000f;
+	// Texels of body strokes drawn again a frame (an edit, an undo, a load), over every layer: watercolour, the dearest,
+	// lays 12000 in about 2.5M script instructions of the frame's 10M
+	const float ReplayTexelsPerFrame = 12000f;
 	// The body layer a stroke is highlighted on ("" for none)
 	string _highlightLayer = "";
 	// Why the last stroke couldn't start ("" when it could): its layer is hidden or locked
@@ -163,8 +166,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public string Refused => _refused != "" ? _refused : _items.Refused;
 
 	/// <summary>Whether there is a step to undo, or to redo.</summary>
-	public bool CanUndo => _undo.Count > 0;
-	public bool CanRedo => _redo.Count > 0;
+	public bool CanUndo => !_guest && _undo.Count > 0;
+	public bool CanRedo => !_guest && _redo.Count > 0;
 
 	/// <summary>How many steps there are to undo and redo (for checks).</summary>
 	public int UndoCount => _undo.Count;
@@ -312,7 +315,213 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	}
 
 	/// <summary>The local player's body as drawn now, or null (see <see cref="PicassoCharacterWatch"/>).</summary>
-	public SkinnedModelRenderer Body => Scene.GetSystem<PicassoCharacterWatch>().Body;
+	public SkinnedModelRenderer Body => _guest ? _guestBody : Scene.GetSystem<PicassoCharacterWatch>().Body;
+
+	// ---- Painting together (CoEdit, see Features/CoEdit/CLAUDE.md)
+
+	// A guest paints the owner's body: its own canvases hold only a preview of the strokes it sent, under this key (never
+	// saved, never sent as its own paint); the owner keeps them as its own steps
+	const string GuestPrefix = "guest|";
+	const string CoFeature = "paint";
+	// How often a part being painted is taken again while painting it (the host lets it go 8 s after the last)
+	const float LockRenewSeconds = 3f;
+	bool _coRegistered;
+	bool _guest;
+	SkinnedModelRenderer _guestBody;
+	bool _coOwner;
+	// Whether your own body had paint when you became a guest (what the network keeps saying meanwhile)
+	bool _ownHadPaint;
+	// The owner's paint heard (counted) and seen, and strokes sent since the preview was last cleared
+	int _ownerPaint;
+	int _ownerPaintSeen;
+	int _sent;
+	// The part taken while painting it ("" for none) and when it was last taken
+	string _lockedPart = "";
+	float _lockedAt;
+
+	/// <summary>Whether you paint another player's body as their guest: strokes go to them; they keep them.</summary>
+	public bool Guest => _guest;
+
+	/// <summary>Whether guests paint your body now (it stays worked on while Paint is closed, so their strokes show).</summary>
+	public bool CoOwner => _coOwner;
+
+	// Paint works on your body: the page is open, or guests paint it
+	bool Working => Active || _coOwner;
+
+	// Who you paint with and how, once a frame; the owner's side registered once
+	void CoEditState()
+	{
+		var co = Scene.GetSystem<PicassoCoEditSystem>();
+		if ( co is null ) return;
+		if ( !_coRegistered )
+		{
+			System.Action<PicassoCoEditEdit> apply = Apply;
+			co.Register( CoFeature, apply );
+			_coRegistered = true;
+		}
+		var joined = co.Joined;
+		var guest = joined is not null && joined.Feature == CoFeature;
+		if ( guest && !_guest ) _ownHadPaint = AnyPaint();
+		if ( guest != _guest )
+		{
+			Lift();
+			Isolate( null );
+		}
+		_guest = guest;
+		_guestBody = guest ? co.TargetBody() : null;
+		var mine = co.Mine;
+		_coOwner = !guest && mine is not null && mine.Feature == CoFeature && mine.Guests.Count > 0;
+
+		// The part painted is held while painting it, and let go after
+		var painting = _stroking || _shaping;
+		if ( !painting && _lockedPart != "" )
+		{
+			co.Unlock( _lockedPart );
+			_lockedPart = "";
+		}
+		else if ( painting && _lockedPart != "" && RealTime.Now - _lockedAt > LockRenewSeconds )
+		{
+			co.Lock( _lockedPart, null );
+			_lockedAt = RealTime.Now;
+		}
+
+		// A guest's preview goes once the owner's paint comes back with the strokes sent
+		if ( _guest && _ownerPaint != _ownerPaintSeen )
+		{
+			_ownerPaintSeen = _ownerPaint;
+			if ( _sent > 0 && !painting )
+			{
+				_sent = 0;
+				foreach ( var layer in _layers.Values ) layer.ClearAll();
+				DropBodySteps();
+			}
+		}
+	}
+
+	// Whether the body part may be painted now: not while another member of your session holds it (Refused says who);
+	// when it may, it is taken while painting it
+	bool CoPart( int part )
+	{
+		var co = Scene.GetSystem<PicassoCoEditSystem>();
+		if ( co is null || co.Session is null ) return true;
+		var name = Parts.Name( part );
+		var words = co.LockWords( name );
+		if ( words != "" )
+		{
+			_refused = words;
+			return false;
+		}
+		co.Lock( name, null );
+		_lockedPart = name;
+		_lockedAt = RealTime.Now;
+		return true;
+	}
+
+	// Your cursor on the body for the others painting with you
+	void CoCursor( PicassoPaintHit hit )
+	{
+		if ( hit is null || hit.Kind != PicassoPaintTarget.Body ) return;
+		var co = Scene.GetSystem<PicassoCoEditSystem>();
+		if ( co is null || !co.Together ) return;
+		co.Cursor( hit.Position, Parts.Name( hit.Part ) );
+	}
+
+	// A guest's strokes, sent to the owner as they are kept (the preview stays until the owner's paint comes back)
+	void SendStrokes( string layer, List<PicassoItemPaintStroke> strokes )
+	{
+		var co = Scene.GetSystem<PicassoCoEditSystem>();
+		if ( co is null ) return;
+		foreach ( var stroke in strokes )
+		{
+			var sent = new PicassoPaintGuestStroke();
+			sent.Layer = layer;
+			sent.Stroke = stroke;
+			if ( co.Send( "paint.stroke", Parts.Name( stroke.Part ), Json.Serialize( sent ) ) ) _sent++;
+		}
+	}
+
+	// The owner's side: a guest's stroke, checked as strictly as your own input and kept on your active paint layer as
+	// your own step (undo, saving and the network as for your strokes)
+	void Apply( PicassoCoEditEdit edit )
+	{
+		var co = Scene.GetSystem<PicassoCoEditSystem>();
+		if ( edit.Kind != "paint.stroke" ) return;
+		var body = Body;
+		if ( _guest || !body.IsValid() || body.Model is null ) return;
+		PicassoPaintGuestStroke sent = null;
+		try
+		{
+			sent = Json.Deserialize<PicassoPaintGuestStroke>( edit.Payload );
+		}
+		catch ( Exception )
+		{
+			sent = null;
+		}
+		var problem = sent is null ? "a stroke Paint can't read" : sent.Problem( Tools, MaxDabTexels );
+		_mesh.UseLayers( body.Model );
+		if ( problem == "" && _mesh.TargetOf( sent.Layer ) == "" ) problem = "a part your character doesn't have";
+		if ( problem == "" && edit.Part != Parts.Name( sent.Stroke.Part ) ) problem = "a stroke on another part than it said";
+		var sheet = Sheets.Active;
+		if ( problem == "" && (!sheet.Visible || sheet.Locked) ) problem = sheet.Name + " is " + (sheet.Locked ? "locked" : "hidden");
+		if ( problem != "" )
+		{
+			if ( co is not null ) co.Tell( edit.FromName + "'s stroke wasn't kept: " + problem );
+			return;
+		}
+		// Kept once you aren't painting yourself and its layer isn't being drawn (a frame or so)
+		_guestStrokes.Add( sent );
+		_guestNames.Add( edit.FromName );
+	}
+
+	// Guests' strokes waiting to be kept, and who painted each (parallel lists: script types)
+	List<PicassoPaintGuestStroke> _guestStrokes = new List<PicassoPaintGuestStroke>();
+	List<string> _guestNames = new List<string>();
+	// When the first waiting stroke started waiting for its layer's parts (-1 when none waits), and how long it may
+	float _guestWaitSince = -1f;
+	const float GuestWaitSeconds = 10f;
+
+	// The next guest's stroke, kept on your active paint layer as your own step, once nothing is painted live and its layer
+	// isn't being drawn again (a stroke laid over it then would be drawn again with the rest)
+	void KeepGuestStroke()
+	{
+		if ( _guestStrokes.Count == 0 || _stroking || _shaping || _guest ) return;
+		var sent = _guestStrokes[0];
+		var layer = MakeLayer( sent.Layer );
+		if ( layer.Awake && layer.Drawing ) return;
+		// Its parts are worked out while guests paint (a few frames after they join); a stroke laid before would spill
+		if ( !layer.HasMask )
+		{
+			if ( _guestWaitSince < 0f ) _guestWaitSince = RealTime.Now;
+			if ( RealTime.Now - _guestWaitSince < GuestWaitSeconds ) return;
+			var co = Scene.GetSystem<PicassoCoEditSystem>();
+			if ( co is not null ) co.Tell( _guestNames[0] + "'s stroke wasn't kept: that part of your character isn't ready to paint" );
+			_guestStrokes.RemoveAt( 0 );
+			_guestNames.RemoveAt( 0 );
+			_guestWaitSince = -1f;
+			return;
+		}
+		_guestWaitSince = -1f;
+		var name = _guestNames[0];
+		_guestStrokes.RemoveAt( 0 );
+		_guestNames.RemoveAt( 0 );
+
+		var stroke = sent.Stroke;
+		stroke.Layer = Sheets.ActiveId;
+		var target = new PicassoPaintTarget();
+		target.BodyPart = stroke.Part;
+		target.Part = Title( Parts.Name( stroke.Part ) );
+		var before = StateOf( layer, target );
+		var strokes = new List<PicassoItemPaintStroke>();
+		strokes.Add( stroke );
+		var asleep = !layer.Awake;
+		KeepAll( layer, strokes, false );
+		// Asleep, its pixels are played again from every stroke, this one with them
+		if ( asleep ) layer.Wake();
+		var tool = Tools.Find( stroke.Tool );
+		Push( before, tool.Title + " by " + name + " on " + target.Label().ToLowerInvariant() );
+		LastLayer = sent.Layer;
+		Changed();
+	}
 
 	/// <summary>A painted layer by its key (the material's file name), or null.</summary>
 	public PicassoPaintLayer Layer( string key ) => _layers.ContainsKey( key ) ? _layers[key] : null;
@@ -320,6 +529,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	/// <summary>The layers the body shows on its skin and its face ("" for none): the ones its paint goes on.</summary>
 	public string SkinLayerShown => _ready ? _mesh.LayerShown( SkinTarget, _shown ) : "";
 	public string FaceLayerShown => _ready ? _mesh.LayerShown( FaceTarget, _shown ) : "";
+	public string EyesLayerShown => _ready ? _mesh.LayerShown( EyesTarget, _shown ) : "";
 
 	/// <summary>Draws a layer's shade past part <paramref name="keep"/> into <paramref name="picture"/>, a share a call; true once done (see <see cref="PicassoBodyMesh.DrawShade"/>).</summary>
 	public bool DrawShade( string layer, int keep, Bitmap picture, Color shade ) => _mesh.DrawShade( layer, keep, picture, shade );
@@ -334,11 +544,13 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 
 		_retired.Tick();
+		CoEditState();
 		UpdateLocal();
+		KeepGuestStroke();
 		if ( Active )
 		{
 			_wasActive = true;
-			_items.Tick( Body );
+			if ( !_guest ) _items.Tick( Body );
 			// A brush held still ends the step: what comes next is another one to undo
 			if ( _stroking && RealTime.Now - _paintedAt > PauseSeconds ) FinishStep();
 			_focus.Show( Hovered, Isolated, this );
@@ -370,51 +582,68 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var body = Body;
 		if ( !body.IsValid() || body.Model is null ) return;
 
-		var path = body.Model.ResourcePath ?? "";
+		// A guest paints the owner's body on canvases of its own (a preview, never saved)
+		var path = (_guest ? GuestPrefix : "") + (body.Model.ResourcePath ?? "");
 		if ( path != _loadedFor ) Load( path );
 
 		// Saved before anything else, once no layer is being drawn again (saving one mid-way would finish it in this frame)
 		if ( _unsaved && RealTime.Now - _changedAt >= SaveDelaySeconds && !Redrawing() ) Save();
 		// Nothing paints while the page is closed: the layers let their pixels go (the pictures keep showing)
-		if ( !Active && !_stroking ) SleepLayers();
+		if ( !Working && !_stroking ) SleepLayers();
 
-		if ( _tryOn is not null )
+		if ( _tryOn is not null && !_guest )
 		{
 			_overlay.Hide();
+			_eyes.Hide();
 			_tryOn.Body = body;
 			if ( _tryOn.Unloaded ) _tryOn.Take( MaxRemoteLayers, _pictures );
-			if ( _tryOn.Looks.Count == 0 ) _tryOn.Overlay.Hide();
+			if ( _tryOn.Looks.Count == 0 )
+			{
+				_tryOn.Overlay.Hide();
+				_tryOn.Eyes.Hide();
+			}
 			else ShowOn( _tryOn, null );
 			return;
 		}
 
 		var painted = AnyPaint();
-		if ( !Active && !painted )
+		if ( !Working && !painted )
 		{
 			_overlay.Hide();
+			_eyes.Hide();
 			return;
 		}
 
 		// Closed, only which layer the body shows is needed (no vertices); open, the whole mesh to bind and hit
-		if ( Active ) _mesh.Use( body.Model );
+		if ( Working ) _mesh.Use( body.Model );
 		else _mesh.UseLayers( body.Model );
 		_mesh.NewFrame( body );
 		_shown = _overlay.Showing( body );
-		if ( Active ) _ready = _mesh.Prepare( _shown ) && Masked();
+		if ( Working ) _ready = _mesh.Prepare( _shown ) && Masked();
+		// Only the eyes take strokes while they are what you paint on: through the lids, whatever else is in front
+		_mesh.HitOnly = EyesIsolated ? EyesTarget : "";
 
+		// One layer drawn again a frame: the frame's share of script work is shared, not given to each
+		var stepped = false;
 		foreach ( var layer in _layers.Values )
 		{
 			// Open, every layer has its pixels to paint on (asleep, they are played again a share a frame)
-			if ( Active ) layer.Wake();
-			if ( layer.Busy ) layer.Step( ReplayTexelsPerFrame );
+			if ( Working ) layer.Wake();
+			if ( layer.Busy && !stepped )
+			{
+				layer.Step( ReplayTexelsPerFrame );
+				stepped = true;
+			}
 			layer.Upload();
 		}
 		var skin = Painted( _mesh.LayerShown( SkinTarget, _shown ) );
 		// A body with no Head group shows one layer over all of it (PicassoPaintOverlay): the one you last painted, so a
-		// stroke on its fur shows even when another of its materials (whiskers, eyes) comes first
-		if ( PicassoPaintOverlay.HeadOf( body.Model ) == 0UL && LastLayer != "" && Painted( LastLayer ) is not null ) skin = Painted( LastLayer );
+		// stroke on its fur shows even when another of its materials (whiskers) comes first; never the eyes' own
+		if ( PicassoPaintOverlay.HeadOf( body.Model ) == 0UL && LastLayer != "" && Painted( LastLayer ) is not null && _mesh.TargetOf( LastLayer ) != EyesTarget ) skin = Painted( LastLayer );
 		var face = Painted( _mesh.LayerShown( FaceTarget, _shown ) );
 		_overlay.Show( body, skin is null ? "" : skin.Key, skin is null ? null : skin.Look, face is null ? "" : face.Key, face is null ? null : face.Look, true );
+		var eyes = Painted( _mesh.LayerShown( EyesTarget, _shown ) );
+		_eyes.Show( body, eyes is null ? null : eyes.Look );
 	}
 
 	// Another player's paint on their body. Beyond the detail range it is let go; coming back, its materials are made
@@ -436,8 +665,13 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		{
 			remote.Take( MaxRemoteLayers, _pictures );
 			// Off screen its copies would keep the materials let go of until it shows again: they go, made again then
-			if ( remote.Looks.Count == 0 || !sight.OnScreen ) remote.Overlay.Hide();
+			if ( remote.Looks.Count == 0 || !sight.OnScreen )
+			{
+				remote.Overlay.Hide();
+				remote.Eyes.Hide();
+			}
 		}
+		if ( remote.Looks.Count == 0 ) remote.Eyes.Hide();
 		if ( !sight.OnScreen || remote.Looks.Count == 0 ) return;
 
 		var groups = remote.Overlay.ShownGroups( body );
@@ -449,12 +683,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			var shown = remote.Overlay.Showing( body );
 			remote.SkinKey = remote.Known( mesh.LayerShown( SkinTarget, shown ) );
 			remote.FaceKey = remote.Known( mesh.LayerShown( FaceTarget, shown ) );
+			remote.EyesKey = remote.Known( mesh.LayerShown( EyesTarget, shown ) );
 			remote.SkinLook = remote.LookOf( remote.SkinKey );
 			remote.FaceLook = remote.LookOf( remote.FaceKey );
+			remote.EyesLook = remote.LookOf( remote.EyesKey );
 		}
 
 		remote.StepMaps();
 		remote.Overlay.Show( body, remote.SkinKey, remote.SkinLook, remote.FaceKey, remote.FaceLook, remote.FaceKey != "" );
+		remote.Eyes.Show( body, remote.EyesLook );
 	}
 
 	// The body model's mesh pieces, read once per model (no vertices), to tell which layer a body shows: yours when it is
@@ -509,6 +746,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			ForgetMeshes();
 		}
 		if ( record is null || sight is null || !body.IsValid() ) return;
+		// A guest's preview goes once the owner's paint comes back (with the strokes it sent)
+		if ( _guest && body == _guestBody ) _ownerPaint++;
 
 		var remote = index >= 0 ? _remotes[index] : new PicassoPaintRemote();
 		remote.Id = id;
@@ -584,7 +823,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	}
 
 	/// <summary>Whether anything is painted on your character's body.</summary>
-	public bool HasPaint => AnyPaint();
+	public bool HasPaint => _guest ? _ownHadPaint : AnyPaint();
 
 	/// <summary>Bumped by every change of your body paint (a stroke ended, a fill, undo, an import, another character's paint loaded), so the network knows to send it again.</summary>
 	public int Changes { get; private set; }
@@ -606,6 +845,12 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public PicassoPaintHit HitRay( Ray ray )
 	{
 		var body = _ready ? _mesh.Hit( ray, _shown ) : null;
+		// Painting the eyes, nothing in front of them takes the stroke (the lids, a hat's brim, glasses)
+		if ( EyesIsolated || _guest )
+		{
+			CoverNote = "";
+			return body;
+		}
 		var item = _items.Hit( ray );
 		var best = body is null ? item : item is null ? body : item.Distance < body.Distance ? item : body;
 		// The game's garments that aren't cosmetics hide what is under them and take no paint; and a worn thing still
@@ -627,6 +872,41 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 
 	/// <summary>Why the last ray painted nothing although something was under it (clothing that takes no paint, clothes still being read); "" otherwise.</summary>
 	public string CoverNote { get; private set; } = "";
+
+	/// <summary>Whether the eyes are what you paint on (isolated): only they are hit, through the lids.</summary>
+	public bool EyesIsolated => Isolated is not null && Isolated.Kind == PicassoPaintTarget.Body && Isolated.BodyPart == PicassoPaintParts.Eyes;
+
+	/// <summary>Whether your body's eyes share one picture (the citizen's: what is painted on one shows on the other, mirrored).</summary>
+	public bool EyesShared
+	{
+		get
+		{
+			var body = Body;
+			return body.IsValid() && _eyes.SharedOn( body.Model );
+		}
+	}
+
+	/// <summary>Whether the body as drawn has eyes to paint (an eye material, see <see cref="PicassoBodyMesh.IsEye"/>).</summary>
+	public bool HasEyes
+	{
+		get
+		{
+			var body = Body;
+			if ( !body.IsValid() || body.Model is null ) return false;
+			foreach ( var material in body.Model.Materials )
+				if ( PicassoBodyMesh.IsEye( PicassoBodyMesh.NameOf( material ) ) ) return true;
+			return false;
+		}
+	}
+
+	/// <summary>The eyes as a target (a body part listed on its own): both share one picture on the citizen, mirrored.</summary>
+	public PicassoPaintTarget EyesPart()
+	{
+		var target = new PicassoPaintTarget();
+		target.BodyPart = PicassoPaintParts.Eyes;
+		target.Part = Title( Parts.Name( PicassoPaintParts.Eyes ) );
+		return target;
+	}
 
 	/// <summary>The target a hit lies on (its part named), or null for none.</summary>
 	public PicassoPaintTarget TargetOf( PicassoPaintHit hit )
@@ -651,6 +931,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	/// <summary>Notes what the brush is over (<paramref name="hit"/>, null for nothing): it is outlined faintly.</summary>
 	public void Hover( PicassoPaintHit hit )
 	{
+		CoCursor( hit );
 		var target = TargetOf( hit );
 		if ( target is null )
 		{
@@ -686,11 +967,14 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return true;
 	}
 
-	/// <summary>The body, each cosmetic you wear and the weapon in your hands: what can be isolated.</summary>
+	/// <summary>The body, its eyes (when it has any), each cosmetic you wear and the weapon in your hands: what can be isolated.</summary>
 	public List<PicassoPaintTarget> Targets()
 	{
 		var targets = new List<PicassoPaintTarget>();
 		targets.Add( new PicassoPaintTarget() );
+		if ( HasEyes ) targets.Add( EyesPart() );
+		// A guest paints only the owner's body
+		if ( _guest ) return targets;
 		var dresser = Scene.GetSystem<PicassoDresserSystem>();
 		if ( dresser is not null )
 		{
@@ -734,7 +1018,9 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( target is null ) return parts;
 		if ( target.Kind == PicassoPaintTarget.Body )
 		{
-			for ( int part = 1; part < PicassoPaintParts.Count; part++ )
+			// The eyes are listed on their own (see Targets), with no parts
+			if ( target.BodyPart == PicassoPaintParts.Eyes ) return parts;
+			for ( int part = 1; part < PicassoPaintParts.Eyes; part++ )
 			{
 				var piece = target.WholeThing();
 				piece.BodyPart = part;
@@ -876,6 +1162,20 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return _refused == "";
 	}
 
+	// Whether layer can be painted on now: not while its paint is drawn again (after opening, a load or an undo; finishing
+	// that at once would be far too much for a frame), when Refused says so
+	bool Paintable( PicassoPaintLayer layer )
+	{
+		layer.Wake();
+		if ( layer.Drawing )
+		{
+			_refused = "Your paint is being drawn again: paint in a moment";
+			return false;
+		}
+		layer.Painting();
+		return true;
+	}
+
 	/// <summary>
 	/// Starts a stroke where <paramref name="hit"/> is: its layer and part (or item part) are the stroke's from now on.
 	/// The fill fills the part at once and ends there. False when the hit takes no paint (none, the eyes, a part not
@@ -906,8 +1206,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var layer = MakeLayer( hit.Layer );
 		if ( !layer.HasMask ) return false;
 
-		layer.Wake();
-		if ( layer.Busy ) layer.Finish();
+		if ( !Paintable( layer ) || !CoPart( hit.Part ) ) return false;
 		LastTarget = target;
 		LastLayer = hit.Layer;
 		_bodyStep = StateOf( layer, target );
@@ -919,10 +1218,10 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		PicassoItemPaintPlayer.Dress( played, _bodyStroke, Tools );
 		layer.Raster.BeginStroke( layer.Strokes.Count + 1, _bodyStroke.Opacity * Sheets.Active.Opacity, _bodyStroke.Finish );
 
+		// A fill is too much to lay in one frame: kept now, it is laid a band of rows a frame (see PicassoItemPaintPlayer)
 		if ( Brush.Tool.Fills )
 		{
-			layer.Raster.Fill( hit.Part, played.Colour() );
-			Keep( layer, _bodyStroke, true );
+			Keep( layer, _bodyStroke, false );
 			_bodyStroke = null;
 			Push( _bodyStep, "" );
 			_bodyStep = null;
@@ -964,11 +1263,20 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 
 	void KeepAll( PicassoPaintLayer layer, List<PicassoItemPaintStroke> strokes, bool laid )
 	{
+		// A guest's strokes go to the owner; its own canvas keeps them only as a preview
+		if ( _guest ) SendStrokes( layer.Key, strokes );
 		var count = layer.Strokes.Count;
 		var at = Sheets.InsertAt( layer.Strokes, Sheets.ActiveId );
 		if ( at >= count )
 		{
 			layer.Strokes.AddRange( strokes );
+			// Not laid live (a fill, a guest's stroke): laid over the picture a share a frame, or with the rest when the
+			// layer is being drawn again anyway
+			if ( !laid )
+			{
+				if ( layer.Drawing ) layer.Rebuild();
+				else layer.Append( count );
+			}
 			return;
 		}
 		var map = new int[count + strokes.Count + 2];
@@ -998,6 +1306,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public void ContinueStroke( PicassoPaintHit hit )
 	{
 		if ( !_stroking || hit is null ) return;
+		CoCursor( hit );
 		var target = TargetOf( hit );
 		if ( target is null || !_strokeTarget.Same( target ) ) return;
 
@@ -1072,8 +1381,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			if ( !SheetTakesPaint() ) return;
 			var layer = MakeLayer( hit.Layer );
 			if ( !layer.HasMask ) return;
-			layer.Wake();
-			if ( layer.Busy ) layer.Finish();
+			if ( !Paintable( layer ) || !CoPart( hit.Part ) ) return;
 			_shapeRaster = layer.Raster;
 			_shapeLayer = hit.Layer;
 			_shapePart = hit.Part;
@@ -1263,7 +1571,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public bool Undo()
 	{
 		FinishStep();
-		if ( _undo.Count == 0 ) return false;
+		// A guest's steps are the owner's: only they undo them
+		if ( _guest || _undo.Count == 0 ) return false;
 		var step = _undo[_undo.Count - 1];
 		_undo.RemoveAt( _undo.Count - 1 );
 		var now = Now( step );
@@ -1277,7 +1586,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public bool Redo()
 	{
 		FinishStep();
-		if ( _redo.Count == 0 ) return false;
+		if ( _guest || _redo.Count == 0 ) return false;
 		var step = _redo[_redo.Count - 1];
 		_redo.RemoveAt( _redo.Count - 1 );
 		var now = Now( step );
@@ -1617,6 +1926,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public bool ClearPart()
 	{
 		FinishStep();
+		// A guest's strokes are only a preview: clearing stays the owner's
+		if ( _guest ) return false;
 		var target = ClearTarget;
 		if ( target is null ) return false;
 		if ( target.Kind != PicassoPaintTarget.Body )
@@ -1629,6 +1940,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 
 		var key = target.Same( LastTarget ) && LastLayer != "" ? LastLayer : SkinLayerShown;
 		if ( target.BodyPart == PicassoPaintParts.Face && FaceLayerShown != "" ) key = FaceLayerShown;
+		if ( target.BodyPart == PicassoPaintParts.Eyes && EyesLayerShown != "" ) key = EyesLayerShown;
 		var layer = Layer( key );
 		if ( layer is null ) return false;
 		var before = StateOf( layer, target );
@@ -1644,6 +1956,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		get
 		{
 			var target = ClearTarget;
+			if ( _guest ) return false;
 			if ( target is null ) return false;
 			if ( target.Kind != PicassoPaintTarget.Body ) return _items.HasPaint( target );
 			return AnyPaint();
@@ -1818,10 +2131,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	/// Your body paint as other players get it: each painted layer's finished picture and surface only (they show it and
 	/// never edit it, so no base or strokes), as compact JSON (<see cref="PicassoNetJson"/>), at full size and made smaller
 	/// only when even that doesn't fit the same share as <see cref="Export"/>. <see cref="Export"/> carries the same
-	/// pictures plus what editing needs, so this is about half of it and never smaller pictures.
+	/// pictures plus what editing needs, so this is about half of it and never smaller pictures. Null while a layer is
+	/// drawn again (a fill, an undo, a load): the network asks again later and sends the finished pictures.
 	/// </summary>
 	public string ExportShown()
 	{
+		// Painting someone else's body: your own paint is sent again once you stop
+		if ( _guest ) return null;
+		foreach ( var layer in _layers.Values )
+			if ( layer.Replaying ) return null;
 		var json = "";
 		for ( int size = PicassoPaintLayer.Size; size >= 32; size /= 2 )
 		{
@@ -1853,6 +2171,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public bool ClearBody()
 	{
 		FinishStep();
+		if ( _guest ) return false;
 		var cleared = false;
 		foreach ( var layer in _layers.Values )
 		{
@@ -1883,7 +2202,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public void Save()
 	{
 		_unsaved = false;
-		if ( _loadedFor is null || _loadedFor == "" ) return;
+		if ( _loadedFor is null || _loadedFor == "" || _loadedFor.StartsWith( GuestPrefix ) ) return;
 
 		FileSystem.Data.CreateDirectory( PicassoCharacterFiles.FolderOf( _loadedFor ) );
 		FileSystem.Data.WriteAllText( SavePath( _loadedFor ), Json.Serialize( Record( PicassoPaintLayer.Size, true ) ) );
@@ -1899,6 +2218,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		// The last model's layers are freed (their textures once the copies showing them are gone)
 		foreach ( var layer in _layers.Values ) layer.Dispose( _retired );
 		_layers.Clear();
+		_guestStrokes.Clear();
+		_guestNames.Clear();
 		DropMask();
 		DropBodySteps();
 		_stroking = false;
@@ -1909,13 +2230,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_highlightLayer = "";
 		Isolate( null );
 		_overlay.Hide();
+		_eyes.Hide();
 		Sheets.Reset();
 		_shaping = false;
 		_bending = false;
 		SheetsVersion++;
 
+		if ( path == "" || path.StartsWith( GuestPrefix ) ) return;
 		var file = SavePath( path );
-		if ( path == "" || !FileSystem.Data.FileExists( file ) ) return;
+		if ( !FileSystem.Data.FileExists( file ) ) return;
 		Read( FileSystem.Data.ReadAllText( file ), $"your saved paint ({file})" );
 	}
 

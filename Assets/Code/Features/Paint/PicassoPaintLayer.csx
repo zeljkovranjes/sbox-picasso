@@ -91,8 +91,14 @@ public sealed class PicassoPaintLayer
 	/// <summary>Whether anything is painted: set by every stroke, worked out again by <see cref="Recount"/>.</summary>
 	public bool HasPaint => _raster.HasPaint || Strokes.Count > 0;
 
-	/// <summary>Whether strokes are being drawn again (an edit, an undo, a load).</summary>
+	/// <summary>Whether strokes are being drawn again (an edit, an undo, a load) or the paint counted after.</summary>
 	public bool Busy => _replay.Busy || _waiting;
+
+	/// <summary>Whether its pixels are being drawn again (not just counted): nothing may be painted on it meanwhile.</summary>
+	public bool Drawing => _replay.Drawing || _waiting;
+
+	/// <summary>Whether strokes are being drawn again or the paint counted now (not waiting for the part mask: the saved picture shows meanwhile).</summary>
+	public bool Replaying => _replay.Busy;
 
 	/// <summary>The pixels, for reading (null while asleep).</summary>
 	public Color[] Pixels => _raster.Pixels;
@@ -173,11 +179,14 @@ public sealed class PicassoPaintLayer
 		_raster.ClearAll();
 	}
 
-	/// <summary>Works out again whether anything is painted (a stroke of the eraser may have taken it all).</summary>
+	/// <summary>Works out again whether anything is painted (a stroke of the eraser may have taken it all), a share a frame.</summary>
 	public void Recount()
 	{
-		if ( Awake ) _raster.Recount();
+		if ( Awake ) _replay.Recount( _raster );
 	}
+
+	/// <summary>A stroke starts being painted live: a count of the paint under way stops (the stroke paints; an eraser's end counts again).</summary>
+	public void Painting() => _replay.Interrupt();
 
 	/// <summary>Draws the whole layer again from its base and strokes (a share a frame; at once without strokes).</summary>
 	public void Rebuild()
@@ -216,10 +225,16 @@ public sealed class PicassoPaintLayer
 	/// <summary>A frame's drawing again, about <paramref name="texels"/> texels.</summary>
 	public void Step( float texels ) => _replay.Step( texels );
 
-	/// <summary>Draws everything waiting now.</summary>
-	public void Finish()
+	/// <summary>
+	/// Lays the strokes from place <paramref name="from"/> on (just kept at the end of <see cref="Strokes"/>) over the
+	/// picture as it is, a share a frame: for a stroke too much to lay at once, like a fill.
+	/// </summary>
+	public void Append( int from )
 	{
-		if ( !_waiting ) _replay.Finish();
+		if ( !Awake || _waiting ) return;
+		var places = new List<int>();
+		for ( int i = from; i < Strokes.Count; i++ ) places.Add( i );
+		_replay.Append( _raster, Strokes, 0, places );
 	}
 
 	/// <summary>
@@ -259,7 +274,7 @@ public sealed class PicassoPaintLayer
 	// Copies what changed of the pixels into the picture and uploads it (nothing while strokes are drawn again or asleep)
 	void Refresh()
 	{
-		if ( Busy || !Awake ) return;
+		if ( Drawing || !Awake ) return;
 		if ( _raster.Channels is not null && _maps is null )
 		{
 			_maps = new PicassoPaintFinishMaps( Size );
@@ -268,13 +283,6 @@ public sealed class PicassoPaintLayer
 		if ( !PicassoPaintPicture.Copy( _raster, _bitmap, _maps ) ) return;
 		_texture.Update( _bitmap );
 		_version++;
-	}
-
-	// Everything drawn and shown, so the PNGs are of the paint as it is
-	void Settle()
-	{
-		_replay.Finish();
-		Refresh();
 	}
 
 	// Forgets the PNGs made when the picture, its surface or its base changed since
@@ -294,7 +302,8 @@ public sealed class PicassoPaintLayer
 	/// <summary>The picture as a PNG, <paramref name="size"/> texels square (smaller than <see cref="Size"/> to save room).</summary>
 	public byte[] ToPng( int size )
 	{
-		Settle();
+		// Being drawn again, the picture as shown (the network asks again once it is done, see the paint system's ExportShown)
+		Refresh();
 		CheckPngs();
 		var at = Math.Min( size, Size );
 		if ( _pngs.ContainsKey( at ) ) return _pngs[at];
@@ -336,7 +345,7 @@ public sealed class PicassoPaintLayer
 	public byte[] ChannelsToPng( int size )
 	{
 		if ( _waiting ) return _waitingChannels;
-		Settle();
+		Refresh();
 		if ( _raster.Channels is null ) return null;
 		CheckPngs();
 		var at = Math.Min( size, Size );
@@ -379,7 +388,9 @@ public sealed class PicassoPaintLayer
 		if ( Strokes.Count == 0 )
 		{
 			_raster.ResetRect( 0, 0, Size - 1, Size - 1 );
-			_raster.Recount();
+			// Counted a share a frame; till then the base is taken as paint
+			_raster.HasPaint = _raster.Base is not null;
+			_replay.Recount( _raster );
 		}
 		else Rebuild();
 		return good;

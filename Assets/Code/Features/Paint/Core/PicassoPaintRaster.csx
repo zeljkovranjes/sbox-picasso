@@ -567,27 +567,47 @@ public sealed class PicassoPaintRaster
 	}
 
 	/// <summary>Paints every texel of <paramref name="part"/> (every texel without a mask) in <paramref name="colour"/>, as opaque as the stroke.</summary>
-	public void Fill( int part, Color colour )
+	public void Fill( int part, Color colour ) => FillRows( part, colour, 0, Size - 1 );
+
+	/// <summary>
+	/// <see cref="Fill"/> over rows <paramref name="top"/> to <paramref name="bottom"/> only (inclusive): a whole fill is
+	/// too much script work for one frame, so play-back fills a band at a time; the bands together lay what one fill does.
+	/// </summary>
+	public void FillRows( int part, Color colour, int top, int bottom )
 	{
+		var size = Size;
+		var left = _clipping ? _clipLeft : 0;
+		var right = _clipping ? _clipRight : size - 1;
+		top = Math.Max( _clipping ? _clipTop : 0, top );
+		bottom = Math.Min( _clipping ? _clipBottom : size - 1, bottom );
+		HasPaint = true;
+		if ( bottom < top || right < left ) return;
 		var amount = StrokeOpacity;
 		var mask = Mask;
+		var pixels = Pixels;
+		var ids = Ids;
 		var channels = Channels;
-		var size = Size;
-		for ( int i = 0; i < Pixels.Length; i++ )
+		var id = StrokeId;
+		var owns = amount >= OwnAmount;
+		var red = colour.r;
+		var green = colour.g;
+		var blue = colour.b;
+		for ( int y = top; y <= bottom; y++ )
 		{
-			if ( mask is not null && mask[i].r != part ) continue;
-			if ( _clipping && !Inside( i % size, i / size ) ) continue;
-			var old = Pixels[i];
-			var alpha = amount + old.a * (1f - amount);
-			var lay = alpha <= 0f ? 1f : amount / alpha;
-			var keep = 1f - lay;
-			Pixels[i] = new Color( colour.r * lay + old.r * keep, colour.g * lay + old.g * keep, colour.b * lay + old.b * keep, alpha );
-			if ( lay >= OwnShare || amount >= OwnAmount ) Ids[i] = StrokeId;
-			if ( channels is not null ) channels[i] = Blend( channels[i], lay );
+			var end = y * size + right;
+			for ( int i = y * size + left; i <= end; i++ )
+			{
+				if ( mask is not null && mask[i].r != part ) continue;
+				var old = pixels[i];
+				var alpha = amount + old.a * (1f - amount);
+				var lay = alpha <= 0f ? 1f : amount / alpha;
+				var keep = 1f - lay;
+				pixels[i] = new Color( red * lay + old.r * keep, green * lay + old.g * keep, blue * lay + old.b * keep, alpha );
+				if ( owns || lay >= OwnShare ) ids[i] = id;
+				if ( channels is not null ) channels[i] = Blend( channels[i], lay );
+			}
 		}
-		if ( _clipping ) Dirty( _clipLeft, _clipTop, _clipRight, _clipBottom );
-		else Touched();
-		HasPaint = true;
+		Dirty( left, top, right, bottom );
 	}
 
 	/// <summary>Takes all paint off <paramref name="part"/> (base paint too); true when there was some.</summary>
@@ -632,16 +652,16 @@ public sealed class PicassoPaintRaster
 		HasPaint = false;
 	}
 
-	/// <summary>Works out again whether anything is painted (the eraser may have taken it all).</summary>
-	public void Recount()
+	/// <summary>Works out again whether anything is painted (the eraser may have taken it all). A whole pass: play-back does it a share a step (<see cref="Painted"/>).</summary>
+	public void Recount() => HasPaint = Painted( 0, Size * Size );
+
+	/// <summary>Whether any texel from <paramref name="from"/> up to (not including) <paramref name="to"/> is painted.</summary>
+	public bool Painted( int from, int to )
 	{
-		HasPaint = false;
-		for ( int i = 0; i < Pixels.Length; i++ )
-		{
-			if ( Pixels[i].a <= PaintedAlpha ) continue;
-			HasPaint = true;
-			return;
-		}
+		var pixels = Pixels;
+		for ( int i = from; i < to; i++ )
+			if ( pixels[i].a > PaintedAlpha ) return true;
+		return false;
 	}
 
 	/// <summary>The texel a texture coordinate falls in, along one axis (wrapping round as the texture does).</summary>

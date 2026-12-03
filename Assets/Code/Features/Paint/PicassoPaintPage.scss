@@ -81,11 +81,12 @@
 			background-color: $line;
 		}
 
+		// The two colours side by side on the tool grid's columns (36, 8, 36), so the well fills the column edge to edge
 		.paint-well
 		{
 			position: relative;
 			width: 80px;
-			height: 56px;
+			height: 36px;
 			margin-top: $s-1;
 		}
 
@@ -102,7 +103,7 @@
 		}
 
 		.well-first { left: 0; top: 0; }
-		.well-second { left: 20px; top: 20px; border-color: $line; }
+		.well-second { left: 44px; top: 0; border-color: $line; }
 
 		.well-actions
 		{
@@ -184,6 +185,8 @@
 
 		.options-slider { width: 128px; }
 		.options-finish { flex-grow: 0; flex-shrink: 0; flex-basis: auto; width: 120px; }
+		.options-eyes { flex-shrink: 0; }
+		.options-eyes .options-modes { flex-grow: 0; flex-shrink: 0; width: 240px; }
 
 		.options-status
 		{
@@ -218,6 +221,9 @@
 			align-items: center;
 			gap: $s-2;
 			margin-top: $s-1;
+
+			// Icon buttons at the ends: their hit area reaches into the padding so the icons line up with the edges
+			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
 		.swatch-spacer { flex-grow: 1; }
@@ -235,7 +241,8 @@
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
-			gap: $s-1;
+			// Ten 24px swatches with 5px between fill the dock's 288px inside to within 3px (5.33 wrapped to nine)
+			gap: 5px;
 			min-height: 24px;
 			align-items: center;
 		}
@@ -271,6 +278,9 @@
 			flex-direction: row;
 			align-items: center;
 			gap: $s-2;
+
+			> .picasso-icon-button:first-child { margin-left: -8px; }
+			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
 		.layers-spacer { flex-grow: 1; }
@@ -284,7 +294,7 @@
 			align-items: center;
 			gap: $s-1;
 			height: $hit;
-			padding-right: $s-2;
+			padding-right: 0px;
 			border-left: 1px solid transparent;
 			cursor: pointer;
 			transition: background-color $t-fast $ease-out, opacity $t-fast $ease-out;
@@ -345,6 +355,7 @@
 		{
 			width: 44px;
 			justify-content: flex-end;
+			text-align: right;
 			font-family: $font-ui;
 			font-size: $fs-label;
 			color: $text-2;
