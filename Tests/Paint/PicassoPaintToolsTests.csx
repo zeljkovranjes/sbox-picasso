@@ -10,7 +10,7 @@ public static class PicassoPaintToolsTests
 		var failures = new List<string>();
 		var tools = new PicassoPaintTools();
 
-		var names = new List<string> { "brush", "airbrush", "spray", "marker", "glow", "fill", "eraser" };
+		var names = new List<string> { "brush", "airbrush", "spray", "marker", "glow", "fill", "eraser", "pencil", "calligraphy", "crayon", "watercolour", "outline", "shape" };
 		if ( tools.All.Count != names.Count ) failures.Add( "Expected " + names.Count + " tools, found " + tools.All.Count );
 		foreach ( var name in names )
 			if ( tools.Find( name ).Name != name ) failures.Add( "No tool called " + name );
@@ -21,6 +21,11 @@ public static class PicassoPaintToolsTests
 		if ( !tools.Find( "glow" ).Glows ) failures.Add( "The glow doesn't glow" );
 		if ( !tools.Find( "eraser" ).Erases ) failures.Add( "The eraser doesn't erase" );
 		if ( !tools.Find( "fill" ).Fills ) failures.Add( "Fill doesn't fill" );
+		if ( tools.Find( "crayon" ).Grain <= tools.Find( "pencil" ).Grain ) failures.Add( "The crayon isn't grainier than the pencil" );
+		if ( tools.Find( "calligraphy" ).Flat >= 1f ) failures.Add( "The calligraphy pen's nib isn't flat" );
+		if ( !tools.Find( "outline" ).Outlines || !tools.Find( "shape" ).Solid ) failures.Add( "The shape tools don't draw outlines and solid shapes" );
+		foreach ( var tool in tools.All )
+			if ( tool.Name != "outline" && tool.Name != "shape" && (tool.Outlines || tool.Solid) ) failures.Add( tool.Name + " draws shapes" );
 
 		var brush = new PicassoPaintBrush();
 		brush.SetColour( new Color( 0.2f, 0.4f, 1.5f ) );
@@ -28,6 +33,10 @@ public static class PicassoPaintToolsTests
 		if ( MathF.Abs( colour.r - 0.2f ) > 0.001f || MathF.Abs( colour.g - 0.4f ) > 0.001f || colour.b != 1f ) failures.Add( "The brush didn't keep its exact colour, clamped" );
 		var core = brush.GlowCore();
 		if ( core.r <= colour.r || core.g <= colour.g ) failures.Add( "The glow's core isn't lighter than its colour" );
+		var kept = brush.Colour();
+		brush.Swap();
+		if ( MathF.Abs( brush.Second().r - kept.r ) > 0.001f || brush.Colour().r != 0f ) failures.Add( "Swapping colours didn't swap them" );
+		brush.Swap();
 
 		brush.Tool = airbrush;
 		brush.Size = 1f;

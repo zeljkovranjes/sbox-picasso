@@ -1,212 +1,436 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Paint: the tool dock along the bottom (tools over the picked one's name, the more brushes flyout, colour, size and
-// softness, undo, redo and the more menu), the target bar over it (what you paint on: the thing, its part once a thing
-// is picked, the isolation chip) and one line of help over that. The colour picker is a popover above the dock
-// (PicassoControls.scss). The mouse passes through elsewhere.
+// Paint, a workspace (PicassoWorkspace.scss lays out the bar and docks): the tool column and colour well (left dock),
+// the options bar over the 3D view (a stage child), what you paint on, Undo, Redo and More (the bar's tools), and the
+// Colour, Layers and History sections (right dock). Spacing from the scale only: 16 from a surface's edge, 8 between
+// controls, 12 from a label to its group, 24 between groups.
 
 @mixin picasso-theme
 {
 	.picasso-paint
 	{
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		pointer-events: none;
-		color: $text;
+		.workspace-stage { position: relative; }
 
-		.paint-help
+		&.busy .paint-tools { opacity: 0.6; }
+
+		// ---------------------------------------------------------------- the bar: what you paint on
+
+		.paint-target
 		{
-			position: absolute;
-			left: 0;
-			right: 0;
-			bottom: 148px;
-			justify-content: center;
-			text-align: center;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+
+			// Dropdowns grow from nothing by default: these keep their width in the bar
+			.things { flex-grow: 0; flex-shrink: 0; flex-basis: auto; width: 240px; }
+			.parts { flex-grow: 0; flex-shrink: 0; flex-basis: auto; width: 160px; }
+			.parts.off { display: none; }
+		}
+
+		.isolated
+		{
+			display: none;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-1;
+			padding-left: $s-2;
+			border-left: 1px solid $line-strong;
+
+			&.shown { display: flex; }
+		}
+
+		.isolated-text
+		{
+			max-width: 240px;
+			min-width: 0;
 			font-family: $font-ui;
 			font-size: $fs-label;
-			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text;
 		}
 
-		.dock
-		{
-			position: absolute;
-			left: 50%;
-			bottom: 24px;
-			transform: translateX( -50% );
-			flex-direction: row;
-			align-items: center;
-			gap: 12px;
-			height: 64px;
-			padding: 0 12px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-			animation: picasso-dock-in $t-enter $ease-out 1;
-
-			&.busy { opacity: 0.6; }
-		}
-
-		// What you paint on: the thing (it reads "Painting: Physgun"), its part once a thing is picked, and while one is
-		// isolated a chip letting go of it
-		.target-bar
-		{
-			position: absolute;
-			left: 50%;
-			bottom: 72px;
-			transform: translateX( -50% );
-			flex-direction: row;
-			align-items: center;
-			gap: 12px;
-			height: 44px;
-			padding: 0 12px;
-			background-color: $bg-panel;
-			border: 1px solid $frame;
-			pointer-events: all;
-			animation: picasso-dock-in $t-enter $ease-out 1;
-
-			.picasso-dropdown
-			{
-				flex-grow: 0;
-				flex-basis: auto;
-			}
-
-			.things { width: 260px; }
-			.parts { width: 180px; }
-			.parts.off { display: none; }
-
-			.isolated
-			{
-				display: none;
-				flex-direction: row;
-				align-items: center;
-				gap: 4px;
-				height: 32px;
-				padding: 0 0 0 10px;
-				border: 1px solid $line;
-
-				&.shown { display: flex; }
-			}
-
-			.isolated-text
-			{
-				font-family: $font-ui;
-				font-size: $fs-kbd;
-				font-weight: 400;
-				letter-spacing: $track;
-				text-transform: uppercase;
-				color: $text;
-				white-space: nowrap;
-				max-width: 240px;
-				overflow: hidden;
-				text-overflow: ellipsis;
-			}
-		}
-
-		.dock-group
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 4px;
-		}
-
-		// The tools in a row over the picked one's name in mono capitals
-		.dock-tools
-		{
-			flex-direction: column;
-			align-items: center;
-		}
-
-		.tool-caption
-		{
-			height: 14px;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text;
-			white-space: nowrap;
-		}
-
-		// Select stands a little apart from the painting tools
-		.tool-select { margin-right: 8px; }
-
-		.tool
-		{
-			width: 36px;
-			height: 36px;
-
-			.picasso-icon { width: 22px; height: 22px; }
-		}
-
-		.dock-divider
+		.bar-divider
 		{
 			width: 1px;
-			height: 32px;
+			height: 20px;
+			margin: 0 $s-1;
 			background-color: $line;
 		}
 
-		.dock-type
+		// ---------------------------------------------------------------- the tool column (left dock)
+
+		.paint-tools
+		{
+			flex-direction: column;
+			gap: $s-2;
+			transition: opacity $t-base $ease-out;
+		}
+
+		.tools-grid
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			width: 80px;
+			gap: $s-2;
+		}
+
+		.tools-divider
+		{
+			height: 1px;
+			background-color: $line;
+		}
+
+		.paint-well
+		{
+			position: relative;
+			width: 80px;
+			height: 56px;
+			margin-top: $s-1;
+		}
+
+		.well-first, .well-second
+		{
+			position: absolute;
+			width: 36px;
+			height: 36px;
+			border: 1px solid $line-strong;
+			cursor: pointer;
+			transition: background-color $t-base $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { border-color: $accent; }
+		}
+
+		.well-first { left: 0; top: 0; }
+		.well-second { left: 20px; top: 20px; border-color: $line; }
+
+		.well-actions
+		{
+			flex-direction: row;
+			gap: $s-2;
+		}
+
+		// ---------------------------------------------------------------- the options bar (over the 3D view)
+
+		.paint-options
+		{
+			position: absolute;
+			top: 0;
+			left: 50%;
+			transform: translateX( -50% );
+			flex-direction: row;
+			align-items: center;
+			gap: $s-5;
+			height: 48px;
+			padding: 0 $s-4;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			white-space: nowrap;
+		}
+
+		.options-head
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			flex-shrink: 0;
+		}
+
+		.options-icon
+		{
+			width: $icon;
+			height: $icon;
+			background-size: contain;
+			background-repeat: no-repeat;
+			background-tint: $text;
+		}
+
+		.options-caption
 		{
 			font-family: $font-ui;
-			font-size: $fs-kbd;
-			font-weight: 400;
+			font-size: $fs-label;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.options-fields
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-5;
+
+			&.swap-a { animation: picasso-paint-options-a $t-base $ease-out 1; }
+			&.swap-b { animation: picasso-paint-options-b $t-base $ease-out 1; }
+		}
+
+		.options-field
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-3;
+		}
+
+		.options-label
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
 		}
 
-		// The colour: a swatch and its hex over a line, brighter on hover
-		.colour
+		.options-slider { width: 128px; }
+		.options-finish { flex-grow: 0; flex-shrink: 0; flex-basis: auto; width: 120px; }
+
+		.options-status
+		{
+			display: none;
+			max-width: 320px;
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+
+			&.shown { display: flex; }
+		}
+
+		// Stickers' panel stands at the stage's lower right
+		.sticker-tool
+		{
+			right: 0;
+			bottom: 0;
+		}
+
+		// ---------------------------------------------------------------- colours (right dock)
+
+		.paint-swatches
+		{
+			flex-direction: column;
+			gap: $s-2;
+		}
+
+		.swatch-head
 		{
 			flex-direction: row;
 			align-items: center;
-			gap: 8px;
-			height: 40px;
-			padding: 0 4px 0 0;
-			border-bottom: 1px solid $line;
-			cursor: pointer;
-
-			&:hover { border-color: $line; }
+			gap: $s-2;
+			margin-top: $s-1;
 		}
 
-		.colour-swatch
-		{
-			width: 24px;
-			height: 24px;
-			border: 1px solid $line;
-		}
+		.swatch-spacer { flex-grow: 1; }
 
-		.colour-words { flex-direction: column; }
-
-		.colour-hex
+		.swatch-heading
 		{
 			font-family: $font-ui;
 			font-size: $fs-label;
-			font-weight: 400;
-			letter-spacing: 0.04em;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
 		}
 
-		.dock-slider
+		.swatch-row
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: $s-1;
+			min-height: 24px;
+			align-items: center;
+		}
+
+		.paint-swatch
+		{
+			width: 24px;
+			height: 24px;
+			border: 1px solid $frame;
+			cursor: pointer;
+			transition: border-color $t-fast $ease-out;
+
+			&:hover { border-color: $line-strong; }
+		}
+
+		.swatch-empty
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+		}
+
+		// ---------------------------------------------------------------- layers (right dock)
+
+		.paint-layers
 		{
 			flex-direction: column;
-			width: 160px;
-
-			.picasso-slider { height: 24px; }
+			gap: $s-2;
 		}
+
+		.layers-actions
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+		}
+
+		.layers-spacer { flex-grow: 1; }
+
+		.layers-list { flex-direction: column; }
+
+		.layer-row
+		{
+			position: relative;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-1;
+			height: $hit;
+			padding-right: $s-2;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+			transition: background-color $t-fast $ease-out, opacity $t-fast $ease-out;
+
+			&:hover { background-color: $bg-raised; }
+
+			&.active
+			{
+				border-left: 1px solid $accent;
+
+				.layer-name { color: $text; }
+			}
+
+			&.hidden .layer-name { opacity: 0.5; }
+			&.dragged { opacity: 0.5; }
+
+			&.drop-above::after, &.drop-below::after
+			{
+				content: "";
+				position: absolute;
+				left: 0;
+				right: 0;
+				height: 1px;
+				background-color: $accent;
+			}
+
+			&.drop-above::after { top: 0; }
+			&.drop-below::after { bottom: 0; }
+		}
+
+		.layer-name-holder
+		{
+			flex-grow: 1;
+			min-width: 0;
+			margin-left: $s-1;
+		}
+
+		.layer-name
+		{
+			min-width: 0;
+			flex-shrink: 1;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+		}
+
+		.layer-rename
+		{
+			flex-grow: 1;
+			height: 28px;
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text;
+			border-bottom: 1px solid $line-strong;
+		}
+
+		.layer-opacity
+		{
+			width: 44px;
+			justify-content: flex-end;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			color: $text-2;
+		}
+
+		.layers-opacity
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-3;
+			height: $slider-row;
+
+			.picasso-slider { flex-grow: 1; }
+		}
+
+		.layers-note
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+		}
+
+		// ---------------------------------------------------------------- history (right dock)
+
+		.history-list
+		{
+			flex-direction: column;
+			max-height: 240px;
+			overflow-y: scroll;
+		}
+
+		.history-row
+		{
+			flex-shrink: 0;
+			align-items: center;
+			height: 28px;
+			padding: 0 $s-2;
+			border-left: 1px solid transparent;
+			cursor: pointer;
+			color: $text-2;
+			transition: background-color $t-fast $ease-out;
+
+			&:hover { background-color: $bg-raised; }
+			&.current { color: $text; border-left: 1px solid $accent; }
+			&.undone { opacity: 0.5; }
+		}
+
+		.history-label
+		{
+			min-width: 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+		}
+
+		// Something new in a list fades up into place
+		.row-in { animation: picasso-paint-row-in 250ms $ease-out 1; }
+	}
+
+	&.reduce-motion .picasso-paint
+	{
+		.row-in, .options-fields.swap-a, .options-fields.swap-b { animation: picasso-paint-fade 100ms linear 1; }
 	}
 }
 
-@keyframes picasso-dock-in
+@keyframes picasso-paint-options-a
 {
-	0% { opacity: 0; transform: translate( -50%, 16px ); }
-	100% { opacity: 1; transform: translate( -50%, 0px ); }
+	0% { opacity: 0; transform: translateY( -4px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@keyframes picasso-paint-options-b
+{
+	0% { opacity: 0; transform: translateY( -4px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@keyframes picasso-paint-row-in
+{
+	0% { opacity: 0; transform: translateY( 6px ); }
+	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+@keyframes picasso-paint-fade
+{
+	0% { opacity: 0; }
+	100% { opacity: 1; }
 }
 
 @import "/Code/Core/Controls/PicassoThemeApply.scss";

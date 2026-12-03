@@ -4,7 +4,8 @@
 /// strokes lying there played again, kept inside it). A new rectangle while one is being drawn joins it and starts
 /// over. While busy, whoever shows the canvas keeps showing the last picture (<see cref="Busy"/>), so nothing flickers.
 /// Stroke ids renumbered by an edit that removes or moves a stroke (<see cref="Renumber"/>) are done first, a share a
-/// step too. One replay belongs to one canvas. Engine-free.
+/// step too. One replay belongs to one canvas. With <see cref="Sheets"/> (a body canvas), strokes on hidden layers are
+/// skipped and the rest laid as opaque as their layer, each still numbered by its place in the list. Engine-free.
 /// </summary>
 public sealed class PicassoPaintReplay
 {
@@ -26,6 +27,9 @@ public sealed class PicassoPaintReplay
 	/// <summary>Whether strokes are still being drawn again (or their ids renumbered).</summary>
 	public bool Busy => _busy || _map is not null;
 
+	/// <summary>The layers the strokes lie on (null: every stroke shows as painted).</summary>
+	public PicassoPaintSheets Sheets { get; set; }
+
 	/// <summary>Draws the whole canvas again: base paint, then every stroke.</summary>
 	public void Whole( PicassoPaintRaster raster, List<PicassoItemPaintStroke> strokes, int part )
 	{
@@ -34,7 +38,8 @@ public sealed class PicassoPaintReplay
 		_map = null;
 		raster.Unclip();
 		raster.ResetRect( 0, 0, raster.Size - 1, raster.Size - 1 );
-		_player.Start( raster, strokes, part );
+		if ( Sheets is null ) _player.Start( raster, strokes, part );
+		else _player.StartOnly( raster, Sheets.Played( strokes ), part, Sheets.Shown( strokes ) );
 		_busy = true;
 	}
 
@@ -77,7 +82,15 @@ public sealed class PicassoPaintReplay
 		raster.Unclip();
 		raster.ResetRect( _left, _top, _right, _bottom );
 		raster.Clip( _left, _top, _right, _bottom );
-		_player.StartOnly( raster, strokes, part, PicassoPaintStrokeEdit.Touching( strokes, raster.Size, _left, _top, _right, _bottom ) );
+		var touching = PicassoPaintStrokeEdit.Touching( strokes, raster.Size, _left, _top, _right, _bottom );
+		if ( Sheets is null ) _player.StartOnly( raster, strokes, part, touching );
+		else
+		{
+			var shown = new List<int>( touching.Count );
+			foreach ( var place in touching )
+				if ( Sheets.Of( strokes[place].Layer ).Visible ) shown.Add( place );
+			_player.StartOnly( raster, Sheets.Played( strokes ), part, shown );
+		}
 		_busy = true;
 	}
 

@@ -1,7 +1,9 @@
 /// <summary>
 /// One painting tool and how its dabs land on the skin: how big a dab is against the size you set, how soft its edge,
 /// how much paint one dab lays (flow), how close dabs follow each other along a stroke, and whether it scatters dots,
-/// glows, rubs paint out, or fills the whole part at once. Plain data; see <see cref="PicassoPaintTools"/> for the set.
+/// glows, rubs paint out, fills the whole part at once, has a grain (crayon, pencil), a flat nib (calligraphy), or
+/// draws a shape's points (an outline joined corner to corner, or a solid shape filled when its points close).
+/// Plain data; see <see cref="PicassoPaintTools"/> for the set.
 /// </summary>
 public sealed class PicassoPaintTool
 {
@@ -37,4 +39,19 @@ public sealed class PicassoPaintTool
 
 	/// <summary>Lays a bright core in a soft halo of the colour (neon).</summary>
 	public bool Glows { get; set; }
+
+	/// <summary>
+	/// How much of the paper's grain shows through, 0 (none) to 1 (only the grain's tops take paint): a fixed pattern
+	/// of the canvas's texels, so a stroke played back lands the same.
+	/// </summary>
+	public float Grain { get; set; }
+
+	/// <summary>The nib's thickness across against its width (1: round; calligraphy is flat, at 45 degrees).</summary>
+	public float Flat { get; set; } = 1f;
+
+	/// <summary>Draws a shape's outline: every point joined to the last, however far (no island break).</summary>
+	public bool Outlines { get; set; }
+
+	/// <summary>Fills a shape: its points are the corners, filled once the last one closes on the first.</summary>
+	public bool Solid { get; set; }
 }

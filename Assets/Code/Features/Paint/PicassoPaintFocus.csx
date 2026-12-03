@@ -383,6 +383,7 @@ public sealed class PicassoPaintFocus
 			model = on is null ? null : on.Model;
 			rigid = on is not null && on.Pinned;
 		}
+		else if ( target.Kind == PicassoPaintTarget.Prop ) return null;
 		else
 		{
 			var body = _scene.GetSystem<PicassoBodyPaintSystem>().Body;

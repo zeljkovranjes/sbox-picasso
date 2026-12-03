@@ -12,6 +12,10 @@ public sealed class PicassoItemPainter
 	const float MinDabTexels = 0.5f;
 	const float MaxDabTexels = 32f;
 	const string PaintedSkin = "Painted";
+	/// <summary>The most characters a prop's paint code may take.</summary>
+	public const int ObjectMostPaint = 48000;
+	// How many triangles are looked at to tell whether a model's texture layout can take paint
+	const int LayoutSamples = 2000;
 
 	Scene _scene;
 	PicassoItemSkinSource _code = new PicassoItemSkinSource();
@@ -37,6 +41,9 @@ public sealed class PicassoItemPainter
 	// The canvas a stroke is highlighted on (its key), so the highlight can be taken off again
 	string _highlightKey = "";
 	int _highlightId;
+	// Props handed to Paint, and whether each model's texture layout can take paint (by model path)
+	List<PicassoPaintObject> _objects = new List<PicassoPaintObject>();
+	Dictionary<string, bool> _layouts = new Dictionary<string, bool>();
 
 	public PicassoItemPainter( Scene scene )
 	{
@@ -55,19 +62,171 @@ public sealed class PicassoItemPainter
 	/// <summary>The step to undo the last stroke ended (a fill ends where it begins), null for none; the caller takes it.</summary>
 	public PicassoPaintUndo Finished { get; set; }
 
-	/// <summary>A frame while the Paint section is open: clothes that bend with the body get their meshes bound, a share a frame.</summary>
-	public void Tick()
+	/// <summary>
+	/// How far along the last <see cref="Hit"/> ray a worn thing still being read was met (its bounds; float.MaxValue for
+	/// none): paint behind it would land on what it hides, so the caller holds the brush there until it can be hit.
+	/// </summary>
+	public float PendingAt { get; private set; } = float.MaxValue;
+
+	// Whether each clothing mesh (by model path) has every piece bound; the game's visible garments that aren't worn
+	// cosmetics (they hide the body but take no paint), found again once a frame
+	Dictionary<string, bool> _meshReady = new Dictionary<string, bool>();
+	List<SkinnedModelRenderer> _covers = new List<SkinnedModelRenderer>();
+	int _coversFrame = -1;
+	const string ClothingTag = "clothing";
+
+	// When the Paint section opened (-1 while closed)
+	float _openedAt = -1f;
+
+	/// <summary>Whether everything you wear and hold can be hit by the brush now (shapes read, clothes' meshes bound).</summary>
+	public bool WornReady { get; private set; }
+
+	/// <summary>How many seconds after the Paint section opened everything worn and held was first ready (-1 until then).</summary>
+	public float WornReadyAfter { get; private set; } = -1f;
+
+	/// <summary>
+	/// A frame while the Paint section is open: from the first one, every worn cosmetic's and the held weapon's shape is
+	/// read and the clothes that bend with the body get their meshes bound, a share a frame (as is anything put on
+	/// meanwhile), so they are ready by the time the brush is aimed at them.
+	/// </summary>
+	public void Tick( SkinnedModelRenderer body )
 	{
 		_frame++;
+		if ( _openedAt < 0f ) _openedAt = RealTime.Now;
+		var ready = true;
+		var weapons = Weapons;
+		if ( weapons is null ) return;
+		var held = weapons.HeldRenderer;
+		if ( held is not null && held.Model is not null && !Read( weapons, held.Model ) ) ready = false;
 		var dresser = Dresser;
-		if ( dresser is null ) return;
+		var worn = dresser is null ? 0 : dresser.Cosmetics.Worn.Count;
+		for ( int i = 0; i < worn; i++ )
+		{
+			var on = dresser.WornAt( i );
+			if ( on is null || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() ) continue;
+			if ( !Read( weapons, on.Model ) ) ready = false;
+			if ( on.Pinned ) continue;
+			Bind( on.Model, on.Renderer );
+			if ( MeshOf( on.Model, on.Renderer ).Usable && !MeshReady( on.Model ) ) ready = false;
+		}
+		if ( body is not null && body.IsValid() ) FindCovers( body );
+		foreach ( var cover in _covers )
+			if ( cover.IsValid() && cover.Model is not null ) Bind( cover.Model, cover );
+		WornReady = ready;
+		if ( ready && WornReadyAfter < 0f ) WornReadyAfter = RealTime.Now - _openedAt;
+	}
+
+	// Asks for model's shape (it is read a share a frame); true once read (or found unreadable)
+	static bool Read( PicassoWeaponSystem weapons, Model model )
+	{
+		var shape = weapons.Shapes.Of( model );
+		return shape is null || shape.Ready || shape.Failed;
+	}
+
+	void Bind( Model model, SkinnedModelRenderer renderer )
+	{
+		var mesh = MeshOf( model, renderer );
+		if ( mesh.Usable ) _meshReady[model.ResourcePath ?? ""] = mesh.Prepare( Shown( renderer, mesh ) );
+	}
+
+	/// <summary>
+	/// The body groups <paramref name="renderer"/> draws of <paramref name="mesh"/>: its own, plus each group's first choice
+	/// where it shows none; every piece when that still shows none of them (clothing whose groups aren't set draws all).
+	/// </summary>
+	static ulong Shown( SkinnedModelRenderer renderer, PicassoBodyMesh mesh )
+	{
+		var shown = renderer.BodyGroups;
+		if ( renderer.Model is not null )
+		{
+			foreach ( var group in renderer.Model.BodyParts )
+			{
+				var showing = false;
+				ulong first = 0UL;
+				foreach ( var choice in group.Choices )
+				{
+					if ( choice.Mask == 0UL ) continue;
+					if ( (choice.Mask & shown) != 0UL ) showing = true;
+					if ( first == 0UL ) first = choice.Mask;
+				}
+				if ( !showing ) shown |= first;
+			}
+		}
+		foreach ( var piece in mesh.Pieces )
+			if ( piece.ShownBy( shown ) ) return shown;
+		return ulong.MaxValue;
+	}
+
+	bool MeshReady( Model model )
+	{
+		var path = model.ResourcePath ?? "";
+		return _meshReady.ContainsKey( path ) && _meshReady[path];
+	}
+
+	// Notes a thing still being read that the ray enters this far along
+	void Pend( float enter )
+	{
+		if ( enter >= 0f && enter < PendingAt ) PendingAt = enter;
+	}
+
+	/// <summary>
+	/// The nearest of the game's visible garments on <paramref name="body"/> that aren't worn cosmetics (so take no paint)
+	/// that <paramref name="ray"/> meets, or null: they hide the body, so paint never lands under them.
+	/// </summary>
+	public PicassoPaintHit Cover( Ray ray, SkinnedModelRenderer body )
+	{
+		if ( body is null || !body.IsValid() ) return null;
+		FindCovers( body );
+		PicassoPaintHit best = null;
+		foreach ( var cover in _covers )
+		{
+			if ( !cover.IsValid() || !cover.Enabled || !cover.GameObject.Active || cover.Model is null ) continue;
+			var enter = PicassoItemShape.Enters( ray.Position, ray.Forward, cover.Bounds.Mins, cover.Bounds.Maxs );
+			if ( enter < 0f ) continue;
+			var mesh = MeshOf( cover.Model, cover );
+			if ( !mesh.Usable ) continue;
+			var path = cover.Model.ResourcePath ?? "";
+			if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame )
+			{
+				_meshFrames[path] = _frame;
+				mesh.NewFrame( cover );
+			}
+			var hit = mesh.Hit( ray, Shown( cover, mesh ) );
+			if ( hit is null )
+			{
+				if ( !MeshReady( cover.Model ) ) Pend( enter );
+				continue;
+			}
+			hit.Title = PicassoAvatarClothes.NameOf( cover.GameObject.Name );
+			if ( hit.Title == "" ) hit.Title = cover.GameObject.Name;
+			best = Nearer( best, hit );
+		}
+		return best;
+	}
+
+	// The body's visible garments that aren't worn cosmetics, once a frame
+	void FindCovers( SkinnedModelRenderer body )
+	{
+		if ( _coversFrame == _frame ) return;
+		_coversFrame = _frame;
+		_covers.Clear();
+		var dresser = Dresser;
+		foreach ( var drawn in body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( false ) )
+		{
+			if ( drawn == body || !drawn.Enabled || !drawn.GameObject.Active || !drawn.GameObject.Tags.Has( ClothingTag ) ) continue;
+			if ( drawn.GameObject.Name.StartsWith( "Picasso" ) || Worn( dresser, drawn ) ) continue;
+			_covers.Add( drawn );
+		}
+	}
+
+	static bool Worn( PicassoDresserSystem dresser, SkinnedModelRenderer drawn )
+	{
+		if ( dresser is null ) return false;
 		for ( int i = 0; i < dresser.Cosmetics.Worn.Count; i++ )
 		{
 			var on = dresser.WornAt( i );
-			if ( on is null || on.Pinned || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() ) continue;
-			var mesh = MeshOf( on.Model, on.Renderer );
-			if ( mesh.Usable ) mesh.Prepare( on.Renderer.BodyGroups );
+			if ( on is not null && on.Renderer == drawn ) return true;
 		}
+		return false;
 	}
 
 	/// <summary>The Paint section closed: the clothes' meshes (whole vertex copies) go; opening it again reads and binds them anew.</summary>
@@ -75,6 +234,12 @@ public sealed class PicassoItemPainter
 	{
 		_meshes.Clear();
 		_meshFrames.Clear();
+		_meshReady.Clear();
+		_covers.Clear();
+		_coversFrame = -1;
+		_openedAt = -1f;
+		WornReady = false;
+		WornReadyAfter = -1f;
 	}
 
 	// ---- What a ray meets
@@ -83,14 +248,15 @@ public sealed class PicassoItemPainter
 	public PicassoPaintHit Hit( Ray ray )
 	{
 		PicassoPaintHit best = null;
+		PendingAt = float.MaxValue;
 		var weapons = Weapons;
 		var renderer = weapons is null ? null : weapons.HeldRenderer;
 		if ( renderer is not null && renderer.Enabled && renderer.Model is not null )
 			best = Nearer( best, RigidHit( ray, renderer, renderer.Model, PicassoPaintTarget.Weapon, weapons.Held, -1, weapons.WeaponName( weapons.Held ) ) );
 
 		var dresser = Dresser;
-		if ( dresser is null ) return best;
-		for ( int i = 0; i < dresser.Cosmetics.Worn.Count; i++ )
+		var worn = dresser is null ? 0 : dresser.Cosmetics.Worn.Count;
+		for ( int i = 0; i < worn; i++ )
 		{
 			var on = dresser.WornAt( i );
 			if ( on is null || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() || on.Object is null || !on.Object.Active ) continue;
@@ -101,7 +267,93 @@ public sealed class PicassoItemPainter
 				? RigidHit( ray, on.Renderer, on.Model, PicassoPaintTarget.Cosmetic, key, i, title )
 				: SkinnedHit( ray, on.Renderer, on.Model, key, i, title ) );
 		}
+		foreach ( var thing in _objects )
+		{
+			var drawn = thing.Renderer;
+			if ( drawn is null || !drawn.IsValid() || !drawn.Enabled || drawn.Model is null || !drawn.GameObject.Active ) continue;
+			if ( Problem( drawn ) != "" ) continue;
+			best = Nearer( best, RigidHit( ray, drawn, drawn.Model, PicassoPaintTarget.Prop, thing.Key, -1, thing.Title ) );
+		}
 		return best;
+	}
+
+	// ---- Props handed to Paint
+
+	/// <summary>The props Paint can paint now.</summary>
+	public List<PicassoPaintObject> Objects => _objects;
+
+	/// <summary>The prop registered as <paramref name="key"/>, or null.</summary>
+	public PicassoPaintObject ObjectOf( string key )
+	{
+		foreach ( var thing in _objects )
+			if ( thing.Key == key ) return thing;
+		return null;
+	}
+
+	/// <summary>Registers a prop to paint (or updates it: renderer, name, code as kept now, who hears its new code).</summary>
+	public PicassoPaintObject Register( ModelRenderer renderer, string key, string title, string code, System.Action<string> changed )
+	{
+		var thing = ObjectOf( key );
+		if ( thing is null )
+		{
+			thing = new PicassoPaintObject();
+			thing.Key = key;
+			_objects.Add( thing );
+		}
+		thing.Renderer = renderer;
+		thing.Title = title is null || title.Trim() == "" ? "Prop" : title.Trim();
+		thing.Code = code ?? "";
+		thing.Changed = changed;
+		return thing;
+	}
+
+	/// <summary>Takes a prop off Paint's list (a stroke on it being laid is dropped).</summary>
+	public void Unregister( string key )
+	{
+		if ( _stroking && _target is not null && _target.Kind == PicassoPaintTarget.Prop && _target.Item == key ) Cancel();
+		var thing = ObjectOf( key );
+		if ( thing is not null ) _objects.Remove( thing );
+	}
+
+	/// <summary>
+	/// Why <paramref name="renderer"/>'s model can't take paint, in words ("" when it can, or while its shape is still being
+	/// read): it couldn't be read, or it has no texture layout (every corner at the same texture coordinate).
+	/// </summary>
+	public string Problem( ModelRenderer renderer )
+	{
+		var weapons = Weapons;
+		if ( renderer is null || renderer.Model is null || weapons is null ) return "";
+		var shape = weapons.Shapes.Of( renderer.Model );
+		if ( shape is null ) return "";
+		if ( shape.Failed ) return "This model can't be read for painting";
+		if ( !shape.Ready ) return "";
+		var path = shape.Path ?? "";
+		if ( !_layouts.ContainsKey( path ) ) _layouts[path] = HasLayout( shape );
+		return _layouts[path] ? "" : "This model has no texture layout to paint on";
+	}
+
+	// Whether the shape's corners spread over the texture (a sample of its triangles)
+	static bool HasLayout( PicassoItemShape shape )
+	{
+		var count = shape.TriangleCount;
+		if ( count <= 0 || shape.Parts.Count == 0 ) return false;
+		var step = Math.Max( 1, count / LayoutSamples );
+		var minU = float.MaxValue;
+		var minV = float.MaxValue;
+		var maxU = float.MinValue;
+		var maxV = float.MinValue;
+		for ( int t = 0; t < count; t += step )
+		{
+			for ( int k = 0; k < 3; k++ )
+			{
+				var uv = shape.CornerUv( t, k );
+				minU = MathF.Min( minU, uv.x );
+				maxU = MathF.Max( maxU, uv.x );
+				minV = MathF.Min( minV, uv.y );
+				maxV = MathF.Max( maxV, uv.y );
+			}
+		}
+		return maxU - minU > 0.01f || maxV - minV > 0.01f;
 	}
 
 	static PicassoPaintHit Nearer( PicassoPaintHit a, PicassoPaintHit b )
@@ -112,11 +364,16 @@ public sealed class PicassoItemPainter
 	}
 
 	// A rigid item (no bones moving it: a weapon's world model, a pinned cosmetic): its shape, in the item's own space
-	PicassoPaintHit RigidHit( Ray ray, SkinnedModelRenderer renderer, Model model, int kind, string item, int index, string title )
+	PicassoPaintHit RigidHit( Ray ray, ModelRenderer renderer, Model model, int kind, string item, int index, string title )
 	{
-		if ( PicassoItemShape.Enters( ray.Position, ray.Forward, renderer.Bounds.Mins, renderer.Bounds.Maxs ) < 0f ) return null;
+		var enter = PicassoItemShape.Enters( ray.Position, ray.Forward, renderer.Bounds.Mins, renderer.Bounds.Maxs );
+		if ( enter < 0f ) return null;
 		var shape = Weapons.Shapes.Of( model );
-		if ( shape is null || !shape.Ready ) return null;
+		if ( shape is null || !shape.Ready )
+		{
+			if ( shape is null || !shape.Failed ) Pend( enter );
+			return null;
+		}
 
 		var at = renderer.WorldTransform;
 		var from = at.PointToLocal( ray.Position );
@@ -148,9 +405,14 @@ public sealed class PicassoItemPainter
 	// Clothes that bend with the body: their mesh posed bone by bone as it stands this frame; the part from its shape
 	PicassoPaintHit SkinnedHit( Ray ray, SkinnedModelRenderer renderer, Model model, string item, int index, string title )
 	{
-		if ( PicassoItemShape.Enters( ray.Position, ray.Forward, renderer.Bounds.Mins, renderer.Bounds.Maxs ) < 0f ) return null;
+		var enter = PicassoItemShape.Enters( ray.Position, ray.Forward, renderer.Bounds.Mins, renderer.Bounds.Maxs );
+		if ( enter < 0f ) return null;
 		var shape = Weapons.Shapes.Of( model );
-		if ( shape is null || !shape.Ready ) return null;
+		if ( shape is null || !shape.Ready )
+		{
+			if ( shape is null || !shape.Failed ) Pend( enter );
+			return null;
+		}
 		var mesh = MeshOf( model, renderer );
 		if ( !mesh.Usable ) return null;
 		var path = model.ResourcePath ?? "";
@@ -160,8 +422,12 @@ public sealed class PicassoItemPainter
 			mesh.NewFrame( renderer );
 		}
 
-		var hit = mesh.Hit( ray, renderer.BodyGroups );
-		if ( hit is null ) return null;
+		var hit = mesh.Hit( ray, Shown( renderer, mesh ) );
+		if ( hit is null )
+		{
+			if ( !MeshReady( model ) ) Pend( enter );
+			return null;
+		}
 		var part = shape.PartOf( hit.Triangle );
 		if ( part < 0 ) return null;
 		hit.Kind = PicassoPaintTarget.Cosmetic;
@@ -196,6 +462,11 @@ public sealed class PicassoItemPainter
 			var renderer = weapons.HeldRenderer;
 			return renderer is null || target.Item != weapons.Held ? null : weapons.Shapes.Of( renderer.Model );
 		}
+		if ( target.Kind == PicassoPaintTarget.Prop )
+		{
+			var thing = ObjectOf( target.Item );
+			return thing is null || thing.Renderer is null || !thing.Renderer.IsValid() || thing.Renderer.Model is null ? null : weapons.Shapes.Of( thing.Renderer.Model );
+		}
 		if ( target.Kind != PicassoPaintTarget.Cosmetic ) return null;
 		var on = Dresser?.WornAt( target.Index );
 		return on is null || on.Model is null || (on.Cosmetic.Item ?? "") != target.Item ? null : weapons.Shapes.Of( on.Model );
@@ -209,10 +480,68 @@ public sealed class PicassoItemPainter
 	/// </summary>
 	public bool Begin( PicassoPaintHit hit, PicassoPaintBrush brush, PicassoPaintTarget target )
 	{
+		if ( Open( hit, target ) is null ) return false;
+		_stroke = Recorded( brush, brush.Tool.Name, brush.Colour(), _seeds.Next( 1, 1000000 ) );
+		_points.Clear();
+		PicassoItemPaintPlayer.Dress( _brush, _stroke, _tools );
+		_stroking = true;
+		_canvas.Raster.BeginStroke( _before.Count + 1, _stroke.Opacity, _stroke.Finish );
+
+		if ( _brush.Tool.Fills )
+		{
+			_canvas.Raster.Fill( 1, _brush.Colour() );
+			End();
+			return true;
+		}
+		_run.Begin( _canvas.Raster, _brush, 1, _stroke.Seed );
+		Continue( hit, brush );
+		return true;
+	}
+
+	/// <summary>
+	/// Starts a shape on the item part <paramref name="hit"/> names: its live canvas, to draw the shape on as it is
+	/// dragged (the caller lays it, then <see cref="EndShape"/> keeps its strokes, or <see cref="Cancel"/> drops it).
+	/// Null when the part can't take paint yet.
+	/// </summary>
+	public PicassoPaintRaster BeginShape( PicassoPaintHit hit, PicassoPaintTarget target )
+	{
+		var canvas = Open( hit, target );
+		if ( canvas is null ) return null;
+		_stroke = null;
+		_stroking = true;
+		return canvas.Raster;
+	}
+
+	/// <summary>How many strokes the part being painted had before (a new one's id is one more).</summary>
+	public int StrokesBefore => _before is null ? 0 : _before.Count;
+
+	/// <summary>A stroke as <paramref name="brush"/> paints it (tool <paramref name="tool"/>, in <paramref name="colour"/>), its numbers kept as code writes them.</summary>
+	public PicassoItemPaintStroke Recorded( PicassoPaintBrush brush, string tool, Color colour, int seed )
+	{
+		var stroke = new PicassoItemPaintStroke();
+		stroke.Tool = tool;
+		stroke.Colour = _code.Code.HexOf( colour.r, colour.g, colour.b );
+		// Kept as code writes it, so the stroke played back is the stroke painted
+		stroke.Softness = Kept( brush.Softness );
+		stroke.Seed = seed;
+		stroke.Opacity = Math.Clamp( Kept( brush.Opacity ), PicassoPaintBrush.MinOpacity, 1f );
+		stroke.Finish = PicassoPaintFinishes.Canonical( brush.Finish ?? "" );
+		return stroke;
+	}
+
+	/// <summary>A number as item code writes and reads it back.</summary>
+	public float Kept( float value ) => _code.Code.Number( _code.Code.Write( value ) );
+
+	/// <summary>A seed for a new stroke.</summary>
+	public int NewSeed() => _seeds.Next( 1, 1000000 );
+
+	// Readies the part's live canvas: a copy of what shows now; null when it can't take paint yet
+	PicassoItemCanvas Open( PicassoPaintHit hit, PicassoPaintTarget target )
+	{
 		_stroking = false;
 		Refused = "";
 		var shape = ShapeOf( target );
-		if ( shape is null || !shape.Ready || hit.Part < 0 || hit.Part >= shape.Parts.Count ) return false;
+		if ( shape is null || !shape.Ready || hit.Part < 0 || hit.Part >= shape.Parts.Count ) return null;
 		var canvases = Weapons.Canvases;
 		var name = shape.Parts[hit.Part].Name;
 		var before = StrokesOf( target, -1 );
@@ -232,7 +561,7 @@ public sealed class PicassoItemPainter
 			if ( !shown.Ready )
 			{
 				canvases.Release( shown );
-				return false;
+				return null;
 			}
 		}
 		var canvas = canvases.Fresh( shape );
@@ -240,7 +569,7 @@ public sealed class PicassoItemPainter
 		{
 			canvases.Release( shown );
 			canvases.Release( canvas );
-			return false;
+			return null;
 		}
 		if ( shown is not null )
 		{
@@ -255,27 +584,7 @@ public sealed class PicassoItemPainter
 		_before = before;
 		_skin = target.Kind == PicassoPaintTarget.Weapon ? Weapons.ActiveSkin( target.Item ) : -1;
 		canvases.SetLive( shape, name, canvas );
-
-		_stroke = new PicassoItemPaintStroke();
-		_stroke.Tool = brush.Tool.Name;
-		_stroke.Colour = _code.Code.HexOf( brush.Red, brush.Green, brush.Blue );
-		// Kept as code writes it, so the stroke played back is the stroke painted
-		_stroke.Softness = _code.Code.Number( _code.Code.Write( brush.Softness ) );
-		_stroke.Seed = _seeds.Next( 1, 1000000 );
-		_points.Clear();
-		PicassoItemPaintPlayer.Dress( _brush, _stroke, _tools );
-		_stroking = true;
-		canvas.Raster.BeginStroke( before.Count + 1, 1f, "" );
-
-		if ( _brush.Tool.Fills )
-		{
-			canvas.Raster.Fill( 1, _brush.Colour() );
-			End();
-			return true;
-		}
-		_run.Begin( canvas.Raster, _brush, 1, _stroke.Seed );
-		Continue( hit, brush );
-		return true;
+		return canvas;
 	}
 
 	/// <summary>Carries the stroke to <paramref name="hit"/> (on the stroke's part: the caller checks).</summary>
@@ -297,15 +606,26 @@ public sealed class PicassoItemPainter
 	public PicassoPaintUndo End()
 	{
 		if ( !_stroking ) return null;
+		_stroke.Points = _points.ToString();
+		var laid = new List<PicassoItemPaintStroke>();
+		if ( _stroke.Fills || _stroke.Points != "" ) laid.Add( _stroke );
+		return EndShape( laid );
+	}
+
+	/// <summary>
+	/// Ends the stroke or shape being laid, keeping <paramref name="strokes"/> (laid on the live canvas already) after
+	/// the part's strokes; the step to undo it, or null when nothing was kept (<see cref="Refused"/> may say why).
+	/// </summary>
+	public PicassoPaintUndo EndShape( List<PicassoItemPaintStroke> strokes )
+	{
+		if ( !_stroking ) return null;
 		_stroking = false;
 		var canvases = Weapons.Canvases;
 		var name = _shape.Parts[_part].Name;
-		_stroke.Points = _points.ToString();
-		var laid = _stroke.Fills || _stroke.Points != "";
 
 		var after = new List<PicassoItemPaintStroke>( _before );
-		if ( laid ) after.Add( _stroke );
-		var stored = laid && Store( _target, name, after, _skin );
+		after.AddRange( strokes );
+		var stored = strokes.Count > 0 && Store( _target, name, after, _skin );
 		if ( stored ) canvases.Rekey( _canvas, PicassoItemCanvases.KeyOf( _shape, name, after ) );
 		canvases.SetLive( _shape, name, null );
 		canvases.Release( _canvas );
@@ -391,6 +711,11 @@ public sealed class PicassoItemPainter
 			var index = skin >= 0 ? skin : weapons.ActiveSkin( target.Item );
 			return index < 0 ? "" : weapons.SkinSource( target.Item, index );
 		}
+		if ( target.Kind == PicassoPaintTarget.Prop )
+		{
+			var thing = ObjectOf( target.Item );
+			return thing is null ? "" : thing.Code ?? "";
+		}
 		var cosmetic = CosmeticOf( target );
 		return cosmetic is null ? "" : cosmetic.PaintCode ?? "";
 	}
@@ -405,7 +730,25 @@ public sealed class PicassoItemPainter
 			weapons.SetSkinSource( target.Item, skin, source );
 			return true;
 		}
+		if ( target.Kind == PicassoPaintTarget.Prop ) return SetObjectCode( target.Item, source );
 		return CosmeticOf( target ) is not null && Dresser.SetPaint( target.Index, source );
+	}
+
+	// Keeps a prop's new paint code and tells its owner; false when the prop is gone or the code is over the cap
+	bool SetObjectCode( string key, string code )
+	{
+		var thing = ObjectOf( key );
+		if ( thing is null ) return false;
+		if ( code.Length > ObjectMostPaint )
+		{
+			Refused = "This prop holds no more paint: undo or clear a part first";
+			return false;
+		}
+		if ( thing.Code == code ) return true;
+		thing.Code = code;
+		var changed = thing.Changed;
+		if ( changed is not null ) changed( code );
+		return true;
 	}
 
 	/// <summary>
@@ -421,7 +764,7 @@ public sealed class PicassoItemPainter
 		foreach ( var part in look.Parts ) part.Strokes.Clear();
 		look.Tidy();
 		if ( whole.Kind == PicassoPaintTarget.Weapon ) Weapons.SetSkinLook( whole.Item, step.Skin, look );
-		else if ( !Dresser.SetPaint( whole.Index, _code.Write( look ) ) ) return null;
+		else if ( !SetSource( whole, -1, _code.Write( look ) ) ) return null;
 		return step;
 	}
 
@@ -564,6 +907,11 @@ public sealed class PicassoItemPainter
 			var index = skin >= 0 ? skin : weapons.ActiveSkin( target.Item );
 			return index < 0 ? new PicassoItemLook() : weapons.SkinLook( target.Item, index );
 		}
+		if ( target.Kind == PicassoPaintTarget.Prop )
+		{
+			var thing = ObjectOf( target.Item );
+			return thing is null ? null : _code.Read( thing.Code ?? "" );
+		}
 		var cosmetic = CosmeticOf( target );
 		return cosmetic is null ? null : _code.Read( cosmetic.PaintCode ?? "" );
 	}
@@ -608,6 +956,14 @@ public sealed class PicassoItemPainter
 			return true;
 		}
 
+		if ( target.Kind == PicassoPaintTarget.Prop )
+		{
+			var thing = ObjectOf( target.Item );
+			if ( thing is null ) return false;
+			var painted = _code.Read( thing.Code ?? "" );
+			Put( painted, part, strokes );
+			return SetObjectCode( target.Item, _code.Write( painted ) );
+		}
 		var cosmetic = CosmeticOf( target );
 		if ( cosmetic is null ) return false;
 		var own = _code.Read( cosmetic.PaintCode ?? "" );

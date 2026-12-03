@@ -17,6 +17,12 @@ public sealed class PicassoPaintSave
 	public string Model { get; set; } = "";
 
 	public List<PicassoPaintLayerSave> Layers { get; set; } = new List<PicassoPaintLayerSave>();
+
+	/// <summary>Your layers as the Layers list shows them, bottom first (null in saves made before layers: one layer).</summary>
+	public List<PicassoPaintSheet> Sheets { get; set; }
+
+	/// <summary>The layer you were painting on.</summary>
+	public int ActiveSheet { get; set; }
 }
 
 /// <summary>

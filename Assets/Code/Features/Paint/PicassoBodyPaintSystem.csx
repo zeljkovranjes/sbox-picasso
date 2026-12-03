@@ -84,6 +84,49 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	const float ReplayTexelsPerFrame = 40000f;
 	// The body layer a stroke is highlighted on ("" for none)
 	string _highlightLayer = "";
+	// Why the last stroke couldn't start ("" when it could): its layer is hidden or locked
+	string _refused = "";
+	// How the History list will name the step being painted
+	string _stepLabel = "";
+
+	// The shape being drawn: what it is on (a body canvas, or an item part's live canvas), its first corner and the
+	// one being dragged (texture coordinates), a curve's bend, its outline's width (texels) and whether it is shown
+	bool _shaping;
+	bool _bending;
+	bool _shapeShown;
+	PicassoPaintTarget _shapeTarget;
+	bool _shapeOnBody;
+	string _shapeLayer = "";
+	int _shapePart;
+	PicassoPaintRaster _shapeRaster;
+	float _shapeRadius;
+	int _shapeSeed;
+	float _au;
+	float _av;
+	float _bu;
+	float _bv;
+	float _cu;
+	float _cv;
+	Vector2 _shapeMouse;
+	PicassoPaintStrokeRun _shapeRun = new PicassoPaintStrokeRun();
+	PicassoPaintBrush _shapeBrush = new PicassoPaintBrush();
+	// The widest a shape is drawn across, in texels of its canvas (filling more would cost a large share of the frame)
+	const float MostShapeTexels = 192f;
+
+	/// <summary>Your paint layers (the Layers list), bottom first, and the one new paint goes on.</summary>
+	public PicassoPaintSheets Sheets { get; private set; } = new PicassoPaintSheets();
+
+	/// <summary>Goes up whenever the layers list changes (the page shows it).</summary>
+	public int SheetsVersion { get; private set; }
+
+	/// <summary>Goes up whenever the undo history changes (the page's History list shows it).</summary>
+	public int HistoryVersion { get; private set; }
+
+	/// <summary>Whether a shape is being drawn (dragged, or a curve waiting to be bent).</summary>
+	public bool Shaping => _shaping;
+
+	/// <summary>Whether a curve waits to be bent: moving the mouse bends it, a click keeps it.</summary>
+	public bool Bending => _bending;
 
 	/// <summary>What you paint with.</summary>
 	public PicassoPaintBrush Brush { get; private set; } = new PicassoPaintBrush();
@@ -116,8 +159,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	/// <summary>Goes up whenever the isolation changes (the page shows it).</summary>
 	public int IsolationVersion { get; private set; }
 
-	/// <summary>What the last stroke couldn't do, in words (the item's paint is full); "" when fine.</summary>
-	public string Refused => _items.Refused;
+	/// <summary>What the last stroke couldn't do, in words (its layer is hidden or locked, the item's paint is full); "" when fine.</summary>
+	public string Refused => _refused != "" ? _refused : _items.Refused;
 
 	/// <summary>Whether there is a step to undo, or to redo.</summary>
 	public bool CanUndo => _undo.Count > 0;
@@ -138,6 +181,134 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( scene.IsEditor ) return;
 		// After Customize has dressed the body for the frame (PicassoLookSystem listens at 0)
 		Listen( GameObjectSystem.Stage.FinishUpdate, 1, Update, "PicassoBodyPaint" );
+	}
+
+	// ---- Props (any ModelRenderer with a texture layout): painted here, kept and networked by whoever hands them over
+
+	// Paint shown on props, by renderer, on every machine
+	// (parallel lists: scripts can't read a dictionary's pairs when a value is a script type)
+	List<ModelRenderer> _objectRenderers = new List<ModelRenderer>();
+	List<PicassoPropPaintOverlay> _objectOverlays = new List<PicassoPropPaintOverlay>();
+	List<string> _objectCodes = new List<string>();
+
+	/// <summary>
+	/// Hands a prop to Paint: from now on it is hit by the brush, listed with what you paint on and can be isolated,
+	/// like a cosmetic. <paramref name="key"/> names it (unique to the caller); <paramref name="code"/> is its paint
+	/// code as kept now (the strokes items keep; "" for none). After each stroke, shape, edit, undo or clear on it,
+	/// <paramref name="changed"/> hears its new code (at most <see cref="PicassoItemPainter.ObjectMostPaint"/>
+	/// characters): the caller keeps it, sends it to other players and shows it with <see cref="ShowObjectPaint"/>.
+	/// Calling it again updates it (a new code from the network, a new renderer).
+	/// </summary>
+	public void PaintObject( ModelRenderer renderer, string key, string title, string code, System.Action<string> changed )
+	{
+		if ( renderer is null || key is null || key == "" ) return;
+		_items.Register( renderer, key, title, code, changed );
+	}
+
+	/// <summary>Takes a prop back from Paint (it was removed, or isn't yours to paint any more); its isolation and undo steps go.</summary>
+	public void StopPaintingObject( string key )
+	{
+		if ( Isolated is not null && Isolated.Kind == PicassoPaintTarget.Prop && Isolated.Item == key ) Isolate( null );
+		_items.Unregister( key );
+		for ( int i = _undo.Count - 1; i >= 0; i-- )
+			if ( _undo[i].Target.Kind == PicassoPaintTarget.Prop && _undo[i].Target.Item == key ) _undo.RemoveAt( i );
+		for ( int i = _redo.Count - 1; i >= 0; i-- )
+			if ( _redo[i].Target.Kind == PicassoPaintTarget.Prop && _redo[i].Target.Item == key ) _redo.RemoveAt( i );
+		HistoryVersion++;
+	}
+
+	/// <summary>Strokes go only on the prop handed over as <paramref name="key"/> (Paint opened to paint it); false when there is none.</summary>
+	public bool IsolateObject( string key )
+	{
+		var thing = _items.ObjectOf( key );
+		if ( thing is null ) return false;
+		var target = new PicassoPaintTarget();
+		target.Kind = PicassoPaintTarget.Prop;
+		target.Item = key;
+		target.Title = thing.Title;
+		Isolate( target );
+		return true;
+	}
+
+	/// <summary>
+	/// Why <paramref name="renderer"/>'s model can't be painted, in words for players ("" when it can, or while it is
+	/// still being read): no texture layout, or a model that can't be read.
+	/// </summary>
+	public string ObjectPaintProblem( ModelRenderer renderer ) => _items.Problem( renderer );
+
+	/// <summary>The problem (<see cref="ObjectPaintProblem"/>) of a prop handed to Paint under screen pixel <paramref name="screen"/>, or "".</summary>
+	public string ObjectProblemAt( Vector2 screen )
+	{
+		var camera = Scene.Camera;
+		if ( camera is null || _items.Objects.Count == 0 ) return "";
+		var ray = camera.ScreenPixelToRay( screen );
+		foreach ( var thing in _items.Objects )
+		{
+			var drawn = thing.Renderer;
+			if ( drawn is null || !drawn.IsValid() || !drawn.Enabled ) continue;
+			if ( PicassoItemShape.Enters( ray.Position, ray.Forward, drawn.Bounds.Mins, drawn.Bounds.Maxs ) < 0f ) continue;
+			var problem = _items.Problem( drawn );
+			if ( problem != "" ) return problem;
+		}
+		return "";
+	}
+
+	/// <summary>
+	/// Shows paint code <paramref name="code"/> on <paramref name="renderer"/> ("" for none), on every machine: call it
+	/// whenever the code may have changed (every frame is fine: nothing is done while it is the same). A prop handed to
+	/// Paint shows the stroke being painted on it live.
+	/// </summary>
+	public void ShowObjectPaint( ModelRenderer renderer, string code )
+	{
+		if ( renderer is null ) return;
+		var at = _objectRenderers.IndexOf( renderer );
+		if ( at >= 0 )
+		{
+			_objectCodes[at] = code ?? "";
+			return;
+		}
+		_objectRenderers.Add( renderer );
+		_objectOverlays.Add( new PicassoPropPaintOverlay() );
+		_objectCodes.Add( code ?? "" );
+	}
+
+	/// <summary>Takes the paint shown on <paramref name="renderer"/> off (the prop is going).</summary>
+	public void ForgetObjectPaint( ModelRenderer renderer )
+	{
+		var at = renderer is null ? -1 : _objectRenderers.IndexOf( renderer );
+		if ( at < 0 ) return;
+		_objectOverlays[at].Clear( Scene.GetSystem<PicassoWeaponSystem>() );
+		_objectRenderers.RemoveAt( at );
+		_objectOverlays.RemoveAt( at );
+		_objectCodes.RemoveAt( at );
+	}
+
+	// Every frame: each prop's paint kept on it (yours shows its live strokes); props gone are let go
+	void KeepObjectPaint()
+	{
+		if ( _objectRenderers.Count == 0 ) return;
+		var weapons = Scene.GetSystem<PicassoWeaponSystem>();
+		for ( int i = _objectRenderers.Count - 1; i >= 0; i-- )
+		{
+			var renderer = _objectRenderers[i];
+			if ( renderer is not null && renderer.IsValid() )
+			{
+				_objectOverlays[i].Show( renderer, _objectCodes[i], Mine( renderer ), weapons );
+				continue;
+			}
+			_objectOverlays[i].Clear( weapons );
+			_objectRenderers.RemoveAt( i );
+			_objectOverlays.RemoveAt( i );
+			_objectCodes.RemoveAt( i );
+		}
+	}
+
+	// Whether renderer is a prop handed to Paint here (its live strokes show)
+	bool Mine( ModelRenderer renderer )
+	{
+		foreach ( var thing in _items.Objects )
+			if ( thing.Renderer == renderer ) return true;
+		return false;
 	}
 
 	/// <summary>The local player's body as drawn now, or null (see <see cref="PicassoCharacterWatch"/>).</summary>
@@ -167,7 +338,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( Active )
 		{
 			_wasActive = true;
-			_items.Tick();
+			_items.Tick( Body );
 			// A brush held still ends the step: what comes next is another one to undo
 			if ( _stroking && RealTime.Now - _paintedAt > PauseSeconds ) FinishStep();
 			_focus.Show( Hovered, Isolated, this );
@@ -186,6 +357,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			Hovered = null;
 			_focus.Clear( true );
 		}
+
+		KeepObjectPaint();
 
 		if ( _remotes.Count == 0 ) return;
 		var network = Scene.GetSystem<PicassoAppearanceSystem>();
@@ -434,10 +607,26 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	{
 		var body = _ready ? _mesh.Hit( ray, _shown ) : null;
 		var item = _items.Hit( ray );
-		if ( body is null ) return item;
-		if ( item is null ) return body;
-		return item.Distance < body.Distance ? item : body;
+		var best = body is null ? item : item is null ? body : item.Distance < body.Distance ? item : body;
+		// The game's garments that aren't cosmetics hide what is under them and take no paint; and a worn thing still
+		// being read would hide it too: nothing is painted through them
+		var cover = _items.Cover( ray, Body );
+		if ( cover is not null && (best is null || cover.Distance < best.Distance) )
+		{
+			CoverNote = cover.Title + " is the game's clothing: Paint can't paint it";
+			return null;
+		}
+		if ( _items.PendingAt < float.MaxValue && (best is null || _items.PendingAt < best.Distance) )
+		{
+			CoverNote = "Getting your clothes ready to paint";
+			return null;
+		}
+		CoverNote = "";
+		return best;
 	}
+
+	/// <summary>Why the last ray painted nothing although something was under it (clothing that takes no paint, clothes still being read); "" otherwise.</summary>
+	public string CoverNote { get; private set; } = "";
 
 	/// <summary>The target a hit lies on (its part named), or null for none.</summary>
 	public PicassoPaintTarget TargetOf( PicassoPaintHit hit )
@@ -526,6 +715,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			target.Title = weapons.WeaponName( weapons.Held );
 			targets.Add( target );
 		}
+		foreach ( var thing in _items.Objects )
+		{
+			if ( thing.Renderer is null || !thing.Renderer.IsValid() ) continue;
+			var target = new PicassoPaintTarget();
+			target.Kind = PicassoPaintTarget.Prop;
+			target.Item = thing.Key;
+			target.Title = thing.Title;
+			targets.Add( target );
+		}
 		return targets;
 	}
 
@@ -561,12 +759,18 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	// ---- Strokes (the page's press, drag and release)
 
 	/// <summary>
-	/// The left button pressed at screen pixel <paramref name="screen"/>: a stroke starts there when what is under it
-	/// may be painted (anything, or only the isolated target); a click (released without moving off) picks what is
-	/// under it instead. True: the press is held (follow it with <see cref="StrokeTo"/> and <see cref="EndStroke"/>).
+	/// The left button pressed at screen pixel <paramref name="screen"/>: a stroke (or, with a shape picked, a shape)
+	/// starts there when what is under it may be painted (anything, or only the isolated target); a click (released
+	/// without moving off) picks what is under it instead. While a curve waits to be bent, the press keeps it and holds
+	/// nothing. True: the press is held (follow it with <see cref="StrokeTo"/> and <see cref="EndStroke"/>).
 	/// </summary>
 	public bool BeginStrokeAt( Vector2 screen )
 	{
+		if ( _bending )
+		{
+			CommitShape();
+			return false;
+		}
 		_mouse = screen;
 		_pressed = true;
 		_pressAt = screen;
@@ -574,15 +778,22 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_dragged = false;
 		_pressHit = HitAt( screen );
 		_mayPaint = _pressHit is not null && Allows( _pressHit );
-		if ( _mayPaint ) BeginStroke( _pressHit );
+		if ( !_mayPaint ) return true;
+		if ( Brush.ShapeKind != "" ) BeginShape( _pressHit );
+		else BeginStroke( _pressHit );
 		return true;
 	}
 
-	/// <summary>Carries the press to screen pixel <paramref name="screen"/>, painting along the way every few pixels.</summary>
+	/// <summary>Carries the press to screen pixel <paramref name="screen"/>, painting along the way every few pixels (a shape follows it).</summary>
 	public void StrokeTo( Vector2 screen )
 	{
 		if ( !_pressed ) return;
 		if ( (screen - _pressAt).Length > ClickPixels ) _dragged = true;
+		if ( _shaping )
+		{
+			ShapeTo( screen );
+			return;
+		}
 
 		var gap = (screen - _mouse).Length;
 		if ( gap < SampleStepPixels ) return;
@@ -591,14 +802,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		{
 			var hit = HitAt( Vector2.Lerp( _mouse, screen, (float)i / samples ) );
 			if ( _stroking ) ContinueStroke( hit );
-			else if ( _mayPaint && hit is not null && Allows( hit ) ) BeginStroke( hit );
+			else if ( _mayPaint && hit is not null && Allows( hit ) && Brush.ShapeKind == "" ) BeginStroke( hit );
 		}
 		_mouse = screen;
 	}
 
 	/// <summary>
-	/// The button released: the stroke's step is kept (saved shortly after). A click picks what was under it as the
-	/// target to paint (its dab taken back when it was something new); a click on nothing lets go of the isolation.
+	/// The button released: the stroke's step is kept (saved shortly after); a shape is kept (a curve then waits to be
+	/// bent). A click picks what was under it as the target to paint (its dab taken back when it was something new); a
+	/// click on nothing lets go of the isolation.
 	/// </summary>
 	public void EndStroke()
 	{
@@ -614,7 +826,13 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		// A click on something not isolated picks it: the dab it laid is dropped, not kept (a fill stays: a click is
 		// what a fill takes)
 		var picks = target is not null && (Isolated is null || !Isolated.Holds( target ));
-		if ( picks && _stroking && !Brush.Tool.Fills ) CancelStroke();
+		if ( _shaping )
+		{
+			if ( click || !_shapeShown ) CancelShape();
+			else if ( Brush.ShapeKind == PicassoPaintShapes.Curve ) _bending = true;
+			else CommitShape();
+		}
+		else if ( picks && _stroking && !Brush.Tool.Fills ) CancelStroke();
 		else FinishStep();
 
 		if ( !click ) return;
@@ -648,16 +866,28 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_bodyStroke = null;
 	}
 
+	// Whether the layer you paint on takes paint; when not, why (shown as Refused)
+	bool SheetTakesPaint()
+	{
+		var sheet = Sheets.Active;
+		_refused = !sheet.Visible ? sheet.Name + " is hidden: show it to paint on it"
+			: sheet.Locked ? sheet.Name + " is locked: unlock it to paint on it"
+			: "";
+		return _refused == "";
+	}
+
 	/// <summary>
 	/// Starts a stroke where <paramref name="hit"/> is: its layer and part (or item part) are the stroke's from now on.
 	/// The fill fills the part at once and ends there. False when the hit takes no paint (none, the eyes, a part not
-	/// worked out yet).
+	/// worked out yet, your layer hidden or locked: <see cref="Refused"/> says so).
 	/// </summary>
 	public bool BeginStroke( PicassoPaintHit hit )
 	{
 		FinishStep();
+		_refused = "";
 		var target = TargetOf( hit );
 		if ( target is null ) return false;
+		_stepLabel = Brush.Tool.Fills ? "Fill " + target.Label().ToLowerInvariant() : Brush.Tool.Title + " on " + target.Label().ToLowerInvariant();
 
 		if ( hit.Kind != PicassoPaintTarget.Body )
 		{
@@ -672,6 +902,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			return true;
 		}
 
+		if ( !SheetTakesPaint() ) return false;
 		var layer = MakeLayer( hit.Layer );
 		if ( !layer.HasMask ) return false;
 
@@ -682,23 +913,18 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_bodyStep = StateOf( layer, target );
 
 		// Recorded as it is laid, so it can be played again (and edited) later
-		_bodyStroke = new PicassoItemPaintStroke();
-		_bodyStroke.Tool = Brush.Tool.Name;
-		_bodyStroke.Colour = HexOf( Brush.Red, Brush.Green, Brush.Blue );
-		_bodyStroke.Softness = MathF.Round( Brush.Softness * 1000f ) / 1000f;
-		_bodyStroke.Seed = _seeds.Next( 1, 1000000 );
-		_bodyStroke.Part = hit.Part;
+		_bodyStroke = BodyStroke( Brush.Tool.Name, Brush.Colour(), _seeds.Next( 1, 1000000 ), hit.Part );
 		_bodyPoints.Clear();
 		var played = new PicassoPaintBrush();
 		PicassoItemPaintPlayer.Dress( played, _bodyStroke, Tools );
-		layer.Raster.BeginStroke( layer.Strokes.Count + 1, 1f, "" );
+		layer.Raster.BeginStroke( layer.Strokes.Count + 1, _bodyStroke.Opacity * Sheets.Active.Opacity, _bodyStroke.Finish );
 
 		if ( Brush.Tool.Fills )
 		{
 			layer.Raster.Fill( hit.Part, played.Colour() );
-			layer.Strokes.Add( _bodyStroke );
+			Keep( layer, _bodyStroke, true );
 			_bodyStroke = null;
-			Push( _bodyStep );
+			Push( _bodyStep, "" );
 			_bodyStep = null;
 			Changed();
 			return true;
@@ -710,6 +936,52 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		StartedStroke( target );
 		ContinueStroke( hit );
 		return true;
+	}
+
+	// A body stroke as the brush paints it now, on the layer you paint on
+	PicassoItemPaintStroke BodyStroke( string tool, Color colour, int seed, int part )
+	{
+		var stroke = new PicassoItemPaintStroke();
+		stroke.Tool = tool;
+		stroke.Colour = HexOf( colour.r, colour.g, colour.b );
+		stroke.Softness = MathF.Round( Brush.Softness * 1000f ) / 1000f;
+		stroke.Seed = seed;
+		stroke.Part = part;
+		stroke.Opacity = Math.Clamp( MathF.Round( Brush.Opacity * 100f ) / 100f, PicassoPaintBrush.MinOpacity, 1f );
+		stroke.Finish = PicassoPaintFinishes.Canonical( Brush.Finish ?? "" );
+		stroke.Layer = Sheets.ActiveId;
+		return stroke;
+	}
+
+	// Keeps a stroke laid live on top of layer's canvas in its place: after the strokes of its paint layer and those under
+	// it. Under other layers' strokes, the ids after it are renumbered and where it lies drawn again, so they cover it
+	void Keep( PicassoPaintLayer layer, PicassoItemPaintStroke stroke, bool laid )
+	{
+		var strokes = new List<PicassoItemPaintStroke>();
+		strokes.Add( stroke );
+		KeepAll( layer, strokes, laid );
+	}
+
+	void KeepAll( PicassoPaintLayer layer, List<PicassoItemPaintStroke> strokes, bool laid )
+	{
+		var count = layer.Strokes.Count;
+		var at = Sheets.InsertAt( layer.Strokes, Sheets.ActiveId );
+		if ( at >= count )
+		{
+			layer.Strokes.AddRange( strokes );
+			return;
+		}
+		var map = new int[count + strokes.Count + 2];
+		for ( int id = 0; id < map.Length; id++ ) map[id] = id <= at ? id : id + strokes.Count;
+		// The live stroke's dabs (numbered after every other) take its place
+		if ( laid ) for ( int k = 0; k < strokes.Count; k++ ) map[count + 1 + k] = at + 1 + k;
+		layer.Strokes.InsertRange( at, strokes );
+		layer.Renumber( map );
+		foreach ( var stroke in strokes )
+		{
+			var bounds = PicassoPaintStrokeEdit.Bounds( stroke, PicassoPaintLayer.Size );
+			if ( bounds is not null ) layer.Rerender( bounds[0], bounds[1], bounds[2], bounds[3] );
+		}
 	}
 
 	void StartedStroke( PicassoPaintTarget target )
@@ -745,9 +1017,10 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_paintedAt = RealTime.Now;
 	}
 
-	// Ends the step being painted (the brush lifted, or held still): it can be undone on its own
+	// Ends the step being painted (the brush lifted, or held still; a shape is kept as it is): it can be undone on its own
 	void FinishStep()
 	{
+		if ( _shaping ) CommitShape();
 		if ( !_stroking ) return;
 		_stroking = false;
 		if ( _strokeTarget.Kind != PicassoPaintTarget.Body )
@@ -760,18 +1033,18 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( layer is not null && _bodyStroke is not null )
 		{
 			_bodyStroke.Points = _bodyPoints.ToString();
-			if ( _bodyStroke.Points != "" ) layer.Strokes.Add( _bodyStroke );
+			if ( _bodyStroke.Points != "" ) Keep( layer, _bodyStroke, true );
 			else _bodyStep = null;
 			// Only the eraser can take the last paint away; a look over every texel costs a large share of the frame
 			if ( Brush.Tool.Erases ) layer.Recount();
 		}
 		_bodyStroke = null;
-		if ( _bodyStep is not null ) Push( _bodyStep );
+		if ( _bodyStep is not null ) Push( _bodyStep, "" );
 		_bodyStep = null;
 		Changed();
 	}
 
-	/// <summary>Ends the stroke without a release (the page closing).</summary>
+	/// <summary>Ends the stroke without a release (the page closing, another tool picked); a shape is kept as it is.</summary>
 	public void Lift()
 	{
 		_pressed = false;
@@ -782,7 +1055,206 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	{
 		var step = _items.Finished;
 		_items.Finished = null;
-		if ( step is not null ) Push( step );
+		if ( step is not null ) Push( step, "" );
+	}
+
+	// ---- Shapes (dragged from one corner to the other on the part they start on)
+
+	// Starts a shape at hit: the canvas it is drawn on and its first corner
+	void BeginShape( PicassoPaintHit hit )
+	{
+		FinishStep();
+		_refused = "";
+		var target = TargetOf( hit );
+		if ( target is null ) return;
+		if ( hit.Kind == PicassoPaintTarget.Body )
+		{
+			if ( !SheetTakesPaint() ) return;
+			var layer = MakeLayer( hit.Layer );
+			if ( !layer.HasMask ) return;
+			layer.Wake();
+			if ( layer.Busy ) layer.Finish();
+			_shapeRaster = layer.Raster;
+			_shapeLayer = hit.Layer;
+			_shapePart = hit.Part;
+			_shapeOnBody = true;
+			_shapeRadius = DabTexels( hit );
+			LastLayer = hit.Layer;
+		}
+		else
+		{
+			_shapeRaster = _items.BeginShape( hit, target );
+			if ( _shapeRaster is null ) return;
+			_shapeLayer = "";
+			_shapePart = hit.Part;
+			_shapeOnBody = false;
+			_shapeRadius = Math.Clamp( Brush.Radius() * hit.UvPerInch * PicassoItemPaintPoints.Size, 0.5f, 32f );
+		}
+		LastTarget = target;
+		_shapeTarget = target;
+		_shaping = true;
+		_bending = false;
+		_shapeShown = false;
+		_shapeSeed = _seeds.Next( 1, 1000000 );
+		_shapeMouse = _pressAt;
+		_au = Wrapped( hit.Uv.x );
+		_av = Wrapped( hit.Uv.y );
+		_bu = _au;
+		_bv = _av;
+		_cu = _au;
+		_cv = _av;
+		_stepLabel = PicassoPaintShapes.Title( Brush.ShapeKind ) + " on " + target.Label().ToLowerInvariant();
+	}
+
+	static float Wrapped( float value ) => value - MathF.Floor( value );
+
+	// The dragged corner (or a curve's bend) follows the mouse while it stays on the shape's part
+	void ShapeTo( Vector2 screen )
+	{
+		if ( (screen - _shapeMouse).Length < 2f ) return;
+		_shapeMouse = screen;
+		var hit = HitAt( screen );
+		var target = TargetOf( hit );
+		if ( target is null || !_shapeTarget.Same( target ) ) return;
+		if ( _shapeOnBody && (hit.Layer != _shapeLayer || hit.Part != _shapePart) ) return;
+		if ( !_shapeOnBody && hit.Part != _shapePart ) return;
+
+		var u = Wrapped( hit.Uv.x );
+		var v = Wrapped( hit.Uv.y );
+		var kind = Brush.ShapeKind;
+		if ( _bending )
+		{
+			_cu = u;
+			_cv = v;
+		}
+		else
+		{
+			// Kept to the widest a shape is drawn, and even (square, or an eighth of a turn) while Shift is held
+			var most = MostShapeTexels / _shapeRaster.Size;
+			u = Math.Clamp( u, _au - most, _au + most );
+			v = Math.Clamp( v, _av - most, _av + most );
+			if ( Input.Keyboard.Down( "shift" ) )
+			{
+				var evenU = PicassoPaintShapes.Constrained( kind, _au, _av, u, v, 0 );
+				var evenV = PicassoPaintShapes.Constrained( kind, _au, _av, u, v, 1 );
+				u = evenU;
+				v = evenV;
+			}
+			_bu = u;
+			_bv = v;
+			_cu = (_au + _bu) * 0.5f;
+			_cv = (_av + _bv) * 0.5f;
+		}
+		DrawShape();
+	}
+
+	/// <summary>While a curve waits to be bent: its bend follows screen pixel <paramref name="screen"/>.</summary>
+	public void BendTo( Vector2 screen )
+	{
+		if ( _bending ) ShapeTo( screen );
+	}
+
+	// The shape as strokes: filled (in the second colour when drawn with both) and outlined, as picked
+	List<PicassoItemPaintStroke> ShapeStrokes()
+	{
+		var strokes = new List<PicassoItemPaintStroke>();
+		var kind = Brush.ShapeKind;
+		var mode = PicassoPaintShapes.Open( kind ) ? PicassoPaintBrush.OutlineMode : Brush.ShapeMode;
+		if ( mode != PicassoPaintBrush.OutlineMode )
+		{
+			var points = PicassoPaintShapes.Points( kind, _au, _av, _bu, _bv, _cu, _cv, Brush.Sides, 1f );
+			if ( points != "" ) strokes.Add( ShapeStroke( "shape", mode == PicassoPaintBrush.BothMode ? Brush.Second() : Brush.Colour(), points ) );
+		}
+		if ( mode != PicassoPaintBrush.FillMode )
+		{
+			var points = PicassoPaintShapes.Points( kind, _au, _av, _bu, _bv, _cu, _cv, Brush.Sides, _shapeRadius );
+			if ( points != "" ) strokes.Add( ShapeStroke( "outline", Brush.Colour(), points ) );
+		}
+		return strokes;
+	}
+
+	PicassoItemPaintStroke ShapeStroke( string tool, Color colour, string points )
+	{
+		var stroke = _shapeOnBody ? BodyStroke( tool, colour, _shapeSeed, _shapePart ) : _items.Recorded( Brush, tool, colour, _shapeSeed );
+		stroke.Points = points;
+		return stroke;
+	}
+
+	// Draws the shape as it is now on its canvas, over what the last drawing kept
+	void DrawShape()
+	{
+		_shapeRaster.PutBack();
+		var strokes = ShapeStrokes();
+		if ( strokes.Count == 0 )
+		{
+			_shapeShown = false;
+			return;
+		}
+		var size = _shapeRaster.Size;
+		var left = size;
+		var top = size;
+		var right = -1;
+		var bottom = -1;
+		foreach ( var stroke in strokes )
+		{
+			var at = PicassoPaintStrokeEdit.Bounds( stroke, size );
+			if ( at is null ) continue;
+			left = Math.Min( left, at[0] );
+			top = Math.Min( top, at[1] );
+			right = Math.Max( right, at[2] );
+			bottom = Math.Max( bottom, at[3] );
+		}
+		_shapeRaster.Keep( left, top, right, bottom );
+		LayShape( strokes );
+		_shapeShown = true;
+	}
+
+	// Lays the shape's strokes on its canvas over everything, as play-back lays them (numbered after the canvas's strokes)
+	void LayShape( List<PicassoItemPaintStroke> strokes )
+	{
+		var first = _shapeOnBody ? MakeLayer( _shapeLayer ).Strokes.Count + 1 : _items.StrokesBefore + 1;
+		var opacity = _shapeOnBody ? Sheets.Active.Opacity : 1f;
+		var part = _shapeOnBody ? 0 : 1;
+		for ( int k = 0; k < strokes.Count; k++ )
+			PicassoPaintShapeLay.Lay( _shapeRaster, strokes[k], first + k, part, opacity, Tools, _shapeRun, _shapeBrush );
+	}
+
+	// Keeps the shape drawn as one step
+	void CommitShape()
+	{
+		if ( !_shaping ) return;
+		_shaping = false;
+		_bending = false;
+		_shapeRaster.PutBack();
+		var strokes = _shapeShown ? ShapeStrokes() : new List<PicassoItemPaintStroke>();
+		if ( strokes.Count == 0 )
+		{
+			if ( !_shapeOnBody ) _items.Cancel();
+			return;
+		}
+		if ( !_shapeOnBody )
+		{
+			LayShape( strokes );
+			var step = _items.EndShape( strokes );
+			if ( step is not null ) Push( step, "" );
+			return;
+		}
+		var layer = MakeLayer( _shapeLayer );
+		var before = StateOf( layer, _shapeTarget );
+		LayShape( strokes );
+		KeepAll( layer, strokes, true );
+		Push( before, "" );
+		Changed();
+	}
+
+	// Drops the shape being drawn (a click, or nothing dragged)
+	void CancelShape()
+	{
+		if ( !_shaping ) return;
+		_shaping = false;
+		_bending = false;
+		_shapeRaster.PutBack();
+		if ( !_shapeOnBody ) _items.Cancel();
 	}
 
 	// ---- Undo and redo
@@ -795,6 +1267,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var step = _undo[_undo.Count - 1];
 		_undo.RemoveAt( _undo.Count - 1 );
 		var now = Now( step );
+		HistoryVersion++;
 		if ( !Restore( step ) ) return false;
 		_redo.Add( now );
 		return true;
@@ -808,16 +1281,57 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var step = _redo[_redo.Count - 1];
 		_redo.RemoveAt( _redo.Count - 1 );
 		var now = Now( step );
+		HistoryVersion++;
 		if ( !Restore( step ) ) return false;
 		_undo.Add( now );
 		return true;
 	}
 
-	// The step that brings step's target back to how it is now
+	/// <summary>How many steps the History list shows: the ones done, then the ones undone (redo).</summary>
+	public int HistoryCount => _undo.Count + _redo.Count;
+
+	/// <summary>How many steps are done: the History list's steps before this one stand, the rest are undone.</summary>
+	public int HistoryDone => _undo.Count;
+
+	/// <summary>History step <paramref name="index"/>'s name, oldest first.</summary>
+	public string HistoryLabel( int index )
+	{
+		var step = index < _undo.Count ? _undo[index] : _redo[_redo.Count - 1 - (index - _undo.Count)];
+		return step.Label is null || step.Label == "" ? "Paint" : step.Label;
+	}
+
+	/// <summary>Undoes or redoes until <paramref name="done"/> steps are done (a click in the History list).</summary>
+	public void HistoryTo( int done )
+	{
+		FinishStep();
+		done = Math.Clamp( done, 0, HistoryCount );
+		while ( _undo.Count > done && Undo() ) { }
+		while ( _undo.Count < done && Redo() ) { }
+	}
+
+	// The step that brings step's target back to how it is now (with the layers list and every canvas it keeps)
 	PicassoPaintUndo Now( PicassoPaintUndo step )
 	{
-		if ( step.Target.Kind != PicassoPaintTarget.Body ) return _items.Snapshot( step.Target, step.Skin );
-		return StateOf( MakeLayer( step.Layer ), step.Target );
+		PicassoPaintUndo now;
+		if ( step.Target.Kind != PicassoPaintTarget.Body ) now = _items.Snapshot( step.Target, step.Skin );
+		else if ( step.Layer != "" ) now = StateOf( MakeLayer( step.Layer ), step.Target );
+		else
+		{
+			now = new PicassoPaintUndo();
+			now.Target = step.Target;
+		}
+		if ( step.Sheets is not null )
+		{
+			now.Sheets = Sheets.Snapshot();
+			now.ActiveSheet = Sheets.ActiveId;
+		}
+		if ( step.Also is not null )
+		{
+			now.Also = new List<PicassoPaintUndo>();
+			foreach ( var also in step.Also ) now.Also.Add( StateOf( MakeLayer( also.Layer ), also.Target ) );
+		}
+		now.Label = step.Label;
+		return now;
 	}
 
 	// The step that brings layer back to how it is now: its strokes and base paint (kept as they are: both are
@@ -836,20 +1350,38 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	bool Restore( PicassoPaintUndo step )
 	{
 		if ( step.Target.Kind != PicassoPaintTarget.Body ) return _items.Restore( step );
+		if ( step.Sheets is not null )
+		{
+			Sheets.Load( step.Sheets, step.ActiveSheet );
+			SheetsVersion++;
+		}
+		if ( step.Layer != "" ) RestoreCanvas( step );
+		if ( step.Also is not null )
+			foreach ( var also in step.Also ) RestoreCanvas( also );
+		// Which layers show and how opaque changes every canvas
+		if ( step.Sheets is not null )
+			foreach ( var layer in _layers.Values ) layer.Rebuild();
+		Changed();
+		return true;
+	}
+
+	void RestoreCanvas( PicassoPaintUndo step )
+	{
 		var layer = MakeLayer( step.Layer );
 		layer.Base = step.Base;
 		layer.BaseChannels = step.BaseChannels;
 		layer.Strokes = new List<PicassoItemPaintStroke>( step.Strokes ?? new List<PicassoItemPaintStroke>() );
 		layer.Rebuild();
-		Changed();
-		return true;
 	}
 
-	// A new step: redo goes, and each target keeps its last UndoPerTarget steps
-	void Push( PicassoPaintUndo step )
+	// A new step, named label (or the step being painted's name): redo goes, and each target keeps its last
+	// UndoPerTarget steps
+	void Push( PicassoPaintUndo step, string label )
 	{
+		step.Label = label != "" ? label : _stepLabel;
 		_undo.Add( step );
 		_redo.Clear();
+		HistoryVersion++;
 		var key = step.Target.Key();
 		var count = 0;
 		for ( int i = _undo.Count - 1; i >= 0; i-- )
@@ -882,7 +1414,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		{
 			var step = _items.ClearPart( target );
 			if ( step is null ) return false;
-			Push( step );
+			Push( step, "Clear " + target.Label().ToLowerInvariant() );
 			return true;
 		}
 
@@ -892,7 +1424,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( layer is null ) return false;
 		var before = StateOf( layer, target );
 		if ( !layer.ClearPart( target.BodyPart ) ) return false;
-		Push( before );
+		Push( before, "Clear " + target.Label().ToLowerInvariant() );
 		Changed();
 		return true;
 	}
@@ -917,7 +1449,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	/// </summary>
 	public PicassoPaintStrokePick StrokeAt( Vector2 screen )
 	{
-		if ( _stroking ) return null;
+		if ( _stroking || _shaping ) return null;
 		var hit = HitAt( screen );
 		var target = TargetOf( hit );
 		if ( target is null ) return null;
@@ -959,16 +1491,32 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	public PicassoPaintUndo EditStroke( PicassoPaintStrokePick pick, PicassoPaintStrokeEdit edit, bool step )
 	{
 		FinishStep();
+		_refused = "";
 		if ( pick is null || edit is null ) return null;
 		PicassoPaintUndo undo;
 		if ( pick.OnBody )
 		{
 			var layer = Layer( pick.Layer );
 			if ( layer is null ) return null;
+			var sheet = Sheets.Of( pick.Stroke.Layer );
+			if ( sheet.Locked )
+			{
+				_refused = sheet.Name + " is locked: unlock it to change its strokes";
+				return null;
+			}
 			undo = StateOf( layer, pick.Target );
-			layer.Strokes = edit.Strokes;
-			layer.Renumber( edit.Map );
-			layer.Rerender( edit.Left, edit.Top, edit.Right, edit.Bottom );
+			// An edit that moved a stroke past its paint layer's (to the front, a duplicate) is put back in layer order
+			if ( Sheets.InOrder( edit.Strokes ) )
+			{
+				layer.Strokes = edit.Strokes;
+				layer.Renumber( edit.Map );
+				layer.Rerender( edit.Left, edit.Top, edit.Right, edit.Bottom );
+			}
+			else
+			{
+				layer.Strokes = Sheets.Sorted( edit.Strokes );
+				layer.Rebuild();
+			}
 			Changed();
 		}
 		else
@@ -976,14 +1524,15 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			undo = _items.Edit( pick, edit );
 			if ( undo is null ) return null;
 		}
-		if ( step ) Push( undo );
+		undo.Label = edit.Label;
+		if ( step ) Push( undo, edit.Label );
 		return undo;
 	}
 
-	/// <summary>Keeps <paramref name="step"/> (from a preview's first <see cref="EditStroke"/>) as one undo step.</summary>
+	/// <summary>Keeps <paramref name="step"/> (from a preview's first <see cref="EditStroke"/>, or a <see cref="SheetStep"/>) as one undo step.</summary>
 	public void KeepStep( PicassoPaintUndo step )
 	{
-		if ( step is not null ) Push( step );
+		if ( step is not null ) Push( step, step.Label ?? "" );
 	}
 
 	/// <summary>Puts <paramref name="step"/> back without keeping a step (a preview cancelled).</summary>
@@ -1018,7 +1567,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( target is null || target.Kind == PicassoPaintTarget.Body ) return false;
 		var step = _items.ClearItem( target );
 		if ( step is null ) return false;
-		Push( step );
+		Push( step, "Clear paint on " + target.Title );
 		return true;
 	}
 
@@ -1079,6 +1628,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	{
 		ClearAll();
 		DropBodySteps();
+		Sheets.Reset();
+		SheetsVersion++;
 		Read( json, "the outfit's paint" );
 		Changed();
 	}
@@ -1097,7 +1648,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		foreach ( var layer in _layers.Values )
 		{
 			if ( !layer.HasPaint ) continue;
-			Push( StateOf( layer, new PicassoPaintTarget() ) );
+			Push( StateOf( layer, new PicassoPaintTarget() ), "Clear body" );
 			layer.ClearAll();
 			cleared = true;
 		}
@@ -1149,6 +1700,10 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		_highlightLayer = "";
 		Isolate( null );
 		_overlay.Hide();
+		Sheets.Reset();
+		_shaping = false;
+		_bending = false;
+		SheetsVersion++;
 
 		var file = SavePath( path );
 		if ( path == "" || !FileSystem.Data.FileExists( file ) ) return;
@@ -1162,18 +1717,22 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			if ( _undo[i].Target.Kind == PicassoPaintTarget.Body ) _undo.RemoveAt( i );
 		for ( int i = _redo.Count - 1; i >= 0; i-- )
 			if ( _redo[i].Target.Kind == PicassoPaintTarget.Body ) _redo.RemoveAt( i );
+		HistoryVersion++;
 	}
 
 	// Paint saved before strokes were kept (its pictures) becomes each layer's base: nothing is lost, and new strokes
 	// go over it
 	void Apply( PicassoPaintSave record )
 	{
+		// Saves made before layers have none: one layer holds every stroke
+		Sheets.Load( record.Sheets, record.ActiveSheet );
+		SheetsVersion++;
 		foreach ( var saved in record.Layers )
 		{
 			if ( saved is null || saved.Key is null || saved.Key == "" ) continue;
 			var layer = MakeLayer( saved.Key );
 			var good = saved.KeepsStrokes( record.Version )
-				? layer.Load( saved.Base, saved.BaseChannels, saved.Strokes, saved.Png, saved.Channels )
+				? layer.Load( saved.Base, saved.BaseChannels, Sheets.Sorted( saved.Strokes ), saved.Png, saved.Channels )
 				: layer.Load( saved.Png, saved.Channels, null, null, null );
 			if ( !good ) Log.Warning( $"Picasso paint: the paint for {saved.Key} couldn't be read; that layer starts bare" );
 		}
@@ -1187,6 +1746,11 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		record.Version = strokes ? PicassoPaintSave.StrokesVersion : 1;
 		record.Model = _loadedFor ?? "";
 		if ( size <= 0 ) return record;
+		if ( strokes )
+		{
+			record.Sheets = Sheets.Snapshot();
+			record.ActiveSheet = Sheets.ActiveId;
+		}
 
 		foreach ( var layer in _layers.Values )
 		{
@@ -1251,7 +1815,12 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 
 	PicassoPaintLayer MakeLayer( string key )
 	{
-		if ( !_layers.ContainsKey( key ) ) _layers[key] = new PicassoPaintLayer( key );
+		if ( !_layers.ContainsKey( key ) )
+		{
+			var layer = new PicassoPaintLayer( key );
+			layer.Sheets = Sheets;
+			_layers[key] = layer;
+		}
 		return _layers[key];
 	}
 

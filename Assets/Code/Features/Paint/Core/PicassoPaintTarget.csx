@@ -1,18 +1,19 @@
 /// <summary>
 /// What paint goes on: your body (one of its parts, or all of it), a worn cosmetic (by its place in what you wear, and
-/// one of its parts or all of it), or the weapon in your hands (a part, or all of it). The Paint section isolates one
-/// (strokes go only there) and lists them for picking. Plain data; parts are named as the items' shapes name them
-/// ("Front", "Magazine"), body parts as <see cref="PicassoPaintParts"/> does.
+/// one of its parts or all of it), the weapon in your hands (a part, or all of it), or a prop handed to Paint (by its
+/// key). The Paint section isolates one (strokes go only there) and lists them for picking. Plain data; parts are named
+/// as the items' shapes name them ("Front", "Magazine"), body parts as <see cref="PicassoPaintParts"/> does.
 /// </summary>
 public sealed class PicassoPaintTarget
 {
 	public const int Body = 0;
 	public const int Cosmetic = 1;
 	public const int Weapon = 2;
+	public const int Prop = 3;
 
 	public int Kind { get; set; } = Body;
 
-	/// <summary>The item's key: a cosmetic's clothing path, the weapon's world model path; "" for the body.</summary>
+	/// <summary>The item's key: a cosmetic's clothing path, the weapon's world model path, a prop's key; "" for the body.</summary>
 	public string Item { get; set; } = "";
 
 	/// <summary>A cosmetic's place in what you wear; -1 otherwise.</summary>

@@ -1,18 +1,25 @@
 /// <summary>
-/// Appearance code in the menu: the IDE's floating window (<see cref="PicassoCodeEditor"/> in document mode) over the
-/// 3D view, so your character stays in sight beside it and shows the code as you type
-/// (<see cref="PicassoAppearanceCodeSession.Preview"/>, 0.4 s after the last key). The window can be moved, sized and
-/// maximised like every code window (its place is shared and kept). Title bar: "Appearance code", what it edits, the
-/// status chip, the green Save (only while something isn't saved; disabled with a reason on mistakes; Ctrl+S does the
-/// same; it stays open) and Go back (Escape does the same: puts back what you wore since the last Save). Under the
-/// toolbar the session's subtitle; in the footer the first mistake in plain words with its line and column. F1 opens
-/// the reference pane on the appearance entries.
+/// Appearance code in the menu: the IDE (<see cref="PicassoCodeEditor"/> in document mode, docked) in the menu's one
+/// window template (<see cref="PicassoWindow"/>: title bar with Minimise, Maximise/Restore and Close, moved by its
+/// title, sized by its edges, its place kept in <c>picasso/code-window.json</c>) over the 3D view, so your character
+/// stays in sight beside it and shows the code as you type (<see cref="PicassoAppearanceCodeSession.Preview"/>, 0.4 s
+/// after the last key). The window's title is "Appearance code", its chip what it edits; the IDE's toolbar has the
+/// green Save (only while something isn't saved; disabled with a reason on mistakes; Ctrl+S does the same; it stays
+/// open). Close (or Escape) goes back: puts back what you wore since the last Save. In the footer the first mistake in
+/// plain words with its line and column. F1 opens the reference pane on the appearance entries.
 /// </summary>
 public sealed class PicassoAppearanceCodePanel : PicassoCodeWindowPanel
 {
 	const string StyleSheetPath = "/Code/Features/Code/PicassoAppearanceCodePanel.scss";
+	// The code window's place (shared by every code window) and its sizes, in the UI's units
+	const string WindowPath = "picasso/code-window.json";
+	const float LeastWidth = 520f;
+	const float LeastHeight = 340f;
+	const float StartWidth = 880f;
+	const float StartHeight = 640f;
 
 	PicassoAppearanceCodeSession _session;
+	PicassoWindow _window;
 	PicassoCodeEditor _editor;
 	bool _saved;
 	bool _done;
@@ -20,8 +27,11 @@ public sealed class PicassoAppearanceCodePanel : PicassoCodeWindowPanel
 	/// <summary>The session it shows (probes read it).</summary>
 	public PicassoAppearanceCodeSession Session => _session;
 
-	/// <summary>The IDE window (probes type into it, move and size it).</summary>
+	/// <summary>The IDE (probes type into it).</summary>
 	public PicassoCodeEditor Editor => _editor;
+
+	/// <summary>The window holding the IDE (probes move and size it).</summary>
+	public PicassoWindow Window => _window;
 
 	public PicassoAppearanceCodePanel( PicassoAppearanceCodeSession session, PicassoEffectsSystem effects )
 	{
@@ -29,7 +39,13 @@ public sealed class PicassoAppearanceCodePanel : PicassoCodeWindowPanel
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-appearance-code" );
 
-		_editor = AddChild( new PicassoCodeEditor( effects ) );
+		_window = AddChild( new PicassoWindow( "Appearance code", WindowPath, LeastWidth, LeastHeight, StartWidth, StartHeight, true ) );
+		_window.AddClass( "code-window-host" );
+		_window.Body.AddClass( "flush" );
+		System.Action close = GoBack;
+		_window.AddClose( close );
+		_editor = _window.Body.AddChild( new PicassoCodeEditor( effects ) );
+		_editor.Dock();
 
 		var document = new PicassoCodeDocument();
 		document.Title = session.Title;
@@ -50,11 +66,11 @@ public sealed class PicassoAppearanceCodePanel : PicassoCodeWindowPanel
 		Show( session.Read( session.Source ) );
 	}
 
-	public override bool Hovered => _editor.HasHovered;
+	public override bool Hovered => _window.HasHovered;
 
-	public override Sandbox.UI.Panel MouseOwner => _editor;
+	public override Sandbox.UI.Panel MouseOwner => _window;
 
-	public override float CharacterShift( float from, float width ) => _editor.FreeMiddle( from ) - width * 0.5f;
+	public override float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
 
 	/// <summary>Escape: closes the reference, else goes back (puts back what you wore). Always true.</summary>
 	public override bool Back()

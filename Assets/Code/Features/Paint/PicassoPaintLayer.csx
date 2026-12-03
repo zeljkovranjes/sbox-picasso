@@ -64,6 +64,13 @@ public sealed class PicassoPaintLayer
 		_material = Translucent( _texture );
 	}
 
+	/// <summary>Your paint layers its strokes lie on: strokes on hidden ones are skipped, the rest laid as opaque as their layer.</summary>
+	public PicassoPaintSheets Sheets
+	{
+		get => _replay.Sheets;
+		set => _replay.Sheets = value;
+	}
+
 	public string Key => _key;
 
 	/// <summary>The material that shows it, put over the skin by <see cref="PicassoPaintOverlay"/>.</summary>
