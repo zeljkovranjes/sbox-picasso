@@ -16,6 +16,10 @@
 /// Skin.Metalness = 0.8;                           // over the finish's own, 0 to 1: Roughness and Glow too
 /// Skin.PatternScale = 2;                          // the pattern's tiles drawn bigger, 0.25 to 8
 /// Part( "Magazine" ).Hidden = true;               // a part not drawn (parts only)
+/// Part( "Magazine" ).Prop = "Soda can";           // a prop in the part's place (parts only, see PicassoItemProps)
+/// Part( "Magazine" ).PropOffset = new Vector3( 0, 0, -1.5 );  // inches from the part's middle, the model's own axes
+/// Part( "Magazine" ).PropAngles = new Angles( 0, 90, 0 );     // pitch, yaw, roll in degrees
+/// Part( "Magazine" ).PropScale = 1.2;             // times its fitted size (1 fills the part's longest side)
 /// Effects.Add( "Ember hands" );                   // an effect from your effects library
 /// Part( "Front" ).Paint( Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  // a brush stroke
 /// Part( "Grip" ).Paint( Brush.Fill, Color.Parse( "#295fc4" ) );                         // the whole part filled
@@ -299,6 +303,12 @@ public sealed class PicassoItemSkinSource
 			return;
 		}
 
+		if ( field.StartsWith( "Prop" ) )
+		{
+			UseProp( look, paint, statement );
+			return;
+		}
+
 		if ( field == "Speed" || field == "Bands" || field == "PatternScroll" || field == "PatternScale" || field == "Metalness" || field == "Roughness" || field == "Glow" )
 		{
 			var number = _code.Number( statement.Value );
@@ -321,7 +331,84 @@ public sealed class PicassoItemSkinSource
 	}
 
 	/// <summary>The fields a skin sets on the whole item or a part, as an error lists them.</summary>
-	public const string Fields = "Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette or Hidden (parts only)";
+	public const string Fields = "Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette, or for parts only Hidden, Prop, PropOffset, PropAngles and PropScale";
+
+	/// <summary>How far a prop sits from its part's middle, inches along each axis at most.</summary>
+	public const float MaxPropOffset = 32f;
+	/// <summary>The smallest and largest a prop is drawn, times its fitted size.</summary>
+	public const float MinPropScale = 0.1f;
+	public const float MaxPropScale = 8f;
+
+	// Part( "x" ).Prop, .PropOffset, .PropAngles or .PropScale
+	void UseProp( PicassoItemLook look, PicassoItemPaint paint, PicassoItemCodeStatement statement )
+	{
+		var line = statement.Line;
+		var field = statement.Field;
+		if ( statement.Target != "Part" )
+		{
+			_code.Fail( line, "only a part takes a prop: Part( \"Magazine\" ).Prop = \"Soda can\"" );
+			return;
+		}
+		if ( field == "Prop" )
+		{
+			var text = _code.Text( statement.Value );
+			var name = text is null ? "" : text.Trim() == "" ? "" : PicassoItemProps.Find( text );
+			if ( text is null || (text.Trim() != "" && name == "") )
+			{
+				_code.Fail( line, "Prop takes one of \"" + string.Join( "\", \"", PicassoItemProps.Names() ) + "\"" );
+				return;
+			}
+			if ( name != "" && paint.Prop == "" && look.PropCount() >= PicassoItemLook.MaxProps )
+			{
+				_code.Fail( line, "a skin replaces at most " + PicassoItemLook.MaxProps + " parts with props" );
+				return;
+			}
+			paint.Prop = name;
+			return;
+		}
+		if ( field == "PropOffset" || field == "PropAngles" )
+		{
+			var offset = field == "PropOffset";
+			var numbers = _code.Triple( statement.Value, offset ? "Vector3" : "Angles" );
+			if ( numbers is null )
+			{
+				_code.Fail( line, offset ? "PropOffset takes new Vector3( x, y, z ) in inches" : "PropAngles takes new Angles( pitch, yaw, roll ) in degrees" );
+				return;
+			}
+			if ( offset )
+			{
+				paint.PropX = Math.Clamp( numbers[0], -MaxPropOffset, MaxPropOffset );
+				paint.PropY = Math.Clamp( numbers[1], -MaxPropOffset, MaxPropOffset );
+				paint.PropZ = Math.Clamp( numbers[2], -MaxPropOffset, MaxPropOffset );
+				return;
+			}
+			paint.PropPitch = Degrees( numbers[0] );
+			paint.PropYaw = Degrees( numbers[1] );
+			paint.PropRoll = Degrees( numbers[2] );
+			return;
+		}
+		if ( field == "PropScale" )
+		{
+			var number = _code.Number( statement.Value );
+			if ( float.IsNaN( number ) )
+			{
+				_code.Fail( line, "PropScale takes a number" );
+				return;
+			}
+			paint.PropScale = Math.Clamp( number, MinPropScale, MaxPropScale );
+			return;
+		}
+		_code.Fail( line, "unknown field '" + field + "': use " + Fields );
+	}
+
+	/// <summary>An angle from -180 to 180 degrees, the same turn as <paramref name="degrees"/>.</summary>
+	public static float Degrees( float degrees )
+	{
+		var turned = degrees % 360f;
+		if ( turned > 180f ) turned -= 360f;
+		if ( turned <= -180f ) turned += 360f;
+		return turned;
+	}
 
 	const float MaxScroll = 4f;
 	/// <summary>The smallest and largest a pattern's tiles are scaled.</summary>
@@ -666,6 +753,13 @@ public sealed class PicassoItemSkinSource
 		if ( paint.Bands != 0 ) code.Append( target + ".Bands = " + paint.Bands + ";\n" );
 		if ( paint.Palette != "" ) code.Append( target + ".Palette = " + _code.Quote( paint.Palette ) + ";\n" );
 		if ( paint.Hidden ) code.Append( target + ".Hidden = true;\n" );
+		if ( paint.Prop != "" )
+		{
+			code.Append( target + ".Prop = " + _code.Quote( paint.Prop ) + ";\n" );
+			if ( paint.PropX != 0f || paint.PropY != 0f || paint.PropZ != 0f ) code.Append( target + ".PropOffset = " + _code.WriteTriple( "Vector3", paint.PropX, paint.PropY, paint.PropZ ) + ";\n" );
+			if ( paint.PropPitch != 0f || paint.PropYaw != 0f || paint.PropRoll != 0f ) code.Append( target + ".PropAngles = " + _code.WriteTriple( "Angles", paint.PropPitch, paint.PropYaw, paint.PropRoll ) + ";\n" );
+			if ( paint.PropScale != 0f ) code.Append( target + ".PropScale = " + _code.Write( paint.PropScale ) + ";\n" );
+		}
 		foreach ( var stroke in paint.Strokes ) code.Append( WriteStroke( target, stroke ) + ";\n" );
 	}
 }

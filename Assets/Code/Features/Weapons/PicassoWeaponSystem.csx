@@ -120,6 +120,9 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>The parts of the weapon in your hands (being worked out, or ready), or null: for checks.</summary>
 	public PicassoItemShape HeldShape => Hands.World.Shape;
 
+	/// <summary>The held weapon's world model dresser (the Weapons window's gizmo finds a part's prop through it).</summary>
+	public PicassoItemSkinDresser HeldDresser => Hands.World;
+
 	/// <summary>The dresser on your weapon's first-person view model (for checks).</summary>
 	public PicassoItemSkinDresser ViewDresser => Hands.View;
 
@@ -225,6 +228,25 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 
 	/// <summary>What skin <paramref name="index"/>'s code has that can't be read ("Line 2: …"), empty when it is all fine.</summary>
 	public List<string> SkinErrors( string key, int index ) => Skins.Errors( key, index );
+
+	/// <summary>What skin code <paramref name="source"/> has that can't be read ("Line 2: …"), empty when it is all fine (skin code kept outside the library, a scene prop's).</summary>
+	public List<string> SkinCodeErrors( string source ) => Skins.ErrorsOf( source );
+
+	/// <summary>
+	/// Why skin code <paramref name="source"/> may not show for this connection, as the host checks it: too long, or the
+	/// server's rules on skins (and on weapon effects when it has a script); "" when it may.
+	/// </summary>
+	public string SkinRefusal( string source )
+	{
+		var text = source ?? "";
+		if ( text.Length > PicassoItemCode.MaxSource ) return "The skin code is too long: " + text.Length + " characters, at most " + PicassoItemCode.MaxSource;
+		var rules = Scene.GetSystem<PicassoServerRulesSystem>();
+		if ( rules is null ) return "";
+		var why = rules.WhyHidden( PicassoAdminCapability.WeaponSkins );
+		if ( why == "" ) why = rules.WhyHidden( PicassoAdminCapability.Finishes );
+		if ( why == "" && LookFor( text ).HasScript ) why = rules.WhyHidden( PicassoAdminCapability.WeaponEffects );
+		return why;
+	}
 
 	/// <summary>Writes <paramref name="look"/> as skin <paramref name="index"/>'s look (what the page's edits do), its script and comments kept.</summary>
 	public void SetSkinLook( string key, int index, PicassoItemLook look ) => Skins.SetLook( key, index, look );
@@ -380,8 +402,9 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// </summary>
 	public void ShowEffectParts( GameObject player, List<string> lines )
 	{
-		var changed = player is null ? TryOns.Overlay( lines ) : player.IsValid() && Sharing.Remotes.Overlay( player, lines );
-		if ( changed ) Finishes.Bump();
+		// No finishes bump: the overlay reaches each dresser through its own source (TryOns.Shown, RemoteSource)
+		if ( player is null ) TryOns.Overlay( lines );
+		else if ( player.IsValid() ) Sharing.Remotes.Overlay( player, lines );
 	}
 
 	/// <summary>The skin code being tried on the held weapon, "" for none.</summary>

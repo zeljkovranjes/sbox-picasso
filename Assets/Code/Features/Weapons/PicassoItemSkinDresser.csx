@@ -8,9 +8,12 @@
 ///   (<see cref="PicassoItemShape"/>): a child object holding a <c>ModelRenderer</c> per part, each in its own paint
 ///   (a tint, or a shared <see cref="PicassoItemSurface"/> material), while the item's own renderer only casts the
 ///   shadow. Until the parts are worked out it shows the whole item's paint.
-/// - An animated item painted part by part (a first-person view model, clothing): bone-merged copies of it, one per
-///   paint, each showing only its meshes (several meshes), or rigid pieces riding its weapon bone's object (one mesh);
-///   both are children of the item, so they take its transform (a view model's depth squash too) and render pass.
+/// - An animated item painted part by part (a first-person view model, clothing), or wearing a whole look that the world
+///   model shows part by part (a motion running in bands, or a paint over each part's own colours): bone-merged copies
+///   of it, one per paint (one per part for those), each showing only its meshes (several meshes), or rigid pieces
+///   riding its weapon bone's object (one mesh); both are children of the item, so they take its transform (a view
+///   model's depth squash too) and render pass. Each part's band is the world model's part of the same name's place
+///   along the world model (<see cref="AlongOf"/>), so a motion runs the same in first and third person.
 /// - Anything else takes the whole item's paint: <c>Tint</c> for a colour, <c>MaterialOverride</c> for a finish,
 ///   pattern or motion.
 /// A part whose paint says <c>Hidden</c> isn't drawn in the per-part modes (its renderer or piece is off, its meshes in no
@@ -38,13 +41,16 @@ public sealed class PicassoItemSkinDresser
 	PicassoItemPaintOverlay _paint;
 	PicassoItemCode _code = new PicassoItemCode();
 
-	SkinnedModelRenderer _renderer;
+	// The renderer dressed, and the same as a skinned one (null for a plain ModelRenderer: always rigid)
+	ModelRenderer _renderer;
+	SkinnedModelRenderer _skinned;
 	string _modelShown = "";
 	string _sourceShown;
 	int _finishesShown = -1;
 	int _patternsShown = -1;
 	ulong _groupsShown;
 	bool _partsShown;
+	bool _matchShown;
 	PicassoItemShape _shape;
 
 	// An animated item painted part by part: its meshes, and a bone-merged copy of it per paint showing only its meshes
@@ -62,6 +68,10 @@ public sealed class PicassoItemSkinDresser
 	bool _piecesShown;
 	int _pieceLosses;
 	const int MaxPieceLosses = 3;
+	// When the pieces were last put on; a holder that lasted LossForgiven seconds before it was lost doesn't count
+	// (camera switches, the view model leaving and coming back), only one remade frame after frame does
+	float _piecesAt;
+	const float LossForgiven = 2f;
 
 	// What the renderer had before this dresser touched it
 	bool _touched;
@@ -86,6 +96,7 @@ public sealed class PicassoItemSkinDresser
 		_patterns = patterns;
 		_surfaces = surfaces;
 		_paint = new PicassoItemPaintOverlay( shapes, canvases );
+		_props = new PicassoItemPropDresser( finishes, patterns, surfaces );
 	}
 
 	/// <summary>Whether it dresses one of your own items: a part you are painting shows the paint as it goes on.</summary>
@@ -98,11 +109,22 @@ public sealed class PicassoItemSkinDresser
 	/// <summary>The brush strokes shown on the item (for checks).</summary>
 	public PicassoItemPaintOverlay Paint => _paint;
 
-	/// <summary>The renderer dressed now, or null.</summary>
-	public SkinnedModelRenderer Renderer => _renderer is not null && _renderer.IsValid() ? _renderer : null;
+	PicassoItemPropDresser _props;
+
+	/// <summary>The skin's part props shown on the item (the gizmo finds a prop's frame here).</summary>
+	public PicassoItemPropDresser Props => _props;
+
+	/// <summary>The skinned renderer dressed now, or null (none, or a plain <c>ModelRenderer</c>: see <see cref="Drawn"/>).</summary>
+	public SkinnedModelRenderer Renderer => _skinned is not null && _skinned.IsValid() ? _skinned : null;
+
+	/// <summary>The renderer dressed now (skinned or not), or null.</summary>
+	public ModelRenderer Drawn => _renderer is not null && _renderer.IsValid() ? _renderer : null;
 
 	/// <summary>The dressed item's parts (asked for as soon as an item is shown, worked out over a few frames), or null.</summary>
 	public PicassoItemShape Shape => _shape;
+
+	/// <summary>The surface each painted slot (part, mesh copy, piece, or the whole item) wears now, null where only tinted: for checks.</summary>
+	public List<PicassoItemSurface> Surfaces => _used;
 
 	/// <summary>
 	/// Whether the item is drawn rigid in its model's own pose though it has bones (a pinned cosmetic: no bone merge, no
@@ -121,17 +143,18 @@ public sealed class PicassoItemSkinDresser
 	{
 		get
 		{
-			var renderer = Renderer;
+			var renderer = Drawn;
 			if ( renderer is null || renderer.Model is null ) return false;
-			return renderer.Model.BoneCount == 0 || Rigid;
+			return renderer.Model.BoneCount == 0 || Rigid || _skinned is null;
 		}
 	}
 
 	/// <summary>
 	/// Shows <paramref name="look"/> (null: nothing) on <paramref name="renderer"/> (null: takes everything off), read from
 	/// <paramref name="source"/>, the code it changes with; <paramref name="finishes"/> goes up when any finish is edited.
+	/// A plain <c>ModelRenderer</c> (a scene's prop) is dressed rigid, part by part; its brush strokes aren't drawn.
 	/// </summary>
-	public void Show( SkinnedModelRenderer renderer, PicassoItemLook look, string source, int finishes )
+	public void Show( ModelRenderer renderer, PicassoItemLook look, string source, int finishes )
 	{
 		if ( renderer is null || !renderer.IsValid() || renderer.Model is null )
 		{
@@ -144,6 +167,7 @@ public sealed class PicassoItemSkinDresser
 		{
 			Clear();
 			_renderer = renderer;
+			_skinned = renderer as SkinnedModelRenderer;
 			_modelShown = path;
 			_shape = Parted ? _shapes.Of( renderer.Model ) : null;
 			_meshParts = !Parted && renderer.Model.BoneCount > 0 ? new PicassoItemMeshParts( renderer.Model ) : null;
@@ -155,25 +179,30 @@ public sealed class PicassoItemSkinDresser
 		var code = look is null ? "" : source ?? "";
 		var wantsParts = look is not null && _shape is not null && !_shape.Failed && (look.Whole.NeedsMaterial || look.HasParts);
 		var partsReady = wantsParts && _shape.Ready && _shape.Parts.Count > 0;
-		var piecesReady = PiecesReady( renderer, look );
+		var piecesReady = PiecesReady( _skinned, look );
+		var matchReady = MatchShape is not null && MatchShape.Ready;
 		if ( code != _sourceShown || finishes != _finishesShown || partsReady != _partsShown || piecesReady != _piecesShown
-			|| renderer.BodyGroups != _groupsShown || _patterns.Version != _patternsShown )
+			|| renderer.BodyGroups != _groupsShown || _patterns.Version != _patternsShown || matchReady != _matchShown )
 		{
 			_sourceShown = code;
 			_finishesShown = finishes;
 			_patternsShown = _patterns.Version;
 			_groupsShown = renderer.BodyGroups;
+			_matchShown = matchReady;
 			Apply( look, partsReady, piecesReady );
 		}
 		Keep();
-		_paint.Show( renderer, renderer.Model, look, code, Rigid, MatchShape );
+		if ( _skinned is not null ) _paint.Show( _skinned, renderer.Model, look, code, Rigid, MatchShape );
+		// Part props: rigid items place them by their own parts, animated ones by the world model's (MatchShape)
+		_props.Show( renderer, look, code, Parted, _shape, MatchShape, _touched ? _ownRenderType : renderer.RenderType, finishes );
 	}
 
-	// Whether an animated one-piece item's pieces are worked out for a look painted part by part (asking starts them)
+	// Whether an animated one-piece item's pieces are worked out for a look painted part by part, or for a whole look
+	// whose motion runs in bands along the item (as the world model shows it: a band a part), asking starts them
 	bool PiecesReady( SkinnedModelRenderer renderer, PicassoItemLook look )
 	{
 		var match = MatchShape;
-		if ( look is null || !look.HasParts || _meshParts is null || _meshParts.Usable || match is null || match.Failed ) return false;
+		if ( look is null || !(look.HasParts || PicassoSkinAnimator.Banded( look.Whole.Motion )) || _meshParts is null || _meshParts.Usable || match is null || match.Failed ) return false;
 		if ( _mapped is not null && _mapped.World.Path != match.Path ) _mapped = null;
 		if ( _mapped is null ) _mapped = _shapes.MappedOf( renderer.Model, match );
 		// The pieces ride the weapon bone's own object, so they move (and squash, in first person) with it as made
@@ -184,6 +213,7 @@ public sealed class PicassoItemSkinDresser
 	public void Clear()
 	{
 		_paint.Clear();
+		_props.Clear();
 		Outline( -1 );
 		RemoveParts();
 		RemoveCopies();
@@ -191,6 +221,7 @@ public sealed class PicassoItemSkinDresser
 		ReleaseAll();
 		Restore();
 		_renderer = null;
+		_skinned = null;
 		_modelShown = "";
 		_sourceShown = null;
 		_shape = null;
@@ -249,7 +280,9 @@ public sealed class PicassoItemSkinDresser
 		}
 
 		RemoveParts();
-		if ( look.HasParts && _meshParts is not null && _meshParts.Usable )
+		// The world model shows a whole look part by part (each part its own band of a motion, over its own colours):
+		// an animated item with meshes to tell apart does the same, so first and third person show the same thing
+		if ( (look.HasParts || Spreads( look.Whole, renderer.Model )) && _meshParts is not null && _meshParts.Usable )
 		{
 			RemovePieces();
 			ShowMeshParts( look );
@@ -280,12 +313,30 @@ public sealed class PicassoItemSkinDresser
 		}
 	}
 
+	// Whether a whole look shows differently part by part than as one material: a motion running in bands along the
+	// item, or (no finish, no pattern) the paint over each part's own colours when the model has several materials
+	bool Spreads( PicassoItemPaint whole, Model model )
+	{
+		if ( !whole.NeedsMaterial ) return false;
+		if ( PicassoSkinAnimator.Banded( whole.Motion ) ) return true;
+		return whole.Pattern == "" && _finishes.Find( whole.Finish ) is null && OnlyMaterial( model ) is null;
+	}
+
+	// Whether the paint in _merged needs a surface of its own for each part (its band, or its own colour texture)
+	bool OwnPerPart()
+	{
+		if ( !_merged.NeedsMaterial ) return false;
+		if ( PicassoSkinAnimator.Banded( _merged.Motion ) ) return true;
+		return _merged.Pattern == "" && _finishes.Find( _merged.Finish ) is null;
+	}
+
 	// An animated item part by part: the meshes whose paint is the same share a bone-merged copy of the model that shows
-	// only them (its body groups masked to theirs), in that paint; the item itself draws nothing (a clear material) but
-	// keeps animating, so the copies follow every bone as made
+	// only them (its body groups masked to theirs), in that paint; a paint that runs in bands or keeps each part's own
+	// colours takes a copy a part. The item itself draws nothing (a clear material) but keeps animating, so the copies
+	// follow every bone as made
 	void ShowMeshParts( PicassoItemLook look )
 	{
-		var renderer = _renderer;
+		var renderer = _skinned;
 		var parts = _meshParts;
 		_groupKeys.Clear();
 		var partGroup = new List<int>();
@@ -293,13 +344,14 @@ public sealed class PicassoItemSkinDresser
 		{
 			// A hidden part is in no copy: the item itself draws nothing, so its meshes don't show
 			var own = look.FindLike( parts.Names[i] );
-			if ( own is not null && own.Hidden )
+			if ( own is not null && own.Hides )
 			{
 				partGroup.Add( -1 );
 				continue;
 			}
 			_merged.Merge( own, look.Whole );
 			var key = _merged.Key();
+			if ( OwnPerPart() ) key = key + "#" + i;
 			var group = _groupKeys.IndexOf( key );
 			if ( group < 0 )
 			{
@@ -330,7 +382,9 @@ public sealed class PicassoItemSkinDresser
 			if ( _merged.NeedsMaterial )
 			{
 				var original = members == 1 ? parts.Materials[first] : null;
-				copy.MaterialOverride = Surface( g, "mesh " + parts.Names[first], original, (first + 0.5) / parts.Names.Count );
+				// Its band is where the world model's part of the same name sits along the world model
+				var along = AlongOf( MatchShape, parts.Names[first], (first + 0.5) / parts.Names.Count );
+				copy.MaterialOverride = Surface( g, "mesh " + parts.Names[first], original, along );
 				copy.Tint = Color.White;
 			}
 			else
@@ -351,7 +405,7 @@ public sealed class PicassoItemSkinDresser
 	// included). Each copy is made disabled and enabled once set up, so its scene object starts with every setting.
 	void MakeCopies( int count )
 	{
-		var renderer = _renderer;
+		var renderer = _skinned;
 		if ( _copyHolder is null || !_copyHolder.IsValid() )
 		{
 			_copyHolder = new GameObject( renderer.GameObject, true, HolderName );
@@ -404,13 +458,14 @@ public sealed class PicassoItemSkinDresser
 	// item itself draws nothing but keeps animating
 	void ShowPieces( PicassoItemLook look )
 	{
-		var renderer = _renderer;
+		var renderer = _skinned;
 		var parts = _mapped.Parts;
 		if ( _pieceHolder is null || !_pieceHolder.IsValid() )
 		{
 			var bind = _mapped.PivotBind;
 			var unturn = bind.Rotation.Inverse;
 			_pieceHolder = new GameObject( renderer.GetBoneObject( _mapped.Pivot ), true, HolderName );
+			_piecesAt = RealTime.Now;
 			_pieceHolder.NetworkMode = NetworkMode.Never;
 			_pieceHolder.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
 			_pieceHolder.LocalRotation = unturn;
@@ -442,7 +497,7 @@ public sealed class PicassoItemSkinDresser
 			if ( drawn is null || !drawn.IsValid() ) continue;
 			var part = parts[i];
 			var own = look.Find( part.Name );
-			var hidden = own is not null && own.Hidden;
+			var hidden = own is not null && own.Hides;
 			if ( drawn.Enabled == hidden ) drawn.Enabled = !hidden;
 			if ( hidden )
 			{
@@ -452,7 +507,7 @@ public sealed class PicassoItemSkinDresser
 			_merged.Merge( own, look.Whole );
 			if ( _merged.NeedsMaterial )
 			{
-				drawn.MaterialOverride = Surface( i, "piece " + part.Name, part.Material, (i + 0.5) / _pieces.Count );
+				drawn.MaterialOverride = Surface( i, "piece " + part.Name, part.Material, AlongOf( MatchShape, part.Name, (i + 0.5) / _pieces.Count ) );
 				drawn.Tint = Color.White;
 			}
 			else
@@ -493,8 +548,6 @@ public sealed class PicassoItemSkinDresser
 		renderer.Tint = _ownTint;
 
 		var groups = renderer.BodyGroups;
-		var bounds = renderer.Model.Bounds;
-		var span = bounds.Maxs.x - bounds.Mins.x;
 		Use( _parts.Count );
 		for ( int i = 0; i < _parts.Count; i++ )
 		{
@@ -502,7 +555,7 @@ public sealed class PicassoItemSkinDresser
 			if ( drawn is null || !drawn.IsValid() ) continue;
 			var part = _shape.Parts[i];
 			var own = look.Find( part.Name );
-			var hidden = own is not null && own.Hidden;
+			var hidden = own is not null && own.Hides;
 			drawn.Enabled = part.ShowsWith( groups ) && !hidden;
 			if ( hidden )
 			{
@@ -514,8 +567,7 @@ public sealed class PicassoItemSkinDresser
 			if ( _merged.NeedsMaterial )
 			{
 				// The part's place along the item (back to front) is its band in a motion
-				var along = span > 0f ? ((part.Min.x + part.Max.x) * 0.5f - bounds.Mins.x) / span : 0.5f;
-				drawn.MaterialOverride = Surface( i, "part" + i, part.Material, along );
+				drawn.MaterialOverride = Surface( i, "part" + i, part.Material, AlongOf( _shape, part.Name, 0.5 ) );
 				drawn.Tint = Color.White;
 			}
 			else
@@ -537,12 +589,72 @@ public sealed class PicassoItemSkinDresser
 		var current = _used[slot];
 		if ( current is not null && current.Key == key ) return current.Made;
 
+		// The slot's paint changed (a skin script recolouring it, ten times a second): the surface only this slot uses
+		// takes the new paint in place, its material and texture kept, rather than a new material made each time
+		if ( current is not null && current.Users == 1 && !_surfaces.Has( key ) && _surfaces.Rekey( current, key ) )
+		{
+			current.Show( _merged, _finishes, _patterns, _surfaces.Animator, original, along );
+			_surfaces.Track( current );
+			return current.Made;
+		}
+
 		var made = _surfaces.Has( key );
 		var surface = _surfaces.Acquire( key );
 		if ( !made || surface.Made is null ) surface.Show( _merged, _finishes, _patterns, _surfaces.Animator, original, along );
 		_surfaces.Track( surface );
 		Swap( slot, surface );
 		return surface.Made;
+	}
+
+	/// <summary>
+	/// Where the part called <paramref name="name"/> of <paramref name="shape"/> (a boneless model's parts: a weapon's
+	/// world model) sits along the item, back (0) to front (1): its middle's x within all the parts' bounds. The world
+	/// model's parts and the first-person model's pieces and meshes (named like them, see
+	/// <see cref="PicassoItemLook.FindLike"/>) take their bands from it, so a motion runs the same along both.
+	/// <paramref name="fallback"/> when the shape isn't ready or has no such part.
+	/// </summary>
+	public static double AlongOf( PicassoItemShape shape, string name, double fallback )
+	{
+		if ( shape is null || !shape.Ready || shape.Parts.Count == 0 ) return fallback;
+		var parts = shape.Parts;
+		var index = LikeIndex( parts, name ?? "" );
+		if ( index < 0 ) return fallback;
+		var min = float.MaxValue;
+		var max = float.MinValue;
+		for ( int i = 0; i < parts.Count; i++ )
+		{
+			min = MathF.Min( min, parts[i].Min.x );
+			max = MathF.Max( max, parts[i].Max.x );
+		}
+		var span = max - min;
+		var part = parts[index];
+		return span > 0f ? Math.Clamp( ((part.Min.x + part.Max.x) * 0.5f - min) / span, 0.0, 1.0 ) : 0.5;
+	}
+
+	// The part called name (any case), else the longest part name name starts with word for word ("Magazine" for
+	// "Magazine full"), else the first whose name starts with name; -1 for none
+	static int LikeIndex( List<PicassoItemShapePart> parts, string name )
+	{
+		if ( name == "" ) return -1;
+		for ( int i = 0; i < parts.Count; i++ )
+			if ( string.Equals( parts[i].Name, name, StringComparison.OrdinalIgnoreCase ) ) return i;
+		var best = -1;
+		for ( int i = 0; i < parts.Count; i++ )
+		{
+			if ( !StartsWords( name, parts[i].Name ) ) continue;
+			if ( best < 0 || parts[i].Name.Length > parts[best].Name.Length ) best = i;
+		}
+		if ( best >= 0 ) return best;
+		for ( int i = 0; i < parts.Count; i++ )
+			if ( StartsWords( parts[i].Name, name ) ) return i;
+		return -1;
+	}
+
+	static bool StartsWords( string text, string words )
+	{
+		if ( string.IsNullOrEmpty( words ) || text.Length < words.Length ) return false;
+		if ( !text.StartsWith( words, StringComparison.OrdinalIgnoreCase ) ) return false;
+		return text.Length == words.Length || text[words.Length] == ' ';
 	}
 
 	// Puts surface (already acquired) in slot, giving back the one there
@@ -626,12 +738,14 @@ public sealed class PicassoItemSkinDresser
 		if ( _piecesShown )
 		{
 			// The bone objects are made again when the model's bones are: show the pieces again on the new ones, a few
-			// times at most (then the whole look), so a renderer remaking its bones every frame can't make objects every frame
+			// times in quick succession at most (then the whole look), so a renderer remaking its bones every frame can't
+			// make objects every frame; a holder that lasted a while is put back however often
 			if ( _pieceHolder is null || !_pieceHolder.IsValid() )
 			{
 				_pieceHolder = null;
 				_pieces.Clear();
 				_piecesShown = false;
+				if ( RealTime.Now - _piecesAt > LossForgiven ) _pieceLosses = 0;
 				_pieceLosses++;
 				_sourceShown = null;
 				return;

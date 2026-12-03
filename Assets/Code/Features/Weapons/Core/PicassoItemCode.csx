@@ -7,7 +7,8 @@
 /// Target.Call( value );            // Effects.Add( "Halo" );
 /// </code>
 /// Values are text (<c>"Gold"</c>), colours (<c>Color.Parse( "#rrggbb" )</c>, <c>"#rrggbb"</c> or
-/// <c>new Color( r, g, b )</c> with 0 to 1 channels) and numbers (<c>0.25</c>). Reading is tolerant: a statement it
+/// <c>new Color( r, g, b )</c> with 0 to 1 channels), numbers (<c>0.25</c>) and three numbers
+/// (<c>new Vector3( x, y, z )</c>, <c>new Angles( pitch, yaw, roll )</c>). Reading is tolerant: a statement it
 /// can't read is skipped and reported in <see cref="Errors"/> ("Line 3: …"), the rest still count. A missing
 /// semicolon at the end of a line is forgiven. A statement runs to its <c>;</c> outside braces, so a function's body
 /// or <c>new[] { … }</c> is part of one statement, and each records where it lies in the code
@@ -462,12 +463,14 @@ public sealed class PicassoItemCode
 
 	/// <summary>
 	/// Whether <paramref name="value"/> is a plain value as written: text in quotes, a number, <c>true</c>, <c>false</c>,
-	/// <c>Color.Parse( "…" )</c> or <c>new Color( r, g, b )</c> with numbers (whether it is a good one aside).
+	/// <c>Color.Parse( "…" )</c>, <c>new Color( r, g, b )</c>, <c>new Vector3( x, y, z )</c> or
+	/// <c>new Angles( p, y, r )</c> with numbers (whether it is a good one aside).
 	/// </summary>
 	public bool Plain( string value )
 	{
 		var v = (value ?? "").Trim();
 		if ( v == "true" || v == "false" || Text( v ) is not null || !float.IsNaN( Number( v ) ) ) return true;
+		if ( Triple( v, "Vector3" ) is not null || Triple( v, "Angles" ) is not null ) return true;
 		var parse = Call( v, "Color.Parse" );
 		if ( parse is not null ) return Text( parse ) is not null;
 		var made = Call( v, "new Color" );
@@ -478,6 +481,31 @@ public sealed class PicassoItemCode
 			if ( float.IsNaN( Number( channel ) ) ) return false;
 		return true;
 	}
+
+	/// <summary>
+	/// The three numbers of <c>new <paramref name="type"/>( a, b, c )</c> (<c>Vector3</c>, <c>Angles</c>), or null when
+	/// <paramref name="value"/> isn't exactly that.
+	/// </summary>
+	public List<float> Triple( string value, string type )
+	{
+		var v = (value ?? "").Trim();
+		if ( !v.StartsWith( "new " ) ) return null;
+		var inner = Call( Skip( v, 4 ) >= v.Length ? "" : v.Substring( Skip( v, 4 ) ), type );
+		if ( inner is null ) return null;
+		var args = Arguments( inner );
+		if ( args.Count != 3 ) return null;
+		var numbers = new List<float>();
+		foreach ( var arg in args )
+		{
+			var number = Number( arg );
+			if ( float.IsNaN( number ) ) return null;
+			numbers.Add( number );
+		}
+		return numbers;
+	}
+
+	/// <summary>Three numbers as <c>new <paramref name="type"/>( a, b, c )</c>.</summary>
+	public string WriteTriple( string type, float a, float b, float c ) => "new " + type + "( " + Write( a ) + ", " + Write( b ) + ", " + Write( c ) + " )";
 
 	// The inside of name( … ) when value is exactly that call, else null
 	string Call( string value, string name )

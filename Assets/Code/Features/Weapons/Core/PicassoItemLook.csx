@@ -15,6 +15,8 @@ public sealed class PicassoItemLook
 	public const int MostPaint = 12000;
 	/// <summary>The most stickers a skin carries.</summary>
 	public const int MaxStickers = 16;
+	/// <summary>The most parts a skin replaces with props (<see cref="PicassoItemPaint.Prop"/>).</summary>
+	public const int MaxProps = 8;
 
 	public PicassoItemPaint Whole { get; set; } = new PicassoItemPaint();
 	public List<PicassoItemPaint> Parts { get; set; } = new List<PicassoItemPaint>();
@@ -131,6 +133,15 @@ public sealed class PicassoItemLook
 		foreach ( var part in Parts )
 			foreach ( var stroke in part.Strokes ) length += (stroke.Points ?? "").Length + part.Name.Length + 80;
 		return length;
+	}
+
+	/// <summary>How many parts it replaces with props.</summary>
+	public int PropCount()
+	{
+		var count = 0;
+		foreach ( var part in Parts )
+			if ( part.Prop != "" ) count++;
+		return count;
 	}
 
 	/// <summary>Whether it changes nothing.</summary>

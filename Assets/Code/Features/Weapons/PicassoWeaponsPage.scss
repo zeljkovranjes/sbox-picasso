@@ -1,34 +1,48 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Weapons page inside the shared page frame (PicassoControls.scss .picasso-page): Looks and Edit tabs, sections
-// of quiet one-line rows parted by hairlines; what is picked is full white with a 1px line beside or round it, the rest
-// dimmer; looks are a swatch and a name, no boxes, four to a row. Every size comes from the spacing scale.
+// The Weapons window (PicassoWindow, over the 3D view): the catalog (a bar with the item, the search and more; chips;
+// a grid of large cards, each the item turning in that look; the footer with the count, the pager and the primary
+// bottom right) and, one level down, a skin, a finish or the share text (a back arrow before the title, sections of
+// one-line rows, the footer). Black glass and hairlines; what is in use or picked is full white with a 1px line under
+// it, the rest at half strength. Spacing from the scale only: 16 from the window's edge, 8 between controls, 12 from a
+// label to its group, 24 between sections.
+
+.picasso-weapons-host
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+}
 
 @mixin picasso-theme
 {
 	.picasso-weapons
 	{
-		width: 100%;
-		height: 100%;
 		flex-direction: column;
-		pointer-events: all;
 		color: $text;
+		font-family: $font-body;
+		font-weight: 500;
+		font-size: $fs-body;
 
 		.hidden { display: none; }
+		.wp-spacer { flex-grow: 1; }
 
 		.picasso-hint
 		{
 			flex-shrink: 0;
-			padding: 4px 0;
+			padding: $s-1 0;
 			font-family: $font-body;
-			font-size: 13px;
+			font-size: $fs-body;
 			font-weight: 500;
 			line-height: 20px;
 			color: $text-2;
 
 			&.warning
 			{
-				padding: 4px 12px;
+				padding: $s-1 $s-3;
 				border-left: 1px solid $red;
 				color: $text;
 			}
@@ -52,109 +66,40 @@
 			.number { color: $text-2; }
 		}
 
-		// ---- List rows: parts, finishes
-		.part-rows
+		// ---- Chips: the picked one full white over a strong line, the rest at half strength
+		.wp-chips
 		{
-			flex-direction: column;
 			flex-shrink: 0;
-			gap: 0px;
-		}
-
-		.list-row
-		{
-			position: relative;
 			flex-direction: row;
+			flex-wrap: wrap;
 			align-items: center;
-			flex-shrink: 0;
-			height: $row;
-			gap: 8px;
-			padding: 0 0 0 8px;
-			border-left: 1px solid transparent;
-			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
-
-			&:hover
-			{
-				background-color: $bg-raised;
-				.row-text { color: $text; }
-			}
-
-			&:active { transform: translateY( 1px ); }
-
-			&.selected
-			{
-				border-left: 1px solid $accent;
-				.row-text { color: $text; }
-				.row-mark .picasso-icon { background-tint: $text; }
-			}
-
-			&.hidden { display: none; }
-
-			.row-mark
-			{
-				width: 16px;
-				height: 16px;
-				flex-shrink: 0;
-				align-items: center;
-				justify-content: center;
-
-				.picasso-icon { width: 16px; height: 16px; background-tint: $text-2; }
-			}
-
-			.row-dot
-			{
-				width: 9px;
-				height: 9px;
-				border-radius: 5px;
-				border: 1px solid $line-strong;
-				background-color: $text-2;
-			}
-
-			.row-text
-			{
-				flex-grow: 1;
-				flex-shrink: 1;
-				font-family: $font-body;
-				font-size: $fs-body;
-				font-weight: 500;
-				letter-spacing: $track-name;
-				color: $text-2;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				overflow: hidden;
-			}
-
-			.row-value
-			{
-				flex-shrink: 0;
-				max-width: 45%;
-				font-family: $font-ui;
-				font-size: 13px;
-				font-weight: 500;
-				letter-spacing: 0.03em;
-				color: $text-2;
-				white-space: nowrap;
-				text-overflow: ellipsis;
-				overflow: hidden;
-			}
-
-			.row-chevron
-			{
-				width: 12px;
-				height: 12px;
-				flex-shrink: 0;
-				margin-right: 8px;
-				background-tint: $text-2;
-			}
-
-			.row-more { flex-shrink: 0; }
-
-			.picasso-field { flex-grow: 1; margin-right: 8px; }
+			gap: $s-2;
+			padding: $s-3 $s-4 $s-3 $s-4;
 		}
 
-		// ---- The Looks tab's cards (Original, skins, presets): a swatch and a name each, four to a row
-		.look-grid
+		.wp-chip
 		{
+			height: 28px;
+			padding: 0 $s-2;
+			align-items: center;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			border-bottom: 1px solid transparent;
+			cursor: pointer;
+			transition: color $t-fast $ease-out, border-color $t-fast $ease-out;
+
+			&:hover { color: $text; }
+			&.on { color: $text; border-color: $line-strong; }
+		}
+
+		// ---- The grid of cards, three a row
+		.wp-grid
+		{
+			flex-grow: 1;
+			min-height: 0;
 			flex-direction: row;
 			flex-wrap: wrap;
 			flex-shrink: 0;
@@ -164,41 +109,41 @@
 			.grid-hint { width: 100%; }
 		}
 
-		.look-card, .preset-card
+		.wp-card
 		{
 			position: relative;
+			width: 31%;
+			flex-shrink: 0;
 			flex-direction: column;
-			gap: 6px;
 			cursor: pointer;
+			border-bottom: 1px solid transparent;
+			transition: border-color $t-fast $ease-out;
 
 			&:hover
 			{
-				.look-swatch, .preset-swatch { border-color: $line; }
-				.look-name, .preset-name { color: $text; }
+				.wp-preview { border-color: $line-strong; }
+				.wp-card-name { color: $text; }
+				.wp-card-more { opacity: 1; }
 			}
 
 			&:active { transform: translateY( 1px ); }
 
-			// A scripted preset's mark: the code icon in the swatch's top right corner
-			.script-mark
+			// In use, or a preset kept on: full white over a 1px line
+			&.on
 			{
-				position: absolute;
-				top: 4px;
-				right: 4px;
-				width: 14px;
-				height: 14px;
-				background-tint: $text;
-				opacity: 0.8;
-				pointer-events: none;
+				border-color: $accent;
+				.wp-card-name { color: $text; }
+				.wp-preview { border-color: $line-strong; }
 			}
 		}
 
-		// Your looks four to a row and presets three (names need the room): plain shares of the width, leaving room for
-		// the 12px gaps
-		.look-card
+		.wp-preview
 		{
-			width: 22%;
-			height: 76px;
+			position: relative;
+			height: 136px;
+			flex-shrink: 0;
+			border: 1px solid $frame;
+			transition: border-color $t-fast $ease-out;
 
 			&.preset { width: 30%; height: 84px; }
 
@@ -230,61 +175,110 @@
 			.look-rename { flex-shrink: 0; width: 100%; }
 		}
 
-		// The gallery's cards, three to a row
-		.preset-card { width: 30%; height: 80px; }
-
-		.look-swatch, .preset-swatch
+		// The look's colours under the preview (a moving one shows a gradient)
+		.wp-strip
 		{
-			flex-grow: 1;
-			flex-direction: row;
-			border: 1px solid $line;
-			transition: border-color $t-fast $ease-out;
-
-			&.moving
-			{
-				background-image: linear-gradient( to right, #3b528b, #21918c, #5ec962, #fde725 );
-			}
-		}
-
-		.preset-swatch-half { flex-grow: 1; }
-
-		.look-name, .preset-name
-		{
+			height: 4px;
 			flex-shrink: 0;
-			font-family: $font-body;
-			font-size: $fs-body;
-			font-weight: 500;
-			letter-spacing: $track-name;
-			color: $text-2;
-			white-space: nowrap;
-			text-overflow: ellipsis;
-			overflow: hidden;
-			transition: color $t-fast $ease-out;
+			flex-direction: row;
+
+			&.moving { background-image: linear-gradient( to right, #3b528b, #21918c, #5ec962, #fde725 ); }
 		}
 
-		.preset-card.picked
-		{
-			.preset-swatch { border-color: $accent; }
-			.preset-name { color: $text; text-decoration: underline; }
-		}
+		.wp-strip-colour { flex-grow: 1; }
 
-		// ---- The gallery: segmented categories, a grid of cards, the pager
-		.picasso-weapon-presets
+		.wp-card-text
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 12px;
+			gap: $s-1;
+			padding: $s-2 0;
+			min-width: 0;
 		}
 
-		.preset-grid
+		.wp-card-name
+		{
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 500;
+			letter-spacing: $track-name;
+			color: $text-2;
+			min-width: 0;
+			transition: color $t-fast $ease-out;
+		}
+
+		.wp-card-meta
+		{
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.wp-card-more
+		{
+			position: absolute;
+			top: 0;
+			right: 0;
+			opacity: 0.6;
+		}
+
+		.wp-script-mark
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
 			flex-shrink: 0;
-			gap: 12px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
 		}
 
 		.preset-swatch { min-height: 40px; }
+
+		.wp-title
+		{
+			min-width: 0;
+			flex-shrink: 1;
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 500;
+			letter-spacing: $track-name;
+		}
+
+		.wp-body
+		{
+			flex-grow: 1;
+			min-height: 0;
+			flex-direction: column;
+			gap: $s-5;
+			padding: $s-4;
+		}
+
+		.section-rows { gap: 0px; }
+
+		// Rows that apply only while a pattern or a motion is in use
+		.picasso-row.off { display: none; }
+
+		// A finish value not set: the slider rests faintly on the value it follows (its tick)
+		.picasso-row.unset .picasso-slider
+		{
+			.fill { opacity: 0.35; }
+			.number { color: $text-2; }
+		}
+
+		// The prop's gizmo modes and its reset, over its hint
+		.wp-place-tools
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			margin-left: -8px;
+			margin-right: -8px;
+		}
 
 		// ---- Colour field: swatch, text, reset
 		.picasso-weapon-colour
@@ -294,7 +288,7 @@
 			min-width: 160px;
 			flex-direction: row;
 			align-items: center;
-			gap: 8px;
+			gap: $s-2;
 			height: $row;
 
 			.picasso-swatch { width: 20px; height: 20px; }
@@ -313,7 +307,6 @@
 			}
 
 			&.unset .colour-text { color: $text-2; }
-			// The reset's hit area reaches into the row's padding, so its icon lines up with the row's right edge
 			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
@@ -321,33 +314,32 @@
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 4px;
+			gap: $s-1;
 
 			.picasso-segmented { flex-grow: 1; flex-basis: 0; min-width: 200px; }
 			.picasso-row > .picasso-field { flex-grow: 1; flex-basis: 0; min-width: 160px; }
 		}
 
-		// ---- Code and sharing
+		// ---- Sharing
 		.picasso-weapon-code
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 12px;
+			gap: $s-3;
 		}
 
-		// The whole share text in a box that scrolls: the field's one 40px line cut it to two clipped lines
+		// The whole share text in a box that scrolls
 		.share-text
 		{
 			flex-shrink: 0;
 			height: 144px;
-			padding: 8px 4px;
+			padding: $s-2 $s-1;
 			align-items: flex-start;
 			overflow: scroll;
 			font-family: $font-ui;
-			font-size: 13px;
+			font-size: $fs-label;
 			line-height: 18px;
 			color: $text-2;
-
 		}
 
 		.share-import
@@ -355,14 +347,23 @@
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
-			gap: 8px;
+			gap: $s-2;
 
 			.picasso-field { flex-grow: 1; }
 		}
 
+		// ---- Empty states: a heading, a sentence
 		.picasso-empty
 		{
+			width: 100%;
+			flex-direction: column;
+			align-items: center;
+			gap: $s-3;
+			padding: $s-8 $s-5;
+
 			.empty-icon { width: 32px; height: 32px; background-tint: $text-2; }
+			.empty-title { font-family: $font-body; font-size: $fs-name; color: $text; }
+			.empty-text { font-family: $font-body; font-size: $fs-body; color: $text-2; text-align: center; }
 		}
 	}
 }

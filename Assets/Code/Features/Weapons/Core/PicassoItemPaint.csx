@@ -5,7 +5,9 @@
 ///   its tiles' scale and how fast it scrolls);
 /// - a motion moving its colour over time (see <see cref="PicassoSkinAnimator"/>): its speed, how many bands it runs
 ///   in along the item, and the colours it goes through;
-/// - for a part, whether it is hidden (<see cref="Hidden"/>: never taken from the whole item);
+/// - for a part, whether it is hidden (<see cref="Hidden"/>: never taken from the whole item), and the prop drawn in
+///   its place (<see cref="Prop"/>, a name from <see cref="PicassoItemProps"/>: the part hides, the prop follows the
+///   part's bone, placed by <see cref="PropX"/>… from the part's middle and fitted to its size, and wears this paint);
 /// - a part's brush strokes (<see cref="Strokes"/>, painted in the Paint section), laid over all of that on the
 ///   part's own canvas. They aren't a look: <see cref="Merge"/>, <see cref="Key"/> and <see cref="CopyLook"/> leave
 ///   them out.
@@ -57,13 +59,35 @@ public sealed class PicassoItemPaint
 	/// <summary>Whether the part isn't drawn (parts only: the whole item never hides, and a part never takes it from the whole).</summary>
 	public bool Hidden { get; set; }
 
+	/// <summary>The prop drawn in the part's place (parts only): a name <see cref="PicassoItemProps.Find"/> knows, "" for none.</summary>
+	public string Prop { get; set; } = "";
+
+	/// <summary>Where the prop sits from the part's middle, inches along the model's own x, y and z.</summary>
+	public float PropX { get; set; }
+	public float PropY { get; set; }
+	public float PropZ { get; set; }
+
+	/// <summary>How the prop is turned, degrees (pitch, yaw, roll), in the model's own space.</summary>
+	public float PropPitch { get; set; }
+	public float PropYaw { get; set; }
+	public float PropRoll { get; set; }
+
+	/// <summary>How many times its fitted size the prop is drawn (1 fills the part's longest side); 0 not set (1).</summary>
+	public float PropScale { get; set; }
+
+	/// <summary>Whether the part isn't drawn: hidden, or replaced by its prop.</summary>
+	public bool Hides => Hidden || Prop != "";
+
+	/// <summary>Whether the prop is placed anywhere but the part's middle, turned or scaled.</summary>
+	public bool PropMoved => PropX != 0f || PropY != 0f || PropZ != 0f || PropPitch != 0f || PropYaw != 0f || PropRoll != 0f || PropScale != 0f;
+
 	/// <summary>The part's brush strokes, oldest first (none on the whole item: paint lands on a part).</summary>
 	public List<PicassoItemPaintStroke> Strokes { get; set; } = new List<PicassoItemPaintStroke>();
 
-	/// <summary>Whether it sets any of the look (colour, finish and its values, pattern, motion, hidden), strokes aside.</summary>
+	/// <summary>Whether it sets any of the look (colour, finish and its values, pattern, motion, hidden, prop), strokes aside.</summary>
 	public bool HasLook => !(Colour == "" && Finish == "" && Metalness < 0f && Roughness < 0f && Glow < 0f && Pattern == ""
 		&& PatternColour == "" && PatternScale == 0f && PatternScroll == 0f && Motion == "" && Speed == 0f && Bands == 0
-		&& Palette == "" && !Hidden);
+		&& Palette == "" && !Hidden && Prop == "");
 
 	/// <summary>Whether it has brush strokes.</summary>
 	public bool HasStrokes => Strokes is not null && Strokes.Count > 0;
@@ -79,13 +103,14 @@ public sealed class PicassoItemPaint
 
 	/// <summary>
 	/// This part's paint (<paramref name="part"/>, null for none) over <paramref name="whole"/>'s: each field its own when
-	/// set, else the whole item's; <see cref="Hidden"/> only the part's own.
+	/// set, else the whole item's; <see cref="Hidden"/> and the prop only the part's own.
 	/// </summary>
 	public void Merge( PicassoItemPaint part, PicassoItemPaint whole )
 	{
 		CopyLook( whole );
 		Name = part is null ? "" : part.Name;
 		Hidden = part is not null && part.Hidden;
+		CopyProp( part );
 		if ( part is null ) return;
 		Colour = Pick( part.Colour, whole.Colour );
 		Finish = Pick( part.Finish, whole.Finish );
@@ -128,6 +153,20 @@ public sealed class PicassoItemPaint
 		Bands = other.Bands;
 		Palette = other.Palette;
 		Hidden = other.Hidden;
+		CopyProp( other );
+	}
+
+	// The prop and its placing from other (none for null)
+	void CopyProp( PicassoItemPaint other )
+	{
+		Prop = other is null ? "" : other.Prop;
+		PropX = other is null ? 0f : other.PropX;
+		PropY = other is null ? 0f : other.PropY;
+		PropZ = other is null ? 0f : other.PropZ;
+		PropPitch = other is null ? 0f : other.PropPitch;
+		PropYaw = other is null ? 0f : other.PropYaw;
+		PropRoll = other is null ? 0f : other.PropRoll;
+		PropScale = other is null ? 0f : other.PropScale;
 	}
 
 	/// <summary>Sets nothing (the name stays).</summary>
@@ -147,6 +186,7 @@ public sealed class PicassoItemPaint
 		Bands = 0;
 		Palette = "";
 		Hidden = false;
+		CopyProp( null );
 	}
 
 	/// <summary>Text telling this paint's look from another's (the name aside), for sharing what draws it.</summary>

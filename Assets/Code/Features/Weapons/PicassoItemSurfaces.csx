@@ -56,6 +56,21 @@ public sealed class PicassoItemSurfaces
 		_animated.Remove( surface );
 	}
 
+	/// <summary>
+	/// Gives <paramref name="surface"/> (used by one item only) the key <paramref name="key"/> no surface has yet, so it
+	/// can take a new paint in place (<see cref="PicassoItemSurface.Show"/>, its material kept) rather than one being
+	/// made; false when it is shared or the key is taken.
+	/// </summary>
+	public bool Rekey( PicassoItemSurface surface, string key )
+	{
+		if ( surface is null || surface.Users != 1 || _byKey.ContainsKey( key ) ) return false;
+		if ( !_byKey.ContainsKey( surface.Key ) || _byKey[surface.Key] != surface ) return false;
+		_byKey.Remove( surface.Key );
+		surface.Rename( key );
+		_byKey[key] = surface;
+		return true;
+	}
+
 	/// <summary>Notes whether <paramref name="surface"/> moves, after it was shown.</summary>
 	public void Track( PicassoItemSurface surface )
 	{
@@ -76,11 +91,17 @@ public sealed class PicassoItemSurfaces
 		if ( distance < surface.Nearest ) surface.Nearest = distance;
 	}
 
-	/// <summary>Once a frame, after every item was shown: moves the animated surfaces seen, as often as they need. No allocation.</summary>
+	/// <summary>
+	/// Once a frame, after every item was shown: moves the animated surfaces seen, as often as they need, at the shared
+	/// clock (<see cref="PicassoSkinAnimator.SharedSeconds"/>, read once). No allocation (a for loop: Breen boxes a
+	/// list's enumerator).
+	/// </summary>
 	public void Tick( double now )
 	{
-		foreach ( var surface in _animated )
+		if ( _animated.Count > 0 ) _animator.Clock = PicassoSkinAnimator.SharedSeconds( DateTime.UtcNow.Ticks );
+		for ( int i = 0; i < _animated.Count; i++ )
 		{
+			var surface = _animated[i];
 			if ( surface.SeenFrame != _frame ) continue;
 			var interval = surface.Nearest < NearDistance ? NearInterval : surface.Nearest < MidDistance ? MidInterval : FarInterval;
 			if ( now - surface.LastRun >= interval ) surface.Animate( now, _animator );

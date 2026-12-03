@@ -29,6 +29,9 @@ public sealed class PicassoItemPaintStroke
 	/// <summary>The body part it keeps to on a body layer (<see cref="PicassoPaintParts"/>); 0 on an item's part.</summary>
 	public int Part { get; set; }
 
+	/// <summary>The body paint layer it lies on (Paint's layer id); 0 on items and for strokes painted before layers.</summary>
+	public int Layer { get; set; }
+
 	/// <summary>Whether it fills the whole part.</summary>
 	public bool Fills => Tool == "fill";
 
@@ -48,6 +51,7 @@ public sealed class PicassoItemPaintStroke
 		copy.Opacity = Opacity;
 		copy.Scale = Scale;
 		copy.Part = Part;
+		copy.Layer = Layer;
 		return copy;
 	}
 }

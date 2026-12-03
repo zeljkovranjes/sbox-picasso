@@ -33,6 +33,27 @@ public sealed class PicassoSkinAnimator
 	public bool Has( string motion ) => _motions.Contains( motion );
 
 	/// <summary>
+	/// Whether <paramref name="motion"/> differs along the item (Rainbow, Rain, Cycl, Cyln, Shimmer: each band, or each
+	/// place along it, its own colour), so whatever draws it must give each part its own band; Pulse, Glow and Palette
+	/// colour the whole item alike.
+	/// </summary>
+	public static bool Banded( string motion ) => motion == "Rainbow" || motion == "Rain" || motion == "Cycl" || motion == "Cyln" || motion == "Shimmer";
+
+	// A day in ticks (100 ns): the shared clock starts again at each UTC midnight
+	const long TicksPerDay = 864000000000L;
+
+	/// <summary>
+	/// The seconds every machine agrees on for skin motions: the UTC time of day of <paramref name="utcTicks"/>
+	/// (<c>DateTime.UtcNow.Ticks</c>), so your first-person model, your world model and other players' copies of it run a
+	/// motion in step (clocks a few milliseconds apart), with no network traffic. <c>RealTime</c> counts from each game's
+	/// start, so two machines were minutes apart.
+	/// </summary>
+	public static double SharedSeconds( long utcTicks ) => (utcTicks % TicksPerDay) / 10000000.0;
+
+	/// <summary>The shared seconds (<see cref="SharedSeconds"/>) motions run at now: set once a frame by whoever ticks them.</summary>
+	public double Clock { get; set; }
+
+	/// <summary>
 	/// The colours <paramref name="motion"/> goes through, given a skin's own <paramref name="palette"/> ("#rrggbb" each,
 	/// spaces between; "" for none): its own, or the game's five; for Cyln the highlight and the rest (red and white);
 	/// for Pulse, Glow and Shimmer only the first (white without one). Into <paramref name="frame"/>'s palette.

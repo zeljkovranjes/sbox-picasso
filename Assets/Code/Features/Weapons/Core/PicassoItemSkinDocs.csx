@@ -1,10 +1,10 @@
 /// <summary>
 /// A weapon skin's reference in the code window (<see cref="PicassoCodeDocument.Docs"/>): a guide to skin code (the
 /// look, plain values read without running anything, and the script, which runs like an effect while the weapon is
-/// held), every look field with its range, <c>Part( … )</c>, the sticker chain, <c>.Paint( … )</c> and its brushes,
-/// <c>Effects.Add</c>, and pages listing the names texts take (finishes, patterns, motions, the weapon's parts, your
-/// sticker designs and effects). Those names also complete inside quotes (<see cref="PutValues"/>). The effects
-/// language's own entries stay alongside for the script. Engine-free.
+/// <c>Part( … )</c>, part props, the sticker chain, <c>.Paint( … )</c> and its brushes, <c>Effects.Add</c>, and pages
+/// listing the names texts take (finishes, patterns, motions, props, the weapon's parts, your sticker designs and
+/// effects). Those names also complete inside quotes (<see cref="PutValues"/>). The effects language's own entries
+/// stay alongside for the script. Engine-free.
 /// </summary>
 public sealed class PicassoItemSkinDocs
 {
@@ -14,6 +14,7 @@ public sealed class PicassoItemSkinDocs
 	const string Guides = "Weapon skins";
 	const string Whole = "Skin look";
 	const string Parts = "Skin parts";
+	const string Props = "Skin props";
 	const string Stickers = "Skin stickers";
 	const string Painting = "Skin paint";
 	const string Effects = "Skin effects";
@@ -51,6 +52,7 @@ public sealed class PicassoItemSkinDocs
 		AddLists( item );
 		AddWhole();
 		AddParts( item );
+		AddProps( item );
 		AddStickers();
 		AddPaint();
 		Add( PicassoFxDoc.KindFunction, Effects, "Effects.Add", "Add", "Effects.Add( name );",
@@ -99,7 +101,7 @@ public sealed class PicassoItemSkinDocs
 	void AddParts( string item )
 	{
 		Add( PicassoFxDoc.KindFunction, Parts, "Part", "Part", "Part( name ).Field = value;",
-			$"One part of {item} by name, as the Weapons page names it ({Names( _parts, "hold the weapon to see its parts" )}). It takes every field the whole skin takes (Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette), and Hidden = true to leave the part out; what a part leaves unset follows the whole skin. Skin.Part( name ) is the same part.",
+			$"One part of {item} by name, as the Weapons page names it ({Names( _parts, "hold the weapon to see its parts" )}). It takes every field the whole skin takes (Color, Finish, Metalness, Roughness, Glow, Pattern, PatternColor, PatternScale, PatternScroll, Motion, Speed, Bands, Palette), Hidden = true to leave the part out and Prop = \"name\" to put a prop in its place; what a part leaves unset follows the whole skin. Skin.Part( name ) is the same part.",
 			"Part( \"Front\" ).Color = Color.Parse( \"#1fd2ff\" );\nPart( \"Front\" ).Finish = \"Chrome\";\nPart( \"Magazine\" ).Hidden = true;" );
 		Member( PicassoFxDoc.KindProperty, Parts, "Metalness", "Part( name ).Metalness = 0 to 1;", "How metallic a part (or the whole skin) looks, over its finish's own.", "Part( \"Front\" ).Metalness = 1;" );
 		Member( PicassoFxDoc.KindProperty, Parts, "Roughness", "Part( name ).Roughness = 0 to 1;", "How rough a part (or the whole skin) looks: 0 a mirror, 1 chalk.", "Part( \"Grip\" ).Roughness = 0.9;" );
@@ -109,6 +111,26 @@ public sealed class PicassoItemSkinDocs
 		Member( PicassoFxDoc.KindProperty, Parts, "PatternScroll", $"Part( name ).PatternScroll = -{MaxScroll} to {MaxScroll};", "Tiles a second a part's pattern scrolls.", "Part( \"Body\" ).Pattern = \"Stripes\";\nPart( \"Body\" ).PatternScroll = -1;" );
 		Member( PicassoFxDoc.KindProperty, Parts, "Motion", "Part( name ).Motion = \"name\";", $"Colours running along a part: {Names( _motions, "none" )}.", "Part( \"Front\" ).Motion = \"Pulse\";" );
 		Member( PicassoFxDoc.KindProperty, Parts, "Bands", $"Part( name ).Bands = {PicassoSkinAnimator.MinBands} to {PicassoSkinAnimator.MaxBands};", "Bands of colour along a part its motion runs through.", "Part( \"Front\" ).Motion = \"Cycl\";\nPart( \"Front\" ).Bands = 4;" );
+	}
+
+	void AddProps( string item )
+	{
+		var props = PicassoItemProps.Names();
+		Member( PicassoFxDoc.KindProperty, Props, "Prop", "Part( name ).Prop = \"prop\";",
+			$"Puts a prop in a part's place on {item}: the part isn't drawn, the prop is, fitted to the part's size and riding the part's bone, so it moves with the reload. The part's own Color, Finish, Glow and the rest paint the prop; the whole skin's don't. Props: {Names( props, "none" )}. At most {PicassoItemLook.MaxProps} a skin. \"\" takes the prop away.",
+			"Part( \"Magazine\" ).Prop = \"Soda can\";\nPart( \"Magazine\" ).Color = Color.Parse( \"#e11103\" );" );
+		Member( PicassoFxDoc.KindProperty, Props, "PropOffset", "Part( name ).PropOffset = new Vector3( x, y, z );",
+			$"Moves a part's prop from the part's middle, in inches along the weapon model's own axes (x forward, y left, z up), at most {PicassoItemSkinSource.MaxPropOffset} each way. The gizmo on the Weapons page writes it as you drag.",
+			"Part( \"Magazine\" ).Prop = \"Soda can\";\nPart( \"Magazine\" ).PropOffset = new Vector3( 0, 0, -1.5 );" );
+		Member( PicassoFxDoc.KindProperty, Props, "PropAngles", "Part( name ).PropAngles = new Angles( pitch, yaw, roll );",
+			"Turns a part's prop, in degrees round the weapon model's own axes.",
+			"Part( \"Magazine\" ).Prop = \"Coffee mug\";\nPart( \"Magazine\" ).PropAngles = new Angles( 0, 90, 0 );" );
+		Member( PicassoFxDoc.KindProperty, Props, "PropScale", $"Part( name ).PropScale = {PicassoItemSkinSource.MinPropScale} to {PicassoItemSkinSource.MaxPropScale};",
+			"How big a part's prop is drawn, times the size that fills the part's longest side (1 when unset).",
+			"Part( \"Magazine\" ).Prop = \"Hotdog\";\nPart( \"Magazine\" ).PropScale = 1.5;" );
+		Add( PicassoFxDoc.KindGuide, Guides, Props, Props, "Part( \"name\" ).Prop = \"prop\";",
+			$"The props a part can be swapped for: {Names( props, "none" )}.",
+			"Part( " + _code.Quote( First( _parts, "Magazine" ) ) + " ).Prop = " + _code.Quote( First( props, "Soda can" ) ) + ";" );
 	}
 
 	void AddStickers()
@@ -170,6 +192,8 @@ public sealed class PicassoItemSkinDocs
 		values.ForMember( ".Pattern", "skin-patterns" );
 		values.Put( "skin-motions", _motions, null );
 		values.ForMember( ".Motion", "skin-motions" );
+		values.Put( "skin-props", PicassoItemProps.Names(), null );
+		values.ForMember( ".Prop", "skin-props" );
 		values.Put( "skin-designs", _designs, null );
 		values.ForCall( "Sticker", 0, "skin-designs" );
 

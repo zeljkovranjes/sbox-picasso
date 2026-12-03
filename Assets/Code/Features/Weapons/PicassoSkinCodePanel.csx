@@ -1,6 +1,7 @@
 /// <summary>
-/// A weapon skin in the menu's code window: the IDE's floating window (<see cref="PicassoCodeEditor"/> in document
-/// mode) over the 3D view, on one skin of one item, hosted like appearance code. Title bar "Skin: name", the weapon's
+/// A weapon skin in the menu's code window: the IDE (<see cref="PicassoCodeEditor"/> in document mode, docked) inside
+/// the one window template (<see cref="PicassoWindow"/>, "Skin code", kept in <c>picasso/code-window.json</c>) over the
+/// 3D view, on one skin of one item, hosted like appearance code. The document's title is "Skin: name", the weapon's
 /// name under the toolbar. What you type shows on the item 0.4 s after the last key (a try-on, script included while it
 /// compiles); the footer says the first mistake by line, from the look's reader (<see cref="PicassoItemSkinSource"/>)
 /// and the effects compiler on the script. Save (Ctrl+S) keeps it in the skin and stays open; Go back or Escape puts
@@ -15,6 +16,7 @@ public sealed class PicassoSkinCodePanel : PicassoCodeWindowPanel
 	PicassoEffectsSystem _effects;
 	PicassoItemSkinSource _source = new PicassoItemSkinSource();
 	PicassoCodeEditor _editor;
+	PicassoWindow _window;
 	string _key;
 	int _skin;
 	string _name;
@@ -26,8 +28,11 @@ public sealed class PicassoSkinCodePanel : PicassoCodeWindowPanel
 	/// <summary>The skin's index among the item's skins.</summary>
 	public int SkinIndex => _skin;
 
-	/// <summary>The IDE window (probes type into it, move and size it).</summary>
+	/// <summary>The IDE (probes type into it).</summary>
 	public PicassoCodeEditor Editor => _editor;
+
+	/// <summary>The window holding the IDE (probes move and size it).</summary>
+	public PicassoWindow Window => _window;
 
 	public PicassoSkinCodePanel( Scene scene, string key, int skin )
 	{
@@ -39,7 +44,13 @@ public sealed class PicassoSkinCodePanel : PicassoCodeWindowPanel
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-appearance-code" );
 
-		_editor = AddChild( new PicassoCodeEditor( _effects ) );
+		_window = AddChild( new PicassoWindow( "Skin code", "picasso/code-window.json", 520f, 340f, 880f, 640f, true ) );
+		_window.AddClass( "code-window-host" );
+		_window.Body.AddClass( "flush" );
+		System.Action close = GoBack;
+		_window.AddClose( close );
+		_editor = _window.Body.AddChild( new PicassoCodeEditor( _effects ) );
+		_editor.Dock();
 		var stickers = scene.GetSystem<PicassoStickerSystem>();
 		var designs = stickers is null ? new List<string>() : stickers.DesignNames();
 		var weapon = _weapons.WeaponName( _key );
@@ -70,11 +81,11 @@ public sealed class PicassoSkinCodePanel : PicassoCodeWindowPanel
 
 	string WindowTitle => "Skin: " + _name;
 
-	public override bool Hovered => _editor.HasHovered;
+	public override bool Hovered => _window.HasHovered;
 
-	public override Sandbox.UI.Panel MouseOwner => _editor;
+	public override Sandbox.UI.Panel MouseOwner => _window;
 
-	public override float CharacterShift( float from, float width ) => _editor.FreeMiddle( from ) - width * 0.5f;
+	public override float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
 
 	/// <summary>Escape: closes the reference, else goes back (the skin as last saved). Always true.</summary>
 	public override bool Back()

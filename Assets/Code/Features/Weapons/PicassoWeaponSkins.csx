@@ -124,6 +124,13 @@ public sealed class PicassoWeaponSkins
 		return new List<string>( _skinCode.Errors );
 	}
 
+	/// <summary>What the look's reader can't use in <paramref name="source"/> ("Line N: …" each).</summary>
+	public List<string> ErrorsOf( string source )
+	{
+		_skinCode.Read( source ?? "" );
+		return new List<string>( _skinCode.Errors );
+	}
+
 	public void SetLook( string key, int index, PicassoItemLook look ) => SetSource( key, index, _skinCode.Rewrite( Source( key, index ), look ) );
 
 	public string Write( PicassoItemLook look ) => _skinCode.Write( look );
