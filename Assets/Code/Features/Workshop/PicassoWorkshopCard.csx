@@ -121,6 +121,11 @@ public sealed class PicassoWorkshopCard : Sandbox.UI.Panel
 			var day = spark.AddChild<Sandbox.UI.Panel>( "spark-day" );
 			day.Style.Height = Sandbox.UI.Length.Percent( most == 0 ? 0f : 100f * n / most );
 		}
+		if ( sum == 0 )
+		{
+			spark.Delete( true );
+			return;
+		}
 		spark.Tooltip = sum + (sum == 1 ? " use" : " uses") + " in the last 30 days";
 		spark.TooltipClass = "picasso-tooltip";
 	}

@@ -116,7 +116,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 
 	/// <summary>
 	/// Your character's eyes turn to look at the camera this frame (photo mode calls it every frame while it should;
-	/// it stops by itself half a second after the last call). Local only.
+	/// it stops by itself a second after the last call). Local only.
 	/// </summary>
 	public void FollowCameraWithEyes()
 	{
@@ -308,7 +308,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		// Photo mode: your eyes on the camera, after the shape (the drawn body's own eye bones)
 		var drawn = Body;
 		var camera = Scene.Camera;
-		if ( RealTime.Now - _followAsked < 0.5f && drawn.IsValid() && camera.IsValid() ) _follow.Look( drawn, camera.WorldPosition );
+		if ( RealTime.Now - _followAsked < 1f && drawn.IsValid() && camera.IsValid() ) _follow.Look( drawn, camera.WorldPosition );
 		for ( int i = 0; i < _remotes.Count; i++ )
 		{
 			var remote = _remotes[i];

@@ -17,7 +17,7 @@ public sealed class PicassoBodyDials
 
 	public PicassoBodyDials()
 	{
-		Add( "height", "Character size", WholeBody, PicassoBodyDialKind.Grow, 0.15f, new PicassoBodySegment[0] );
+		Add( "height", "Size", WholeBody, PicassoBodyDialKind.Grow, 0.15f, new PicassoBodySegment[0] );
 		Add( "head", "Head size", "Head", PicassoBodyDialKind.Grow, 0.25f, new PicassoBodySegment[] { PicassoBodySegment.Head } );
 		Add( "neck", "Neck length", "Head", PicassoBodyDialKind.Length, 0.6f, new PicassoBodySegment[] { PicassoBodySegment.Neck } );
 		Add( "shoulders", "Shoulders", "Torso", PicassoBodyDialKind.Length, 0.35f, new PicassoBodySegment[] { PicassoBodySegment.Clavicle } );

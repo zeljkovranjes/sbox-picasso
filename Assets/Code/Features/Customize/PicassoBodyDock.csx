@@ -42,7 +42,7 @@ public sealed class PicassoBodyDock : Sandbox.UI.Panel
 		var statures = presets.AddChild<Sandbox.UI.Panel>( "preset-row" );
 		foreach ( var preset in _dials.Presets ) Chip( preset.Owns.Contains( "height" ) ? statures : builds, preset );
 
-		var basic = AddChild( new PicassoPropertySection( "Size", true ) );
+		var basic = AddChild( new PicassoPropertySection( "Character size", true ) );
 		_rows.Add( basic, _dials.Find( "height" ) ).SetTip( "Your whole character, feet on the floor. Double-click puts it back" );
 
 		var all = AddChild( new PicassoPropertySection( "All proportions", false ) );

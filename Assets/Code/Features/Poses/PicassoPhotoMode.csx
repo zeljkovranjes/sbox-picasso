@@ -452,6 +452,9 @@ public sealed class PicassoPhotoMode : PanelComponent
 		var dark = PicassoMenuPreferences.Load().IsDark;
 		Panel.SetClass( "theme-dark", dark );
 		Panel.SetClass( "theme-light", !dark );
+		// Layers, popovers and toasts (PicassoLayer.Host) stand on the panel carrying this class: here, inside photo
+		// mode's stylesheets and theme, never on the screen's bare root
+		Panel.AddClass( "picasso-menu" );
 
 		_root = Panel.AddChild( new PicassoPhotoRoot() );
 		System.Action<PicassoPhotoGesture> typed = gesture => Key( gesture.Button, gesture.Ctrl, true );

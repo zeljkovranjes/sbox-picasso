@@ -43,6 +43,8 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 	List<string> _rowValues = new List<string>();
 	List<string> _rowLabels = new List<string>();
 	int _highlight = -1;
+	// Whether the open list's indent has been trued against what was drawn (once per opening)
+	bool _aligned;
 
 	public string Value { get; private set; } = "";
 
@@ -150,6 +152,7 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		_popover.Avoid = null;
 		_popover.Gap = 4f;
 		_popover.Indent = Indent;
+		_aligned = false;
 		_popover.Style.MinWidth = Sandbox.UI.Length.Pixels( _field.Box.Rect.Width * ScaleFromScreen + Indent * 2f );
 		System.Func<string, bool> keys = Key;
 		_popover.Keys = keys;
@@ -320,6 +323,21 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 		}
 	}
 
+	// Once the open list is laid out and placed: moves it by however far its first row's text lands from the closed
+	// value (the engine rounds the frame, padding and row inset to whole screen pixels at each UI scale), so they line
+	// up exactly; the popover then places it again
+	void Align()
+	{
+		if ( _aligned || _rows.Count == 0 || !_popover.HasClass( "placed" ) ) return;
+		var texts = _rows[0].ChildrenCount > 0 ? _rows[0].GetChild( 0, false ) : null;
+		var first = texts is not null && texts.ChildrenCount > 0 ? texts.GetChild( 0, false ) : null;
+		if ( first is null || first.Box.Rect.Width <= 0f || _text.Box.Rect.Width <= 0f ) return;
+		_aligned = true;
+		var off = (first.Box.Rect.Left - _text.Box.Rect.Left) * ScaleFromScreen;
+		if ( MathF.Abs( off ) < 0.5f ) return;
+		_popover.Indent = MathF.Max( _popover.Indent + off, 0f );
+	}
+
 	public override void Tick()
 	{
 		base.Tick();
@@ -328,6 +346,8 @@ public sealed class PicassoDropdown : Sandbox.UI.Panel
 			if ( HasClass( "open" ) ) RemoveClass( "open" );
 			return;
 		}
+
+		Align();
 
 		// Keys typed in the open list: the popover (or its search field) has the keyboard
 		if ( _search is null ) return;

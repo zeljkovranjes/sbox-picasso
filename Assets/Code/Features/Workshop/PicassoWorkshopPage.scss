@@ -747,8 +747,8 @@ $share-side: 288px;
 		flex-shrink: 0;
 		align-items: flex-end;
 		gap: 1px;
-		width: 60px;
-		height: 14px;
+		width: 40px;
+		height: 12px;
 		margin-right: $s-2;
 		.spark-day { flex-grow: 1; min-height: 1px; background-color: rgba( $creator, 0.75 ); }
 	}
@@ -762,21 +762,22 @@ $share-side: 288px;
 
 		.creator-head { flex-direction: row; align-items: center; gap: $s-2; }
 		.creator-back { margin-left: -8px; }
-		.creator-titles { flex-grow: 1; flex-shrink: 1; min-width: 0; flex-direction: column; gap: $s-1; }
+		.creator-titles { flex-grow: 1; flex-shrink: 1; min-width: 120px; flex-direction: column; gap: $s-1; }
+		.creator-title { width: 100%; }
 		.creator-kicker { font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $creator; }
 		.creator-title { font-size: $fs-display; color: $text; }
-		.creator-range { flex-shrink: 0; }
+		.creator-range { flex-shrink: 0; width: auto; }
 		.creator-note { font-size: $fs-body; color: $text-2; }
 
 		.creator-totals { flex-direction: row; gap: $s-4; border-top: 1px solid rgba( $creator, 0.5 ); padding-top: $s-3; }
 		.creator-figure { flex-grow: 1; flex-basis: 0; min-width: 0; flex-direction: column; gap: $s-1; }
 		.figure-value { font-family: $font-ui; font-size: 24px; color: $creator; }
-		.figure-label { font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
+		.figure-label { width: 100%; font-family: $font-ui; font-size: $fs-kbd; letter-spacing: $track; text-transform: uppercase; color: $text-2; }
 
 		.creator-section { flex-direction: column; gap: $s-2; }
 		.section-head { flex-direction: row; align-items: baseline; gap: $s-3; border-bottom: 1px solid $line; padding-bottom: $s-1; }
 		.section-title { flex-shrink: 0; font-family: $font-ui; font-size: $fs-label; letter-spacing: $track; text-transform: uppercase; color: $text; }
-		.section-hint { flex-shrink: 1; min-width: 0; font-size: $fs-body; color: $text-2; }
+		.section-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; font-size: $fs-body; color: $text-2; }
 
 		// A bar per item or place: name, bar, number at the right edge
 		.creator-bar

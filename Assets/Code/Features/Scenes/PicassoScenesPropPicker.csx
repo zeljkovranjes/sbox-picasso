@@ -1,6 +1,6 @@
 /// <summary>
 /// Add a prop (a window over the Scenes stage, its place kept): Game (the game's own props under models/sbox_props and
-/// models/citizen_props), Mounted games (a chip per mounted game in its own row; a game's models through the Models
+/// models/citizen_props), Mounted games (a list of the mounted games, one line however many there are; a game's models through the Models
 /// section's mount lister, mounted the game's way first) and sbox.game (model packages, with their pictures). A search,
 /// 24 cards a page with a pager. Game and mounted props show real previews: stills made once and kept on this machine
 /// (<see cref="PicassoModelsPictures"/>, the Models window's), only for the cards in view. A click hands the prop's
@@ -16,6 +16,7 @@ public sealed class PicassoScenesPropPicker : Sandbox.UI.Panel
 	PicassoWindow _window;
 	PicassoSegmented _tabs;
 	Sandbox.UI.Panel _chips;
+	PicassoDropdown _games;
 	Sandbox.UI.Label _note;
 	Sandbox.UI.Panel _grid;
 	PicassoPager _pager;
@@ -116,6 +117,7 @@ public sealed class PicassoScenesPropPicker : Sandbox.UI.Panel
 		if ( _pager is not null && _pager.IsValid() ) _pager.Delete( true );
 		_pager = null;
 		_note.Text = "";
+		_games = null;
 		_chips.SetClass( "hidden", _tab != "mounts" );
 		if ( _tab == "game" ) Paths( Stock(), "" );
 		else if ( _tab == "mounts" ) Mounts();
@@ -165,32 +167,36 @@ public sealed class PicassoScenesPropPicker : Sandbox.UI.Panel
 
 	void Mounts()
 	{
+		// The games as one dropdown: thirty mounted games as chips filled the window and left the props no room
 		var any = false;
+		_games = _chips.AddChild( new PicassoDropdown() );
+		_games.AddClass( "scenes-picker-games" );
+		_games.Add( "", "Pick a game" );
+		var titles = new Dictionary<string, string>();
 		foreach ( var ident in PicassoModelsMounts.Known() )
 		{
 			var title = MountedPrefabs.GameTitle( "mount://" + ident + "/models/x.vmdl" );
 			if ( string.IsNullOrEmpty( title ) ) continue;
 			any = true;
-			var game = ident;
-			var chip = _chips.AddChild<Sandbox.UI.Panel>( "scenes-picker-chip" );
-			chip.SetClass( "selected", _game is not null && _game.Game == ident );
-			var label = chip.AddChild( new Sandbox.UI.Label( PicassoModelsMounts.Tidy( title, ident ) ) );
-			PicassoText.Clip( label );
-			System.Action pick = () =>
-			{
-				var source = new PicassoModelsSource();
-				source.Id = "sceneprops:" + game;
-				source.Game = game;
-				source.Title = title;
-				// Mounted the game's way first (nothing happens when it already is): a game known but not mounted listed nothing
-				source.Mounted = false;
-				_game = source;
-				_page = 0;
-				ListGame( source );
-				Rebuild();
-			};
-			chip.AddEventListener( "onclick", pick );
+			titles[ident] = title;
+			_games.Add( ident, PicassoModelsMounts.Tidy( title, ident ) );
 		}
+		_games.Set( _game is null ? "" : _game.Game, false );
+		System.Action<string> pick = game =>
+		{
+			if ( game == "" || !titles.ContainsKey( game ) ) return;
+			var source = new PicassoModelsSource();
+			source.Id = "sceneprops:" + game;
+			source.Game = game;
+			source.Title = titles[game];
+			// Mounted the game's way first (nothing happens when it already is): a game known but not mounted listed nothing
+			source.Mounted = false;
+			_game = source;
+			_page = 0;
+			ListGame( source );
+			Rebuild();
+		};
+		_games.Changed = pick;
 		if ( !any )
 		{
 			_note.Text = "No games are mounted. Mount one from the game's spawn menu (Half-Life 2, Counter-Strike: Source and more).";

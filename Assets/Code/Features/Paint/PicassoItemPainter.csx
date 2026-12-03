@@ -632,6 +632,16 @@ public sealed class PicassoItemPainter
 			PicassoItemPaintPoints.Add( _points, u, v, r );
 	}
 
+	/// <summary>Roughly how many texels carrying the stroke to <paramref name="hit"/> would lay (to keep a frame's painting bounded).</summary>
+	public float Cost( PicassoPaintHit hit, PicassoPaintBrush brush )
+	{
+		if ( !_stroking || hit is null ) return 0f;
+		var radius = Math.Clamp( brush.Radius() * hit.UvPerInch * PicassoItemPaintPoints.Size, MinDabTexels, MaxDabTexels );
+		var u = PicassoItemPaintPoints.CoordinateOf( PicassoItemPaintPoints.Coordinate( hit.Uv.x ) );
+		var v = PicassoItemPaintPoints.CoordinateOf( PicassoItemPaintPoints.Coordinate( hit.Uv.y ) );
+		return _run.Cost( u, v, PicassoItemPaintPoints.RadiusOf( PicassoItemPaintPoints.Radius( radius ) ) );
+	}
+
 	/// <summary>
 	/// Ends the stroke: kept where the item's paint belongs, the live canvas filed as that paint's. Returns the step to
 	/// undo it, or null when nothing was laid (or the item's paint is full: <see cref="Refused"/> says so).

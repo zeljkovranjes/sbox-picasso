@@ -154,20 +154,23 @@ public sealed class PicassoEyesWear
 		_clearedAt = RealTime.Now;
 	}
 
-	// See-through for the cleared slots: the model's own eye shadow material at no opacity, so it keeps that material's
-	// translucent pass (drawn after the eyes, writing no depth: a depth-writing clear on the eye shadow's shell, which
-	// sits just in front of each eyeball, hid the eyes); a plain clear only for a model without one
+	// The citizen's eye shadow: a translucent complex material drawn in front of the eyes without hiding them
+	const string EyeShadowMaterial = "models/citizen/skin/citizen_eyeao.vmat";
+
+	// See-through for the cleared slots: an eye shadow material at no opacity (the model's own, else the citizen's), so
+	// it keeps that material's translucent pass, which never hides the eyes behind it. The hair-cap clear
+	// (PicassoPaintLayer.Translucent) hid them: with the face and skin on it, Eyes only drew nothing, the model's own eye
+	// material included (QA 2026-12-03, the human heads, which have no eye shadow material of their own)
 	static Material ClearFor( Model model )
 	{
+		Material shadow = null;
 		foreach ( var material in model.Materials )
-		{
-			if ( material is null || !(material.Name ?? "").ToLowerInvariant().Contains( "eyeao" ) ) continue;
-			var copy = material.CreateCopy();
-			if ( copy is null ) break;
-			copy.Set( "g_flOpacityScale", 0f );
-			return copy;
-		}
-		return PicassoPaintLayer.Translucent( Texture.Transparent );
+			if ( shadow is null && material is not null && (material.Name ?? "").ToLowerInvariant().Contains( "eyeao" ) ) shadow = material;
+		if ( shadow is null ) shadow = Material.Load( EyeShadowMaterial );
+		var copy = shadow is null ? null : shadow.CreateCopy();
+		if ( copy is null ) return PicassoPaintLayer.Translucent( Texture.Transparent );
+		copy.Set( "g_flOpacityScale", 0f );
+		return copy;
 	}
 
 	void Unclear( SkinnedModelRenderer body )

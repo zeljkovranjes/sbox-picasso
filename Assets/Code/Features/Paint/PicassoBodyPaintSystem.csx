@@ -26,6 +26,10 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	// Along a drag, the mouse is sampled every few pixels, at most a few times a frame (each sample is a ray test)
 	const float SampleStepPixels = 6f;
 	const int MaxSamplesPerFrame = 4;
+	// At most about this many texels of dabs are laid live a frame (on a dense texture, like the eyes', every dab is the
+	// widest and a few pixels of drag lay many): the rest of the drag is painted on the next frames
+	const float LiveTexelsPerFrame = 24000f;
+	float _liveSpent;
 	// A dab is kept between these many texels across
 	const float MinDabTexels = 0.6f;
 	const float MaxDabTexels = 48f;
@@ -544,6 +548,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 
 		_retired.Tick();
+		_liveSpent = 0f;
 		CoEditState();
 		UpdateLocal();
 		KeepGuestStroke();
@@ -1084,13 +1089,54 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var gap = (screen - _mouse).Length;
 		if ( gap < SampleStepPixels ) return;
 		var samples = Math.Min( MaxSamplesPerFrame, (int)(gap / SampleStepPixels) );
+		var start = _mouse;
+		var from = _mouse;
 		for ( int i = 1; i <= samples; i++ )
 		{
-			var hit = HitAt( Vector2.Lerp( _mouse, screen, (float)i / samples ) );
-			if ( _stroking ) ContinueStroke( hit );
-			else if ( _mayPaint && hit is not null && Allows( hit ) && Brush.ShapeKind == "" ) BeginStroke( hit );
+			var planned = Vector2.Lerp( start, screen, (float)i / samples );
+			var at = planned;
+			var hit = HitAt( at );
+			if ( !_stroking )
+			{
+				if ( _mayPaint && hit is not null && Allows( hit ) && Brush.ShapeKind == "" ) BeginStroke( hit );
+				from = planned;
+				continue;
+			}
+			// A step too dear for what is left of the frame is shortened (a few times); what is left is painted next frame
+			var cost = LiveCost( hit );
+			for ( int tries = 0; tries < 4 && _liveSpent + cost > LiveTexelsPerFrame && (at - from).Length > 1f; tries++ )
+			{
+				at = Vector2.Lerp( from, at, 0.5f );
+				hit = HitAt( at );
+				cost = LiveCost( hit );
+			}
+			if ( _liveSpent > 0f && _liveSpent + cost > LiveTexelsPerFrame )
+			{
+				_mouse = from;
+				return;
+			}
+			_liveSpent += cost;
+			ContinueStroke( hit );
+			from = at;
+			if ( at != planned )
+			{
+				_mouse = at;
+				return;
+			}
 		}
 		_mouse = screen;
+	}
+
+	// Roughly how many texels carrying the stroke to hit would lay (0 when it lays nothing there)
+	float LiveCost( PicassoPaintHit hit )
+	{
+		if ( !_stroking || hit is null ) return 0f;
+		if ( hit.Kind != PicassoPaintTarget.Body ) return _items.Cost( hit, Brush );
+		if ( hit.Layer != _strokeLayer || hit.Part != _strokePart ) return 0f;
+		var u = PicassoItemPaintPoints.CoordinateOf( PicassoItemPaintPoints.Coordinate( hit.Uv.x ) );
+		var v = PicassoItemPaintPoints.CoordinateOf( PicassoItemPaintPoints.Coordinate( hit.Uv.y ) );
+		var r = PicassoItemPaintPoints.RadiusOf( PicassoItemPaintPoints.Radius( DabTexels( hit ) ) );
+		return _run.Cost( u, v, r );
 	}
 
 	/// <summary>

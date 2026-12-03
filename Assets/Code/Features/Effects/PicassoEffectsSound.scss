@@ -114,8 +114,8 @@
 		flex-direction: column;
 
 		// A volume and a switch on one line: the name keeps the usual 40%, the slider takes what is left
-		.picasso-row.with-toggle .row-label { width: 40%; }
 		.picasso-slider { min-width: 72px; }
+		.picasso-toggle { flex-shrink: 0; }
 
 		.fx-sound-list
 		{

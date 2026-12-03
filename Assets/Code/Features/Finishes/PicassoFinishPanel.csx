@@ -82,20 +82,23 @@ public sealed class PicassoFinishPanel : Sandbox.UI.Panel
 	/// <summary>
 	/// Opens the editor in a popover with its corner at <paramref name="screenPoint"/> (screen pixels) beside
 	/// <paramref name="anyPanel"/>'s menu: a title bar ("Finish", the close icon at its right end; Escape and a press
-	/// outside close it too), then the panel in a body that scrolls past <see cref="PopoverMaxHeight"/>. Tied to a point,
-	/// not a control, so the host rebuilding under a change keeps it open. <paramref name="changed"/> gets the new code.
+	/// outside close it too), then the panel in a body that scrolls past <see cref="PopoverMaxHeight"/>, built on the
+	/// body's first tick (<see cref="PicassoFinishPopoverBody"/>). Tied to a point, not a control, so the host rebuilding
+	/// under a change keeps it open. <paramref name="changed"/> gets the new code.
 	/// </summary>
 	public static PicassoPopover OpenPopover( Sandbox.UI.Panel anyPanel, Vector2 screenPoint, string code, System.Action<string> changed )
 	{
 		var popover = PicassoPopover.At( anyPanel, screenPoint );
 		popover.AddClass( "picasso-finish-popover" );
-		popover.StyleSheet.Load( StyleSheetPath );
+		// On the layer, so the popover itself (its width, its title bar) is inside the sheet's reach, not only its children
+		popover.Layer.StyleSheet.Load( StyleSheetPath );
 		var head = popover.AddChild<Sandbox.UI.Panel>( "pf-head" );
 		head.AddChild( new Sandbox.UI.Label( "Finish" ) ).AddClass( "pf-title" );
 		System.Action close = () => { popover.Close(); };
 		head.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "pf-close" );
-		var body = popover.AddChild<Sandbox.UI.Panel>( "pf-body picasso-scroll" );
-		body.AddChild( ForCode( code, changed ) );
+		var body = popover.AddChild( new PicassoFinishPopoverBody( code, changed ) );
+		body.AddClass( "pf-body" );
+		body.AddClass( "picasso-scroll" );
 		return popover;
 	}
 

@@ -220,6 +220,16 @@ public static class PicassoAnimationVmdTests
 		if ( unknown.IsGood || !PicassoAnimationCode.Why( unknown ).Contains( "blink_L" ) ) failures.Add( "An unknown face shape wasn't refused with the list: " + PicassoAnimationCode.Why( unknown ) );
 		var three = PicassoAnimationCode.Read( "Animation \"x\"\nface smile\n\t0 1 0 0\n" );
 		if ( three.IsGood ) failures.Add( "A face key of four numbers wasn't refused" );
+		// Every shape moves both the cartoon citizen's face and the human citizen's
+		for ( int k = 0; k < PicassoAnimationFaces.Count; k++ )
+		{
+			var morphs = PicassoAnimationFaces.MorphsOf( k );
+			var human = morphs.Contains( "jaw" + "Open" ) || morphs.Contains( "eyeBlink" ) || morphs.Contains( "mouth" ) || morphs.Contains( "brow" ) || morphs.Contains( "cheekPuff" );
+			if ( !human ) failures.Add( "Face shape " + PicassoAnimationFaces.NameOf( k ) + " moves no human citizen morph" );
+			if ( k >= 3 && !(morphs.Contains( "openjaw" ) || morphs.Contains( "lip" ) || morphs.Contains( "brow" ) || morphs.Contains( "cheekinflate" ) || morphs.Contains( "Lip" )) ) failures.Add( "Face shape " + PicassoAnimationFaces.NameOf( k ) + " moves no cartoon citizen morph" );
+			var parts = morphs.Split( ' ' );
+			if ( parts.Length % 2 != 0 ) failures.Add( "Face shape " + PicassoAnimationFaces.NameOf( k ) + "'s morphs aren't in pairs" );
+		}
 		var old = PicassoAnimationCode.Read( PicassoAnimationDocs.Starter( "Wave" ) );
 		if ( !old.IsGood || old.FaceCount != 0 ) failures.Add( "Code without a face changed reading" );
 	}

@@ -19,6 +19,8 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	PicassoPoseSystem _poses;
 	System.Action<PicassoPoseProp> _picked;
 	PicassoModal _modal;
+	// The panel it was opened from: once that is gone or hidden (the menu or photo mode closed), so is the browser
+	Sandbox.UI.Panel _opener;
 	Sandbox.UI.Panel _grid;
 	Sandbox.UI.Panel _chips;
 	PicassoPager _pager;
@@ -45,11 +47,13 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	public static void Open( Sandbox.UI.Panel anyPanel, PicassoPoseSystem poses, System.Action<PicassoPoseProp> picked )
 	{
 		var modal = PicassoModal.Open( anyPanel, "L", "Add a prop", "From the game, your mounted games or sbox.game" );
-		modal.Body.AddChild( new PicassoPosePropBrowser( poses, picked, modal ) );
+		modal.Body.AddChild( new PicassoPosePropBrowser( poses, picked, modal, anyPanel ) );
 	}
 
-	public PicassoPosePropBrowser( PicassoPoseSystem poses, System.Action<PicassoPoseProp> picked, PicassoModal modal )
+	/// <param name="opener">The panel it was opened from: the browser closes once that is gone or hidden.</param>
+	public PicassoPosePropBrowser( PicassoPoseSystem poses, System.Action<PicassoPoseProp> picked, PicassoModal modal, Sandbox.UI.Panel opener )
 	{
+		_opener = opener;
 		_poses = poses;
 		_picked = picked;
 		_modal = modal;
@@ -106,6 +110,12 @@ public sealed class PicassoPosePropBrowser : Sandbox.UI.Panel
 	public override void Tick()
 	{
 		base.Tick();
+		if ( _opener is not null && (!_opener.IsValid() || !_opener.IsVisible) )
+		{
+			_opener = null;
+			_modal.Close();
+			return;
+		}
 		if ( _tab == "mounts" && _game is not null && _game.Paths.Count != _listedShown ) Rebuild();
 		_fit.Fit( _grid, "pose-props-card" );
 		ShowPictures();

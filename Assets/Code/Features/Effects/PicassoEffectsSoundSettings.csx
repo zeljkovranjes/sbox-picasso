@@ -40,7 +40,10 @@ public sealed class PicassoEffectsSoundSettings : Sandbox.UI.Panel
 		var volume = Volume( row, PicassoEffectsSoundVolumes.VolumeOf( who ) );
 		System.Action<float> setVolume = value => PicassoEffectsSoundVolumes.SetVolume( who, value / 100f );
 		volume.Changed = setVolume;
-		var on = row.AddToggle();
+		// The switch as a plain control: a row's own switch (AddToggle) gives its name three quarters of the width, which
+		// pushes the volume onto a line of its own
+		var on = new PicassoToggle();
+		row.AddControl( on );
 		on.Default = true;
 		on.Set( !PicassoEffectsSoundVolumes.IsMuted( who ), false );
 		System.Action<bool> setOn = value => PicassoEffectsSoundVolumes.SetMuted( who, !value );

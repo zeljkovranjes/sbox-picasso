@@ -24,7 +24,7 @@ public sealed class PicassoMenuStageSettings
 	[Property, Range( 0f, 0.5f )] public float GridGlowDark { get; set; } = 0.12f;
 
 	/// <summary>How much the grid lines darken the floor in the light theme (0 none, 1 black).</summary>
-	[Property, Range( 0f, 1f )] public float GridInkLight { get; set; } = 0.3f;
+	[Property, Range( 0f, 1f )] public float GridInkLight { get; set; } = 0.45f;
 
 	/// <summary>The grid's spacing, in inches.</summary>
 	[Property, Range( 1f, 64f )] public float GridStep { get; set; } = 8f;

@@ -1,6 +1,7 @@
 /// <summary>
 /// Lays an animation's face (<see cref="PicassoAnimationClip.Faces"/>: each shape's amount this frame) over a body's
-/// face morphs: each shape is a few of the citizen's morphs at a weight (<see cref="PicassoAnimationFaces.MorphsOf"/>),
+/// face morphs: each shape is a few face morphs at a weight (<see cref="PicassoAnimationFaces.MorphsOf"/>: the cartoon
+/// citizen's and the human citizen's names),
 /// shown on top of the body's own weights (its look's face sculpt), never saved into the look. Morphs the body lacks
 /// are left out. <see cref="Restore"/> puts the body's own weights back. The pairs are worked out when a clip starts;
 /// nothing is allocated per frame.
@@ -21,14 +22,19 @@ public sealed class PicassoAnimationFaceDriver
 	/// <summary>Whether it touches any morph.</summary>
 	public bool Active => _morphs.Count > 0;
 
+	/// <summary>Whether the body closes its eyes with morphs (the human citizen's eyeBlink); else the eyelid bones do.</summary>
+	public bool MorphBlinks { get; private set; }
+
 	/// <summary>Works out the morphs <paramref name="clip"/>'s face shapes move on <paramref name="body"/> (the old ones put back first).</summary>
 	public void Learn( SkinnedModelRenderer body, PicassoAnimationClip clip )
 	{
 		Restore();
 		_body = body;
+		MorphBlinks = false;
 		if ( body is null || !body.IsValid() || clip is null || clip.FaceCount == 0 ) return;
 		var has = new HashSet<string>();
 		foreach ( var name in body.Morphs.Names ) has.Add( name );
+		MorphBlinks = has.Contains( "eyeBlink_L" ) && has.Contains( "eyeBlink_R" );
 		for ( int k = 0; k < PicassoAnimationFaces.Count; k++ )
 		{
 			var track = clip.Faces[k];

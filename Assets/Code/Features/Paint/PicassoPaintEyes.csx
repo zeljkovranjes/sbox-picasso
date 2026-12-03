@@ -166,8 +166,12 @@ public sealed class PicassoPaintEyes
 			indexAt += meshIndices;
 		}
 
+		// Shared: two different eyes (bind-pose middles further apart than either eye's size) whose texture boxes, wrapped
+		// into the texture's square as it repeats, overlap. Pieces of one eye (a cornea over the eyeball) overlap anyway
 		var minimums = new List<Vector2>();
 		var maximums = new List<Vector2>();
+		var centres = new List<Vector3>();
+		var radii = new List<float>();
 		for ( int g = 0; g < groupBones.Count; g++ )
 		{
 			var made = Build( model.GetBoneTransform( groupBones[g] ), vertices, groupCorners[g] );
@@ -176,16 +180,30 @@ public sealed class PicassoPaintEyes
 			_models.Add( made );
 			var low = new Vector2( float.MaxValue, float.MaxValue );
 			var high = new Vector2( float.MinValue, float.MinValue );
+			var centre = Vector3.Zero;
 			foreach ( var index in groupCorners[g] )
 			{
 				var uv = vertices[index].TexCoord0;
 				low = new Vector2( MathF.Min( low.x, uv.x ), MathF.Min( low.y, uv.y ) );
 				high = new Vector2( MathF.Max( high.x, uv.x ), MathF.Max( high.y, uv.y ) );
+				centre += vertices[index].Position;
 			}
+			centre /= groupCorners[g].Count;
+			var radius = 0f;
+			foreach ( var index in groupCorners[g] ) radius = MathF.Max( radius, (vertices[index].Position - centre).Length );
+			var shiftU = MathF.Floor( (low.x + high.x) * 0.5f );
+			var shiftV = MathF.Floor( (low.y + high.y) * 0.5f );
+			low = new Vector2( low.x - shiftU, low.y - shiftV );
+			high = new Vector2( high.x - shiftU, high.y - shiftV );
 			for ( int other = 0; other < minimums.Count; other++ )
-				if ( low.x < maximums[other].x && minimums[other].x < high.x && low.y < maximums[other].y && minimums[other].y < high.y ) _shared = true;
+			{
+				var apart = (centres[other] - centre).Length > MathF.Max( radius, radii[other] );
+				if ( apart && low.x < maximums[other].x && minimums[other].x < high.x && low.y < maximums[other].y && minimums[other].y < high.y ) _shared = true;
+			}
 			minimums.Add( low );
 			maximums.Add( high );
+			centres.Add( centre );
+			radii.Add( radius );
 		}
 	}
 

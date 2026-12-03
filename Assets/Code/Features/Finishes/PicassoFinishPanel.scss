@@ -86,43 +86,45 @@
 	}
 }
 
-.picasso-popover.picasso-finish-popover
-{
-	width: $dock-w;
-	padding: 0;
-	gap: 0;
-
-	.pf-head
-	{
-		flex-direction: row;
-		align-items: center;
-		flex-shrink: 0;
-		height: $bar-h;
-		padding: 0 0 0 $s-4;
-	}
-
-	.pf-title
-	{
-		flex-grow: 1;
-		font-family: $font-ui;
-		font-size: $fs-label;
-		letter-spacing: $track-title;
-		text-transform: uppercase;
-	}
-
-	.pf-close { margin-right: -8px; }
-
-	.pf-body
-	{
-		flex-direction: column;
-		max-height: 560px;
-		overflow-y: scroll;
-		padding: 0 $s-4 $s-4 $s-4;
-	}
-}
-
 @mixin picasso-theme
 {
+	// Inside the theme like the controls' own .picasso-popover rule (PicassoControls.scss), so this one wins over its
+	// width, padding and gap (QA 2026-12-03: outside the theme it lost and the popover drew 218 wide with no title bar)
+	.picasso-popover.picasso-finish-popover
+	{
+		width: $dock-w;
+		padding: 0;
+		gap: 0;
+
+		.pf-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $bar-h;
+			padding: 0 0 0 $s-4;
+		}
+
+		.pf-title
+		{
+			flex-grow: 1;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+		}
+
+		.pf-close { margin-right: -8px; }
+
+		.pf-body
+		{
+			flex-direction: column;
+			max-height: 560px;
+			overflow-y: scroll;
+			padding: 0 $s-4 $s-4 $s-4;
+		}
+	}
+
 	.picasso-finish-panel
 	{
 		.pf-caption { color: $text-2; }

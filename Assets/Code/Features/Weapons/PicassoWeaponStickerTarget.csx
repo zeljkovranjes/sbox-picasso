@@ -12,6 +12,11 @@ public sealed class PicassoWeaponStickerTarget
 	const float Lift = 2f;
 	const float Reach = 6f;
 	const float StartSize = 3f;
+	// A face a ray meets at less than this cosine (about 70 degrees off square) is grazed, not stuck to; how far past
+	// it the ray goes on, and how many such faces it passes
+	const float MostGraze = 0.35f;
+	const float GrazeStep = 0.05f;
+	const int GrazeTries = 8;
 
 	PicassoWeaponSystem _system;
 	Scene _scene;
@@ -105,7 +110,7 @@ public sealed class PicassoWeaponStickerTarget
 		PicassoItemShapeHit hit = null;
 		if ( renderer is not null && shape is not null && shape.Ready )
 		{
-			hit = shape.HitAt( point + normal * Lift, -normal, renderer.BodyGroups );
+			hit = FacingHit( shape, point + normal * Lift, -normal, renderer.BodyGroups );
 			if ( hit is not null && hit.Distance > Reach ) hit = null;
 			var camera = _scene.Camera;
 			if ( hit is null && camera is not null && camera.IsValid() )
@@ -113,7 +118,7 @@ public sealed class PicassoWeaponStickerTarget
 				// Off an edge: where the camera sees it, on whatever of the weapon lies under it
 				var at = renderer.WorldTransform;
 				var eye = at.PointToLocal( camera.WorldPosition );
-				hit = shape.HitAt( eye, point - eye, renderer.BodyGroups );
+				hit = FacingHit( shape, eye, point - eye, renderer.BodyGroups );
 			}
 		}
 
@@ -194,8 +199,8 @@ public sealed class PicassoWeaponStickerTarget
 		// along the barrel
 		var side = Vector3.Dot( eye - middle, Vector3.Left ) >= 0f ? Vector3.Left : Vector3.Right;
 		var reach = renderer.Model is null ? 64f : renderer.Model.Bounds.Size.Length + 8f;
-		var hit = shape.HitAt( middle + side * reach, -side, renderer.BodyGroups );
-		if ( hit is null ) hit = shape.HitAt( eye, middle - eye, renderer.BodyGroups );
+		var hit = FacingHit( shape, middle + side * reach, -side, renderer.BodyGroups );
+		if ( hit is null ) hit = FacingHit( shape, eye, middle - eye, renderer.BodyGroups );
 		var p = new PicassoStickerPlacement();
 		p.Sticker = name;
 		p.Target = PicassoStickerPlacement.TargetWeapon;
@@ -215,7 +220,7 @@ public sealed class PicassoWeaponStickerTarget
 		var shape = dresser is null ? null : dresser.Shape;
 		if ( look is null || look.Stickers.Count == 0 || renderer is null || !renderer.Enabled || shape is null || !shape.Ready ) return -1;
 		var at = renderer.WorldTransform;
-		var hit = shape.HitAt( at.PointToLocal( ray.Position ), at.Rotation.Inverse * ray.Forward, renderer.BodyGroups );
+		var hit = FacingHit( shape, at.PointToLocal( ray.Position ), at.Rotation.Inverse * ray.Forward, renderer.BodyGroups );
 		if ( hit is null ) return -1;
 		var found = -1;
 		var nearest = float.MaxValue;
@@ -229,6 +234,30 @@ public sealed class PicassoWeaponStickerTarget
 		}
 
 		return found;
+	}
+
+	// A ray's first hit on a face it meets squarely enough to stick to: a face the ray only grazes (one lying in the
+	// ray's plane, as the M4's magazine well along the barrel is to a ray across the weapon's middle) is passed
+	// through and the ray goes on behind it. Null when it meets none in a few tries.
+	static PicassoItemShapeHit FacingHit( PicassoItemShape shape, Vector3 from, Vector3 along, ulong groups )
+	{
+		var d = along.Normal;
+		var start = from;
+		for ( var i = 0; i < GrazeTries; i++ )
+		{
+			var hit = shape.HitAt( start, d, groups );
+			if ( hit is null ) return null;
+			var a = shape.CornerAt( hit.Triangle, 0 );
+			var faces = Vector3.Cross( shape.CornerAt( hit.Triangle, 1 ) - a, shape.CornerAt( hit.Triangle, 2 ) - a );
+			if ( faces.LengthSquared > 0.0000001f && MathF.Abs( Vector3.Dot( faces.Normal, d ) ) >= MostGraze )
+			{
+				hit.Distance = (hit.Point - from).Length;
+				return hit;
+			}
+			start = hit.Point + d * GrazeStep;
+		}
+
+		return null;
 	}
 
 	// A triangle's normal, turned to face the way given

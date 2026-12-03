@@ -4,8 +4,8 @@
 /// body's own rest, the rest riding them; the pelvis's move scaled to the body's height). It blends in from the pose
 /// the body had over <see cref="BlendSeconds"/>, and a clip that doesn't loop blends back to that pose at its end
 /// (<see cref="Done"/> then). Pause, seek (scrubbing holds the frame) and <see cref="Release"/> (the graph back as it
-/// was). Its face tracks show on the body's face (<see cref="PicassoAnimationFaceDriver"/>: morphs; blinks close the
-/// eyelid bones), blended the same way. <see cref="Jump"/> starts it partway (characters in sync). Nothing is
+/// was). Its face tracks show on the body's face (<see cref="PicassoAnimationFaceDriver"/>: morphs; on a body without
+/// blink morphs, blinks close the eyelid bones), blended the same way. <see cref="Jump"/> starts it partway (characters in sync). Nothing is
 /// allocated per frame.
 /// </summary>
 public sealed class PicassoAnimationPlayer
@@ -112,7 +112,7 @@ public sealed class PicassoAnimationPlayer
 	{
 		_face.Learn( _body, _clip );
 		var skeleton = _rig.Body.Skeleton;
-		var any = _clip.Faces[PicassoAnimationFaces.Blink] is not null || _clip.Faces[PicassoAnimationFaces.BlinkL] is not null || _clip.Faces[PicassoAnimationFaces.BlinkR] is not null;
+		var any = !_face.MorphBlinks && (_clip.Faces[PicassoAnimationFaces.Blink] is not null || _clip.Faces[PicassoAnimationFaces.BlinkL] is not null || _clip.Faces[PicassoAnimationFaces.BlinkR] is not null);
 		for ( int i = 0; i < 4; i++ )
 		{
 			var name = (i < 2 ? "face_lid_upper_" : "face_lid_lower_") + (i % 2 == 0 ? "L" : "R");

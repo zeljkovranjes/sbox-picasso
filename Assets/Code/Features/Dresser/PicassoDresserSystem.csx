@@ -232,7 +232,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 			if ( catalogReady )
 			{
 				if ( _wardrobe.Scan( body ) || dressed || _adoptedAt != Changes ) Reconcile();
-				_wardrobe.Groups( Cosmetics.Removed );
+				_wardrobe.Groups( Cosmetics.Removed, Scene.GetSystem<PicassoLookSystem>().LookOf( "" ) );
 				var worn = _tryOn ?? Cosmetics.Worn;
 				busy = _rack.Apply( body, worn, false );
 				_wardrobe.Hide( worn, _rack, Cosmetics.Removed );
@@ -260,7 +260,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 			if ( !remote.Sight.Detailed ) continue;
 
 			remote.Wardrobe.Scan( remote.Body );
-			remote.Wardrobe.Groups( remote.Removed );
+			remote.Wardrobe.Groups( remote.Removed, Scene.GetSystem<PicassoLookSystem>().LookOf( remote.Id ) );
 			var free = !busy && network.HeavyFree;
 			var heavy = remote.Rack.Apply( remote.Body, remote.Worn, !free );
 			remote.Wardrobe.Hide( remote.Worn, remote.Rack, remote.Removed );

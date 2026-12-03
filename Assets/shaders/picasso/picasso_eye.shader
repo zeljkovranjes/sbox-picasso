@@ -775,6 +775,8 @@ PS
 
 	PS_OUTPUT MainPs( PS_INPUT i )
 	{
+		// Picasso: which eye this is (the iris colour reads it)
+		PicassoEyeSide = i.vEyeForwardWs.w;
 		PS_OUTPUT o = ( PS_OUTPUT )0;
 		#if ( S_MODE_DEPTH && D_OPAQUE_FADE )
 			OpaqueFadeDepth( i.vVertexColor.a, i.vPositionSs.xy );

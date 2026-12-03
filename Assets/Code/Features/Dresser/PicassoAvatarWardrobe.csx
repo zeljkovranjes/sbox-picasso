@@ -155,7 +155,8 @@ public sealed class PicassoAvatarWardrobe
 	/// Shows the body groups that only <paramref name="removed"/> items hide (none hides them now), and gives back those it
 	/// showed that one of them hides again. Before the cosmetics are placed: they refit when body groups change.
 	/// </summary>
-	public void Groups( List<string> removed )
+	/// <param name="look">The body's look (null for none): a group it picks is the look's, never shown here.</param>
+	public void Groups( List<string> removed, PicassoLook look )
 	{
 		if ( _body is null || !_body.IsValid() ) return;
 		_off.Clear();
@@ -167,6 +168,16 @@ public sealed class PicassoAvatarWardrobe
 		{
 			var name = _groupNames[g];
 			var at = _shownGroups.IndexOf( name );
+			// The look picks this group (a look, or None): it's the look's to show
+			if ( look is not null && look.BodyGroup( name ) >= 0 )
+			{
+				if ( at >= 0 )
+				{
+					_shownGroups.RemoveAt( at );
+					_groupsWere.RemoveAt( at );
+				}
+				continue;
+			}
 			if ( (uncovered & _groupBits[g]) != 0 )
 			{
 				var choice = ChoiceOf( name );

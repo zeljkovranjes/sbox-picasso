@@ -224,25 +224,7 @@
 			gap: $s-2;
 		}
 
-		.scenes-picker-chip
-		{
-			flex-direction: row;
-			align-items: center;
-			max-width: 200px;
-			height: $row;
-			padding: 0 $s-2;
-			border-bottom: 1px solid $line;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-			cursor: pointer;
-
-			label { min-width: 0; }
-			&:hover { color: $text; }
-			&.selected { color: $text; border-color: $accent; }
-		}
+		.scenes-picker-games { width: 260px; }
 
 		.scenes-picker-grid
 		{
