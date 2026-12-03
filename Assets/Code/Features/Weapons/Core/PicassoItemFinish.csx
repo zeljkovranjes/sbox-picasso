@@ -30,6 +30,9 @@ public sealed class PicassoItemFinish
 	/// <summary>How much it lights itself in its colour, 0 (not) to 1 (a neon tube).</summary>
 	public float Glow { get; set; }
 
+	/// <summary>Iridescence, holographic foil, a layer and a motion (Features/Finishes): drawn by the finish shader when any is set.</summary>
+	public PicassoFinishExtras Extras { get; set; } = new PicassoFinishExtras();
+
 	/// <summary>Whether it is built in (stock or preset: never saved or shared).</summary>
 	public bool IsStock { get; set; }
 
@@ -41,8 +44,9 @@ public sealed class PicassoItemFinish
 		Metalness = other.Metalness;
 		Roughness = other.Roughness;
 		Glow = other.Glow;
+		Extras.CopyFrom( other.Extras );
 	}
 
 	/// <summary>Text telling this finish's look from another's, for sharing what draws it.</summary>
-	public string Key() => Base + "|" + Colour + "|" + Metalness + "|" + Roughness + "|" + Glow;
+	public string Key() => Base + "|" + Colour + "|" + Metalness + "|" + Roughness + "|" + Glow + "|" + Extras.Key();
 }

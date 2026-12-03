@@ -124,8 +124,10 @@ public sealed class PicassoStickerReactions
 				_ended = true;
 			}
 
-			var design = slot.Index < set.Placements.Count ? designs.Of( set.Placements[slot.Index] ) : null;
-			var tint = PicassoStickerMaterials.IsColour( tinted ) ? tinted : design is null ? "#ffffff" : design.Tint;
+			var placed = slot.Index < set.Placements.Count ? set.Placements[slot.Index] : null;
+			var design = placed is not null ? designs.Of( placed ) : null;
+			var own = placed is not null && PicassoStickerMaterials.IsColour( placed.Tint ) ? placed.Tint : design is null ? "#ffffff" : design.Tint;
+			var tint = PicassoStickerMaterials.IsColour( tinted ) ? tinted : own;
 			var tintVector = new Vector4( PicassoStickerMaterials.Channel( tint, 0 ), PicassoStickerMaterials.Channel( tint, 1 ), PicassoStickerMaterials.Channel( tint, 2 ), slot.Tint.w );
 			if ( tintVector != slot.Tint )
 			{

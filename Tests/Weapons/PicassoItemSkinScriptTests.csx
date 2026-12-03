@@ -130,6 +130,7 @@ public static class PicassoItemSkinScriptTests
 		sticker.Wear = 0.2f;
 		sticker.Mirror = true;
 		sticker.Material = PicassoStickerMaterials.Gold;
+		sticker.Tint = "#ffcc00";
 		sticker.Seed = 7;
 		return sticker;
 	}
@@ -141,22 +142,25 @@ public static class PicassoItemSkinScriptTests
 		look.Whole.Finish = "Gloss";
 		look.Stickers.Add( Holo() );
 		var written = code.Write( look );
-		Check( failures, written.Contains( "Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 ).Mirror().Material( \"Gold\" ).Seed( 7 );" ), "a sticker isn't written as Sticker( … ).At( … ).Size( … )…:\n" + written );
+		Check( failures, written.Contains( "Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 ).Mirror().Material( \"Gold\" ).Tint( Color.Parse( \"#ffcc00\" ) ).Seed( 7 );" ), "a sticker isn't written as Sticker( … ).At( … ).Size( … )…:\n" + written );
 		var read = code.Read( written );
 		Check( failures, code.Errors.Count == 0, "a sticker read with errors: " + string.Join( "; ", code.Errors ) );
 		Check( failures, code.Write( read ) == written, "a sticker didn't round trip:\n" + written + "\n---\n" + code.Write( read ) );
 		var back = read.Stickers.Count == 1 ? read.Stickers[0] : null;
 		Check( failures, back is not null && back.Sticker == "Picasso holo" && back.Target == PicassoStickerPlacement.TargetWeapon && back.Key == ""
 			&& back.Px == 4.2f && back.Pz == 1.5f && back.Nz == 1f && back.Size == 2.5f && back.Turn == 15f && back.Wear == 0.2f && back.Mirror
-			&& back.Material == PicassoStickerMaterials.Gold && back.Seed == 7, "a sticker's values didn't read back" );
+			&& back.Material == PicassoStickerMaterials.Gold && back.Tint == "#ffcc00" && back.Seed == 7, "a sticker's values didn't read back" );
 		Check( failures, !read.HasScript, "a sticker isn't script" );
 
 		var chained = code.Read( "Sticker( \"Star\" )\n\t.Size( 50 )\n\t.At( 1, 2, 3, 0, 2, 0 );" );
 		var star = chained.Stickers.Count == 1 ? chained.Stickers[0] : null;
-		Check( failures, code.Errors.Count == 0 && star is not null && star.Size == PicassoStickerPlacement.MaxSize && star.Ny == 1f && star.Material == -1 && !star.Mirror, "a sticker over several lines, in any order, should read clamped and its normal made unit" );
+		Check( failures, code.Errors.Count == 0 && star is not null && star.Size == PicassoStickerPlacement.MaxSize && star.Ny == 1f && star.Material == -1 && !star.Mirror && star.Tint == "", "a sticker over several lines, in any order, should read clamped and its normal made unit" );
 
-		code.Read( "Sticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 );\nSticker( \"Star\" ).At( x, 2, 3, 0, 0, 1 ).Size( 2 );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 0 ).Size( 2 );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Material( \"Wood\" );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Wobble( 1 );" );
-		Check( failures, code.Errors.Count == 5, "no Size, a value not plain, a zero normal, an unknown material and an unknown call should be 5 errors: " + string.Join( "; ", code.Errors ) );
+		var short3 = code.Read( "Sticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Tint( \"#F00\" );" );
+		Check( failures, code.Errors.Count == 0 && short3.Stickers.Count == 1 && short3.Stickers[0].Tint == "#ff0000", "a sticker's tint as \"#F00\" should read as #ff0000" );
+
+		code.Read( "Sticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 );\nSticker( \"Star\" ).At( x, 2, 3, 0, 0, 1 ).Size( 2 );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 0 ).Size( 2 );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Material( \"Wood\" );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Wobble( 1 );\nSticker( \"Star\" ).At( 1, 2, 3, 0, 0, 1 ).Size( 2 ).Tint( \"red\" );" );
+		Check( failures, code.Errors.Count == 6, "no Size, a value not plain, a zero normal, an unknown material, an unknown call and a tint that isn't a colour should be 6 errors: " + string.Join( "; ", code.Errors ) );
 		Check( failures, code.Errors.Count > 1 && code.Errors[1].Contains( "plain values" ), "a sticker's value that isn't plain should ask for plain values" );
 
 		var many = new System.Text.StringBuilder();

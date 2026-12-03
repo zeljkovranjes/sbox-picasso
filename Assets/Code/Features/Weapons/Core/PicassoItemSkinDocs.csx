@@ -136,13 +136,16 @@ public sealed class PicassoItemSkinDocs
 	void AddStickers()
 	{
 		Add( PicassoFxDoc.KindFunction, Stickers, "Sticker", "Sticker", "Sticker( name ).At( x, y, z, nx, ny, nz ).Size( inches )",
-			$"A sticker on the weapon, by its design's name ({Names( _designs, "no designs yet" )}): where it sits in the weapon model's own space and which way it faces (.At), and its size in inches ({PicassoStickerPlacement.MinSize} to {PicassoStickerPlacement.MaxSize}). Then, in any order: .Turn( degrees ), .Wear( 0 to 1 ), .Mirror(), .Material( name ) and .Seed( n ). At most {PicassoItemLook.MaxStickers} a skin, bottom first. The Stickers tool writes these for you; your own designs travel with the skin when it is shared.",
+			$"A sticker on the weapon, by its design's name ({Names( _designs, "no designs yet" )}): where it sits in the weapon model's own space and which way it faces (.At), and its size in inches ({PicassoStickerPlacement.MinSize} to {PicassoStickerPlacement.MaxSize}). Then, in any order: .Turn( degrees ), .Wear( 0 to 1 ), .Mirror(), .Material( name ), .Tint( colour ) and .Seed( n ). At most {PicassoItemLook.MaxStickers} a skin, bottom first. The Stickers tool writes these for you; your own designs travel with the skin when it is shared.",
 			"Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 );" );
 		Member( PicassoFxDoc.KindMethod, Stickers, "Turn", "Sticker( name ).At( … ).Size( … ).Turn( degrees )", "Turns a sticker round the way it faces.", "Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 45 );" );
 		Member( PicassoFxDoc.KindMethod, Stickers, "Wear", "Sticker( name ).At( … ).Size( … ).Wear( 0 to 1 )", "How worn a sticker looks: 0 new, 1 nearly scraped off. .Seed( n ) picks another pattern of wear.", "Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Wear( 0.4 ).Seed( 7 );" );
 		Member( PicassoFxDoc.KindMethod, Stickers, "Material", "Sticker( name ).At( … ).Size( … ).Material( name )",
 			$"What a sticker is printed on: {string.Join( ", ", PicassoStickerMaterials.Names.Split( ' ' ) )}. Without it, the design's own.",
 			"Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Material( \"Gold\" );" );
+		Member( PicassoFxDoc.KindMethod, Stickers, "Tint", "Sticker( name ).At( … ).Size( … ).Tint( colour )",
+			"Tints this sticker in place of its design's own colour (white keeps the print as drawn). The Weapons window sets it for you.",
+			"Sticker( \"Picasso holo\" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Tint( Color.Parse( \"#ffcc00\" ) );" );
 	}
 
 	void AddPaint()

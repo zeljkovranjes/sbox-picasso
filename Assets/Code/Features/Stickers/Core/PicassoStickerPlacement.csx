@@ -4,8 +4,9 @@
 /// a worn cosmetic by its clothing path, or a weapon by its world model path, in <see cref="Key"/>), where (a point and
 /// the surface's outward normal in that model's own space, bind pose for bodies and clothes), turned how far round
 /// that normal (degrees), how wide its art is (inches), mirrored or not, how worn (0 new to 1 scraped through) with its
-/// own wear pattern (<see cref="Seed"/>), and what it is printed on for this copy (<see cref="Material"/>, -1 the
-/// design's own). Layer order is the order in its list.
+/// own wear pattern (<see cref="Seed"/>), what it is printed on for this copy (<see cref="Material"/>, -1 the design's
+/// own) and the colour it is tinted for this copy (<see cref="Tint"/>, "#rrggbb"; "" the design's own). Layer order is
+/// the order in its list.
 /// </summary>
 public sealed class PicassoStickerPlacement
 {
@@ -31,6 +32,8 @@ public sealed class PicassoStickerPlacement
 	public float Wear { get; set; }
 	public int Seed { get; set; }
 	public int Material { get; set; } = -1;
+	/// <summary>This copy's tint, "#rrggbb" (in place of the design's own); "" for the design's.</summary>
+	public string Tint { get; set; } = "";
 
 	public PicassoStickerPlacement Copy()
 	{
@@ -51,6 +54,7 @@ public sealed class PicassoStickerPlacement
 		p.Wear = Wear;
 		p.Seed = Seed;
 		p.Material = Material;
+		p.Tint = Tint;
 		return p;
 	}
 
@@ -76,6 +80,7 @@ public sealed class PicassoStickerPlacement
 		p.Size = Math.Clamp( Finite( Size, MaxSize ), MinSize, MaxSize );
 		p.Wear = Math.Clamp( Finite( Wear, 1f ), 0f, 1f );
 		p.Material = Material >= 0 && Material < PicassoStickerMaterials.Count ? Material : -1;
+		p.Tint = PicassoStickerMaterials.IsColour( Tint ) ? Tint.ToLowerInvariant() : "";
 		if ( p.Sticker == "" ) return null;
 		return p;
 	}

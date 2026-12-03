@@ -1,0 +1,97 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// The finish editor (PicassoFinishPanel), inside the Weapons window or the Scenes inspector's popover: a material ball
+// on top, the presets as chips (a colour dot and the name; the picked one full white with a 1px line under it), then
+// the property sections. Spacing from the scale only: 8 between chips, 12 from the ball to the presets, 24 between
+// sections (the sections bring their own).
+
+.picasso-finish-panel
+{
+	flex-direction: column;
+	flex-shrink: 0;
+
+	.pf-ball
+	{
+		position: relative;
+		height: 160px;
+		flex-shrink: 0;
+		margin-bottom: $s-3;
+	}
+
+	.pf-chips
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: $s-2;
+		padding-top: $s-1;
+	}
+
+	.pf-chip
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $s-2;
+		height: 24px;
+		padding: 0 $s-1;
+		cursor: pointer;
+		border-bottom: 1px solid transparent;
+		opacity: 0.6;
+		transition: opacity $t-fast $ease-out;
+
+		&:hover { opacity: 1; }
+		&.picked { opacity: 1; }
+	}
+
+	.pf-dot
+	{
+		width: 8px;
+		height: 8px;
+		border-radius: 4px;
+		flex-shrink: 0;
+	}
+
+	.pf-chip-name
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		white-space: nowrap;
+	}
+
+	.pf-sections
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+	}
+
+	.pf-hint
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		padding: $s-2 0;
+	}
+}
+
+@mixin picasso-theme
+{
+	.picasso-finish-panel
+	{
+		.pf-chip
+		{
+			color: $text-2;
+
+			&:hover { color: $text; }
+			&.picked
+			{
+				color: $text;
+				border-bottom: 1px solid $accent;
+			}
+		}
+
+		.pf-dot { border: 1px solid $line; }
+		.pf-hint { color: $text-2; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

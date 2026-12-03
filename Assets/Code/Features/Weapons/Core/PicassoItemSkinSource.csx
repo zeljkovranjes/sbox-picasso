@@ -23,7 +23,7 @@
 /// Effects.Add( "Ember hands" );                   // an effect from your effects library
 /// Part( "Front" ).Paint( Brush.Spray, Color.Parse( "#e11103" ), 0.5, 1907, "AbCdEf…" );  // a brush stroke
 /// Part( "Grip" ).Paint( Brush.Fill, Color.Parse( "#295fc4" ) );                         // the whole part filled
-/// Sticker( "Picasso holo" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 ).Mirror().Material( "Gold" ).Seed( 7 );
+/// Sticker( "Picasso holo" ).At( 4.2, 0, 1.5, 0, 0, 1 ).Size( 2.5 ).Turn( 15 ).Wear( 0.2 ).Mirror().Material( "Gold" ).Tint( Color.Parse( "#ffcc00" ) ).Seed( 7 );
 /// </code>
 /// These are the look: statements at the top level (never inside braces) with plain values (text, numbers, colours,
 /// true or false). Everything else, a <c>Skin.</c> or <c>Part( … ).</c> set to anything but a plain value included,
@@ -473,11 +473,22 @@ public sealed class PicassoItemSkinSource
 				sticker.Material = index;
 				continue;
 			}
+			if ( call == "Tint" )
+			{
+				var tint = args.Count == 1 ? _code.Colour( args[0] ) : null;
+				if ( tint is null )
+				{
+					_code.Fail( line, "Tint( … ) takes a colour, like Color.Parse( \"#ffcc00\" )" );
+					return;
+				}
+				sticker.Tint = tint;
+				continue;
+			}
 
 			var count = call == "At" ? 6 : 1;
 			if ( call != "At" && call != "Size" && call != "Turn" && call != "Wear" && call != "Seed" )
 			{
-				_code.Fail( line, "a sticker doesn't have '" + call + "': use At, Size, Turn, Wear, Mirror, Material or Seed" );
+				_code.Fail( line, "a sticker doesn't have '" + call + "': use At, Size, Turn, Wear, Mirror, Material, Tint or Seed" );
 				return;
 			}
 			if ( args.Count != count )
@@ -555,6 +566,7 @@ public sealed class PicassoItemSkinSource
 		if ( sticker.Wear > 0f ) code += ".Wear( " + _code.Write( sticker.Wear ) + " )";
 		if ( sticker.Mirror ) code += ".Mirror()";
 		if ( sticker.Material >= 0 ) code += ".Material( " + _code.Quote( PicassoStickerMaterials.NameOf( sticker.Material ) ) + " )";
+		if ( PicassoStickerMaterials.IsColour( sticker.Tint ) ) code += ".Tint( " + _code.WriteColour( sticker.Tint ) + " )";
 		if ( sticker.Seed != 0 ) code += ".Seed( " + sticker.Seed + " )";
 		return code;
 	}

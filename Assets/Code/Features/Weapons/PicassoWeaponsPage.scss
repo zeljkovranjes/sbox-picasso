@@ -287,6 +287,40 @@
 			margin-right: -8px;
 		}
 
+		// The skin's stickers: a name to pick (the picked one full white over its 1px line), its take-off icon at the edge
+		.wp-sticker
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			height: $row;
+			gap: $s-2;
+			margin-right: -8px;
+
+			.wp-sticker-name
+			{
+				flex-grow: 0;
+				flex-shrink: 1;
+				min-width: 0;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text-2;
+				cursor: pointer;
+				border-bottom: 1px solid transparent;
+				transition: color $t-fast $ease-out;
+			}
+
+			.wp-sticker-name:hover { color: $text; }
+		}
+
+		.wp-sticker.picked .wp-sticker-name
+		{
+			color: $accent;
+			border-bottom: 1px solid $line-strong;
+		}
+
 		// The window's body is flush: the grid and a skin's sections pad themselves
 		.window-body { overflow: hidden; }
 		.window-body > .picasso-hint.warning { margin: $s-3 $s-4 0 $s-4; }

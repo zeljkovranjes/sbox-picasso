@@ -12,7 +12,9 @@
 /// - One level deeper, a back arrow before the title: the skin in use, painted on the whole weapon or one part (picked
 ///   in the Paint row, or by clicking it on the weapon in 3D): Basic open (a part's prop, colour, finish, pattern,
 ///   motion, glow), Advanced folded; a part with a prop shows the gizmo on the weapon (drag it, or G, R, S) and its
-///   numbers in a fold-out. Effects fold under the whole weapon. Footer: Edit code, Reset part, Done.
+///   numbers in a fold-out. The whole weapon also has its Stickers (add one by name: it goes on the side facing you;
+///   pick one in the list or by clicking it on the weapon, then the gizmo slides it over the surface, turns and sizes
+///   it; its tint, size and turn as rows) and Effects. Footer: Edit code, Reset part, Done.
 /// - A finish (its editor and sharing) and the share text open at that level too.
 /// In 3D: the part under the mouse is outlined; a click opens it; the 3D right-click menu gets its actions. Every
 /// change shows at once and is kept as the skin's code (and reaches other players with it).
@@ -42,7 +44,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	PicassoWeaponSystem _system;
 	PicassoWindow _window;
 	Sandbox.UI.Panel _root;
-	PicassoWeaponPropGizmo _gizmo;
+	PicassoWeaponGizmo _gizmo;
 
 	string _key = "";
 	bool _followHeld = true;
@@ -80,6 +82,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	List<PicassoSlider> _numberSliders = new List<PicassoSlider>();
 	// The part whose prop the numbers place (the gizmo's too while the weapon is held)
 	PicassoItemPaint _numberPaint;
+	// The skin's sticker picked in the Stickers section (-1 none), and its size and turn rows
+	int _stickerPick = -1;
+	PicassoSlider _stickerSize;
+	PicassoSlider _stickerTurn;
 
 	public PicassoWeaponsPage( Scene scene )
 	{
@@ -98,7 +104,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_root.AddClass( "flush" );
 
 		System.Action committed = Commit;
-		_gizmo = new PicassoWeaponPropGizmo( _system, scene, committed );
+		_gizmo = new PicassoWeaponGizmo( scene, committed );
 
 		// The cards' stills: the world model wearing each look, rendered once (kept on disk) by one off-screen camera
 		_stills = new PicassoStillCache( "picasso-weapon-still", "picasso/weapon-stills", 192 );
@@ -149,8 +155,18 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	/// <summary>The part being painted in the skin view ("" for the whole item).</summary>
 	public string Target => _target;
 
-	/// <summary>The gizmo on a part's prop (checks drive it as G, R, S would).</summary>
-	public PicassoWeaponPropGizmo Gizmo => _gizmo;
+	/// <summary>The gizmo on a part's prop or a sticker (checks drive it as G, R, S would).</summary>
+	public PicassoWeaponGizmo Gizmo => _gizmo;
+
+	/// <summary>The skin's sticker picked in the Stickers section (-1 none).</summary>
+	public int StickerPick => _stickerPick;
+
+	/// <summary>Picks the skin's sticker <paramref name="index"/> as a click on it does (-1 none).</summary>
+	public void PickSticker( int index )
+	{
+		_stickerPick = index;
+		Rebuild();
+	}
 
 	/// <summary>Picks a chip as a click on it does.</summary>
 	public void ShowKind( string kind )
@@ -287,6 +303,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_numbers = null;
 		_numberPaint = null;
 		_numberSliders.Clear();
+		_stickerSize = null;
+		_stickerTurn = null;
 		_search = null;
 		_grid = null;
 		_chips = null;
@@ -316,8 +334,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_view = CatalogView;
 			BuildCatalog();
 		}
-		// The gizmo keeps its part (and its undo) when the same part's prop is placed again, else lets go
-		if ( !_placing ) _gizmo.Paint = null;
+		// The gizmo keeps its target (and its undo) when the same prop or sticker is placed again, else lets go
+		if ( !_placing ) _gizmo.Target = null;
 	}
 
 	bool Cosmetic => _key.EndsWith( ".clothing" ) || _key.Contains( "clothes" );
@@ -1052,6 +1070,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	public void OpenSkin( string part )
 	{
 		_target = part ?? "";
+		_stickerPick = -1;
 		Open( SkinView );
 	}
 
@@ -1100,6 +1119,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			place = body.AddChild( new PicassoPropertySection( "Prop place", true ) );
 			numbers = body.AddChild( new PicassoPropertySection( "Prop numbers", false ) );
 		}
+		PicassoPropertySection stickers = null;
+		if ( _target == "" && !Cosmetic ) stickers = body.AddChild( new PicassoPropertySection( "Stickers", true ) );
 		var advanced = body.AddChild( new PicassoPropertySection( "Advanced", false ) );
 		_editor = new PicassoWeaponPaintEditor( paint, _target == "" ? null : _look.Whole, _system, basic, advanced, !Cosmetic );
 		System.Action changed = Commit;
@@ -1118,6 +1139,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_editor.PropChanged = propChanged;
 
 		if ( place is not null ) BuildPlace( place, numbers, paint );
+		if ( stickers is not null ) BuildStickers( stickers );
 		if ( _target == "" ) ShowEffects( body.AddChild( new PicassoPropertySection( "Effects", false ) ) );
 		Foot( _target != "" );
 	}
@@ -1135,7 +1157,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	void BuildPlace( PicassoPropertySection place, PicassoPropertySection numbers, PicassoItemPaint paint )
 	{
 		// The gizmo works on the weapon in your hands only; the numbers work on any
-		_gizmo.Paint = _key == _system.Held ? paint : null;
+		_gizmo.Target = _key == _system.Held ? new PicassoWeaponPropTarget( _system, paint ) : null;
 		_placing = true;
 		_numberPaint = paint;
 		var tools = place.Content.AddChild<Sandbox.UI.Panel>( "wp-place-tools" );
@@ -1146,7 +1168,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action reset = () =>
 		{
 			// Through the gizmo (one undo step) when it places it, else straight into the paint
-			if ( _gizmo.Paint is not null ) _gizmo.Reset( "" );
+			if ( _gizmo.Target is not null ) _gizmo.Reset( "" );
 			else
 			{
 				paint.PropX = 0f;
@@ -1217,6 +1239,181 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_numberSliders[4].Set( paint.PropYaw, false );
 		_numberSliders[5].Set( paint.PropRoll, false );
 		_numberSliders[6].Set( paint.PropScale > 0f ? paint.PropScale : 1f, false );
+	}
+
+	// The skin's stickers: add one by name, the list (a click picks one for the gizmo), and the picked one's tools,
+	// tint, size and turn
+	void BuildStickers( PicassoPropertySection section )
+	{
+		var held = _key == _system.Held;
+		var reason = "Hold the " + _system.WeaponName( _key ) + " to put stickers on it";
+		var stickers = _look.Stickers;
+		if ( _stickerPick >= stickers.Count ) _stickerPick = -1;
+
+		var add = section.Add( new PicassoPropertyRow( "Add", "sticker" ) );
+		add.SetTip( held ? "It goes on the side of the weapon facing you: then slide it with the gizmo" : reason );
+		var names = add.AddDropdown();
+		names.Add( "", stickers.Count >= PicassoItemLook.MaxStickers ? "Full: take one off" : "Pick a sticker" );
+		var stickerSystem = _scene.GetSystem<PicassoStickerSystem>();
+		if ( stickerSystem is not null )
+		{
+			foreach ( var name in stickerSystem.DesignNames() ) names.Add( name, name );
+		}
+		names.Set( "", false );
+		System.Action<string> picked = AddSticker;
+		names.Changed = picked;
+		names.Opened = Opened;
+
+		if ( stickers.Count == 0 )
+		{
+			Hint( section.Content, held ? "No stickers yet: pick one above, then drag it over the weapon." : reason + "." );
+			return;
+		}
+		for ( var i = 0; i < stickers.Count; i++ )
+		{
+			var index = i;
+			var row = section.Content.AddChild<Sandbox.UI.Panel>( "wp-sticker" );
+			if ( i == _stickerPick ) row.AddClass( "picked" );
+			var label = PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( stickers[i].Packed ? "Carried design" : stickers[i].Sticker ) ) );
+			label.AddClass( "wp-sticker-name" );
+			System.Action pick = () => PickSticker( index == _stickerPick ? -1 : index );
+			label.AddEventListener( "onclick", pick );
+			// The picked one's underline sits under its name only
+			row.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+			System.Action remove = () => RemoveSticker( index );
+			row.AddChild( new PicassoIconButton( "delete", "Take the sticker off", "Del", remove ) ).AddClass( "wp-edge" );
+		}
+		if ( _stickerPick < 0 )
+		{
+			Hint( section.Content, held ? "Pick a sticker in the list or on the weapon to move it." : reason + "." );
+			return;
+		}
+
+		var sticker = stickers[_stickerPick];
+		_gizmo.Target = held ? new PicassoWeaponStickerTarget( _system, _scene, _look, _stickerPick ) : null;
+		_placing = true;
+		var tools = section.Content.AddChild<Sandbox.UI.Panel>( "wp-place-tools" );
+		System.Action move = () => _gizmo.Start( PicassoTransformGizmo.Move );
+		System.Action turn = () => _gizmo.Start( PicassoTransformGizmo.Rotate );
+		System.Action size = () => _gizmo.Start( PicassoTransformGizmo.Scale );
+		System.Action reset = () =>
+		{
+			if ( _gizmo.Target is not null ) _gizmo.Reset( "r" );
+			else
+			{
+				sticker.Turn = 0f;
+				Commit();
+			}
+			ShowStickerNumbers();
+		};
+		tools.AddChild( new PicassoIconButton( "dresser-move", "Slide the sticker", "G", move ) ).SetEnabled( held, reason );
+		tools.AddChild( new PicassoIconButton( "dresser-rotate", "Turn the sticker", "R", turn ) ).SetEnabled( held, reason );
+		tools.AddChild( new PicassoIconButton( "dresser-scale", "Size the sticker", "S", size ) ).SetEnabled( held, reason );
+		tools.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+		tools.AddChild( new PicassoIconButton( "reset", "Turn it back straight", "Alt+R", reset ) );
+		Hint( section.Content, held ? "Drag the gizmo's arrows to slide it over the weapon, the X ring to turn it. Ctrl snaps, Shift is finer." : reason + "." );
+
+		var tintRow = section.Add( new PicassoPropertyRow( "Tint", "colour" ) );
+		tintRow.SetTip( "Its colour, in place of the design's own; empty keeps the design's" );
+		var tint = new PicassoWeaponColour( true );
+		tintRow.AddControl( tint );
+		tint.Set( sticker.Tint );
+		System.Action<string> tinted = hex =>
+		{
+			sticker.Tint = PicassoStickerMaterials.IsColour( hex ) ? hex : "";
+			Commit();
+		};
+		tint.Changed = tinted;
+		System.Func<bool> tintChanged = () => tint.Value != "";
+		tintRow.ChangedWhen = tintChanged;
+		System.Action tintReset = () =>
+		{
+			tint.Set( "" );
+			tinted( "" );
+		};
+		tintRow.ResetWith = tintReset;
+
+		var sizeRow = section.Add( new PicassoPropertyRow( "Size", "number" ) );
+		sizeRow.SetTip( "Its width in inches" );
+		_stickerSize = sizeRow.AddSlider();
+		_stickerSize.Min = PicassoStickerPlacement.MinSize;
+		_stickerSize.Max = 8f;
+		_stickerSize.Default = 3f;
+		_stickerSize.Decimals = 1;
+		System.Action<float> sized = value =>
+		{
+			sticker.Size = Math.Clamp( value, PicassoStickerPlacement.MinSize, PicassoStickerPlacement.MaxSize );
+			Commit();
+		};
+		_stickerSize.Changed = sized;
+
+		var turnRow = section.Add( new PicassoPropertyRow( "Turn", "number" ) );
+		turnRow.SetTip( "Degrees round the way it faces" );
+		_stickerTurn = turnRow.AddSlider();
+		_stickerTurn.Min = -180f;
+		_stickerTurn.Max = 180f;
+		_stickerTurn.Default = 0f;
+		_stickerTurn.Decimals = 0;
+		System.Action<float> turned = value =>
+		{
+			sticker.Turn = value;
+			Commit();
+		};
+		_stickerTurn.Changed = turned;
+		ShowStickerNumbers();
+	}
+
+	// The picked sticker's size and turn as it is placed now (while the gizmo drags, every frame)
+	void ShowStickerNumbers()
+	{
+		if ( _stickerSize is null || _stickerTurn is null || _stickerPick < 0 || _stickerPick >= _look.Stickers.Count ) return;
+		var sticker = _look.Stickers[_stickerPick];
+		_stickerSize.Set( sticker.Size, false );
+		_stickerTurn.Set( sticker.Turn, false );
+	}
+
+	// A sticker by name on the side of the held weapon facing you, picked for the gizmo
+	void AddSticker( string name )
+	{
+		if ( string.IsNullOrEmpty( name ) ) return;
+		if ( _look.Stickers.Count >= PicassoItemLook.MaxStickers )
+		{
+			PicassoToasts.Show( this, "A skin carries at most " + PicassoItemLook.MaxStickers + " stickers: take one off first", "error", "", null );
+			Rebuild();
+			return;
+		}
+		var placed = PicassoWeaponStickerTarget.FacingCamera( _system, _scene, name );
+		var clean = placed is null ? null : placed.Sanitized();
+		if ( clean is null )
+		{
+			PicassoToasts.Show( this, "Hold the " + _system.WeaponName( _key ) + " to put stickers on it", "error", "", null );
+			Rebuild();
+			return;
+		}
+		_look.Stickers.Add( clean );
+		Commit();
+		_stickerPick = _look.Stickers.Count - 1;
+		Rebuild();
+	}
+
+	void RemoveSticker( int index )
+	{
+		if ( index < 0 || index >= _look.Stickers.Count ) return;
+		var removed = _look.Stickers[index];
+		_look.Stickers.RemoveAt( index );
+		Commit();
+		_stickerPick = -1;
+		Rebuild();
+		var title = removed.Packed ? "The sticker" : removed.Sticker;
+		System.Action undo = () =>
+		{
+			if ( _look.Stickers.Count >= PicassoItemLook.MaxStickers ) return;
+			_look.Stickers.Insert( Math.Min( index, _look.Stickers.Count ), removed );
+			Commit();
+			_stickerPick = Math.Min( index, _look.Stickers.Count - 1 );
+			Rebuild();
+		};
+		PicassoToasts.Show( this, title + " is off the skin", "info", "Undo", undo );
 	}
 
 	void Foot( bool part )
@@ -1528,6 +1725,16 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var camera = _scene.Camera;
 		if ( camera is null || button != "left" ) return;
 		var ray = camera.ScreenPixelToRay( Mouse.Position );
+		// On the whole weapon's view, a click on one of the skin's stickers picks it
+		if ( _view == SkinView && _target == "" && !Cosmetic && _key == _system.Held )
+		{
+			var sticker = PicassoWeaponStickerTarget.StickerAt( _system, _look, ray );
+			if ( sticker >= 0 )
+			{
+				PickSticker( sticker );
+				return;
+			}
+		}
 		if ( !_system.HitsHeld( ray ) ) return;
 		_key = _system.Held;
 		_followHeld = true;
@@ -1560,6 +1767,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		{
 			key.Used = true;
 			ShowNumbers();
+			ShowStickerNumbers();
+			return;
+		}
+		if ( _view == SkinView && _target == "" && _stickerPick >= 0 && !key.Ctrl && key.Button == "delete" && !HasFocusedField() )
+		{
+			key.Used = true;
+			RemoveSticker( _stickerPick );
 			return;
 		}
 		if ( _view == CatalogView && _pager is not null && !key.Ctrl && !HasFocusedField() && _pager.Key( key.Button ) ) key.Used = true;
@@ -1620,7 +1834,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_editor?.Settle();
 		// Off the skin view it has no part and only hides its lines
 		_gizmo.Tick();
-		if ( _gizmo.Busy ) ShowNumbers();
+		if ( _gizmo.Busy )
+		{
+			ShowNumbers();
+			ShowStickerNumbers();
+		}
 		Hover();
 	}
 

@@ -231,7 +231,9 @@ public sealed class PicassoStickerWearer
 		slot.Index = index;
 		var seed = ( p.Seed & 1023 ) / 97f;
 		slot.Look = new Vector4( design.Material, p.Wear, seed, design.Border );
-		slot.Tint = new Vector4( PicassoStickerMaterials.Channel( design.Tint, 0 ), PicassoStickerMaterials.Channel( design.Tint, 1 ), PicassoStickerMaterials.Channel( design.Tint, 2 ), design.Strength );
+		// This copy's own tint (a weapon skin's .Tint( … )), else the design's
+		var tint = PicassoStickerMaterials.IsColour( p.Tint ) ? p.Tint : design.Tint;
+		slot.Tint = new Vector4( PicassoStickerMaterials.Channel( tint, 0 ), PicassoStickerMaterials.Channel( tint, 1 ), PicassoStickerMaterials.Channel( tint, 2 ), design.Strength );
 		slot.Params = new Vector4( design.Pattern, design.Flakes, design.Edge, pictures is not null && pictures.HasBack ? 1f : 0f );
 		slot.Border = new Vector4( PicassoStickerMaterials.Channel( design.BorderColour, 0 ), PicassoStickerMaterials.Channel( design.BorderColour, 1 ), PicassoStickerMaterials.Channel( design.BorderColour, 2 ), 0f );
 		slot.Fx = new Vector4( 0f, 0f, 0f, 0f );

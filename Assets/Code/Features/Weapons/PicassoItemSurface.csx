@@ -8,7 +8,9 @@
 /// - a pattern: drawn into the copy's colour texture in the paint's two colours, its repeats times the paint's
 ///   <see cref="PicassoItemPaint.PatternScale"/>, scrolling as the paint says;
 /// - a motion: a copy of a self-lit material (the citizen's grey skin), keeping the part's own colour texture (its light
-///   and dark show through), whose tint and glow <see cref="Animate"/> sets from <see cref="PicassoSkinAnimator"/>.
+///   and dark show through), whose tint and glow <see cref="Animate"/> sets from <see cref="PicassoSkinAnimator"/>;
+/// - a finish with effects (iridescence, holographic, a layer, a finish motion; not glass): a copy of the finish shader's
+///   material (<see cref="PicassoFinishMaterial"/>), which takes every value above by the same names, plus the effects.
 /// Made once; colours and numbers are set on it in place.
 /// </summary>
 public sealed class PicassoItemSurface
@@ -107,7 +109,10 @@ public sealed class PicassoItemSurface
 		// with those values
 		var glowAmount = paint.Glow >= 0f ? MathF.Min( paint.Glow, 1f ) : finish is not null ? finish.Glow : 0f;
 		var glows = glowAmount > 0f;
-		var basis = paint.IsAnimated || glows ? GlowBasis : finish is null ? PicassoItemFinish.Plain : finish.Base;
+		// A finish with effects (iridescence, holographic, a layer, a motion) draws with the finish shader, which also
+		// takes the glow and the skin motions' tint and glow; glass keeps its own material
+		var studio = finish is not null && finish.Base != PicassoItemFinish.Glass && finish.Extras.Active;
+		var basis = studio ? PicassoFinishMaterial.Basis : paint.IsAnimated || glows ? GlowBasis : finish is null ? PicassoItemFinish.Plain : finish.Base;
 		if ( _made is null || basis != _basis ) Make( basis, original );
 		if ( _made is null ) return null;
 
@@ -116,7 +121,7 @@ public sealed class PicassoItemSurface
 		_glowR = _code.Channel( colour, 0 ) * glow;
 		_glowG = _code.Channel( colour, 1 ) * glow;
 		_glowB = _code.Channel( colour, 2 ) * glow;
-		if ( basis == GlowBasis ) _made.Set( "g_vSelfIllumTint", new Color( _glowR, _glowG, _glowB ) );
+		if ( basis == GlowBasis || studio ) _made.Set( "g_vSelfIllumTint", new Color( _glowR, _glowG, _glowB ) );
 		var shiny = basis == PicassoItemFinish.Shiny;
 		var metalness = paint.Metalness >= 0f ? MathF.Min( paint.Metalness, 1f ) : finish is not null ? finish.Metalness : 0f;
 		_made.Set( "g_flMetalness", metalness );
@@ -124,6 +129,7 @@ public sealed class PicassoItemSurface
 		var scale = shiny ? ShinyRoughnessScale : PlainRoughnessScale;
 		if ( roughness >= 0f ) scale = MathF.Max( roughness, 0.02f ) / (shiny ? ShinyRoughness : PlainRoughness);
 		_made.Set( "g_flRoughnessScaleFactor", scale );
+		if ( studio ) PicassoFinishMaterial.Apply( _made, finish, roughness );
 
 		var tile = patterns.Tile( paint.Pattern );
 		if ( tile is not null )
@@ -205,7 +211,7 @@ public sealed class PicassoItemSurface
 		_basis = basis;
 		_patterned = false;
 		_drawnAlpha = -1f;
-		var source = basis == GlowBasis ? GlowMaterial : basis == PicassoItemFinish.Glass ? GlassMaterial : basis == PicassoItemFinish.Shiny ? ShinyMaterial : PlainMaterial;
+		var source = basis == PicassoFinishMaterial.Basis ? PicassoFinishMaterial.MaterialPath : basis == GlowBasis ? GlowMaterial : basis == PicassoItemFinish.Glass ? GlassMaterial : basis == PicassoItemFinish.Shiny ? ShinyMaterial : PlainMaterial;
 		_made = Material.Load( source )?.CreateCopy();
 		if ( _made is null ) return;
 

@@ -101,6 +101,29 @@
 		color: $text-2;
 	}
 
+	// Stickers on the world: what is yours there, the players you hid, the host's clear
+	.sticker-world
+	{
+		flex-direction: column;
+		gap: $s-2;
+		padding-top: $s-3;
+		border-top: 1px solid $line;
+
+		.sticker-world-text
+		{
+			font-family: $font-body;
+			font-size: $fs-body;
+			color: $text-2;
+		}
+
+		.sticker-world-buttons
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: $s-2;
+		}
+	}
+
 	.sticker-editor
 	{
 		flex-direction: row;

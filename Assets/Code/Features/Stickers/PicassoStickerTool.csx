@@ -90,6 +90,53 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 
 		_status = AddChild( new Sandbox.UI.Label( "" ) );
 		_status.AddClass( "sticker-status" );
+
+		// Stickers on the world (stuck with the toolgun's Picasso stickers mode): yours, the players you hid, the host's clear
+		_worldRow = AddChild<Sandbox.UI.Panel>( "sticker-world" );
+	}
+
+	Sandbox.UI.Panel _worldRow;
+	int _worldShown = -1;
+	float _clearArmedAt = -10f;
+
+	// The world row again when the world's stickers or the hidden players changed
+	void ShowWorld()
+	{
+		var world = _scene.GetSystem<PicassoWorldStickerSystem>();
+		if ( world is null || _worldRow is null ) return;
+		var key = world.Changes * 4 + (world.MayClearAll ? 1 : 0) + (world.HiddenCount > 0 ? 2 : 0);
+		if ( key == _worldShown ) return;
+		_worldShown = key;
+		_worldRow.DeleteChildren( true );
+		_worldRow.AddChild( new Sandbox.UI.Label( "ON THE WORLD" ) ).AddClass( "dock-type" );
+		var mine = world.CountOf( world.Me );
+		var text = mine == 0 ? "None of yours. Stick them with the toolgun's Picasso stickers mode." : mine + " of yours, at most " + PicassoWorldStickerBook.MostPerPlayer + ". They go when you leave.";
+		if ( world.HiddenCount > 0 ) text += " " + world.HiddenCount + (world.HiddenCount == 1 ? " player hidden." : " players hidden.");
+		PicassoText.Clamp( _worldRow.AddChild( new Sandbox.UI.Label( text ) ), 2, 18f ).AddClass( "sticker-world-text" );
+		var buttons = _worldRow.AddChild<Sandbox.UI.Panel>( "sticker-world-buttons" );
+		System.Action clearMine = world.ClearMine;
+		buttons.AddChild( new PicassoButton( "Clear yours", "secondary", clearMine ) ).SetEnabled( mine > 0, "You have none on the world" );
+		if ( world.HiddenCount > 0 )
+		{
+			System.Action showAll = world.ShowAll;
+			buttons.AddChild( new PicassoButton( "Show hidden", "ghost", showAll ) );
+		}
+		if ( world.MayClearAll )
+		{
+			// It can't be undone: the first click asks for a second within a few seconds
+			System.Action clearAll = () =>
+			{
+				if ( RealTime.Now - _clearArmedAt < 4f && RealTime.Now >= _clearArmedAt )
+				{
+					_clearArmedAt = -10f;
+					world.ClearAll();
+					return;
+				}
+				_clearArmedAt = RealTime.Now;
+				PicassoToasts.Show( this, "Click Clear everyone's again to take every player's stickers off the world", "info", "", null );
+			};
+			buttons.AddChild( new PicassoButton( "Clear everyone's", "destructive", clearAll ) ).SetEnabled( world.Stickers.Count > 0, "There are none on the world" );
+		}
 	}
 
 	void Chip( int material, string title )
@@ -138,6 +185,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	{
 		base.Tick();
 		if ( _stickers is null ) return;
+		ShowWorld();
 		for ( int i = 0; i < _chipPanels.Count; i++ ) _chipPanels[i].SetClass( "active", i - 1 == _filter );
 		if ( _namesVersion != _stickers.Changes ) Refill();
 		DrawPictures();

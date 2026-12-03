@@ -7,6 +7,7 @@
 /// Finish.Roughness = 0.25;                   // 0 (mirror) to 1; left out keeps the base's own
 /// Finish.Glow = 0.8;                         // 0 to 1: lit from within in its colour
 /// </code>
+/// and the effects of <see cref="PicassoFinishCode"/> (Iridescence, Holographic, Layer, Motion and their values).
 /// The name isn't in the code, so the same finish has the same fingerprint whatever it is called.
 /// </summary>
 public sealed class PicassoItemFinishSource
@@ -24,6 +25,7 @@ public sealed class PicassoItemFinishSource
 		finish.Metalness = 1f;
 		finish.Roughness = -1f;
 		finish.Glow = 0f;
+		finish.Extras.Clear();
 
 		foreach ( var statement in _code.Read( finish.Source ) )
 		{
@@ -59,7 +61,8 @@ public sealed class PicassoItemFinishSource
 				else if ( field == "Glow" ) finish.Glow = Math.Clamp( number, 0f, 1f );
 				else finish.Roughness = number < 0f ? -1f : Math.Min( number, 1f );
 			}
-			else _code.Fail( line, "unknown field '" + field + "': use Base, Color, Metalness, Roughness or Glow" );
+			else if ( PicassoFinishCode.Reads( field ) ) PicassoFinishCode.Read( finish.Extras, statement, _code );
+			else _code.Fail( line, "unknown field '" + field + "': use Base, Color, Metalness, Roughness, Glow or an effect (Iridescence, Holographic, Layer, Motion)" );
 		}
 	}
 
@@ -71,6 +74,7 @@ public sealed class PicassoItemFinishSource
 		code += "Finish.Metalness = " + _code.Write( finish.Metalness ) + ";\n";
 		if ( finish.Roughness >= 0f ) code += "Finish.Roughness = " + _code.Write( finish.Roughness ) + ";\n";
 		if ( finish.Glow > 0f ) code += "Finish.Glow = " + _code.Write( finish.Glow ) + ";\n";
+		code += PicassoFinishCode.Write( finish.Extras, _code );
 		finish.Source = code;
 		return code;
 	}

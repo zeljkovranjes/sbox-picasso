@@ -16,6 +16,8 @@ public sealed class PicassoItemPaintPlayer
 	int _stroke;
 	int _point;
 	bool _begun;
+	// The next row a fill being laid fills (a fill is laid in bands of rows: a whole one is too much for a frame)
+	int _fillRow;
 	PicassoPaintStrokeRun _run = new PicassoPaintStrokeRun();
 	PicassoPaintBrush _brush = new PicassoPaintBrush();
 
@@ -42,6 +44,7 @@ public sealed class PicassoItemPaintPlayer
 		_stroke = 0;
 		_point = 0;
 		_begun = false;
+		_fillRow = 0;
 	}
 
 	/// <summary>Adds strokes to lay after the ones waiting (the canvas keeps its paint), numbered after them.</summary>
@@ -54,6 +57,7 @@ public sealed class PicassoItemPaintPlayer
 			_stroke = 0;
 			_point = 0;
 			_begun = false;
+			_fillRow = 0;
 		}
 		_part = part;
 		foreach ( var stroke in strokes )
@@ -78,14 +82,21 @@ public sealed class PicassoItemPaintPlayer
 				_raster.BeginStroke( place + 1, stroke.Opacity, stroke.Finish );
 				_begun = true;
 				_point = 0;
-				if ( stroke.Fills )
-				{
-					_raster.Fill( part, _brush.Colour() );
-					spent += _raster.Size * _raster.Size * 0.25f;
-					Next();
-					continue;
-				}
-				_run.Begin( _raster, _brush, part, stroke.Seed );
+				_fillRow = 0;
+				if ( !stroke.Fills ) _run.Begin( _raster, _brush, part, stroke.Seed );
+			}
+
+			// A fill is laid a band of rows at a time, each row counted as its texels
+			if ( stroke.Fills )
+			{
+				var size = _raster.Size;
+				var rows = Math.Max( 1, (int)((texels - spent) / size) );
+				var last = Math.Min( size - 1, _fillRow + rows - 1 );
+				_raster.FillRows( part, _brush.Colour(), _fillRow, last );
+				spent += (last - _fillRow + 1) * size;
+				_fillRow = last + 1;
+				if ( _fillRow >= size ) Next();
+				continue;
 			}
 
 			var points = stroke.Points ?? "";

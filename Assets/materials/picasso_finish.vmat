@@ -1,0 +1,8 @@
+Layer0
+{
+	shader "shaders/picasso/picasso_finish.shader"
+	Noise "textures/fx/fx_noise.png"
+	Strands "textures/fx/fx_ribbon.png"
+	FireSheet "textures/fx/fx_fire_sheet.png"
+	SmokeSheet "textures/fx/fx_smoke_sheet.png"
+}

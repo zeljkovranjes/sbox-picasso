@@ -165,6 +165,7 @@ public sealed class PicassoStickerWorn
 			h = h * 31 + p.Wear.GetHashCode();
 			h = h * 31 + p.Seed;
 			h = h * 31 + p.Material;
+			h = h * 31 + ( p.Tint ?? "" ).GetHashCode();
 		}
 
 		return h;
