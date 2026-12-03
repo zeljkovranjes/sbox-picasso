@@ -92,7 +92,7 @@ Host types differ in s&box (section 3), but the language surface is the same.
 | Area | Supported |
 |---|---|
 | Basics | `var`, all numeric types, `decimal`, `char`, hex/`L`/`UL` literals, compound ops (`+= <<= ^= %=`), ternary, `default` |
-| Strings | interpolation incl. format (`$"{n:00}"`), raw `"""…"""`, verbatim `@"…"`, escapes |
+| Strings | interpolation incl. format (`$"{n:00}"`), raw `"""…"""`, verbatim `@"…"`, escapes (careful with `\0`: a local `"a\0b"` keeps its NUL (Length 3), but PicassoCloudKeys' `const string Label = "picasso-cloud-v1\0"` lost it in the game while real .NET kept it (found 2026-12-03). Keep NULs out of `const` strings) |
 | Null | `??`, `??=`, `?.`, `is null` / `is not null`, `as`, explicit casts, `is T name` (type pattern) |
 | Control flow | `if`, `for`, `while`, `do`, `foreach` (incl. `Dictionary` → `kv.Value`), `break`/`continue`, `switch` with constant/string/enum cases, switch **expression** with constant arms |
 | Errors | `try`/`catch (T e)`/`finally`, `catch … when (…)`, `throw new …`, `using (…)` statement, `using var` declaration (inside a block) |

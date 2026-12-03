@@ -1,5 +1,185 @@
 # Changelog
 
+## 2026-12-03
+### Added
+Animations - Custom animations as code: a name, a few settings (length, loop, speed, smooth, travel) and keys for each bone, shown on your character as you type
+Animations - Paste a whole BVH or glTF (Mixamo, ActorCore, CMU, Unreal mannequin, Unity humanoid, VRM, Character Creator) and it becomes animation code that plays on the citizen and on custom models, scaled to their height
+Animations - Import mocap: a paste field above the code that converts motion data with its progress shown, and also reads a file you put in the game's data folder; motion data pasted into the code goes there too
+Animations - The animation code window: play and pause, a time line to scrub, your animations to open, new and delete with undo, a reference with examples, and the converted result explained in the footer
+Animations - Up to 50 saved animations; save them to play from the Poses window
+Animations - Your animations play for everyone, blending in and out; walking stops one, and starting an emote stops it (and the other way round)
+Animations - Publish animations to the workshop, try one on before keeping it, and keep or use other players' animations
+Animations - Scene characters can play your animations
+Body morpher - Customize changes your body's proportions: height, head size, neck length, shoulders, chest, waist, hips, arm length and width, hand size, leg length and width, and foot size, on any player model whose skeleton has those bones. Your character keeps moving as always, its feet stay on the floor, and clothing, cosmetics and the weapon in your hand follow the new proportions
+Body presets - Slim, Athletic and Heavy builds and Short and Tall heights in the Body panel. Pick one build and one height together, and click a picked one again to take it off
+Shape on the body - opening a part puts small rings on your character for its proportions: drag a ring to change the part (hold Shift for finer steps, double-click to reset), and its name and size show beside it while you drag
+Body groups as tiles - every body group the worn model has is offered in its part's panel as named tiles (head, chest, hands, legs, feet and the rest, plus skin tone on the Torso): rest the mouse on a tile to see it on your character, click to keep it. Groups of a part this model has no label for are offered under the Torso
+Seen by everyone - your proportions are saved with your look for each character and other players see them
+Free placement for every cosmetic - a Free placement switch at the top right of the Dresser (F) places the picked cosmetic exactly where you put it, at any size from a fifth to four times its own; clothes placed freely ride the bone nearest them and stop bending with your body, and turning it off fits them to your body again; other players see it as you set it
+Gizmo modes - Move, Rotate and Scale buttons in the Dresser's top bar (G, R and S, as in Blender) show one set of handles at a time; Scale has a box on each axis and a ring that sizes the item from its middle; the mode is remembered
+Exact placement - the picked cosmetic's move (forward, left, up), turn (pitch, yaw, roll) and size as numbers, folded under Exact placement, each change one undo step
+Hover to pick - the cosmetic under the mouse is outlined faintly; a click picks the smallest one there, so a watch or a hat inside your jacket is easy to reach
+Cosmetics on props - props in a scene can wear cosmetics, placed and sized freely, for everyone in the server
+Effects workspace - Effects is now a full-screen editor: your effects and the presets on the left, your character in the middle, and the editor on the right
+Effects editor without code - Build an effect from layers (sparks, embers, smoke, orbit, light, trail, ring, star, beam, afterimage) with plain controls for colour, size, amount, speed, lifetime, spread and gravity; the rarer settings wait under Advanced
+Effects code tab - The same effect as code, always in step with the controls: change either and the other follows. Code the controls can't show is kept and named
+Effect placement on your character - Click a joint on your character to put a layer there, and drag the move gizmo to place it exactly
+When an effect plays - Always, on shoot, jump, land, kill, reload or hit, while moving, while sprinting, and more, picked from a list
+Effect versions - Every save is kept; bring back any earlier version, and undo takes it back again
+Unsaved effect changes - Changes you leave without saving are kept as a draft for next time, with a way to discard them
+Effect preview - Try an effect as you play, in first or third person, firing shoot, jump, land, reload, hit and kill with buttons or keys, holding walk or sprint, and pausing
+Publish effects from the editor - Publish opens the Workshop's publish form for the effect you're editing
+Layer actions - Show or hide, rename, duplicate and remove layers right in the layer list
+High quality switch - Turn richer smoke, fire and ribbon shaders on or off from the Effects workspace
+Code editor long texts - Very long texts no longer stall the code editor: longer ones are read over a few frames, and anything over 16 KB shows as plain text
+Paint workspace - Paint takes the whole screen like MS Paint or Krita: tools and shapes in a column on the left, the picked tool's settings in a bar over the 3D view, colours, layers and history on the right, what you paint on (your body, a cosmetic, your weapon or a part of it) at the top beside Undo, Redo and More; you paint straight onto your character in the 3D view
+New brushes - Pencil, Calligraphy pen (a flat nib, thick one way and thin the other), Crayon and Watercolour, beside the Brush, Airbrush, Spray, Marker, Glow, Eraser and Fill
+Shapes - Line, Curve, Rectangle, Rounded rectangle, Ellipse, Triangle, Polygon (3 to 12 sides), Star (3 to 12 points), Arrow and Heart, dragged from corner to corner on the part you start on; drawn as an outline, filled, or both (filled with the second colour, outlined in the colour); Shift keeps a shape square or a line straight; a curve is bent by moving the mouse after the drag and kept with a click
+Tool settings - Size (or Width for shapes), Opacity, Hardness for the brush and eraser, Finish (Matte, Satin, Gloss, Metal, Chrome, Glow) set before you paint, and Sides or Points for polygons and stars; only the picked tool's settings show
+Colours - the colour over a second colour (X swaps them, D goes back to black and white), the palette, the colours you painted with lately (filled in as you paint) and your saved colours (+ saves the colour, the remove button takes it out); right-click a swatch to make it the second colour
+Layers - your body paint on layers: add, duplicate, merge down, rename (double-click), delete with Undo, drag to reorder, show or hide, lock, and each layer's opacity; other players see exactly what shows
+History - every step listed by name, newest first; click one to go back or forward to it
+Keys - V select, K stickers, Q pencil, B brush, C calligraphy, A airbrush, S spray, M marker, Y crayon, W watercolour, N glow, E eraser, G fill, I eyedropper, L line, R rectangle, O ellipse, U the next shape, [ and ] or Ctrl and the wheel for size, 1 to 0 for opacity, Ctrl+Shift+N for a new layer
+Prop painting - props in Scenes can be painted with every Paint tool, and other players see the paint; a model that can't take paint says why when you hover it
+Poses - Play your custom animations from the Poses window's Animations tab, or start a new one from there
+Photo mode - Move the camera with the mouse: drag to orbit your character, right or middle drag to pan, the wheel to zoom, Ctrl and the wheel to change the angle, Shift for fine moves, Home to frame your character again
+Photo mode - A settings panel at the side: camera angle and roll, aspect frames (wide, cinema, classic, square, portrait, story) with a thirds grid, filters with their strength, picture styles, vignette, grain, depth of field with a focus you pick by clicking in the view, exposure, an expression for your face, freeze time, lights and background, and hiding yourself, your weapon or other players
+Photo mode - A large Take photo button (Space) with a timer (now, 3 or 10 seconds), and a strip of your newest photos along the bottom: open one large, step through them with Left and Right, delete with Undo
+Photo mode - Hide the tools with H to see only the shot; undo and redo every change to the look
+Scenes - A world editor that works on the real world everyone plays in: place props, characters, NPCs with their own behaviour, ragdolls and lights, then move, turn and size them with the gizmo (G, R, S), snap to a grid, duplicate, delete and undo
+Scenes - Everything placed is a real object: after closing the editor the spawn menu, physgun, toolgun and cleanup work on it like any spawned prop
+Scenes - Fly through the world while editing: hold the right mouse button and use W, A, S, D, Q and E; F frames what is picked
+Scenes - Characters can wear your look or a saved loadout, hold a weapon with a skin, and play an emote, a pose or one of your animations (right-click, Play animation). NPCs can be paused and resumed
+Scenes - Change any object's tint and material, copy another prop's material with the eyedropper, freeze it, turn gravity and collision on or off, give it your effects, and place cosmetics on props
+Scenes - Paint and stick decals straight onto the map, props and characters; paint a prop itself with the Paint brush (Paint it)
+Scenes - Edit a prop as code in the editor window: colours, finishes, patterns and motions such as Cycle, glow, effects, and scripts that react when someone uses, touches or shoots it
+Scenes - Modify with Picasso: look at a prop or NPC in play and press Shift with the menu key to edit it at once. The host gets Picasso controls on players
+Scenes - Work together: invite players to a scene or open it to everyone, see each other's cursors, names and picks in their colours; an object being edited is locked to its editor, physgun included, and owners can lock objects for good
+Scenes - The World: the host (and players the host invites) can hide, move, tint and recolour the map's own objects and lights, saved per map and loaded only on that map
+Scenes - Save and load scenes on your own computer only; nothing is uploaded or published. A scene loads where you look, or where it was on the same map
+Scenes - The host sees everyone's changes with who made them and can put back one change or all of a player's changes
+Scenes - Limits per player for props, characters, lights, paint strokes and stickers, set by the host; the host and admins have none. A refused placement says why in place
+Moderation queue - the Moderation window opens on one Queue of everything that waits for a person: new publishes, reviews, display names and replies not checked yet or waiting for staff, things the automatic check held back, and what players reported; Denied shows what was turned away in the last 30 days (by the word filter, the automatic check or staff), so a wrong call can be put right
+Approve or deny by hand - each item says why it is there and when it would be decided on its own; Approve (A) or Deny (D) with a reason the player reads and an optional strike, and Undo in the toast; a display name the word filter caught shows the word it matched, with "Allow the word"
+Try on before deciding - a waiting publish can be tried on your character from the queue and taken off again, nothing kept
+Automatic rules - choose how new display names are decided (checked, word filter only, or you approve each) and how new publishes are (checked, or you approve each), and list words the word filter must let through; only the admin can change them, moderators see them
+Waiting count - the Moderation button shows how many things wait for staff
+World editor limits - the host sets how many props, NPCs, lights, paint strokes and stickers each player may have in a scene, or Unlimited, and a switch turns the world editor off for everyone
+One player's limits - a player's page in the Server window sets their own world editor limits, gives them unlimited or the server's limits back, and lists their scenes to open in the world editor; looking at a player in the world and using the Picasso prompt opens that page
+Allowed words in game - words the workshop's staff allowed are no longer greyed out when you type them in names, descriptions and replies
+Your look - a colour grade for your own view in Menu settings: 19 presets (Natural, Vivid, Crisp, Cinematic, Warm film, Cold, Faded, Noir, Red noir and the picture styles), then Exposure, Contrast, Vibrance, Warmth, Vignette and Film grain, with Saturation, Tint, Teal and orange, Faded blacks, Sharpen and Colour fringe under Advanced; off until you turn it on, only you see it, and it is remembered
+Picture styles - Toon, Oil paint, Sketch, Pixel art, Retro TV, Night vision, Thermal, Glitch, Miniature, Noir and Dream over your view, each with an amount and its own size (line weight, brush size, pixel size and so on)
+New effect shaders - Billow smoke (rolling lit smoke that drifts and thins as it ages), Blaze (a bright flame coloured by its heat), Plasma (swirling energy orbs), Electric (crackling arcs) and Aurora (northern light ribbons) for any effect layer
+High-quality effects - one switch makes smoke, fire and ribbons draw with the richer shaders on your machine; other players keep their own choice
+Shader credits - every shipped shader's source and licence is listed with the addon (Assets/shaders/LICENSES.md)
+Windows - every window shares one template: drag it by its title bar anywhere, also over the section rail; minimise, maximise and close in its top right; pressing a window brings it to the front; its place, size and minimised state are remembered
+Full-screen editors - Customize, Dresser, Paint, Effects, View model and Scenes open as full-screen workspaces with the section rail hidden, a slim top bar with the section's tools and a close icon, and docks at the sides that show only while they hold something
+Model pictures - every card in Models has a picture: workshop models show their sbox.game thumbnail, and models from your games (Half-Life 2 and others) get a still picture made once and kept on your computer, only for the cards you can see and a few at a time so nothing stalls; the placeholder icon shows only for a model that can't be loaded; hovering or picking a card still turns it live
+View model - Drag the view model in the 3D view to move it, right drag to tilt it and scroll over it to size it; Shift makes every move finer, and Reset place puts it back with Undo
+View model - A label on your view model names the weapon you hold and lights up while the mouse is over it
+Loadouts - Every loadout card shows a picture of that loadout worn: its model, look, cosmetics, paint and effects, holding its skinned weapon (or the physgun). Imported loadouts get one too, and a changed loadout is drawn again
+Loadouts - Open a loadout to rename it and switch each part it carries on or off; switching a part on takes it from what you wear now
+Skin motions in step everywhere - moving colours (Rainbow, Cycle, Rain, Scanner, Shimmer and the rest) now run on a clock every player shares, so other players see your weapon's motion exactly as you do
+Prop scripts - a script on a scene prop can change how it looks for everyone (Prop.Color or Prop.Tint, Prop.Glow, Prop.Visible, and where it is drawn with Prop.Offset, Prop.Turn and Prop.Size) without moving the prop itself, and hears OnUse, OnTouch and OnShot with the name of who did it; the reference has the guides Props that do things, Spin on use, Glow when touched and Bob up and down
+Effects on scene objects - scene props can run effects and their own script on every player's screen, held to the server's effects budget
+Effect preview controls - the Effects workspace can play an event on the effect being previewed (shoot, jump, land, reload, kill, hit, hurt, death, respawn, crouch, sprint, start and stop moving), pause it in place, and preview it as you would see it in first person
+Weapons - Swap any part of a weapon for a prop (a soda can for the magazine, PAC3 style): it takes the part's place, follows it through reloads in first and third person, and wears the part's own colour, finish and glow
+Weapons - Place a part's prop right on the weapon with the gizmo (move, turn, size; G, R, S; Ctrl snaps, Shift is finer, Ctrl+Z undoes), or type exact numbers in Prop numbers
+Weapons - Skin code takes part props: `Part( "Magazine" ).Prop`, `PropOffset`, `PropAngles` and `PropScale`, with reference pages and completion for the prop names; props save, share, publish and show for other players with the skin
+Weapons - The catalog shows each skin, preset and finish as a still of the weapon wearing it, made once and kept, and the card under the mouse turns the weapon live in that look
+Weapons - Chips for All, Yours, Finishes, Patterns, Motion and Scripted, a search, and a pager that fits as many cards as the window shows (more when you maximise it)
+Workshop item pages - open any share for a big picture, its description, tags, what's inside, ratings and reviews, author and details, with Show on me to try it on and Wear, Use or Keep a copy at the bottom right
+Workshop users - every share counts the players who wore, used or kept a copy of it, shown on its tile and page and counted towards Trending
+Workshop favourites - heart a share to keep it in Your items
+Your items - one place for what you published, your favourites, what you used, what is ready to publish and your linked computers
+Animation shares - publish, browse, try on and use animations in the Workshop
+Workshop pictures - tiles and item pages show the real thing: skins on their weapon or cosmetic, outfits on a character, effects playing, view model looks on the arms, animations at their key moment and stickers as themselves. Each picture is made once and kept
+### Changed
+Animations - Caps: at most 30 seconds, 30 keys a second per bone, the 22 body bones and 48,000 characters; longer mocap is thinned to fit or you are told how many seconds to cut it to, and every mistake says its line and what to change
+Code window pastes - a paste (or an imported text) that would make the code longer than it may be is refused before it reaches the code, and the status bar says "Too long to paste: the most is N characters"; in the animation code window the pasted text goes to Import mocap instead
+Customize - now fills the whole screen with your character in the middle: the labels on each part stay, and the Body panel at the right holds presets, height and every proportion. The bar at the top holds Edit your look as code and Reset to original. Clicking a label flies the camera to that part and opens a small panel beside it with its proportions, its style and its paint, and an undo that puts the part back as it was when you opened it
+Part paint - finish, any colour and matching another part's paint sit in the part's panel, two neat rows, instead of the arrows and colour strips round the part
+Camera follows your size - a body made taller is framed whole, head to feet, and each part is framed at the size it has now
+Dresser workspace - the Dresser takes the whole screen and the section rail hides: the catalog on the left (Stock and Workshop, search, the parts as words, cards that fill the column, a pager), what you wear on the right (each item with its colour and take-off buttons, right-click for more) with the picked item's placement, colour and skins under it; no bottom bar and no labels around your character; what the gizmo is doing shows at the top of the 3D view
+Colour and skins - the picked cosmetic's colours and skins sit in the Dresser's right column under the item, open while it is picked, instead of a separate panel
+Effects - The Effects side panel is gone; worn effects come first in your list, each with its own switch
+Presets - Clicking a preset tries it on at once; Use preset keeps it, wears it and opens it for editing
+Undo and Save in Effects - Undo, Redo and Save effect work on the whole effect, controls and code alike; nothing changes for other players until you save
+Paint remembers your tool, colours, size, opacity, hardness, finish and shape settings between sessions
+Clothing - the brush paints what you see: a stroke over a cosmetic paints the cosmetic, never the body under it; the game's own clothing that isn't one of your cosmetics shows that it takes no paint, and nothing lands under it
+Locked or hidden layers - painting on one says so in the tool bar instead of doing nothing
+Poses - Poses is now a window instead of a side panel: Emotes, Poses, Mine and Animations tabs with search, cards with pictures and a pager; your weapon and key settings sit behind the gear in its title bar
+Poses - Editing a pose happens inside the Poses window, one step deeper with a back arrow, while you bend your character in the 3D view; Use pose and Save pose sit at the bottom right
+Poses - Emote and pose pictures now show the move on the model you wear
+Photo mode - Photos are saved in the frame you picked, without the tools, and photo mode remembers your look for next time
+Photo mode - The toolbar's drop shadow is gone
+Server window - three tabs instead of six: Rules (short lists of plain on/off rules, one line of help in each tooltip, a note under each section, the rest folded under Advanced), Players (the list, then one player's page with a back arrow) and Blocked (Blocked, Allowed models, Reports and Log); the main action sits bottom right; a player who isn't hosting sees one page: what the host holds back from them, and what they see on their own screen
+Clearer rule names - every rule says what it does ("Paint their character", "Use the world editor", "Models players can wear"), and a rule that depends on another one hides while that one is off
+Block something - one form blocks or allows a model, a game's models, an organisation, a tag, a cosmetic, a cosmetic category, skins on a weapon or a posing prop, with suggestions and pictures as you type, a reason players read and how long it lasts
+Inbox - the inbox icon sits in the left rail beside Moderation and opens below it, no longer covering windows' title bars
+Tabs - the underline under the picked tab sits exactly under its label
+Toasts - no line down the left side; a small status mark instead
+Spacing - padding, widths and gaps follow one 4/8/12/16/24 scale across the menu
+Toasts in full-screen sections - messages at the bottom now stand above a section's bottom strip or bar (the View model how-to line, the Scenes status bar) instead of covering it, and drop back down when the section closes
+Pages in long lists - skipped pages between the page numbers are three small squares instead of dots, in every list and in the Server window
+View model - Now a full-screen editor around your view model: big look presets and your skins on the left, five plain settings on the right (Field of view, Size, Motion, Hide arms, My model's arms), and everything else folded under Advanced
+View model - Motion sets bob and sway together; Lag is now called Trail
+View model - Every weapon or This weapon now sits in the top bar, next to first person and Edit as code
+Loadouts - Now a window with a grid of loadout cards, search, number keys and the quick-switch key, instead of a side panel
+Loadouts - Rename, part switches, Update from what you wear, Duplicate, Import code and Delete all have Undo
+Effects cost less - effects that set the same skin colour every frame no longer redress your weapon each time, the running effects are only matched to what you wear when that changes, and a scripted skin recolouring itself reuses its materials instead of making new ones; a skin with a script and several effects no longer lowers your frame rate
+Weapon parts in first person - effects placed on a weapon part (Weapon.Part( "Front" )) and sprites coming from the weapon's surface now show on your first-person weapon
+3D effect texts - words the workshop staff allowed are no longer hidden in effects' 3D texts
+Weapons - Weapons is a floating window with a catalog instead of a side panel: pick a card to wear a skin, hover a preset to try it on, click to keep it on, double-click to use it
+Weapons - Editing a skin opens one level deeper in the same window, with a back arrow: pick the whole weapon or one part (or click the part on the weapon), Basic open (prop, colour, finish, pattern, motion, glow) and Advanced folded
+Weapons - Your finishes are cards under Finishes; renaming, duplicating, sharing, publishing and deleting a skin stay on its card's menu
+Weapons - The skin code editor opens in the same window style as the rest of the menu
+Weapons - Pattern and motion settings are named for what they change (Pattern scale, Pattern scroll, Motion speed)
+Workshop - redesigned like the Steam Workshop: Browse and Your items tabs with search, a kind column with counts and a Fits my character switch, sort tabs Most popular, Most recent, Top rated and Trending with This week, This month and All time, a Featured strip and larger tiles with stars and users
+Top rated - ranks by rating weighted by how many players reviewed, so one five star review doesn't top the list
+Dropdowns - a quiet value over a hairline with a small chevron; the list opens under it, at least as wide, with the picked choice marked by a thin line instead of a fill, and keys to move, pick and jump by letter
+Scrollbars - a thin bar that shows only while you hover or scroll, with no track, so lists keep the same spacing on both sides
+Switches - a slim outline with a small knob that slides and lights up when on, instead of a solid white switch
+Picked marks - tabs, sliders, switches and the rail mark use the menu's white (black in light) in every section instead of the section's mood colour
+Workshop creator - the Workshop creator's name and chip are gold; Admin and Mod chips are a quiet grey
+Appearance code - keeps Paint's layers: each layer's name, order, opacity, hidden and locked, and which layer each stroke is on
+### Fixed
+Code window hang - pasting a very long text (368,000 characters) into a code window no longer freezes the game for minutes
+Code window closing - closing a page while its code window was open no longer logs "Cannot access a member on null"
+Skin colour animations - animated paint on your body changes colour in step for every player instead of being out of step on each machine
+Parts with nothing to change - a part the worn model offers nothing for no longer opens an empty panel from the right-click menu
+Watches can't be moved or sized - watches, bracelets and rings now ride your hand (the nearer one), so the gizmo moves, turns and sizes them and free placement works; before, they copied the body's pose and ignored every change
+A cosmetic left behind - switching free placement on or off no longer leaves a copy of the item on your character
+Catalog names missing - every stock card shows its name and part again
+Effects workspace - Leaving the Effects workspace by any way now removes the joint markers and move gizmo from your character
+Effects workspace - No more small black square at the bottom of the view
+Effects workspace - Long setting names and preview buttons no longer get cut short
+Paint over clothing - strokes no longer land on the hidden body under a jacket or shirt while its shape is still being read; worn items are ready to paint a moment after Paint opens
+Photo mode - Resetting a settings section no longer fails with "Cannot access a member on null"
+Photo mode - Pressing the menu key in photo mode now leaves photo mode completely, with nothing left on screen; Escape or the close button goes back to the menu when you came from there
+Photo mode - Photo mode now shows your character in third person without your first-person arms, the game's HUD comes back correctly after you leave, and editor helpers never appear in your photos
+Poses - Emote and pose pictures are no longer black
+Denied names never reached staff - a display name the word filter caught was quietly renamed "Player"; it now waits in Denied with the word it matched
+Long setting names cut off - the Server window's choices read in full ("Mounted games", "Until lifted")
+Moderation on an older workshop server - says the server needs updating instead of "That request isn't valid"
+Windows under the rail - a window dragged over the left navigation now stays above it
+Inbox - opens beside the rail, as tall as its notices, and no longer covers the menu
+Menu settings - the settings show in two columns (menu and sound on the left, Look on the right) and fit a 1080p screen without scrolling; before, they ran off the bottom in one column
+Character beside windows - next to Models, the Workshop and other windows your character is framed by its own height and kept at its own middle, so it no longer shrinks to a speck in the corner after trying something on
+Old recent models - recent models, favourites, loadouts and the server's model rules saved with an older Half-Life 2 model name now use today's name (two entries for one model become one), and models that are no longer in their game leave the lists instead of showing an empty card
+Game HUD over the menu - the game's own health box stays hidden in every section, window and full-screen section while the menu is open (Scenes included), and comes back exactly as it was when the menu closes
+Menu closing on its own - one press of the menu key can no longer close and reopen the menu after a slow frame, Escape in a text field only leaves the field, and a held or repeated Escape no longer closes the whole menu; the log now says what closed the menu each time
+Loadouts - Loadout pictures now show on the cards
+View model - Picking a preset can be undone
+First and third person skins differ - the first-person weapon now shows exactly the same moving colours as the weapon other players see: every part gets its own band of the motion, in the same place along the weapon, over its own colours, and it stays that way after switching camera or sections
+Weapons - The Weapons window no longer cuts off its last row of cards
+Weapons - Opening Weapons and turning pages no longer makes the game use gigabytes of memory
+Weapons - Editing a skin while its code changes elsewhere no longer puts back the older version
+Player names - names with refused words, links or a staff claim are no longer kept, and a blank or default name no longer replaces yours
+Workshop item page - the label on an item you are trying on no longer overlaps another label
+Right side spacing - lists and grids in the Dresser, Weapons, Workshop, Poses, Loadouts, Models and Server no longer leave extra space on the right
+Menu settings labels - long setting names such as Teal and orange and High-quality effects read in full
+
 ## 2026-11-29
 ### Added
 Weapon skin code - Edit skin code (in the Weapons header's ... menu, a skin's right-click menu, and Edit code on presets) opens the skin in the same code window as effects: colours, completion, help on hover, the reference (F1, Weapon skins) with examples to try on, the skin changing on your weapon as you type, Save to keep it and Escape to put it back
