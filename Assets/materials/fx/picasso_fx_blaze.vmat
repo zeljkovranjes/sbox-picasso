@@ -1,0 +1,5 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_blaze.shader"
+	Noise "textures/fx/fx_noise.png"
+}

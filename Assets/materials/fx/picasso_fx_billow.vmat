@@ -1,0 +1,5 @@
+Layer0
+{
+	shader "shaders/fx/picasso_fx_billow.shader"
+	Noise "textures/fx/fx_noise.png"
+}
