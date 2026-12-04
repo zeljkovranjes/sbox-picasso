@@ -149,9 +149,10 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	{
 		Hands.Find();
 		var held = Hands.Held;
-		// The held weapon's own code (a try-on's or its skin in use's) runs its script; what shows adds the overlay
-		var own = TryOns.Held != "" ? TryOns.Held : TryOns.Own( held, ActiveSource( held ) );
-		var source = TryOns.Held != "" ? own : TryOns.Shown( held, held, own );
+		// The held weapon's own code (a try-on's or its skin in use's) runs its script; what shows adds the overlay (what
+		// the script changes live), a held try-on's too
+		var own = TryOns.Own( held, held, ActiveSource( held ) );
+		var source = TryOns.Overlaid( held, held, own );
 		var look = LookFor( source );
 		Hands.World.Show( Hands.WorldRenderer, look, source, FinishesVersion );
 		// A one-piece first-person model takes the world model's part names

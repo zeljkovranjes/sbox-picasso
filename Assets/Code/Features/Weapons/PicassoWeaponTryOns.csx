@@ -39,11 +39,26 @@ public sealed class PicassoWeaponTryOns
 		_designs.Clear();
 	}
 
-	/// <summary>The code of <paramref name="key"/>'s own: a try-on's, else <paramref name="active"/>; without the effects' overlay.</summary>
-	public string Own( string key, string active ) => !string.IsNullOrEmpty( key ) && _items.ContainsKey( key ) ? _items[key] : active ?? "";
+	/// <summary>
+	/// The code of <paramref name="key"/>'s own, without the effects' overlay: the held weapon's try-on
+	/// (<see cref="Held"/>) when <paramref name="key"/> is <paramref name="heldKey"/> (what is held now), else the item's
+	/// try-on, else <paramref name="active"/>.
+	/// </summary>
+	public string Own( string key, string heldKey, string active )
+	{
+		if ( string.IsNullOrEmpty( key ) ) return active ?? "";
+		if ( _held != "" && key == heldKey ) return _held;
+		return _items.ContainsKey( key ) ? _items[key] : active ?? "";
+	}
 
-	/// <summary>The code shown on <paramref name="key"/>: a try-on's, else <paramref name="active"/>, with the effects' overlay after it.</summary>
-	public string Shown( string key, string heldKey, string active ) => _overlay.Apply( key, heldKey, Own( key, active ) );
+	/// <summary>
+	/// <paramref name="own"/> (<paramref name="key"/>'s own code, see <see cref="Own"/>) with the effects' overlay after
+	/// it: what a skin's script changes live (<c>Part( "x" ).Color = …</c> in <c>OnUpdate</c>) shows over every try-on.
+	/// </summary>
+	public string Overlaid( string key, string heldKey, string own ) => _overlay.Apply( key, heldKey, own );
+
+	/// <summary>The code shown on <paramref name="key"/>: its own (<see cref="Own"/>) with the effects' overlay after it.</summary>
+	public string Shown( string key, string heldKey, string active ) => Overlaid( key, heldKey, Own( key, heldKey, active ) );
 
 	/// <summary>Your effects' statements over your items; true when they changed.</summary>
 	public bool Overlay( List<string> lines ) => _overlay.Set( lines );

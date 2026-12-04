@@ -180,6 +180,16 @@ public static class PicassoItemSkinTests
 		Check( failures, NameOf( look.FindLike( "Gasblock" ) ) == "Gasblock high", "'Gasblock' should take a 'Gasblock high' paint" );
 		Check( failures, look.FindLike( "Magazines" ) is null, "only whole words should match" );
 		Check( failures, look.FindLike( "Body" ) is null, "an unpainted part should match nothing" );
+
+		// A skin script's live change arrives as a statement with the part's name lower-cased ("body"), after the skin's
+		// code: the model's part "Body" has to find it, whether the skin names the part itself or not
+		var code = new PicassoItemSkinSource();
+		var live = code.Read( "Skin.Finish = \"Matte black\";\nPart( \"Magazine\" ).Finish = \"Gloss\";\n"
+			+ "Part( \"body\" ).Color = Color.Parse( \"#ff0000\" );\nPart( \"magazine\" ).Color = Color.Parse( \"#00ff00\" );\n" );
+		Check( failures, code.Errors.Count == 0, "the live statements read with errors: " + string.Join( "; ", code.Errors ) );
+		Check( failures, live.Find( "Body" ) is not null && live.Find( "Body" ).Colour == "#ff0000", "a script's colour on \"body\" should reach the part \"Body\"" );
+		Check( failures, live.Find( "Magazine" ) is not null && live.Find( "Magazine" ).Colour == "#00ff00" && live.Find( "Magazine" ).Finish == "Gloss",
+			"a script's colour on \"magazine\" should join the skin's own \"Magazine\"" );
 	}
 
 	static string NameOf( PicassoItemPaint paint ) => paint is null ? "" : paint.Name;

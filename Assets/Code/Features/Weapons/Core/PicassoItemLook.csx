@@ -34,11 +34,18 @@ public sealed class PicassoItemLook
 	/// <summary>Whether the skin has a script.</summary>
 	public bool HasScript => !string.IsNullOrEmpty( Script );
 
-	/// <summary>The part called <paramref name="name"/>'s own paint, or null when it has none.</summary>
+	/// <summary>
+	/// The part called <paramref name="name"/>'s own paint (that exact name first, else the same name in any case, so an
+	/// effect's "body" is the model's "Body"), or null when it has none.
+	/// </summary>
 	public PicassoItemPaint Find( string name )
 	{
-		foreach ( var part in Parts )
-			if ( part.Name == name ) return part;
+		var parts = Parts;
+		for ( int i = 0; i < parts.Count; i++ )
+			if ( parts[i].Name == name ) return parts[i];
+		if ( string.IsNullOrEmpty( name ) ) return null;
+		for ( int i = 0; i < parts.Count; i++ )
+			if ( string.Equals( parts[i].Name, name, System.StringComparison.OrdinalIgnoreCase ) ) return parts[i];
 		return null;
 	}
 
@@ -73,17 +80,12 @@ public sealed class PicassoItemLook
 	}
 
 	/// <summary>
-	/// The part called <paramref name="name"/>'s own paint (any case, so an effect's "front" lands on the skin's "Front"),
-	/// made when it has none; null when the look is full.
+	/// The part called <paramref name="name"/>'s own paint (any case, see <see cref="Find"/>), made when it has none; null
+	/// when the look is full.
 	/// </summary>
 	public PicassoItemPaint Part( string name )
 	{
 		var found = Find( name );
-		if ( found is null )
-		{
-			foreach ( var other in Parts )
-				if ( other.Name.Equals( name ?? "", System.StringComparison.OrdinalIgnoreCase ) ) found = other;
-		}
 		if ( found is not null || Parts.Count >= MaxParts ) return found;
 
 		var part = new PicassoItemPaint();

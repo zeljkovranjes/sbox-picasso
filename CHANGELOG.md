@@ -3,6 +3,7 @@
 ## 2026-12-04
 ### Fixed
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
+Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on
 
 ## 2026-12-03
 ### Added
