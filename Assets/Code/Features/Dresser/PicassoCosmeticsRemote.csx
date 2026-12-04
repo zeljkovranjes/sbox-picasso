@@ -19,4 +19,7 @@ public sealed class PicassoCosmeticsRemote
 
 	/// <summary>Their avatar's clothing on their body, as the game dressed it here.</summary>
 	public PicassoAvatarWardrobe Wardrobe { get; set; }
+
+	/// <summary>Their mouth held still while a balaclava or mask covers it.</summary>
+	public PicassoDresserMouth Mouth { get; set; } = new PicassoDresserMouth();
 }

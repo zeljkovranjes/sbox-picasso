@@ -242,8 +242,30 @@ public sealed class PicassoCosmeticRack
 			}
 			Place( on );
 			if ( !on.Renderer.Enabled ) on.Renderer.Enabled = true;
+			Follow( on );
 		}
 		return busy;
+	}
+
+	/// <summary>
+	/// Whether something shown on the body covers its mouth and jaw now: an item of the rack's (a balaclava, a gas mask),
+	/// or the game's own garment (see <see cref="PicassoAvatarWardrobe.CoveringOutside"/>). The face's mouth shapes are held
+	/// still under it (see PicassoDresserMouth): no model of those has the face's shapes, so an open mouth would come
+	/// through. No allocation.
+	/// </summary>
+	public bool MouthCovered
+	{
+		get
+		{
+			if ( (_outside & PicassoCosmeticRules.Mouth) != 0 ) return true;
+			for ( int i = 0; i < _worn.Count; i++ )
+			{
+				var on = _worn[i];
+				if ( !on.Muffles || on.Object is null || !on.Object.IsValid() || !on.Object.Active ) continue;
+				if ( on.Renderer is not null && on.Renderer.IsValid() && on.Renderer.Enabled ) return true;
+			}
+			return false;
+		}
 	}
 
 	/// <summary>Whose cosmetics this rack wears: another player's object (their skins come with their appearance), null for yours.</summary>
@@ -693,6 +715,7 @@ public sealed class PicassoCosmeticRack
 		var words = on.Built + " " + on.Item.Title;
 		on.UnderPart = _rules.UnderwearOf( category, words );
 		on.CoverParts = _rules.CoverOf( category, slots, words );
+		on.Muffles = _rules.MouthOf( slots, words ) != 0;
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
 		var made = MadeFor( on.Item );
@@ -1293,6 +1316,57 @@ public sealed class PicassoCosmeticRack
 		if ( _skinFor == on ) _skinFor = null;
 		if ( _roundFor == on ) _roundFor = null;
 		if ( _refitFor == on ) _refitFor = null;
+	}
+
+	// The face shapes a drawn item shares with the body, read once it is drawn, through the renderers (scripts can reach
+	// neither a model's nor a drawn model's own list)
+	void FaceShapes( PicassoWornCosmetic on )
+	{
+		on.FaceFound = true;
+		on.FaceMorphs.Clear();
+		on.FaceShown.Clear();
+		var own = on.Renderer.Morphs.Names;
+		var body = _body.Morphs.Names;
+		if ( own is null || body is null ) return;
+		foreach ( var name in own )
+		{
+			if ( string.IsNullOrEmpty( name ) || !body.Contains( name ) ) continue;
+			on.FaceMorphs.Add( name );
+			on.FaceShown.Add( float.NaN );
+		}
+	}
+
+	// A placed pinned item takes the body's face shapes as bone-merged clothes do (only those that changed are set;
+	// nothing is made); one showing a parted look (a copy without shapes) doesn't. It stays rigid on its joint otherwise
+	void Follow( PicassoWornCosmetic on )
+	{
+		var scene = on.Renderer.SceneModel;
+		if ( scene is null || !scene.IsValid() ) return;
+		var own = on.Renderer.Model == on.Model;
+		// Bones an older build posed, let go
+		if ( on.Bent )
+		{
+			scene.ClearBoneOverrides();
+			on.Bent = false;
+		}
+
+		// Its face shapes, once its model is drawn
+		if ( own && !on.FaceFound ) FaceShapes( on );
+		if ( on.FaceOn != on.Renderer.Model )
+		{
+			on.FaceOn = on.Renderer.Model;
+			for ( int i = 0; i < on.FaceShown.Count; i++ ) on.FaceShown[i] = float.NaN;
+		}
+		if ( own )
+		{
+			for ( int i = 0; i < on.FaceMorphs.Count; i++ )
+			{
+				var weight = _body.Morphs.Get( on.FaceMorphs[i] );
+				if ( weight == on.FaceShown[i] ) continue;
+				on.FaceShown[i] = weight;
+				on.Renderer.Morphs.Set( on.FaceMorphs[i], weight );
+			}
+		}
 	}
 
 	// On its joint as it is posed now, as Refit found it (placed, swollen round its part's middle, pushed out), or

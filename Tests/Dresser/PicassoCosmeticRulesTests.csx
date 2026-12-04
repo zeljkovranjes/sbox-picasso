@@ -64,6 +64,16 @@ public static class PicassoCosmeticRulesTests
 		if ( rules.CoverOf( "Underwear", jeansSlots, "boxers" ) != 0 || rules.CoverOf( "", 0, "Y Front Pants" ) != 0 ) failures.Add( "Underwear counted as covering" );
 		if ( rules.CoverOf( "Hat", 0, "Pants Hat" ) != 0 || rules.CoverOf( "Shoes", 1 << 18, "" ) != 0 ) failures.Add( "A hat or shoes covered the hips" );
 
+		// What covers the mouth (the face's mouth shapes are held still under it): HeadBottom, else by name
+		var mouth = PicassoCosmeticRules.Mouth;
+		var headTop = 1 << 1;
+		var headBottom = 1 << 2;
+		if ( rules.MouthOf( headTop | headBottom, "balaclava" ) != mouth || rules.MouthOf( headBottom, "gasmask" ) != mouth ) failures.Add( "A balaclava or gas mask (HeadBottom) didn't cover the mouth" );
+		if ( rules.MouthOf( 0, "Bandana Mask" ) != mouth || rules.MouthOf( 0, "models/citizen_clothes/hat/balaclava/balaclava.clothing" ) != mouth || rules.MouthOf( 0, "Skull Facemask" ) != mouth ) failures.Add( "A mask with no slots set didn't cover the mouth" );
+		if ( rules.MouthOf( headTop, "Racer Helmet" ) != 0 || rules.MouthOf( 0, "Baseball Cap" ) != 0 || rules.MouthOf( 1 << 30, "Nerdy Glasses" ) != 0 ) failures.Add( "A hat, helmet or glasses covered the mouth" );
+		if ( rules.MouthOf( 0, "Sleep Mask" ) != 0 || rules.MouthOf( 0, "Masquerade Mask" ) != 0 || rules.MouthOf( 0, "Masked Hero Cape" ) != 0 ) failures.Add( "An eye mask or a name only like a mask covered the mouth" );
+		if ( rules.MouthOf( headTop, "Halloween Mask" ) != 0 ) failures.Add( "Slots that leave the mouth free were overruled by the name" );
+
 		return failures;
 	}
 

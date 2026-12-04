@@ -23,6 +23,8 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	PicassoOutfitStill _still;
 	PicassoPoser _poser = new PicassoPoser();
 	List<PicassoCosmeticsRemote> _remotes = new List<PicassoCosmeticsRemote>();
+	// Your mouth held still under a balaclava or mask (each other player's has its own)
+	PicassoDresserMouth _mouth = new PicassoDresserMouth();
 	// Which other player's rack fits first this frame: turns round, so one player's fitting can't hold up the rest
 	int _firstRemote;
 	// The character whose cosmetics are loaded (its model's path); null until a body is first seen
@@ -75,6 +77,19 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
 		Listen( GameObjectSystem.Stage.FinishUpdate, 1, Apply, "PicassoDresser" );
+		// After everything that sets faces this frame (Customize, animations, poses, effects)
+		Listen( GameObjectSystem.Stage.FinishUpdate, 900, HoldMouths, "PicassoDresserMouth" );
+	}
+
+	/// <summary>Whether something you wear covers your mouth now (a balaclava, a gas mask): your mouth is drawn at rest under it.</summary>
+	public bool MouthCovered => _rack.MouthCovered;
+
+	// Mouths under a balaclava or mask are drawn at rest (see PicassoDresserMouth): yours, and each other player's
+	void HoldMouths()
+	{
+		var body = Body;
+		_mouth.Hold( body, body is not null && _rack.MouthCovered );
+		for ( int i = 0; i < _remotes.Count; i++ ) _remotes[i].Mouth.Hold( _remotes[i].Body, _remotes[i].Rack.MouthCovered );
 	}
 
 	// The pose you picked last (PicassoUiMemory "dresser/pose"), else the default
@@ -342,6 +357,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		{
 			_remotes[index].Rack.Clear();
 			_remotes[index].Wardrobe.Release();
+			_remotes[index].Mouth.Release();
 			_remotes.RemoveAt( index );
 			index = -1;
 		}

@@ -77,6 +77,23 @@ public sealed class PicassoCosmeticRules
 	/// <summary>The parts of the body underwear sits on and other clothes cover: the hips (and thighs), the chest.</summary>
 	public const int Hips = 1;
 	public const int Chest = 2;
+	/// <summary>The mouth and jaw: a balaclava or gas mask covers it, and the face's mouth shapes are held still under it.</summary>
+	public const int Mouth = 4;
+
+	// The body slot over the mouth and jaw (Clothing.Slots HeadBottom)
+	const int MouthSlots = 1 << 2;
+
+	/// <summary>
+	/// <see cref="Mouth"/> when an item covers the mouth and jaw (a balaclava, a gas mask, a bandana mask), else 0: by its
+	/// body slots, else (Workshop items often set none) by its name. A mask for the eyes doesn't.
+	/// </summary>
+	public int MouthOf( int slots, string name )
+	{
+		if ( (slots & MouthSlots) != 0 ) return Mouth;
+		if ( slots != 0 ) return 0;
+		if ( HasWord( name, "|eye|eyes|sleep|masquerade|domino|" ) ) return 0;
+		return HasWord( name, "|balaclava|balaclavas|mask|masks|gasmask|facemask|respirator|niqab|" ) ? Mouth : 0;
+	}
 
 	// Body slots (Clothing.Slots) that lie over each part: chest; groin, thighs and waist
 	const int ChestSlots = 1 << 4;

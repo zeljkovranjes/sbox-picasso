@@ -333,7 +333,8 @@ public sealed class PicassoAvatarWardrobe
 		var category = clothing is not null ? clothing.Category.ToString() : "";
 		var slots = clothing is not null ? (int)clothing.SlotsUnder | (int)clothing.SlotsOver : 0;
 		var words = objectName + " " + key;
-		var parts = _rules.UnderwearOf( category, words ) | (_rules.CoverOf( category, slots, words ) << 4);
+		var covers = _rules.CoverOf( category, slots, words ) | _rules.MouthOf( slots, words );
+		var parts = _rules.UnderwearOf( category, words ) | (covers << 4);
 		_partsOf[cached] = parts;
 		return parts;
 	}

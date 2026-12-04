@@ -157,6 +157,19 @@ public sealed class PicassoWornCosmetic
 	public bool Pinned => Bone != "";
 
 	/// <summary>
+	/// The face shapes a pinned item shares with the body (expressions, Customize's face), as the game's bone-merged
+	/// clothes take them: set again when the body's change. Found once it is drawn.
+	/// </summary>
+	public List<string> FaceMorphs { get; set; } = new List<string>();
+	public List<float> FaceShown { get; set; } = new List<float>();
+	/// <summary>The model the face shapes were last set on (a parted look is another model, with none): set again on a change.</summary>
+	public Model FaceOn { get; set; }
+	/// <summary>Whether its bones were posed by an older build (bend tried in r23): let go when next placed.</summary>
+	public bool Bent { get; set; }
+	/// <summary>Whether its face shapes were looked for (once it is drawn: a model's list is read from what draws it).</summary>
+	public bool FaceFound { get; set; }
+
+	/// <summary>
 	/// Its clothing resource (body slots, category), and whether a garment worn over it covers it now: clothes that
 	/// follow the body and can't be worn together as the game dresses (their slots overlap) show only the one on top.
 	/// </summary>
@@ -166,6 +179,8 @@ public sealed class PicassoWornCosmetic
 	/// <summary>The part it is underwear for (<see cref="PicassoCosmeticRules.Hips"/>, <see cref="PicassoCosmeticRules.Chest"/>; 0: not underwear), and the parts it covers.</summary>
 	public int UnderPart { get; set; }
 	public int CoverParts { get; set; }
+	/// <summary>Whether it covers the mouth and jaw (a balaclava, a gas mask): the face's mouth shapes are held still under it.</summary>
+	public bool Muffles { get; set; }
 
 	/// <summary>Whether it is where it shows: fitted, or placed freely (which waits for no fit).</summary>
 	public bool Placed => Fitted || (Cosmetic is not null && Cosmetic.Free);
