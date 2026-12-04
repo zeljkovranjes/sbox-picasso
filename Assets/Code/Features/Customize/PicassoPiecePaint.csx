@@ -34,6 +34,9 @@ public sealed class PicassoPiecePaint
 	SkinnedModelRenderer _copy;
 	SkinnedModelRenderer _clothing;
 	bool _lookedForClothing;
+	// When the clothing bringing the piece's skin was last looked for, and how often
+	float _clothingAt = -100f;
+	const float ClothingSeconds = 1f;
 	bool _onBody;
 	// A model with no skin material (most workshop and mounted characters): its colour covers the whole model (see
 	// WearWhole); the material it set and whether it tinted the body, so letting go undoes only its own
@@ -137,6 +140,22 @@ public sealed class PicassoPiecePaint
 			return;
 		}
 
+		// Clothing that brings this piece's own skin (pants with legs) draws it where the body's would be: the paint goes
+		// on the clothing's skin and the copy stays off, or two skins in one place fight (skin showing through the paint).
+		// Looked for again now and then: cosmetics come and go. Only the legs and chest: hands and feet end at a joint
+		// that clothing's box reaches round (pants reach the ankle), and no clothing brings their skin
+		var wraps = _key == "legs" || _key == "chest";
+		if ( wraps && RealTime.Now - _clothingAt > ClothingSeconds )
+		{
+			_clothingAt = RealTime.Now;
+			var was = _clothing;
+			_clothing = null;
+			FindClothing( made );
+			if ( was is not null && was.IsValid() && was != _clothing ) was.SetMaterialOverride( null, SkinTarget );
+		}
+		var covered = wraps && _clothing is not null && _clothing.IsValid() && _clothing.Enabled && _clothing.GameObject.Active;
+		if ( _copy is not null && _copy.IsValid() && _copy.Enabled == covered ) _copy.Enabled = !covered;
+
 		var current = _body.GetBodyGroup( _group );
 		if ( _shown >= 0 )
 		{
@@ -204,6 +223,7 @@ public sealed class PicassoPiecePaint
 		_shown = -1;
 		_onBody = false;
 		_lookedForClothing = false;
+		_clothingAt = -100f;
 		_material.Forget();
 	}
 
@@ -222,6 +242,7 @@ public sealed class PicassoPiecePaint
 			_copy.BoneMergeTarget = _body;
 			_copy.MaterialGroup = _body.MaterialGroup;
 			_copy.SetMaterialOverride( _material.Made, SkinTarget );
+			_clothingAt = -100f;
 		}
 
 		// Only this piece: every other group on its choice that shows nothing
@@ -286,6 +307,8 @@ public sealed class PicassoPiecePaint
 		foreach ( var renderer in _body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( false ) )
 		{
 			if ( !renderer.GameObject.Tags.Has( ClothingTag ) || !HasSkin( renderer.Model ) ) continue;
+			// Paint's copies over clothing (they carry its tag) aren't the clothing
+			if ( renderer.GameObject.Name.StartsWith( "Picasso paint" ) ) continue;
 			if ( !renderer.Bounds.Contains( inside ) ) continue;
 
 			_clothing = renderer;
