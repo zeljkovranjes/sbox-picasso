@@ -33,7 +33,19 @@ public sealed class PicassoEyeFrame
 	public const int LayerCount = 43;
 	public const int IrisSize = 44;
 	public const int Pattern = 45;
-	public const int LayersAt = 48;
+	// The iris gradient: kind (0 none, 1 radial, 2 angular, 3 linear), stops drawn, angle (degrees), streaks and their
+	// scale, then MostStops stops of 4 (rgb, position), sorted by position, the unused repeating the last
+	public const int Gradient = 48;
+	public const int StopCount = 49;
+	public const int GradientAngle = 50;
+	public const int Streaks = 51;
+	public const int StreakScale = 52;
+	// The second catchlight: size, strength, angle (degrees)
+	public const int Shine2Size = 53;
+	public const int Shine2Strength = 54;
+	public const int Shine2Angle = 55;
+	public const int Stops = 56;
+	public const int LayersAt = 80;
 
 	// Offsets in a layer's block
 	public const int Shape = 0;
@@ -53,18 +65,33 @@ public sealed class PicassoEyeFrame
 	public const int PulseRate = 17;
 	public const int Hue = 18;
 	public const int Mirror = 19;
+	// The gradient fill's second and third colours (rgb, set) and its direction (0 along, 1 out, 2 round)
+	public const int Second = 20;
+	public const int Third = 24;
+	public const int Along = 28;
+	// 1: each copy outlined on its own
+	public const int OutlineEach = 29;
 
-	public const int LayerSize = 20;
+	public const int LayerSize = 30;
 	public const int SideSize = LayersAt + PicassoEyeLook.MostLayers * LayerSize;
 
 	/// <summary>Both sides' blocks: [0, SideSize) the left (or both), [SideSize, 2 SideSize) the right.</summary>
 	public float[] Values { get; private set; } = new float[2 * SideSize];
+
+	/// <summary>
+	/// The traced paths each side draws (<see cref="PicassoEyePath"/> text, "" none), <see cref="PicassoEyePath.MostPaths"/>
+	/// per side: side × MostPaths + channel. A path layer's Detail is its channel. References to the look's own strings,
+	/// so filling allocates nothing for them.
+	/// </summary>
+	public string[] Paths { get; private set; } = new string[2 * PicassoEyePath.MostPaths];
 
 	/// <summary>Whether the right eye has a block of its own (else it draws as the left).</summary>
 	public bool RightOwn { get; set; }
 
 	// Scratch drawings for filling, kept so filling allocates nothing once warm
 	PicassoEyeLook _scratch = new PicassoEyeLook();
+	// Stops in position order while filling
+	int[] _order = new int[PicassoEyeLook.MostStops];
 
 	/// <summary>Where side <paramref name="side"/>'s block starts.</summary>
 	public static int SideAt( int side ) => side == 0 ? 0 : SideSize;
@@ -90,6 +117,7 @@ public sealed class PicassoEyeFrame
 	{
 		Copy( other.Values, 0, Values, 0, Values.Length );
 		RightOwn = other.RightOwn;
+		for ( int k = 0; k < Paths.Length; k++ ) Paths[k] = other.Paths[k];
 	}
 
 	// One side's block from a drawing
@@ -102,6 +130,7 @@ public sealed class PicassoEyeFrame
 		v[at + From] = look.FromNow();
 		v[at + To] = look.ToNow();
 		v[at + Texture] = look.TextureNow();
+		FillStops( at, look );
 		Colour3( at + Limbal, look.Limbal );
 		v[at + LimbalWidth] = look.LimbalWidthNow();
 		v[at + LimbalSoftness] = look.LimbalSoftnessNow();
@@ -116,6 +145,9 @@ public sealed class PicassoEyeFrame
 		v[at + ShineSize] = look.ShineSizeNow();
 		v[at + ShineStrength] = look.ShineStrengthNow();
 		v[at + ShineAngle] = look.ShineAngleNow();
+		v[at + Shine2Size] = look.Shine2SizeNow();
+		v[at + Shine2Strength] = look.Shine2StrengthNow();
+		v[at + Shine2Angle] = look.Shine2AngleNow();
 		v[at + Gloss] = look.GlossNow();
 		var glow = PicassoEyes.Rgb( look.GlowColour );
 		v[at + Glow] = glow is null ? 0f : glow[0];
@@ -125,6 +157,8 @@ public sealed class PicassoEyeFrame
 		v[at + Turn] = look.TurnNow();
 		var count = look.LayerCount();
 		v[at + LayerCount] = count;
+		for ( int k = 0; k < PicassoEyePath.MostPaths; k++ ) Paths[side * PicassoEyePath.MostPaths + k] = "";
+		var channel = 0;
 		v[at + IrisSize] = iris;
 		v[at + Pattern] = pattern;
 		for ( int i = 0; i < PicassoEyeLook.MostLayers; i++ )
@@ -157,8 +191,63 @@ public sealed class PicassoEyeFrame
 			v[l + PulseRate] = layer.PulseRateNow();
 			v[l + Hue] = layer.HueNow();
 			v[l + Mirror] = layer.Mirror ? 1f : 0f;
+			Colour3( l + Second, layer.Colour2 );
+			Colour3( l + Third, v[l + Second + 3] > 0f ? layer.Colour3 : "" );
+			v[l + Along] = layer.AlongIndex();
+			v[l + OutlineEach] = layer.OutlineEach ? 1f : 0f;
+			// A traced path draws from its side's path picture, its channel in Detail; past the channels, nothing
+			if ( layer.ShapeIndex() == PicassoEyeLayer.PathShape )
+			{
+				var drawn = channel < PicassoEyePath.MostPaths && layer.IsPath();
+				if ( drawn ) Paths[side * PicassoEyePath.MostPaths + channel] = layer.Points;
+				v[l + Detail] = drawn ? channel : 0f;
+				if ( drawn ) channel++;
+				else v[l + Colour + 3] = 0f;
+			}
 		}
 	}
+
+	// The gradient's kind, angle, streaks and stops (sorted by position; the unused repeat the last, so blends between
+	// gradients of different lengths stay smooth)
+	void FillStops( int at, PicassoEyeLook look )
+	{
+		var v = Values;
+		var count = look.StopCount();
+		v[at + Gradient] = count > 0 ? look.GradientIndex() : 0f;
+		v[at + StopCount] = count;
+		v[at + GradientAngle] = look.GradientAngleNow();
+		v[at + Streaks] = look.StreaksNow();
+		v[at + StreakScale] = look.StreakScaleNow();
+		for ( int i = 0; i < count; i++ )
+		{
+			// Insertion by position, stable
+			var k = i;
+			var position = Position( look, i );
+			while ( k > 0 && Position( look, _order[k - 1] ) > position )
+			{
+				_order[k] = _order[k - 1];
+				k--;
+			}
+			_order[k] = i;
+		}
+		for ( int k = 0; k < PicassoEyeLook.MostStops; k++ )
+		{
+			var s = at + Stops + k * 4;
+			if ( count == 0 )
+			{
+				for ( int c = 0; c < 4; c++ ) v[s + c] = 0f;
+				continue;
+			}
+			var stop = look.Stops[_order[Math.Min( k, count - 1 )]];
+			var rgb = PicassoEyes.Rgb( stop is null ? "" : stop.Colour );
+			v[s] = rgb is null ? 0f : rgb[0];
+			v[s + 1] = rgb is null ? 0f : rgb[1];
+			v[s + 2] = rgb is null ? 0f : rgb[2];
+			v[s + 3] = stop is null ? 0f : stop.PositionNow();
+		}
+	}
+
+	static float Position( PicassoEyeLook look, int i ) => look.Stops[i] is null ? 0f : look.Stops[i].PositionNow();
 
 	// A colour and its "set" flag (0 when "": the shader keeps its own)
 	void Colour3( int at, string hex )
@@ -184,8 +273,14 @@ public sealed class PicassoEyeFrame
 		if ( other.RightOwn && !RightOwn )
 		{
 			Copy( a, 0, a, SideSize, SideSize );
+			for ( int k = 0; k < PicassoEyePath.MostPaths; k++ ) Paths[PicassoEyePath.MostPaths + k] = Paths[k];
 			RightOwn = true;
 		}
+		// Traced paths can't blend: the other's take over half way (their layers morph or fade as layers do)
+		if ( t >= 0.5f )
+			for ( int side = 0; side < 2; side++ )
+				for ( int k = 0; k < PicassoEyePath.MostPaths; k++ )
+					Paths[side * PicassoEyePath.MostPaths + k] = other.Paths[(side == 1 && !other.RightOwn ? 0 : side) * PicassoEyePath.MostPaths + k];
 		for ( int side = 0; side < 2; side++ )
 		{
 			// The other draws its right as its left: blend with its left block
@@ -194,6 +289,7 @@ public sealed class PicassoEyeFrame
 			MixColour( a, at + Inner, b, from + Inner, t );
 			MixColour( a, at + Outer, b, from + Outer, t );
 			for ( int k = From; k <= Texture; k++ ) a[at + k] = Lerp( a[at + k], b[from + k], t );
+			MixStops( a, at, b, from, t );
 			MixColour( a, at + Limbal, b, from + Limbal, t );
 			a[at + LimbalWidth] = Lerp( a[at + LimbalWidth], b[from + LimbalWidth], t );
 			a[at + LimbalSoftness] = Lerp( a[at + LimbalSoftness], b[from + LimbalSoftness], t );
@@ -242,9 +338,37 @@ public sealed class PicassoEyeFrame
 				}
 				for ( int k = Radius; k <= Detail; k++ ) a[l + k] = Lerp( a[l + k], b[m + k], t );
 				for ( int k = Colour; k <= Hue; k++ ) a[l + k] = Lerp( a[l + k], b[m + k], t );
+				MixColour( a, l + Second, b, m + Second, t );
+				MixColour( a, l + Third, b, m + Third, t );
+				if ( t >= 0.5f )
+				{
+					a[l + Along] = b[m + Along];
+					a[l + OutlineEach] = b[m + OutlineEach];
+				}
 			}
 			a[at + LayerCount] = count;
 		}
+	}
+
+	// Blends the iris gradients: two gradients' stops lerp (both padded to every stop), a gradient only one has switches
+	// half way (the two-colour iris has no stops to blend from); the kind switches half way, the angle and streaks lerp
+	static void MixStops( float[] a, int at, float[] b, int from, float t )
+	{
+		var countA = (int)a[at + StopCount];
+		var countB = (int)b[from + StopCount];
+		if ( countA > 0 && countB > 0 )
+		{
+			for ( int k = 0; k < PicassoEyeLook.MostStops * 4; k++ ) a[at + Stops + k] = Lerp( a[at + Stops + k], b[from + Stops + k], t );
+			a[at + StopCount] = Math.Max( countA, countB );
+			if ( t >= 0.5f ) a[at + Gradient] = b[from + Gradient];
+		}
+		else if ( t >= 0.5f )
+		{
+			Copy( b, from + Stops, a, at + Stops, PicassoEyeLook.MostStops * 4 );
+			a[at + StopCount] = countB;
+			a[at + Gradient] = b[from + Gradient];
+		}
+		for ( int k = GradientAngle; k <= Shine2Angle; k++ ) a[at + k] = Lerp( a[at + k], b[from + k], t );
 	}
 
 	// Blends one colour and its set flag: an unset colour blends from (or to) the other's, so it fades rather than jumps
@@ -274,6 +398,8 @@ public sealed class PicassoEyeFrame
 	public bool Same( PicassoEyeFrame other )
 	{
 		if ( RightOwn != other.RightOwn ) return false;
+		for ( int k = 0; k < Paths.Length; k++ )
+			if ( !string.Equals( Paths[k], other.Paths[k] ) ) return false;
 		var a = Values;
 		var b = other.Values;
 		for ( int i = 0; i < a.Length; i++ )

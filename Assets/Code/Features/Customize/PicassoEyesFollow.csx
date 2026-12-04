@@ -86,6 +86,26 @@ public sealed class PicassoEyesFollow
 		return parent == head;
 	}
 
+	/// <summary>
+	/// The eyeball's centre at the bind pose, in the model's own space: <paramref name="side"/> 0 the left eye (+y), 1
+	/// the right; zero when the model has no such eye bone.
+	/// </summary>
+	public static Vector3 EyeCentreOf( Model model, int side )
+	{
+		if ( model is null ) return Vector3.Zero;
+		var head = -1;
+		for ( int b = 0; b < model.BoneCount; b++ )
+			if ( model.GetBoneName( b ).ToLowerInvariant() == "head" ) head = b;
+		if ( head < 0 ) return Vector3.Zero;
+		for ( int b = 0; b < model.BoneCount; b++ )
+		{
+			if ( !IsEyeBone( model, b, head ) ) continue;
+			var at = model.GetBoneTransform( b ).Position;
+			if ( (side == 0) == (at.y > 0f) ) return at;
+		}
+		return Vector3.Zero;
+	}
+
 	static bool IsEyeName( string name )
 	{
 		var low = (name ?? "").ToLowerInvariant();

@@ -65,6 +65,24 @@ public static class PicassoEyesJson
 		look.From = Number( node, "From", 0f );
 		look.To = Number( node, "To", 1f );
 		look.Texture = Number( node, "Texture", 1f );
+		look.Gradient = Field( node, "Gradient" );
+		look.GradientAngle = Number( node, "GradientAngle", 0f );
+		look.Streaks = Number( node, "Streaks", 0f );
+		look.StreakScale = Number( node, "StreakScale", 12f );
+		var stops = node["Stops"] as System.Text.Json.Nodes.JsonArray;
+		if ( stops is not null )
+		{
+			foreach ( var item in stops )
+			{
+				if ( look.Stops.Count >= PicassoEyeLook.MostStops ) break;
+				var stop = item as System.Text.Json.Nodes.JsonObject;
+				if ( stop is null ) continue;
+				var read = new PicassoEyeStop();
+				read.Colour = Field( stop, "Colour" );
+				read.Position = Number( stop, "Position", 0f );
+				look.Stops.Add( read );
+			}
+		}
 		look.Limbal = Field( node, "Limbal" );
 		look.LimbalWidth = Number( node, "LimbalWidth", 0.09f );
 		look.LimbalSoftness = Number( node, "LimbalSoftness", 0.5f );
@@ -79,6 +97,9 @@ public static class PicassoEyesJson
 		look.ShineSize = Number( node, "ShineSize", 0f );
 		look.ShineStrength = Number( node, "ShineStrength", 1f );
 		look.ShineAngle = Number( node, "ShineAngle", 45f );
+		look.Shine2Size = Number( node, "Shine2Size", 0f );
+		look.Shine2Strength = Number( node, "Shine2Strength", 1f );
+		look.Shine2Angle = Number( node, "Shine2Angle", 225f );
 		look.Gloss = Number( node, "Gloss", 1f );
 		look.GlowColour = Field( node, "GlowColour" );
 		look.GlowStrength = Number( node, "GlowStrength", 0.5f );
@@ -109,6 +130,11 @@ public static class PicassoEyesJson
 				read.MorphShape = Field( layer, "MorphShape" );
 				read.Morph = Number( layer, "Morph", 0f );
 				read.Mirror = Field( layer, "Mirror" ).ToLowerInvariant() == "true";
+				read.Colour2 = Field( layer, "Colour2" );
+				read.Colour3 = Field( layer, "Colour3" );
+				read.Along = Field( layer, "Along" );
+				read.OutlineEach = Field( layer, "OutlineEach" ).ToLowerInvariant() == "true";
+				read.Points = Field( layer, "Points" );
 				look.Layers.Add( read );
 			}
 		}

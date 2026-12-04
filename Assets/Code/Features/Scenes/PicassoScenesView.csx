@@ -240,6 +240,12 @@ public sealed class PicassoScenesView
 		if ( s.Pose is not null && s.Pose.Active ) s.Pose.Update( delta );
 		if ( s.Animation is not null && s.Animation.Active ) s.Animation.Update( delta );
 		if ( s.AimPlayer is not null && s.AimPlayer.Active ) s.AimPlayer.Update( delta );
+		// Its head kept as its look asks (whatever else sets the body's groups)
+		if ( s.HeadWant != 0UL && s.Body is not null && s.Body.IsValid() )
+		{
+			var groups = (s.Body.BodyGroups & ~s.HeadAll) | s.HeadWant;
+			if ( groups != s.Body.BodyGroups ) s.Body.BodyGroups = groups;
+		}
 		// Someone is editing it: a game NPC's animation holds still with its AI (off on the host), on every machine
 		HoldStill( s, s.Object is not null && s.Object.IsValid() && s.Object.LockedBy != "" && s.Item is not null && s.Item.Kind == PicassoSceneRules.Entity );
 	}
@@ -283,6 +289,7 @@ public sealed class PicassoScenesView
 		s.StandIn = "scene-" + s.Key;
 		var peer = appearance.StandIn( s.StandIn, s.Body, null );
 		var f = PicassoSceneText.Fields( s.LookShown );
+		Head( s, PicassoSceneText.Get( f, "head" ) );
 		peer.Incoming[PicassoAppearanceSystem.LookSection] = PicassoSceneText.Get( f, "look" );
 		peer.Incoming[PicassoAppearanceSystem.CosmeticsSection] = PicassoSceneText.Get( f, "cos" );
 		peer.Incoming[PicassoAppearanceSystem.PaintSection] = PicassoSceneText.Get( f, "paint" );
@@ -310,6 +317,38 @@ public sealed class PicassoScenesView
 
 	bool _gripRead;
 	Transform _grip = Transform.Zero;
+	Dictionary<string, Transform> _grips = new Dictionary<string, Transform>();
+
+	/// <summary>The choice <paramref name="body"/>'s Head body group shows ("" for none, or a model without one).</summary>
+	public static string HeadOf( SkinnedModelRenderer body )
+	{
+		if ( body is null || !body.IsValid() || body.Model is null ) return "";
+		foreach ( var group in body.Model.BodyParts )
+		{
+			if ( (group.Name ?? "").ToLowerInvariant() != "head" ) continue;
+			foreach ( var choice in group.Choices )
+				if ( choice.Mask != 0UL && (body.BodyGroups & choice.Mask) == choice.Mask ) return choice.Name ?? "";
+		}
+		return "";
+	}
+
+	// The head a look asks for, by its choice's name on this body's Head group (none, or one this model hasn't: as it is)
+	void Head( PicassoScenesShown s, string head )
+	{
+		s.HeadAll = 0UL;
+		s.HeadWant = 0UL;
+		if ( head == "" || s.Body is null || s.Body.Model is null ) return;
+		foreach ( var group in s.Body.Model.BodyParts )
+		{
+			if ( (group.Name ?? "").ToLowerInvariant() != "head" ) continue;
+			foreach ( var choice in group.Choices )
+			{
+				s.HeadAll |= choice.Mask;
+				if ( (choice.Name ?? "") == head ) s.HeadWant = choice.Mask;
+			}
+		}
+		if ( s.HeadWant == 0UL ) s.HeadAll = 0UL;
+	}
 
 	/// <summary>The right hand's bone on <paramref name="body"/>'s model, by its role (the pose system's armature), "" for none.</summary>
 	string HandBoneOf( SkinnedModelRenderer body )
@@ -339,6 +378,30 @@ public sealed class PicassoScenesView
 		var rel = hand.LocalTransform.ToLocal( hold.LocalTransform );
 		_grip = new Transform( rel.Position, rel.Rotation );
 		return _grip;
+	}
+
+	/// <summary>
+	/// The citizen's grip on <paramref name="model"/>'s hand bone <paramref name="handBone"/>: turned by how that hand
+	/// faces against the citizen's hand_R in their bind poses, so the weapon lies in the palm pointing where the
+	/// citizen's does, whichever way the model's bone axes run. Read once per model.
+	/// </summary>
+	public Transform GripOn( Model model, string handBone )
+	{
+		var grip = CitizenGrip();
+		if ( model is null || handBone == "" ) return grip;
+		var key = (model.ResourcePath ?? "") + "|" + handBone;
+		if ( _grips.ContainsKey( key ) ) return _grips[key];
+		var citizen = Model.Load( PicassoSceneCatalog.Citizen );
+		var theirs = citizen is null || citizen.IsError ? null : citizen.Bones.GetBone( "hand_R" );
+		var ours = model.Bones.GetBone( handBone );
+		var on = grip;
+		if ( theirs is not null && ours is not null )
+		{
+			var turn = ours.LocalTransform.Rotation.Inverse * theirs.LocalTransform.Rotation;
+			on = new Transform( turn * grip.Position, turn * grip.Rotation );
+		}
+		_grips[key] = on;
+		return on;
 	}
 
 	// The weapon in a character's hand: its world model merged onto the hand's bones, the citizen holding it so
@@ -375,7 +438,7 @@ public sealed class PicassoScenesView
 				// The game's own bodies hold on hold_R, which their graph moves with the hold type (it sits 6 to 8 in out
 				// from the wrist, and wanders 3 in or more with the pose). Any other model holds on its hand with the
 				// citizen's grip: a port's hold bone is wherever its maker left it
-				var grip = CitizenGrip();
+				var grip = GripOn( body.Model, handBone );
 				var gameBody = body.Model is not null && PicassoSceneCatalog.IndexOf( PicassoSceneCatalog.Bodies(), body.Model.ResourcePath ?? "" ) >= 0;
 				if ( hold is not null && (palm is null || gameBody) )
 				{

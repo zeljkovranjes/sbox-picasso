@@ -1,7 +1,7 @@
 /// <summary>
 /// Engine-free checks of eye designs: every built-in design reads and comes back the same through its code, every
 /// keyframable field finds itself by name and stays within its limits, a right-eye field gives the right eye its own,
-/// blending lands on the other design, and code mistakes are refused plainly (shares: probe r12b/26).
+/// blending lands on the other design, gradients sort, blend and drive, and code mistakes are refused plainly (shares: probe r12b/26).
 /// </summary>
 public static class PicassoEyeDesignTests
 {
@@ -11,6 +11,9 @@ public static class PicassoEyeDesignTests
 		Presets( failures );
 		Fields( failures );
 		Blend( failures );
+		Gradients( failures );
+		MoreShapes( failures );
+		Paths( failures );
 		Mistakes( failures );
 		return failures;
 	}
@@ -48,7 +51,7 @@ public static class PicassoEyeDesignTests
 			b.Load( again );
 			if ( !a.Same( b ) ) failures.Add( $"'{name}' changed through its code:\n" + PicassoEyeDesigns.CodeOf( eyes ) );
 		}
-		if ( !PicassoEyePresets.Has( "  sharingan (3 TOMOE) " ) ) failures.Add( "A design's name in another case wasn't found" );
+		if ( !PicassoEyePresets.Has( "  sharingan (THREE tomoe) " ) ) failures.Add( "A design's name in another case wasn't found" );
 		if ( PicassoEyePresets.Has( "Not a design" ) ) failures.Add( "An unknown design was found" );
 	}
 
@@ -120,6 +123,130 @@ public static class PicassoEyeDesignTests
 		if ( anim.AmountAt( 6.5f ) > 0.01f ) failures.Add( $"A looping animation didn't come back: {anim.AmountAt( 6.5f )}" );
 	}
 
+	// Gradients: the iris's stops read, sort, pad and come back through code; a layer's fill reads and drives; two
+	// gradients blend stop by stop
+	static void Gradients( List<string> failures )
+	{
+		var code = "Look.EyeGradient( \"angular\", 30, \"#ff0000\", 1, \"#00ff00\", 0, \"#0000ff\", 0.5 );\nLook.EyeStreaks( 0.5, 24 );\n"
+			+ "Look.EyeLayer( \"tomoe\", 3, 0.6, 0.15, \"#000000\" );\nLook.EyeLayerGradient( \"#ff0000\", \"#ffffff\", \"out\" );";
+		var eyes = PicassoEyeDesigns.FromCode( code );
+		if ( eyes is null || eyes.Design is null )
+		{
+			failures.Add( "A gradient design didn't read: " + PicassoEyeDesigns.Mistake( code ) );
+			return;
+		}
+		var design = eyes.Design;
+		if ( design.GradientIndex() != 2 || design.StopCount() != 3 || design.GradientAngle != 30f || design.StreaksNow() != 0.5f || design.StreakScaleNow() != 24f )
+			failures.Add( "Look.EyeGradient or EyeStreaks didn't read" );
+		var layer = design.Layers[0];
+		if ( layer.Colour2 != "#ff0000" || layer.Colour3 != "#ffffff" || layer.AlongIndex() != 1 ) failures.Add( "Look.EyeLayerGradient didn't read" );
+		var again = PicassoEyeDesigns.FromCode( PicassoEyeDesigns.CodeOf( eyes ) );
+		if ( again is null || again.Design is null || again.Design.StopCount() != 3 || again.Design.Layers[0].Colour3 != "#ffffff" || again.Design.Layers[0].Along != "out" )
+			failures.Add( "A gradient didn't survive its code: " + PicassoEyeDesigns.CodeOf( eyes ) );
+
+		var frame = new PicassoEyeFrame();
+		frame.Load( eyes );
+		var v = frame.Values;
+		var s = PicassoEyeFrame.Stops;
+		// Sorted by position: green 0, blue 0.5, red 1; the unused stops repeat red
+		if ( v[s + 1] != 1f || v[s + 4 + 2] != 1f || v[s + 4 + 3] != 0.5f || v[s + 8] != 1f || v[s + 8 + 3] != 1f ) failures.Add( "The stops weren't sorted by position" );
+		if ( v[s + 20] != 1f || v[s + 23] != 1f ) failures.Add( "The unused stops don't repeat the last" );
+		if ( v[PicassoEyeFrame.Gradient] != 2f || v[PicassoEyeFrame.StopCount] != 3f ) failures.Add( "The gradient's kind or count didn't reach the frame" );
+		var l = PicassoEyeFrame.LayerAt( 0, 0 );
+		if ( v[l + PicassoEyeFrame.Second] != 1f || v[l + PicassoEyeFrame.Second + 3] != 1f || v[l + PicassoEyeFrame.Third + 1] != 1f || v[l + PicassoEyeFrame.Along] != 1f )
+			failures.Add( "The layer's fill didn't reach the frame" );
+
+		// Driving: a stop's colour keeps its position, a stop past the count shows; a third colour alone brings a second
+		var plain = new PicassoEyeFrame();
+		plain.Load( PicassoEyeDesigns.FromCode( "Look.EyeLayer( \"ring\", 1, 0, 0.5, \"#336699\", 0.05 );" ) );
+		var stop = PicassoEyeFields.IndexOf( "gradient.stop2.color" );
+		if ( stop < 0 || !PicassoEyeFields.IsColour( stop ) || PicassoEyeFields.IsColour( PicassoEyeFields.IndexOf( "gradient.stop2.position" ) ) ) failures.Add( "The stop fields aren't colour then position" );
+		PicassoEyeFields.Apply( plain, PicassoEyeFields.IndexOf( "gradient.stop2.position" ), 0.7f, 0f, 0f );
+		PicassoEyeFields.Apply( plain, stop, 1f, 0f, 0f );
+		var pv = plain.Values;
+		if ( pv[s + 4] != 1f || pv[s + 7] != 0.7f ) failures.Add( "Driving a stop's colour moved its position" );
+		if ( pv[PicassoEyeFrame.StopCount] != 2f || pv[PicassoEyeFrame.Gradient] != 1f ) failures.Add( "Driving a stop didn't show a radial gradient" );
+		PicassoEyeFields.Apply( plain, PicassoEyeFields.IndexOf( "layer1.color3" ), 1f, 1f, 1f );
+		var pl = PicassoEyeFrame.LayerAt( 0, 0 );
+		if ( pv[pl + PicassoEyeFrame.Third + 3] != 1f || pv[pl + PicassoEyeFrame.Second + 3] != 1f || Math.Abs( pv[pl + PicassoEyeFrame.Second + 2] - 0.6f ) > 0.01f )
+			failures.Add( "A third colour alone didn't bring the first as the second" );
+
+		// Two gradients blend stop by stop; a gradient only one has switches half way
+		var a = Design( "Look.EyeGradient( \"radial\", 0, \"#000000\", 0, \"#000000\", 1 );" );
+		var b = Design( "Look.EyeGradient( \"radial\", 0, \"#ffffff\", 0, \"#ffffff\", 0.5, \"#ffffff\", 1 );" );
+		var none = Design( "Look.EyeIris( \"#ff0000\", \"\" );" );
+		if ( a is null || b is null || none is null )
+		{
+			failures.Add( "Gradient blend designs didn't read" );
+			return;
+		}
+		a.Mix( b, 0.5f );
+		if ( Math.Abs( a.Values[s] - 0.5f ) > 1e-4f || a.Values[PicassoEyeFrame.StopCount] != 3f ) failures.Add( "Two gradients didn't blend half way" );
+		none.Mix( b, 0.25f );
+		if ( none.Values[PicassoEyeFrame.StopCount] != 0f ) failures.Add( "A gradient came in before half way" );
+		none.Mix( b, 0.75f );
+		if ( none.Values[PicassoEyeFrame.StopCount] != 3f ) failures.Add( "A gradient didn't come in past half way" );
+	}
+
+	// r16: a second shine, a layer outlined copy by copy, hatch and chord read and come back through their code
+	static void MoreShapes( List<string> failures )
+	{
+		var code = "Look.EyeShine2( 0.1, 0.8, 225 );\nLook.EyeLayer( \"almond\", 3, 0, 0.9, \"#250000\", 0.03, 0, 0, 0.6, 90 );\nLook.EyeOutlineEach();\n"
+			+ "Look.EyeLayer( \"hatch\", 1, 0, 0.5, \"#000000\", 0.02, 0, 0, 5 );\nLook.EyeLayer( \"chord\", 1, 0.2, 0.6, \"#ffffff\", 0, 0, 0.3 );";
+		var eyes = PicassoEyeDesigns.FromCode( code );
+		if ( eyes is null || eyes.Design is null || eyes.Design.Layers.Count != 3 )
+		{
+			failures.Add( "r16 lines didn't read: " + PicassoEyeDesigns.Mistake( code ) );
+			return;
+		}
+		var again = PicassoEyeDesigns.FromCode( PicassoEyeDesigns.CodeOf( eyes ) );
+		if ( again is null || again.Design is null || again.Design.Shine2SizeNow() != 0.1f || !again.Design.Layers[0].OutlineEach || again.Design.Layers[1].Shape != "hatch" || again.Design.Layers[2].Shape != "chord" )
+			failures.Add( "A second shine, outline each, hatch or chord didn't survive its code" );
+		var frame = new PicassoEyeFrame();
+		frame.Load( eyes );
+		if ( frame.Values[PicassoEyeFrame.Shine2Size] != 0.1f || frame.Values[PicassoEyeFrame.LayerAt( 0, 0 ) + PicassoEyeFrame.OutlineEach] != 1f ) failures.Add( "Shine2 or outline each didn't reach the frame" );
+		if ( PicassoEyeFields.IndexOf( "shine2.angle" ) < 0 || PicassoEyeFields.IndexOf( "gradient.stop6.position" ) < 0 ) failures.Add( "shine2 fields or the last stop field are missing" );
+	}
+
+	// r17: traced paths read, clean, come back through code, take their channels, and draw inside-out right
+	static void Paths( List<string> failures )
+	{
+		var square = "-0.5,-0.5 0.5,-0.5 0.5,0.5 -0.5,0.5 | -0.2,-0.2 0.2,-0.2 0.2,0.2 -0.2,0.2";
+		if ( PicassoEyePath.Mistake( square ) != "" ) failures.Add( "A square with a hole didn't read: " + PicassoEyePath.Mistake( square ) );
+		if ( PicassoEyePath.Clean( "0.12345,0 1,0  0,1.0" ) != "0.123,0 1,0 0,1" ) failures.Add( "A path wasn't written plainly: " + PicassoEyePath.Clean( "0.12345,0 1,0  0,1.0" ) );
+		if ( PicassoEyePath.Mistake( "0,0 1,0" ) == "" || PicassoEyePath.Mistake( "0,0 1.5,0 0,1" ) == "" || PicassoEyePath.Mistake( "0,0 a,0 0,1" ) == "" ) failures.Add( "A bad path was taken" );
+		var code = "Look.EyePath( \"#ff0000\", 3, 90, 0, \"" + square + "\" );\nLook.EyeMotion( 30 );\nLook.EyeLayer( \"ring\", 1, 0, 0.5, \"#000000\", 0.03 );\nLook.EyePath( \"#00ff00\", 1, 0, 0.02, \"0,0 0.5,0 0,0.5\" );";
+		var eyes = PicassoEyeDesigns.FromCode( code );
+		if ( eyes is null || eyes.Design is null || eyes.Design.Layers.Count != 3 )
+		{
+			failures.Add( "EyePath lines didn't read: " + PicassoEyeDesigns.Mistake( code ) );
+			return;
+		}
+		var again = PicassoEyeDesigns.FromCode( PicassoEyeDesigns.CodeOf( eyes ) );
+		if ( again is null || again.Design is null || again.Design.Layers[0].Points != eyes.Design.Layers[0].Points || again.Design.Layers[0].Spin != 30f || again.Design.Layers[2].Thickness != 0.02f )
+			failures.Add( "A path didn't survive its code: " + PicassoEyeDesigns.CodeOf( eyes ) );
+		var frame = new PicassoEyeFrame();
+		frame.Load( eyes );
+		if ( frame.Paths[0] != eyes.Design.Layers[0].Points || frame.Paths[1] != eyes.Design.Layers[2].Points || frame.Paths[2] != "" ) failures.Add( "The paths didn't take their channels" );
+		if ( frame.Values[PicassoEyeFrame.LayerAt( 0, 2 ) + PicassoEyeFrame.Detail] != 1f || frame.Values[PicassoEyeFrame.LayerAt( 0, 0 ) + PicassoEyeFrame.Shape] != PicassoEyeLayer.PathShape ) failures.Add( "A path layer's shape or channel is wrong" );
+		var many = "";
+		for ( int i = 0; i < 4; i++ ) many += "Look.EyePath( \"#000000\", 1, 0, 0, \"0,0 0.5,0 0,0.5\" );\n";
+		Mistake( failures, many, "at most 3 paths" );
+		Mistake( failures, "Look.EyeLayer( \"path\", 1, 0, 1, \"#000000\" );", "Look.EyePath" );
+
+		// The square with a hole: inside the ring is inside (above 128), the hole and the far corner are outside
+		var rgba = new byte[PicassoEyePathRaster.Size * PicassoEyePathRaster.Size * 4];
+		var raster = new PicassoEyePathRaster();
+		raster.Begin( square, rgba, 1 );
+		var rounds = 0;
+		while ( !raster.Work( 64 ) && rounds < 10000 ) rounds++;
+		var n = PicassoEyePathRaster.Size;
+		var ring = rgba[((n / 2) * n + (int)(n * 0.33f)) * 4 + 1];
+		var hole = rgba[((n / 2) * n + n / 2) * 4 + 1];
+		var corner = rgba[1];
+		if ( ring <= 128 || hole >= 128 || corner != 0 ) failures.Add( $"The path's picture is wrong: ring {ring}, hole {hole}, corner {corner}" );
+	}
+
 	static PicassoEyeFrame Design( string code )
 	{
 		var eyes = PicassoEyeDesigns.FromCode( code );
@@ -143,6 +270,13 @@ public static class PicassoEyeDesignTests
 		Mistake( failures, "Look.EyeSide( \"left\" );", "\"both\"" );
 		Mistake( failures, "Look.EyeSide( \"right\" );\nLook.Eyes( \"#ff0000\", 1, 1 );", "both eyes'" );
 		Mistake( failures, "Look.EyeIris( \"#ff0000\" );", "Takes 2 to 5 values" );
+		Mistake( failures, "Look.EyeGradient( \"radial\", 0, \"#ff0000\", 0 );", "2 to 6 colours" );
+		Mistake( failures, "Look.EyeGradient( \"radial\", 0, \"#ff0000\", 0, \"#00ff00\" );", "2 to 6 colours" );
+		Mistake( failures, "Look.EyeGradient( \"spiral\", 0, \"#ff0000\", 0, \"#00ff00\", 1 );", "\"radial\", \"angular\" or \"linear\"" );
+		Mistake( failures, "Look.EyeLayerGradient( \"#ff0000\" );", "goes after a Look.EyeLayer" );
+		Mistake( failures, "Look.EyeLayer( \"dot\", 1, 0, 0.1, \"#000000\" );\nLook.EyeLayerGradient( \"out\" );", "fades into" );
+		Mistake( failures, "Look.EyeLayer( \"dot\", 1, 0, 0.1, \"#000000\" );\nLook.EyeLayerGradient( \"#ff0000\", \"sideways\" );", "\"along\" each copy" );
+		Mistake( failures, "Look.EyeLayer( \"dot\", 1, 1.2, 0.1, \"#000000\" );", "goes from 0 to 1" );
 	}
 
 	static void Mistake( List<string> failures, string code, string expected )

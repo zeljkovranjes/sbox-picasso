@@ -23,6 +23,14 @@ public sealed class PicassoEyeMaterials
 	/// <summary>Writes eye frames to attributes (shared: its names are made once).</summary>
 	public PicassoEyeWriter Writer { get; private set; } = new PicassoEyeWriter();
 
+	public PicassoEyeMaterials()
+	{
+		Writer.Paths = Paths;
+	}
+
+	/// <summary>Traced paths' pictures (stepped by the look system; the writer hands them to the shader).</summary>
+	public PicassoEyePathTextures Paths { get; private set; } = new PicassoEyePathTextures();
+
 	/// <summary>The built-in design called <paramref name="name"/> as a frame, read once; null when there is none.</summary>
 	public PicassoEyeFrame DesignFrame( string name )
 	{

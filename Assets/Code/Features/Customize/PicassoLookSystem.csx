@@ -355,6 +355,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		// Every scene gets this system: only the game's scene has your character
 		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
 		if ( _eyeStills is not null ) _eyeStills.Step();
+		_eyeMaterials.Paths.Step();
 		if ( _saveAt > 0f && RealTime.Now >= _saveAt )
 		{
 			_saveAt = 0f;

@@ -5,7 +5,7 @@
 public static class PicassoEyeShapes
 {
 	/// <summary>How many layer shapes there are.</summary>
-	public const int Count = 36;
+	public const int Count = 39;
 
 	/// <summary>How many pupil shapes there are.</summary>
 	public const int PupilCount = 7;
@@ -51,6 +51,9 @@ public static class PicassoEyeShapes
 			case 33: return "line";
 			case 34: return "ellipse";
 			case 35: return "dotring";
+			case 36: return "hatch";
+			case 37: return "chord";
+			case 38: return "path";
 		}
 		return "";
 	}

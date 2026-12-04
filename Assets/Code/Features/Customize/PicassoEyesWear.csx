@@ -24,6 +24,12 @@ public sealed class PicassoEyesWear
 	// A drive not renewed for this long lets go (an animation drives every frame and releases when it stops)
 	const float DriveSeconds = 1f;
 
+	/// <summary>
+	/// The radius round each eye bone (inches, the model's own space) inside which the eye material keeps what it draws
+	/// while the skin wears it too (Eyes only, eye stills): the eyeball and its cornea, not the lids round it.
+	/// </summary>
+	public const float KeepRadius = 0.62f;
+
 	SkinnedModelRenderer _body;
 	Model _model;
 	// The avatar's own values, read before the first change; a value the avatar never set is the shader's neutral
@@ -116,7 +122,7 @@ public sealed class PicassoEyesWear
 
 		if ( set || _wrote ) Write( body, set, rewritten, moving || _frame.Cycles(), materials, now );
 
-		if ( eyesOnly ) Clear( body );
+		if ( eyesOnly ) Clear( body, materials );
 		else if ( _cleared )
 		{
 			Unclear( body );
@@ -145,17 +151,24 @@ public sealed class PicassoEyesWear
 		_wrote = set;
 	}
 
-	// Eyes only: the body's skin, face and eye shadow wear the clear material, then the eyes' own override again, last
-	// (put again now and then: a face paint made meanwhile takes the face slot)
-	void Clear( SkinnedModelRenderer body )
+	// Eyes only: the body's skin and face wear Picasso's eye material too, which keeps only what lies inside each eyeball
+	// (eye_keep_l/_r round the eye bones): a cleared skin also hid the eyes, which answer to "skin" on the human model
+	// (r13 probe 23). The eye shadow wears the clear material. Put again now and then (a face paint made meanwhile takes
+	// the face slot). A model without eye bones, or without Picasso's shader, gets the clear material as before.
+	void Clear( SkinnedModelRenderer body, PicassoEyeMaterials materials )
 	{
 		if ( _cleared && RealTime.Now - _clearedAt < ClearSeconds ) return;
 		if ( _clear is null ) _clear = ClearFor( body.Model );
-		body.SetMaterialOverride( _clear, SkinTarget );
-		body.SetMaterialOverride( _clear, FaceTarget );
+		var left = PicassoEyesFollow.EyeCentreOf( body.Model, 0 );
+		var right = PicassoEyesFollow.EyeCentreOf( body.Model, 1 );
+		var keep = left == Vector3.Zero && right == Vector3.Zero ? null : _eyeMaterial ?? materials.For( _source );
+		body.SetMaterialOverride( keep ?? _clear, SkinTarget );
+		body.SetMaterialOverride( keep ?? _clear, FaceTarget );
 		body.SetMaterialOverride( _clear, ShadowTarget );
 		body.SetMaterialOverride( null, EyesTarget );
-		body.SetMaterialOverride( _eyeMaterial ?? _source, EyesTarget );
+		body.SetMaterialOverride( keep ?? _eyeMaterial ?? _source, EyesTarget );
+		body.Attributes.Set( "eye_keep_l", keep is null || left == Vector3.Zero ? Vector4.Zero : new Vector4( left.x, left.y, left.z, KeepRadius ) );
+		body.Attributes.Set( "eye_keep_r", keep is null || right == Vector3.Zero ? Vector4.Zero : new Vector4( right.x, right.y, right.z, KeepRadius ) );
 		_cleared = true;
 		_clearedAt = RealTime.Now;
 	}
@@ -186,6 +199,8 @@ public sealed class PicassoEyesWear
 		body.SetMaterialOverride( null, SkinTarget );
 		body.SetMaterialOverride( null, FaceTarget );
 		body.SetMaterialOverride( null, ShadowTarget );
+		body.Attributes.Set( "eye_keep_l", Vector4.Zero );
+		body.Attributes.Set( "eye_keep_r", Vector4.Zero );
 		// The eyes' slot as the look has it (the head's own when the look needs no Picasso material)
 		body.SetMaterialOverride( null, EyesTarget );
 		if ( _eyeMaterial is not null ) body.SetMaterialOverride( _eyeMaterial, EyesTarget );

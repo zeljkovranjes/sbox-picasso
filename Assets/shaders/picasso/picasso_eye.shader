@@ -49,6 +49,12 @@ VS
 	#include "vr_common_vs_code.fxc"
 	DynamicCombo( D_BAKED_LIGHTING_FROM_LIGHTMAP, 0..1, Sys( ALL ) );
 
+	// Picasso: keep only what lies within w of xyz (the model's own space, bind pose) round each eye, when the skin
+	// wears this material too (Eyes only, eye stills). Tested per vertex here, where the bind-pose position is known
+	// (r15 tested it per pixel through TEXCOORD16, which never kept anything: r13 probe 24)
+	float4 g_vPicassoKeepL < Attribute( "eye_keep_l" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoKeepR < Attribute( "eye_keep_r" ); Default4( 0, 0, 0, 0 ); >;
+
 	PS_INPUT MainVs( VS_INPUT i )
 	{
 		PS_INPUT o = VS_CommonProcessing( i );
@@ -59,7 +65,15 @@ VS
 		float4 tangentOs;
 		VS_DecodeObjectSpaceNormalAndTangent( i, normalOs, tangentOs );
 		float3 bitangentOs = cross( normalOs, tangentOs.xyz ) * tangentOs.w;
-		o.vEyeForwardWs.w = i.vPositionOs.y >= 0 ? 1 : -1;
+		// w: the side (+ the model's left, - its right), 2 in size where the vertex isn't kept (see g_vPicassoKeepL)
+		float dropped = 1;
+		if ( g_vPicassoKeepL.w > 0 || g_vPicassoKeepR.w > 0 )
+		{
+			bool keepLeft = g_vPicassoKeepL.w > 0 && length( i.vPositionOs.xyz - g_vPicassoKeepL.xyz ) < g_vPicassoKeepL.w;
+			bool keepRight = g_vPicassoKeepR.w > 0 && length( i.vPositionOs.xyz - g_vPicassoKeepR.xyz ) < g_vPicassoKeepR.w;
+			dropped = keepLeft || keepRight ? 1 : 2;
+		}
+		o.vEyeForwardWs.w = (i.vPositionOs.y >= 0 ? 1 : -1) * dropped;
 		o.vEyeForwardWs.xyz = o.vTangentUWs.xyz * tangentOs.x
 			+ o.vTangentVWs.xyz * bitangentOs.x + o.vNormalWs.xyz * normalOs.x;
 		o.vEyeRightWs = o.vTangentUWs.xyz * tangentOs.y
@@ -156,6 +170,16 @@ PS
 	float4 g_vPicassoMiscR < Attribute( "eye_misc_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoShineL < Attribute( "eye_shine" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoShineR < Attribute( "eye_shine_r" ); Default4( 0, 0, 0, 0 ); >;
+	// Traced paths (Look.EyePath): per side an RGB picture of up to three paths' signed distances over -1 to 1 (iris
+	// radii, row 0 at y = 1): byte = 0.5 - distance / (2 Band), see PicassoEyePathRaster
+	Texture2D g_tPicassoPathsL < Attribute( "eye_paths" ); SrgbRead( false ); >;
+	Texture2D g_tPicassoPathsR < Attribute( "eye_paths_r" ); SrgbRead( false ); >;
+	SamplerState g_sPicassoPaths < Filter( BILINEAR ); AddressU( CLAMP ); AddressV( CLAMP ); >;
+	static const float PicassoPathBand = 0.08;
+
+	// A second catchlight (size, strength, angle)
+	float4 g_vPicassoShine2L < Attribute( "eye_shine2" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoShine2R < Attribute( "eye_shine2_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoScleraR < Attribute( "eye_sclera_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoGlowR < Attribute( "eye_glow_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoSideR < Attribute( "eye_side_r" ); Default4( 0, 0, 0, 0 ); >;
@@ -263,9 +287,69 @@ PS
 	float4 g_vPicassoLayerR9c < Attribute( "eye_r9c" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoLayerR9d < Attribute( "eye_r9d" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoLayerR9e < Attribute( "eye_r9e" ); Default4( 0, 0, 0, 0 ); >;
+	// The iris gradient (kind, stops, angle), its streaks (amount, scale) and stops (rgb, position)
+	float4 g_vPicassoGradL < Attribute( "eye_grad" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStreakL < Attribute( "eye_streak" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL0 < Attribute( "eye_stop0" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL1 < Attribute( "eye_stop1" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL2 < Attribute( "eye_stop2" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL3 < Attribute( "eye_stop3" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL4 < Attribute( "eye_stop4" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopL5 < Attribute( "eye_stop5" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoGradR < Attribute( "eye_grad_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStreakR < Attribute( "eye_streak_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR0 < Attribute( "eye_stop0_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR1 < Attribute( "eye_stop1_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR2 < Attribute( "eye_stop2_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR3 < Attribute( "eye_stop3_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR4 < Attribute( "eye_stop4_r" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoStopR5 < Attribute( "eye_stop5_r" ); Default4( 0, 0, 0, 0 ); >;
+	// Each layer's gradient fill: its second and third colours (rgb, set)
+	float4 g_vPicassoLayerL0f < Attribute( "eye_l0f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL0g < Attribute( "eye_l0g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL1f < Attribute( "eye_l1f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL1g < Attribute( "eye_l1g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL2f < Attribute( "eye_l2f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL2g < Attribute( "eye_l2g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL3f < Attribute( "eye_l3f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL3g < Attribute( "eye_l3g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL4f < Attribute( "eye_l4f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL4g < Attribute( "eye_l4g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL5f < Attribute( "eye_l5f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL5g < Attribute( "eye_l5g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL6f < Attribute( "eye_l6f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL6g < Attribute( "eye_l6g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL7f < Attribute( "eye_l7f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL7g < Attribute( "eye_l7g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL8f < Attribute( "eye_l8f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL8g < Attribute( "eye_l8g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL9f < Attribute( "eye_l9f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerL9g < Attribute( "eye_l9g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR0f < Attribute( "eye_r0f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR0g < Attribute( "eye_r0g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR1f < Attribute( "eye_r1f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR1g < Attribute( "eye_r1g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR2f < Attribute( "eye_r2f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR2g < Attribute( "eye_r2g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR3f < Attribute( "eye_r3f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR3g < Attribute( "eye_r3g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR4f < Attribute( "eye_r4f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR4g < Attribute( "eye_r4g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR5f < Attribute( "eye_r5f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR5g < Attribute( "eye_r5g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR6f < Attribute( "eye_r6f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR6g < Attribute( "eye_r6g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR7f < Attribute( "eye_r7f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR7g < Attribute( "eye_r7g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR8f < Attribute( "eye_r8f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR8g < Attribute( "eye_r8g" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR9f < Attribute( "eye_r9f" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoLayerR9g < Attribute( "eye_r9g" ); Default4( 0, 0, 0, 0 ); >;
 
 	// Whether the eye drawn now is the right one with a drawing of its own (set at the top of the pixel shader)
 	static bool PicassoRight = false;
+	// The drawing's point on the iris (iris radii, y up), set before the iris is coloured
+	static float2 PicassoIrisXY = 0;
 	float4 PicassoSide( float4 left, float4 right ) { return PicassoRight ? right : left; }
 
 	float EyeSeed()
@@ -799,6 +883,17 @@ PS
 		return d * size;
 	}
 
+	// A traced path's distance at q (its copy's frame, iris radii, scaled by size), from channel channel of its side's picture
+	float PicassoPathDistance( float2 q, float size, int channel )
+	{
+		float2 p = q / max( size, 0.001 );
+		if ( abs( p.x ) > 1 || abs( p.y ) > 1 ) return PicassoPathBand * size;
+		float2 uv = float2( p.x, -p.y ) * 0.5 + 0.5;
+		float4 texel = PicassoRight ? g_tPicassoPathsR.SampleLevel( g_sPicassoPaths, uv, 0 ) : g_tPicassoPathsL.SampleLevel( g_sPicassoPaths, uv, 0 );
+		float stored = channel == 0 ? texel.r : channel == 1 ? texel.g : texel.b;
+		return (0.5 - stored) * 2 * PicassoPathBand * size;
+	}
+
 	float PicassoShape( int shape, float2 q, float size, float lineWidth, float bend, float detail )
 	{
 		float r = length( q );
@@ -834,7 +929,7 @@ PS
 		}
 		if ( shape == 6 )                                                     // triangle, sides bulged by bend
 			return PicassoTriangle( q, size ) - bend * size * 0.1;
-		if ( shape == 7 ) return PicassoStar( q, size, detail > 0 ? round( detail ) : 5 );   // star (detail: points)
+		if ( shape == 7 ) return PicassoStarRatio( q, size, detail > 0 ? round( detail ) : 5, clamp( 0.45 - 0.35 * bend, 0.08, 0.95 ) );   // star (detail: points; bend: deeper)
 		if ( shape == 8 )                                                     // spiral (detail: turns)
 		{
 			float turns = detail > 0 ? detail : 2;
@@ -953,7 +1048,7 @@ PS
 			float2 p = PicassoRotate( q, (r / max( size, 0.001 )) * 0.7 * (1 + bend) );
 			return PicassoStarRatio( p, size, 4, 0.3 );
 		}
-		if ( shape == 31 ) return PicassoStarRatio( q, size * 0.88, detail > 0 ? round( detail ) : 5, 0.55 ) - size * 0.12;   // rounded star
+		if ( shape == 31 ) return PicassoStarRatio( q, size * 0.88, detail > 0 ? round( detail ) : 5, clamp( 0.55 - 0.35 * bend, 0.08, 0.95 ) ) - size * 0.12;   // rounded star (bend: deeper)
 		if ( shape == 32 )                                                                                // keyhole, its slot outward
 			return min( length( q + float2( size * 0.25, 0 ) ) - size * 0.4, PicassoBox( q - float2( size * 0.25, 0 ), float2( size * 0.45, size * 0.14 ) ) );
 		if ( shape == 33 ) return PicassoSegment( q, float2( -size, 0 ), float2( size, 0 ) ) - lineWidth;   // line
@@ -970,15 +1065,28 @@ PS
 			a = a - sector * round( a / sector );
 			return length( r * float2( cos( a ), sin( a ) ) - float2( size, 0 ) ) - size * 0.12;
 		}
+		if ( shape == 36 )                                                                                // hatch: parallel lines across a disc (detail: how many)
+		{
+			float n = detail > 0 ? round( detail ) : 6;
+			float spacing = 2 * size / n;
+			float y = q.y + size;
+			float k = clamp( floor( y / spacing ), 0, n - 1 );
+			return max( abs( y - spacing * (k + 0.5) ) - lineWidth, length( q ) - size );
+		}
+		if ( shape == 37 ) return max( length( q ) - size, bend * size - q.x );
+		if ( shape == 38 ) return PicassoPathDistance( q, size, (int)round( detail ) );                     // a traced path (detail: its channel)                          // chord: a disc cut straight (bend: where)
 		return 1e3;
 	}
 
 	// One layer's coverage (0 to 1) at point p of the eye (iris radii)
-	float PicassoLayerCover( float2 p, float4 a, float4 b, float4 d, float4 e, float turn )
+	// along: where the point is in the layer's gradient fill, 0 to 1 (e.z: 0 along the nearest copy, 1 out from the
+	// centre over the layer's reach, 2 round the eye from the first copy)
+	float PicassoLayerCover( float2 p, float4 a, float4 b, float4 d, float4 e, float turn, out float along )
 	{
 		float count = max( a.y, 1 );
 		float spin = d.y * g_flTime;
 		float angle = atan2( p.y, p.x ) - a.w - spin - turn;
+		float roundT = frac( angle / 6.2831853 );
 		float sector = 6.2831853 / count;
 		angle = angle - sector * round( angle / sector );
 		float size = b.x * (1 + e.x * sin( g_flTime * e.y * 6.2831853 ));
@@ -990,7 +1098,12 @@ PS
 		float radius = length( p );
 		// The nearest copy and, with more than one, its two neighbours: a copy reaching past its sector (crossing
 		// petals, long blades and tails) isn't cut at the sector's edge
+		// Lines take the thickness as their width; dots and the ring of dots are always filled; the rest an outline that wide,
+		// round the copies together, or (e.w) round each copy
+		bool lineShape = shape == 2 || shape == 3 || shape == 8 || shape == 22 || shape == 23 || shape == 24 || shape == 25 || shape == 28 || shape == 33 || shape == 36;
+		bool outlined = !lineShape && shape != 1 && shape != 35 && thickness > 0;
 		float distance = 1e3;
+		float nearestX = 0;
 		int reach = count > 1 ? 1 : 0;
 		[unroll]
 		for ( int k = -1; k <= 1; k++ )
@@ -1003,17 +1116,35 @@ PS
 			if ( d.w > 0 ) q.y = -q.y;
 			float one = PicassoShape( shape, q, size, lineWidth, d.x, b.w );
 			if ( d.z > 0 ) one = lerp( one, PicassoShape( morphShape, q, size, lineWidth, d.x, b.w ), saturate( d.z ) );
+			if ( outlined && e.w > 0 ) one = abs( one ) - thickness * 0.5;
+			if ( one < distance ) nearestX = q.x;
 			distance = min( distance, one );
 		}
-		// Lines take the thickness as their width; dots and the ring of dots are always filled
-		bool lineShape = shape == 2 || shape == 3 || shape == 8 || shape == 22 || shape == 23 || shape == 24 || shape == 25 || shape == 28 || shape == 33;
-		if ( !lineShape && shape != 1 && shape != 35 && thickness > 0 ) distance = abs( distance ) - thickness * 0.5;
+		if ( outlined && e.w <= 0 ) distance = abs( distance ) - thickness * 0.5;
 		float width = max( fwidth( distance ), 0.0005 );
+		float inner = max( a.z - size, 0 );
+		float outer = a.z + size;
+		along = e.z > 1.5 ? roundT : e.z > 0.5 ? saturate( (radius - inner) / max( outer - inner, 0.001 ) ) : saturate( 0.5 + 0.5 * nearestX / max( size, 0.001 ) );
 		return saturate( 0.5 - distance / width );
 	}
 
-	// Lays the layers over an eye's colour at point p (iris radii); linear colour in and out
-	float3 PicassoLayers( float3 colour, float2 p )
+	// One layer laid over colour (linear): its coverage at p, coloured by its gradient fill (c its first colour and
+	// opacity, f and g its second and third, w: how set), only inside the iris
+	float3 PicassoLayerPaint( float3 colour, float2 p, float4 a, float4 b, float4 c, float4 d, float4 e, float4 f, float4 g, float turn, float inside )
+	{
+		float t;
+		float cover = PicassoLayerCover( p, a, b, d, e, turn, t );
+		float3 second = lerp( c.rgb, f.rgb, saturate( f.w ) );
+		float3 third = lerp( second, g.rgb, saturate( g.w ) );
+		float3 two = lerp( c.rgb, second, smoothstep( 0, 1, t ) );
+		float3 three = t < 0.5 ? lerp( c.rgb, second, smoothstep( 0, 0.5, t ) ) : lerp( second, third, smoothstep( 0.5, 1, t ) );
+		float3 rgb = lerp( two, three, saturate( g.w ) );
+		return lerp( colour, SrgbGammaToLinear( rgb ), cover * saturate( c.a ) * inside );
+	}
+
+	// Lays the layers over an eye's colour at point p (iris radii); linear colour in and out. Only inside the iris
+	// (inside: the iris disc's own antialiased mask): a layer never reaches the white
+	float3 PicassoLayers( float3 colour, float2 p, float inside )
 	{
 		float4 misc = PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR );
 		int count = (int)misc.z;
@@ -1021,76 +1152,36 @@ PS
 		float turn = misc.w;
 		// The iris plane's y runs down the eye: up, so angles turn counter-clockwise as you face the eye
 		p.y = -p.y;
-		if ( count > 0 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL0c, g_vPicassoLayerR0c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL0a, g_vPicassoLayerR0a ), PicassoSide( g_vPicassoLayerL0b, g_vPicassoLayerR0b ),
-				PicassoSide( g_vPicassoLayerL0d, g_vPicassoLayerR0d ), PicassoSide( g_vPicassoLayerL0e, g_vPicassoLayerR0e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 1 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL1c, g_vPicassoLayerR1c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL1a, g_vPicassoLayerR1a ), PicassoSide( g_vPicassoLayerL1b, g_vPicassoLayerR1b ),
-				PicassoSide( g_vPicassoLayerL1d, g_vPicassoLayerR1d ), PicassoSide( g_vPicassoLayerL1e, g_vPicassoLayerR1e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 2 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL2c, g_vPicassoLayerR2c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL2a, g_vPicassoLayerR2a ), PicassoSide( g_vPicassoLayerL2b, g_vPicassoLayerR2b ),
-				PicassoSide( g_vPicassoLayerL2d, g_vPicassoLayerR2d ), PicassoSide( g_vPicassoLayerL2e, g_vPicassoLayerR2e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 3 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL3c, g_vPicassoLayerR3c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL3a, g_vPicassoLayerR3a ), PicassoSide( g_vPicassoLayerL3b, g_vPicassoLayerR3b ),
-				PicassoSide( g_vPicassoLayerL3d, g_vPicassoLayerR3d ), PicassoSide( g_vPicassoLayerL3e, g_vPicassoLayerR3e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 4 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL4c, g_vPicassoLayerR4c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL4a, g_vPicassoLayerR4a ), PicassoSide( g_vPicassoLayerL4b, g_vPicassoLayerR4b ),
-				PicassoSide( g_vPicassoLayerL4d, g_vPicassoLayerR4d ), PicassoSide( g_vPicassoLayerL4e, g_vPicassoLayerR4e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 5 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL5c, g_vPicassoLayerR5c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL5a, g_vPicassoLayerR5a ), PicassoSide( g_vPicassoLayerL5b, g_vPicassoLayerR5b ),
-				PicassoSide( g_vPicassoLayerL5d, g_vPicassoLayerR5d ), PicassoSide( g_vPicassoLayerL5e, g_vPicassoLayerR5e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 6 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL6c, g_vPicassoLayerR6c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL6a, g_vPicassoLayerR6a ), PicassoSide( g_vPicassoLayerL6b, g_vPicassoLayerR6b ),
-				PicassoSide( g_vPicassoLayerL6d, g_vPicassoLayerR6d ), PicassoSide( g_vPicassoLayerL6e, g_vPicassoLayerR6e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 7 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL7c, g_vPicassoLayerR7c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL7a, g_vPicassoLayerR7a ), PicassoSide( g_vPicassoLayerL7b, g_vPicassoLayerR7b ),
-				PicassoSide( g_vPicassoLayerL7d, g_vPicassoLayerR7d ), PicassoSide( g_vPicassoLayerL7e, g_vPicassoLayerR7e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 8 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL8c, g_vPicassoLayerR8c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL8a, g_vPicassoLayerR8a ), PicassoSide( g_vPicassoLayerL8b, g_vPicassoLayerR8b ),
-				PicassoSide( g_vPicassoLayerL8d, g_vPicassoLayerR8d ), PicassoSide( g_vPicassoLayerL8e, g_vPicassoLayerR8e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
-		if ( count > 9 )
-		{
-			float4 c = PicassoSide( g_vPicassoLayerL9c, g_vPicassoLayerR9c );
-			float cover = PicassoLayerCover( p, PicassoSide( g_vPicassoLayerL9a, g_vPicassoLayerR9a ), PicassoSide( g_vPicassoLayerL9b, g_vPicassoLayerR9b ),
-				PicassoSide( g_vPicassoLayerL9d, g_vPicassoLayerR9d ), PicassoSide( g_vPicassoLayerL9e, g_vPicassoLayerR9e ), turn );
-			colour = lerp( colour, SrgbGammaToLinear( c.rgb ), cover * saturate( c.a ) );
-		}
+		if ( count > 0 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL0a, g_vPicassoLayerR0a ), PicassoSide( g_vPicassoLayerL0b, g_vPicassoLayerR0b ), PicassoSide( g_vPicassoLayerL0c, g_vPicassoLayerR0c ),
+			PicassoSide( g_vPicassoLayerL0d, g_vPicassoLayerR0d ), PicassoSide( g_vPicassoLayerL0e, g_vPicassoLayerR0e ), PicassoSide( g_vPicassoLayerL0f, g_vPicassoLayerR0f ), PicassoSide( g_vPicassoLayerL0g, g_vPicassoLayerR0g ), turn, inside );
+		if ( count > 1 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL1a, g_vPicassoLayerR1a ), PicassoSide( g_vPicassoLayerL1b, g_vPicassoLayerR1b ), PicassoSide( g_vPicassoLayerL1c, g_vPicassoLayerR1c ),
+			PicassoSide( g_vPicassoLayerL1d, g_vPicassoLayerR1d ), PicassoSide( g_vPicassoLayerL1e, g_vPicassoLayerR1e ), PicassoSide( g_vPicassoLayerL1f, g_vPicassoLayerR1f ), PicassoSide( g_vPicassoLayerL1g, g_vPicassoLayerR1g ), turn, inside );
+		if ( count > 2 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL2a, g_vPicassoLayerR2a ), PicassoSide( g_vPicassoLayerL2b, g_vPicassoLayerR2b ), PicassoSide( g_vPicassoLayerL2c, g_vPicassoLayerR2c ),
+			PicassoSide( g_vPicassoLayerL2d, g_vPicassoLayerR2d ), PicassoSide( g_vPicassoLayerL2e, g_vPicassoLayerR2e ), PicassoSide( g_vPicassoLayerL2f, g_vPicassoLayerR2f ), PicassoSide( g_vPicassoLayerL2g, g_vPicassoLayerR2g ), turn, inside );
+		if ( count > 3 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL3a, g_vPicassoLayerR3a ), PicassoSide( g_vPicassoLayerL3b, g_vPicassoLayerR3b ), PicassoSide( g_vPicassoLayerL3c, g_vPicassoLayerR3c ),
+			PicassoSide( g_vPicassoLayerL3d, g_vPicassoLayerR3d ), PicassoSide( g_vPicassoLayerL3e, g_vPicassoLayerR3e ), PicassoSide( g_vPicassoLayerL3f, g_vPicassoLayerR3f ), PicassoSide( g_vPicassoLayerL3g, g_vPicassoLayerR3g ), turn, inside );
+		if ( count > 4 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL4a, g_vPicassoLayerR4a ), PicassoSide( g_vPicassoLayerL4b, g_vPicassoLayerR4b ), PicassoSide( g_vPicassoLayerL4c, g_vPicassoLayerR4c ),
+			PicassoSide( g_vPicassoLayerL4d, g_vPicassoLayerR4d ), PicassoSide( g_vPicassoLayerL4e, g_vPicassoLayerR4e ), PicassoSide( g_vPicassoLayerL4f, g_vPicassoLayerR4f ), PicassoSide( g_vPicassoLayerL4g, g_vPicassoLayerR4g ), turn, inside );
+		if ( count > 5 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL5a, g_vPicassoLayerR5a ), PicassoSide( g_vPicassoLayerL5b, g_vPicassoLayerR5b ), PicassoSide( g_vPicassoLayerL5c, g_vPicassoLayerR5c ),
+			PicassoSide( g_vPicassoLayerL5d, g_vPicassoLayerR5d ), PicassoSide( g_vPicassoLayerL5e, g_vPicassoLayerR5e ), PicassoSide( g_vPicassoLayerL5f, g_vPicassoLayerR5f ), PicassoSide( g_vPicassoLayerL5g, g_vPicassoLayerR5g ), turn, inside );
+		if ( count > 6 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL6a, g_vPicassoLayerR6a ), PicassoSide( g_vPicassoLayerL6b, g_vPicassoLayerR6b ), PicassoSide( g_vPicassoLayerL6c, g_vPicassoLayerR6c ),
+			PicassoSide( g_vPicassoLayerL6d, g_vPicassoLayerR6d ), PicassoSide( g_vPicassoLayerL6e, g_vPicassoLayerR6e ), PicassoSide( g_vPicassoLayerL6f, g_vPicassoLayerR6f ), PicassoSide( g_vPicassoLayerL6g, g_vPicassoLayerR6g ), turn, inside );
+		if ( count > 7 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL7a, g_vPicassoLayerR7a ), PicassoSide( g_vPicassoLayerL7b, g_vPicassoLayerR7b ), PicassoSide( g_vPicassoLayerL7c, g_vPicassoLayerR7c ),
+			PicassoSide( g_vPicassoLayerL7d, g_vPicassoLayerR7d ), PicassoSide( g_vPicassoLayerL7e, g_vPicassoLayerR7e ), PicassoSide( g_vPicassoLayerL7f, g_vPicassoLayerR7f ), PicassoSide( g_vPicassoLayerL7g, g_vPicassoLayerR7g ), turn, inside );
+		if ( count > 8 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL8a, g_vPicassoLayerR8a ), PicassoSide( g_vPicassoLayerL8b, g_vPicassoLayerR8b ), PicassoSide( g_vPicassoLayerL8c, g_vPicassoLayerR8c ),
+			PicassoSide( g_vPicassoLayerL8d, g_vPicassoLayerR8d ), PicassoSide( g_vPicassoLayerL8e, g_vPicassoLayerR8e ), PicassoSide( g_vPicassoLayerL8f, g_vPicassoLayerR8f ), PicassoSide( g_vPicassoLayerL8g, g_vPicassoLayerR8g ), turn, inside );
+		if ( count > 9 ) colour = PicassoLayerPaint( colour, p,
+			PicassoSide( g_vPicassoLayerL9a, g_vPicassoLayerR9a ), PicassoSide( g_vPicassoLayerL9b, g_vPicassoLayerR9b ), PicassoSide( g_vPicassoLayerL9c, g_vPicassoLayerR9c ),
+			PicassoSide( g_vPicassoLayerL9d, g_vPicassoLayerR9d ), PicassoSide( g_vPicassoLayerL9e, g_vPicassoLayerR9e ), PicassoSide( g_vPicassoLayerL9f, g_vPicassoLayerR9f ), PicassoSide( g_vPicassoLayerL9g, g_vPicassoLayerR9g ), turn, inside );
 		return colour;
 	}
 
@@ -1112,6 +1203,65 @@ PS
 		return EyeDisc( d, 0 );
 	}
 
+	float4 PicassoStop( int k )
+	{
+		if ( k == 0 ) return PicassoSide( g_vPicassoStopL0, g_vPicassoStopR0 );
+		if ( k == 1 ) return PicassoSide( g_vPicassoStopL1, g_vPicassoStopR1 );
+		if ( k == 2 ) return PicassoSide( g_vPicassoStopL2, g_vPicassoStopR2 );
+		if ( k == 3 ) return PicassoSide( g_vPicassoStopL3, g_vPicassoStopR3 );
+		if ( k == 4 ) return PicassoSide( g_vPicassoStopL4, g_vPicassoStopR4 );
+		return PicassoSide( g_vPicassoStopL5, g_vPicassoStopR5 );
+	}
+
+	// Smooth value noise along x (one number per whole x)
+	float PicassoNoise1( float x )
+	{
+		float i = floor( x );
+		float f = frac( x );
+		float a = frac( sin( i * 127.1 ) * 43758.5453 );
+		float b = frac( sin( (i + 1) * 127.1 ) * 43758.5453 );
+		return lerp( a, b, f * f * (3 - 2 * f) );
+	}
+
+	// The streaks' shift of a gradient's position: strands out from the pupil, a little wavy along their length
+	float PicassoStreakShift( float2 p )
+	{
+		float4 streak = PicassoSide( g_vPicassoStreakL, g_vPicassoStreakR );
+		if ( streak.x <= 0 ) return 0;
+		float turns = atan2( p.y, p.x ) / 6.2831853 + 0.5;
+		float n = PicassoNoise1( turns * streak.y * 4 + length( p ) * 1.5 ) * 0.65 + PicassoNoise1( turns * streak.y * 11 + 17 ) * 0.35;
+		return (n - 0.5) * 0.6 * streak.x;
+	}
+
+	// The iris gradient's colour (linear) at point p (y up); has is false when the eye has none. Kinds: 1 radial (centre
+	// 0 to edge 1), 2 angular (once round from the angle), 3 linear (across the iris along the angle); the whole
+	// drawing's turn turns it too
+	float3 PicassoIrisGradient( float2 p, float radius, out bool has )
+	{
+		float4 grad = PicassoSide( g_vPicassoGradL, g_vPicassoGradR );
+		has = grad.x > 0 && grad.y > 0;
+		if ( !has ) return 0;
+		float angle = grad.z + PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR ).w;
+		float t = radius;
+		if ( grad.x > 1.5 && grad.x < 2.5 ) t = frac( (atan2( p.y, p.x ) - angle) / 6.2831853 );
+		else if ( grad.x > 2.5 ) t = dot( p, float2( cos( angle ), sin( angle ) ) ) * 0.5 + 0.5;
+		t = saturate( t + PicassoStreakShift( p ) );
+		float4 first = PicassoStop( 0 );
+		float3 colour = first.rgb;
+		float before = first.w;
+		[unroll]
+		for ( int k = 1; k < 6; k++ )
+		{
+			if ( k < (int)grad.y )
+			{
+				float4 stop = PicassoStop( k );
+				colour = lerp( colour, stop.rgb, smoothstep( before, max( stop.w, before + 0.0001 ), t ) );
+				before = stop.w;
+			}
+		}
+		return SrgbGammaToLinear( colour );
+	}
+
 	float3 IrisColor( float radius, float pupilMask, IrisTissue tissue )
 	{
 		float4 avatarEyeColor = PicassoEyeSide < 0 && g_vPicassoEyeColorRight.a > 0 ? g_vPicassoEyeColorRight : g_vAvatarEyeColor;
@@ -1121,7 +1271,11 @@ PS
 		float4 irisMixNow = PicassoSide( g_vPicassoIrisMixL, g_vPicassoIrisMixR );
 		bool drawn = irisMixNow.w > 0;
 		float irisTexture = drawn ? saturate( irisMixNow.z ) : 1;
-		if ( outer.a > 0 ) baseIrisColor = lerp( baseIrisColor, SrgbGammaToLinear( outer.rgb ), smoothstep( irisMixNow.x, max( irisMixNow.y, irisMixNow.x + 0.001 ), radius ) );
+		if ( outer.a > 0 ) baseIrisColor = lerp( baseIrisColor, SrgbGammaToLinear( outer.rgb ), smoothstep( irisMixNow.x, max( irisMixNow.y, irisMixNow.x + 0.001 ), saturate( radius + PicassoStreakShift( PicassoIrisXY ) ) ) );
+		// A gradient of several colours takes the iris's colour over
+		bool gradient;
+		float3 gradientColour = PicassoIrisGradient( PicassoIrisXY, radius, gradient );
+		if ( gradient ) baseIrisColor = gradientColour;
 		float3 flatColor = baseIrisColor;
 		// A modest warm inner zone follows the uneven collarette. Avoid a bright
 		// bullseye and preserve dark brown pigmentation without a second colour tint.
@@ -1344,10 +1498,12 @@ PS
 	PS_OUTPUT MainPs( PS_INPUT i )
 	{
 		// Picasso: which eye this is (the iris colour reads it)
-		PicassoEyeSide = i.vEyeForwardWs.w;
+		PicassoEyeSide = sign( i.vEyeForwardWs.w );
 		PicassoRight = PicassoEyeSide < 0 && g_vPicassoSideR.x > 0;
 		// A still of one eyeball: the right eye isn't drawn
 		if ( PicassoEyeSide < 0 && g_vPicassoHideR.x > 0 ) discard;
+		// Only the eyeballs, when the skin wears this material too (the vertex shader marks what isn't kept)
+		if ( abs( i.vEyeForwardWs.w ) > 1.5 ) discard;
 		PS_OUTPUT o = ( PS_OUTPUT )0;
 		#if ( S_MODE_DEPTH && D_OPAQUE_FADE )
 			OpaqueFadeDepth( i.vVertexColor.a, i.vPositionSs.xy );
@@ -1396,22 +1552,30 @@ PS
 		// Reflection and refraction share this same smooth optical surface.
 		float3 refracted = refract( cameraToPosition, corneaNormal, 1 / EyeCorneaIor );
 		float2 irisPoint = IrisParallaxPoint( projection, mul( projectionFrame, refracted ), irisRadius );
-		// Picasso: a drawn design (eye_iris_mix.w) sits on the cornea's opening, not on the recessed iris seen through
-		// it: the recessed point shifts with the viewing angle and magnifies (about 8% off centre and rings 1.14x at a
-		// near-front view), so a design wasn't centred in the visible iris disc. On the opening, centre 0 is the disc's
-		// centre from every angle and radius 1 is its visible edge.
-		if ( PicassoSide( g_vPicassoIrisMixL, g_vPicassoIrisMixR ).w > 0 ) irisPoint = surfacePoint;
+		// Picasso: a drawn design (eye_iris_mix.w) lies flat in the plane of the iris's rim, where the view ray (not
+		// refracted) crosses it. The recessed, refracted iris point shifts with the viewing angle and magnifies, and the
+		// cornea's bulge (the surface point) sits in front of the rim: seen off the eye's axis both put the pupil about
+		// 8 to 10% of the radius off the disc's centre (r13 close-ups). In the rim's plane the drawing and the disc share
+		// their centre from every angle, and at the rim the point is the surface point, so radius 1 is the visible edge.
+		if ( PicassoSide( g_vPicassoIrisMixL, g_vPicassoIrisMixR ).w > 0 )
+		{
+			float3 viewRay = mul( projectionFrame, cameraToPosition );
+			float rimHeight = sqrt( max( EyeUvRadius * EyeUvRadius - irisRadius * irisRadius, 0 ) );
+			irisPoint = surfacePoint + viewRay.xy / max( -viewRay.z, 0.05 ) * max( projection.z - rimHeight, 0 ) / irisRadius;
+		}
 		float radius = length( irisPoint );
 		// Keep the pupil crisp, with only pixel-footprint antialiasing.
 		float pupilMask = PicassoPupilMask( irisPoint, radius );
 
 		float footprint = max( length( ddx( irisPoint ) ), length( ddy( irisPoint ) ) );
 		IrisTissue tissue = EvaluateIrisTissue( irisPoint, footprint );
+		// The drawing's y runs up as you face the eye, its angles counter-clockwise (as the layers', see PicassoLayers)
+		PicassoIrisXY = float2( irisPoint.x, -irisPoint.y );
 		float3 irisColor = IrisColor( radius, pupilMask, tissue );
 		float3 scleraColor = ScleraColor( uv );
 		float3 albedo = lerp( scleraColor, irisColor, irisMask );
-		// Picasso: the shape layers, on the iris as seen through the cornea and on the white past it
-		albedo = PicassoLayers( albedo, lerp( surfacePoint, irisPoint, irisMask ) );
+		// Picasso: the shape layers, cut at the iris's edge (a drawn eye's irisPoint is the cornea's opening, see above)
+		albedo = PicassoLayers( albedo, irisPoint, irisMask );
 		albedo *= i.vVertexColor.rgb;
 
 		// Shade the same bowl that the viewing ray intersects.
@@ -1485,6 +1649,12 @@ PS
 		o.vColor = float4( albedo * contactColor * (lighting.vDiffuse
 			+ lighting.vIndirectDiffuse * diffuseAO)
 			+ lighting.vSpecular + lighting.vIndirectSpecular * specularAO * contactVisibility.y, 1 );
+		// Picasso: a painted white is its solid colour, unlit (with its veins): lighting, ambient occlusion and the wet
+		// reflection lifted a black white to brown (r17, the Curse Mark eye). Only the iris keeps its lighting; the
+		// cornea's catchlights below still draw on top
+		float4 paintedWhite = PicassoSide( g_vPicassoEyeSclera, g_vPicassoScleraR );
+		float paint = saturate( paintedWhite.a ) * saturate( PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR ).y ) * (1 - irisMask);
+		o.vColor.rgb = lerp( o.vColor.rgb, scleraColor, paint );
 		// Picasso: the iris glows (the pupil stays dark), on top of its lighting
 		float4 glow = PicassoSide( g_vPicassoEyeGlow, g_vPicassoGlowR );
 		o.vColor.rgb += SrgbGammaToLinear( glow.rgb ) * saturate( glow.a ) * PicassoEyeGlowScale
@@ -1497,6 +1667,14 @@ PS
 			float r = shine.x * 0.35;
 			float highlight = 1 - smoothstep( r * 0.6, r, length( surfacePoint - spot ) );
 			o.vColor.rgb += highlight * shine.y * 2 * frontHemisphere;
+		}
+		float4 shine2 = PicassoSide( g_vPicassoShine2L, g_vPicassoShine2R );
+		if ( shine2.x > 0 )
+		{
+			float2 spot = 0.45 * float2( cos( shine2.z ), sin( shine2.z ) );
+			float r = shine2.x * 0.35;
+			float highlight = 1 - smoothstep( r * 0.6, r, length( surfacePoint - spot ) );
+			o.vColor.rgb += highlight * shine2.y * 2 * frontHemisphere;
 		}
 
 		#if ( D_OPAQUE_FADE )

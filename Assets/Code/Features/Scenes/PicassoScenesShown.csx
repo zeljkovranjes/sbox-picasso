@@ -16,6 +16,9 @@ public sealed class PicassoScenesShown
 	/// <summary>The arms' aim pose held over a body whose animation doesn't pose them for the weapon ("" none), and its player.</summary>
 	public string AimShown { get; set; } = "";
 	public PicassoPosePlayer AimPlayer { get; set; }
+	/// <summary>The head its look asks for: every choice of the body's Head group, and the one to show (0: as it is).</summary>
+	public ulong HeadAll { get; set; }
+	public ulong HeadWant { get; set; }
 	/// <summary>Held still while someone edits it: its animated bodies and their own playback rates.</summary>
 	public bool Held { get; set; }
 	public List<SkinnedModelRenderer> HeldBodies { get; set; } = new List<SkinnedModelRenderer>();

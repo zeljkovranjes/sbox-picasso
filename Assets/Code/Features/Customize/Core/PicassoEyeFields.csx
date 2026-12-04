@@ -6,8 +6,11 @@
 /// </summary>
 public static class PicassoEyeFields
 {
-	const int BaseCount = 26;
-	const int LayerFields = 17;
+	const int BaseCount = 44;
+	const int LayerFields = 19;
+	// The first gradient stop's colour field; each stop has a colour then a position, up to StopsEnd
+	const int FirstStop = 29;
+	const int StopsEnd = FirstStop + 2 * PicassoEyeLook.MostStops;
 	const int PerSide = BaseCount + LayerFields * PicassoEyeLook.MostLayers;
 	const float Wide = 36000f;
 
@@ -75,8 +78,10 @@ public static class PicassoEyeFields
 	{
 		if ( i < 0 || i >= Blend ) return false;
 		int local = i % PerSide;
-		if ( local < BaseCount ) return local == 0 || local == 1 || local == 5 || local == 11 || local == 12 || local == 14 || local == 20;
-		return (local - BaseCount) % LayerFields == 9;
+		if ( local < BaseCount ) return local == 0 || local == 1 || local == 5 || local == 11 || local == 12 || local == 14 || local == 20
+			|| (local >= FirstStop && local < StopsEnd && (local - FirstStop) % 2 == 0);
+		var field = (local - BaseCount) % LayerFields;
+		return field == 9 || field == 17 || field == 18;
 	}
 
 	/// <summary>Whether field <paramref name="i"/> takes a design name and an amount ("blend").</summary>
@@ -108,6 +113,10 @@ public static class PicassoEyeFields
 				case 23: return least ? 0f : PicassoEyeLook.MostLayers;
 				case 24: return least ? PicassoEyes.LeastIris : PicassoEyes.MostIris;
 				case 25: return least ? -1f : PicassoEyes.MostPattern;
+				case 26: return least ? -Wide : Wide;
+				case 28: return least ? PicassoEyeLook.LeastStreakScale : PicassoEyeLook.MostStreakScale;
+				case 42: return least ? 0f : PicassoEyeLook.MostShine;
+				case 43: return least ? -Wide : Wide;
 			}
 			return least ? 0f : 1f;
 		}
@@ -151,13 +160,15 @@ public static class PicassoEyeFields
 		if ( local < BaseCount )
 		{
 			var offset = at + BaseOffset( local );
+			// Driving a gradient stop past the count shows it (a radial gradient when there was none)
+			if ( local >= FirstStop && local < StopsEnd ) ShowStop( v, at, (local - FirstStop) / 2 );
 			if ( IsColour( i ) )
 			{
 				v[offset] = Clamp( a, 0f, 1f );
 				v[offset + 1] = Clamp( b, 0f, 1f );
 				v[offset + 2] = Clamp( c, 0f, 1f );
-				// The glow's fourth value is its strength; the others' a "set" flag
-				if ( local != 20 ) v[offset + 3] = 1f;
+				// The glow's fourth value is its strength, a stop's its position; the others' a "set" flag
+				if ( local != 20 && (local < FirstStop || local >= StopsEnd) ) v[offset + 3] = 1f;
 				return;
 			}
 			if ( local == 8 || local == 23 ) x = MathF.Round( x );
@@ -187,8 +198,30 @@ public static class PicassoEyeFields
 				v[l + PicassoEyeFrame.Colour + 1] = Clamp( b, 0f, 1f );
 				v[l + PicassoEyeFrame.Colour + 2] = Clamp( c, 0f, 1f );
 				return;
+			case 17:
+			case 18:
+			{
+				var to = l + (field == 17 ? PicassoEyeFrame.Second : PicassoEyeFrame.Third);
+				v[to] = Clamp( a, 0f, 1f );
+				v[to + 1] = Clamp( b, 0f, 1f );
+				v[to + 2] = Clamp( c, 0f, 1f );
+				v[to + 3] = 1f;
+				// A third colour needs a second: the first colour stands in
+				if ( field == 18 && v[l + PicassoEyeFrame.Second + 3] <= 0f )
+				{
+					for ( int k = 0; k < 3; k++ ) v[l + PicassoEyeFrame.Second + k] = v[l + PicassoEyeFrame.Colour + k];
+					v[l + PicassoEyeFrame.Second + 3] = 1f;
+				}
+				return;
+			}
 		}
 		v[l + LayerOffset( field )] = x;
+	}
+
+	static void ShowStop( float[] v, int at, int stop )
+	{
+		if ( v[at + PicassoEyeFrame.Gradient] <= 0f ) v[at + PicassoEyeFrame.Gradient] = 1f;
+		if ( v[at + PicassoEyeFrame.StopCount] < stop + 1 ) v[at + PicassoEyeFrame.StopCount] = stop + 1;
 	}
 
 	static float Clamp( float value, float least, float most )
@@ -227,7 +260,14 @@ public static class PicassoEyeFields
 			case 23: return "layers";
 			case 24: return "iris.size";
 			case 25: return "pattern";
+			case 26: return "gradient.angle";
+			case 27: return "streaks.amount";
+			case 28: return "streaks.scale";
+			case 41: return "shine2.size";
+			case 42: return "shine2.strength";
+			case 43: return "shine2.angle";
 		}
+		if ( k >= FirstStop && k < StopsEnd ) return "gradient.stop" + ((k - FirstStop) / 2 + 1) + ((k - FirstStop) % 2 == 0 ? ".color" : ".position");
 		return "";
 	}
 
@@ -261,7 +301,14 @@ public static class PicassoEyeFields
 			case 23: return PicassoEyeFrame.LayerCount;
 			case 24: return PicassoEyeFrame.IrisSize;
 			case 25: return PicassoEyeFrame.Pattern;
+			case 26: return PicassoEyeFrame.GradientAngle;
+			case 27: return PicassoEyeFrame.Streaks;
+			case 28: return PicassoEyeFrame.StreakScale;
+			case 41: return PicassoEyeFrame.Shine2Size;
+			case 42: return PicassoEyeFrame.Shine2Strength;
+			case 43: return PicassoEyeFrame.Shine2Angle;
 		}
+		if ( k >= FirstStop && k < StopsEnd ) return PicassoEyeFrame.Stops + (k - FirstStop) / 2 * 4 + ((k - FirstStop) % 2 == 0 ? 0 : 3);
 		return 0;
 	}
 
@@ -286,6 +333,8 @@ public static class PicassoEyeFields
 			case 14: return "hue";
 			case 15: return "morph";
 			case 16: return "mirror";
+			case 17: return "color2";
+			case 18: return "color3";
 		}
 		return "";
 	}

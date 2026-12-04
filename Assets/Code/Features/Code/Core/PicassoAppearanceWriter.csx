@@ -100,6 +100,21 @@ public sealed class PicassoAppearanceWriter
 		var outer = PicassoEyes.Rgb( look.Outer ) is null ? "" : look.Outer;
 		if ( inner != "" || outer != "" || look.FromNow() != 0f || look.ToNow() != 1f || look.TextureNow() != 1f )
 			Line( "Look.EyeIris( " + Text( inner ) + ", " + Text( outer ) + ", " + Number( look.FromNow() ) + ", " + Number( look.ToNow() ) + ", " + Number( look.TextureNow() ) + " );" );
+		if ( look.StopCount() > 0 )
+		{
+			var gradient = "Look.EyeGradient( " + Text( PicassoEyeLook.GradientNameOf( look.GradientIndex() ) ) + ", " + Number( look.GradientAngleNow() );
+			var stops = 0;
+			for ( int i = 0; i < look.StopCount(); i++ )
+			{
+				var stop = look.Stops[i];
+				if ( stop is null || PicassoEyes.Rgb( stop.Colour ) is null ) continue;
+				gradient += ", " + Text( stop.Colour.ToLowerInvariant() ) + ", " + Number( stop.PositionNow() );
+				stops++;
+			}
+			// A gradient is 2 colours or more (one alone reads as a mistake)
+			if ( stops >= 2 ) Line( gradient + " );" );
+		}
+		if ( look.StreaksNow() != 0f ) Line( "Look.EyeStreaks( " + Number( look.StreaksNow() ) + ", " + Number( look.StreakScaleNow() ) + " );" );
 		var limbal = PicassoEyes.Rgb( look.Limbal ) is null ? "" : look.Limbal;
 		if ( limbal != "" || look.LimbalWidthNow() != 0.09f || look.LimbalSoftnessNow() != 0.5f )
 			Line( "Look.EyeLimbal( " + Text( limbal ) + ", " + Number( look.LimbalWidthNow() ) + ", " + Number( look.LimbalSoftnessNow() ) + " );" );
@@ -112,6 +127,8 @@ public sealed class PicassoAppearanceWriter
 		if ( veins != "" || look.VeinAmountNow() != 0f ) Line( "Look.EyeVeins( " + Text( veins ) + ", " + Number( look.VeinAmountNow() ) + " );" );
 		if ( look.ShineSizeNow() != 0f || look.ShineStrengthNow() != 1f || look.ShineAngleNow() != 45f )
 			Line( "Look.EyeShine( " + Number( look.ShineSizeNow() ) + ", " + Number( look.ShineStrengthNow() ) + ", " + Number( look.ShineAngleNow() ) + " );" );
+		if ( look.Shine2SizeNow() != 0f )
+			Line( "Look.EyeShine2( " + Number( look.Shine2SizeNow() ) + ", " + Number( look.Shine2StrengthNow() ) + ", " + Number( look.Shine2AngleNow() ) + " );" );
 		if ( look.GlossNow() != 1f ) Line( "Look.EyeGloss( " + Number( look.GlossNow() ) + " );" );
 		if ( right && PicassoEyes.Rgb( look.GlowColour ) is not null )
 			Line( "Look.EyeGlow( " + Text( look.GlowColour ) + ", " + Number( look.GlowStrengthNow() ) + " );" );
@@ -121,12 +138,18 @@ public sealed class PicassoAppearanceWriter
 			var layer = look.Layers[i];
 			if ( layer is null ) continue;
 			var clean = layer.Clean();
-			Line( "Look.EyeLayer( " + Text( clean.Shape ) + ", " + clean.Count + ", " + Number( clean.Radius ) + ", " + Number( clean.Size ) + ", " + Text( clean.Colour )
+			if ( clean.Points != "" )
+				Line( "Look.EyePath( " + Text( clean.Colour ) + ", " + clean.Count + ", " + Number( clean.Angle ) + ", " + Number( clean.Thickness ) + ", " + Text( clean.Points ) + " );" );
+			else
+				Line( "Look.EyeLayer( " + Text( clean.Shape ) + ", " + clean.Count + ", " + Number( clean.Radius ) + ", " + Number( clean.Size ) + ", " + Text( clean.Colour )
 				+ ", " + Number( clean.Thickness ) + ", " + Number( clean.Turn ) + ", " + Number( clean.Bend ) + ", " + Number( clean.Detail ) + ", " + Number( clean.Angle ) + " );" );
 			if ( clean.Spin != 0f || clean.Pulse != 0f || clean.Hue != 0f )
 				Line( "Look.EyeMotion( " + Number( clean.Spin ) + ", " + Number( clean.Pulse ) + ", " + Number( clean.PulseRate ) + ", " + Number( clean.Hue ) + " );" );
 			if ( clean.MorphShape != "" ) Line( "Look.EyeMorph( " + Text( clean.MorphShape ) + ", " + Number( clean.Morph ) + " );" );
 			if ( clean.Mirror ) Line( "Look.EyeMirror();" );
+			if ( clean.OutlineEach ) Line( "Look.EyeOutlineEach();" );
+			if ( clean.Colour2 != "" )
+				Line( "Look.EyeLayerGradient( " + Text( clean.Colour2 ) + (clean.Colour3 != "" ? ", " + Text( clean.Colour3 ) : "") + (clean.Along != "along" ? ", " + Text( clean.Along ) : "") + " );" );
 		}
 	}
 

@@ -342,6 +342,33 @@ public sealed class PicassoAppearanceReader
 				if ( args.Count > 4 ) design.Texture = Fraction( args, 4, "The iris texture (0 drawn, 1 real)" );
 				return;
 			}
+			case "EyeGradient":
+			{
+				if ( args.Count < 6 || args.Count > 2 + 2 * PicassoEyeLook.MostStops || args.Count % 2 != 0 )
+					Fail( member, $"Look.EyeGradient( kind, angle, colour1, position1, colour2, position2 [, more colours and positions] ): 2 to {PicassoEyeLook.MostStops} colours, each with its position" );
+				var design = EyeLook( look );
+				var kind = Text( args, 0 );
+				if ( PicassoEyeLook.GradientIndexOf( kind ) == 0 ) Fail( args[0], "A gradient is \"radial\", \"angular\" or \"linear\"" );
+				design.Gradient = kind.Trim().ToLowerInvariant();
+				design.GradientAngle = Angle( args, 1 );
+				design.Stops.Clear();
+				for ( int i = 2; i < args.Count; i += 2 )
+				{
+					var stop = new PicassoEyeStop();
+					stop.Colour = EyeColour( args[i], false );
+					stop.Position = Fraction( args, i + 1, "A gradient colour's position" );
+					design.Stops.Add( stop );
+				}
+				return;
+			}
+			case "EyeStreaks":
+			{
+				CountBetween( member, args, 1, 2, "Look.EyeStreaks( amount [, scale] )" );
+				var design = EyeLook( look );
+				design.Streaks = Fraction( args, 0, "The streaks' amount" );
+				if ( args.Count > 1 ) design.StreakScale = Between( args, 1, PicassoEyeLook.LeastStreakScale, PicassoEyeLook.MostStreakScale, "The streaks' scale" );
+				return;
+			}
 			case "EyeLimbal":
 			{
 				CountBetween( member, args, 1, 3, "Look.EyeLimbal( colour [, width, softness] )" );
@@ -380,6 +407,21 @@ public sealed class PicassoAppearanceReader
 				if ( args.Count > 2 ) design.ShineAngle = Angle( args, 2 );
 				return;
 			}
+			case "EyeShine2":
+			{
+				CountBetween( member, args, 1, 3, "Look.EyeShine2( size [, strength, angle] )" );
+				var design = EyeLook( look );
+				design.Shine2Size = Fraction( args, 0, "The second shine's size" );
+				if ( args.Count > 1 ) design.Shine2Strength = Between( args, 1, 0f, PicassoEyeLook.MostShine, "The second shine's strength" );
+				if ( args.Count > 2 ) design.Shine2Angle = Angle( args, 2 );
+				return;
+			}
+			case "EyeOutlineEach":
+			{
+				Count( member, args, 0, "Look.EyeOutlineEach()" );
+				LastLayer( member, look, "Look.EyeOutlineEach" ).OutlineEach = true;
+				return;
+			}
 			case "EyeGloss":
 			{
 				Count( member, args, 1, "Look.EyeGloss( amount )" );
@@ -400,6 +442,7 @@ public sealed class PicassoAppearanceReader
 				var layer = new PicassoEyeLayer();
 				var shape = Text( args, 0 );
 				if ( PicassoEyeShapes.IndexOf( shape ) < 0 ) Fail( args[0], $"No eye shape \"{shape}\": {PicassoEyeShapes.All()}" );
+				if ( PicassoEyeShapes.IndexOf( shape ) == PicassoEyeLayer.PathShape ) Fail( args[0], "A traced path is drawn with Look.EyePath( colour, count, angle, thickness, \"x,y x,y ...\" )" );
 				layer.Shape = shape.Trim().ToLowerInvariant();
 				layer.Count = (int)Between( args, 1, 1f, PicassoEyeLayer.MostCount, "A layer's count" );
 				if ( layer.Count != (float)args[1].Number ) Fail( args[1], "A layer's count is a whole number" );
@@ -411,6 +454,30 @@ public sealed class PicassoAppearanceReader
 				if ( args.Count > 7 ) layer.Bend = Between( args, 7, -1f, 1f, "A layer's bend" );
 				if ( args.Count > 8 ) layer.Detail = Between( args, 8, 0f, 360f, "A layer's detail" );
 				if ( args.Count > 9 ) layer.Angle = Angle( args, 9 );
+				design.Layers.Add( layer );
+				return;
+			}
+			case "EyePath":
+			{
+				Count( member, args, 5, "Look.EyePath( colour, count, angle, thickness, \"x,y x,y ...\" )" );
+				var design = EyeLook( look );
+				if ( design.Layers.Count >= PicassoEyeLook.MostLayers ) Fail( member, $"An eye has at most {PicassoEyeLook.MostLayers} layers" );
+				var paths = 0;
+				foreach ( var other in design.Layers )
+					if ( other is not null && other.ShapeIndex() == PicassoEyeLayer.PathShape ) paths++;
+				if ( paths >= PicassoEyePath.MostPaths ) Fail( member, $"An eye has at most {PicassoEyePath.MostPaths} paths: put contours of one colour in one path, split by \" | \"" );
+				var layer = new PicassoEyeLayer();
+				layer.Shape = "path";
+				layer.Colour = LayerColour( args[0] );
+				layer.Count = (int)Between( args, 1, 1f, PicassoEyeLayer.MostCount, "A path's count" );
+				if ( layer.Count != (float)args[1].Number ) Fail( args[1], "A path's count is a whole number" );
+				layer.Angle = Angle( args, 2 );
+				layer.Thickness = Between( args, 3, 0f, PicassoEyePath.MostThickness, "A path's outline" );
+				var points = Text( args, 4 );
+				var mistake = PicassoEyePath.Mistake( points );
+				if ( mistake != "" ) Fail( args[4], mistake );
+				layer.Points = PicassoEyePath.Clean( points );
+				layer.Size = 1f;
 				design.Layers.Add( layer );
 				return;
 			}
@@ -432,6 +499,25 @@ public sealed class PicassoAppearanceReader
 				if ( PicassoEyeShapes.IndexOf( shape ) < 0 ) Fail( args[0], $"No eye shape \"{shape}\": {PicassoEyeShapes.All()}" );
 				layer.MorphShape = shape.Trim().ToLowerInvariant();
 				layer.Morph = Fraction( args, 1, "A morph's amount" );
+				return;
+			}
+			case "EyeLayerGradient":
+			{
+				CountBetween( member, args, 1, 3, "Look.EyeLayerGradient( colour2 [, colour3] [, \"along\", \"out\" or \"round\"] )" );
+				var layer = LastLayer( member, look, "Look.EyeLayerGradient" );
+				var colours = args.Count;
+				var last = args[args.Count - 1];
+				if ( last.Kind == PicassoAppearanceValue.KindText && !last.Text.StartsWith( "#" ) )
+				{
+					var along = last.Text.Trim().ToLowerInvariant();
+					if ( along != "along" && along != "out" && along != "round" ) Fail( last, "A layer's gradient runs \"along\" each copy, \"out\" from the centre or \"round\" the eye" );
+					layer.Along = along;
+					colours--;
+				}
+				if ( colours < 1 ) Fail( member, "Look.EyeLayerGradient needs the colour the layer's colour fades into" );
+				if ( colours > 2 ) Fail( args[2], "A layer's gradient has at most 3 colours: its own and 2 more" );
+				layer.Colour2 = EyeColour( args[0], false );
+				layer.Colour3 = colours > 1 ? EyeColour( args[1], false ) : "";
 				return;
 			}
 			case "EyeMirror":
@@ -467,7 +553,7 @@ public sealed class PicassoAppearanceReader
 			}
 		}
 
-		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph, Colour, Body, Eyes, EyeRight, EyeWhite, EyeGlow, EyePattern, EyeSide, EyeIris, EyeLimbal, EyePupil, EyeVeins, EyeShine, EyeGloss, EyeTurn, EyeLayer, EyeMotion, EyeMorph, EyeMirror or EyeAnim" );
+		Fail( member, $"Look has no '{member.Value}': Skin, BodyGroup, Morph, Colour, Body, Eyes, EyeRight, EyeWhite, EyeGlow, EyePattern, EyeSide, EyeIris, EyeLimbal, EyePupil, EyeVeins, EyeShine, EyeGloss, EyeTurn, EyeLayer, EyeMotion, EyeMorph, EyeMirror, EyeGradient, EyeStreaks, EyeLayerGradient, EyeShine2, EyeOutlineEach, EyePath or EyeAnim" );
 	}
 
 	PicassoCosmetic Wear( PicassoFxToken at, List<PicassoAppearanceValue> args )

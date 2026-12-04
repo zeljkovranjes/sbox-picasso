@@ -771,7 +771,7 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var cosmetics = appearance.Export( PicassoAppearanceSystem.CosmeticsSection ) ?? "";
 		var paint = appearance.Export( PicassoAppearanceSystem.PaintSection ) ?? "";
 		var worn = effects ? appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "" : "";
-		return Pack( look, cosmetics, paint, worn );
+		return Pack( look, cosmetics, paint, worn, MyHead( scene ) );
 	}
 
 	/// <summary><paramref name="look"/> (a character's packed look) with your worn effects put in, or taken out.</summary>
@@ -780,14 +780,25 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var f = PicassoSceneText.Fields( look ?? "" );
 		var appearance = scene.GetSystem<PicassoAppearanceSystem>();
 		var effects = on && appearance is not null ? appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "" : "";
-		return Pack( PicassoSceneText.Get( f, "look" ), PicassoSceneText.Get( f, "cos" ), PicassoSceneText.Get( f, "paint" ), effects );
+		return Pack( PicassoSceneText.Get( f, "look" ), PicassoSceneText.Get( f, "cos" ), PicassoSceneText.Get( f, "paint" ), effects, PicassoSceneText.Get( f, "head" ) );
 	}
 
-	static string Pack( string look, string cosmetics, string paint, string effects )
+	/// <summary>
+	/// The head your body shows (its Head body group's choice, which your avatar picks; "" for none). A character
+	/// dressed like you wears it too: body paint is made for one head, and the default head shows none of it.
+	/// </summary>
+	public static string MyHead( Scene scene )
+	{
+		var watch = scene.GetSystem<PicassoCharacterWatch>();
+		return watch is null ? "" : PicassoScenesView.HeadOf( watch.Body );
+	}
+
+	static string Pack( string look, string cosmetics, string paint, string effects, string head )
 	{
 		if ( paint.Length > PicassoSceneRules.MostLookSection ) paint = "";
-		var text = "look=" + PicassoSceneText.Escape( look ) + ";cos=" + PicassoSceneText.Escape( cosmetics ) + ";paint=" + PicassoSceneText.Escape( paint ) + ";fx=" + PicassoSceneText.Escape( effects ) + ";";
-		return text.Length <= PicassoSceneRules.MostLook ? text : "look=" + PicassoSceneText.Escape( look ) + ";cos=" + PicassoSceneText.Escape( cosmetics ) + ";";
+		var worn = "look=" + PicassoSceneText.Escape( look ) + ";cos=" + PicassoSceneText.Escape( cosmetics ) + ";head=" + PicassoSceneText.Escape( head ) + ";";
+		var text = worn + "paint=" + PicassoSceneText.Escape( paint ) + ";fx=" + PicassoSceneText.Escape( effects ) + ";";
+		return text.Length <= PicassoSceneRules.MostLook ? text : worn;
 	}
 
 	// A saved loadout as a character's look: its sections given the character they were made on
@@ -802,6 +813,6 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var cosmetics = found.Section( "cosmetics" );
 		var lookText = look.StartsWith( "{" ) ? "{\"Character\":" + character + ",\"Look\":" + look + "}" : "";
 		var cosmeticsText = cosmetics.StartsWith( "{" ) && cosmetics.Length > 2 ? "{\"Character\":" + character + "," + cosmetics.Substring( 1 ) : "";
-		return Pack( lookText, cosmeticsText, found.Section( "paint" ), found.Section( "effects" ) );
+		return Pack( lookText, cosmeticsText, found.Section( "paint" ), found.Section( "effects" ), "" );
 	}
 }

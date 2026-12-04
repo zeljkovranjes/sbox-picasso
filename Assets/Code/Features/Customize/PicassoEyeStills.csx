@@ -1,7 +1,7 @@
 /// <summary>
-/// Close-up stills of one eyeball wearing an eye design (preset tiles, Workshop eye tiles): the citizen human's eye
-/// alone, its head, body and other eye cleared away (the clears, then the eyes' own override last, as Eyes only does;
-/// the right eye not drawn, eye_hide_r), seen straight on and framed round the left eye's bone, through a
+/// Close-up stills of one eyeball wearing an eye design (preset tiles, Workshop eye tiles): the citizen human's left
+/// eyeball alone (the head wears the eye material, which keeps only what lies inside the eyeball, eye_keep_l; the right
+/// eye not drawn, eye_hide_r), seen straight on and framed round the left eye's bone, through a
 /// <see cref="PicassoStillCache"/> kept on disk. A key gets the same picture; its eyes' JSON fingerprint is part of the
 /// key on disk, so a changed design is drawn again. One per <see cref="PicassoLookSystem"/>, stepped every frame.
 /// </summary>
@@ -14,7 +14,7 @@ public sealed class PicassoEyeStills
 	// Frames a still is dressed before it is taken (the attributes and overrides settle)
 	const int DressFrames = 3;
 	// The radius framed round the eye bone, in inches (the citizen human's eyeball is about one inch across)
-	const float EyeRadius = 0.75f;
+	const float EyeRadius = 0.62f;
 
 	PicassoStillCache _cache;
 	PicassoEyeMaterials _materials;
@@ -90,20 +90,10 @@ public sealed class PicassoEyeStills
 	static Vector4 FocusOn( SkinnedModelRenderer stand )
 	{
 		if ( stand is null || stand.Model is null ) return Vector4.Zero;
-		var model = stand.Model;
-		var head = -1;
-		for ( int b = 0; b < model.BoneCount; b++ )
-			if ( model.GetBoneName( b ).ToLowerInvariant() == "head" ) head = b;
-		if ( head < 0 ) return Vector4.Zero;
-		for ( int b = 0; b < model.BoneCount; b++ )
-		{
-			if ( !PicassoEyesFollow.IsEyeBone( model, b, head ) ) continue;
-			var local = model.GetBoneTransform( b ).Position;
-			if ( local.y <= 0f ) continue;
-			var world = stand.WorldTransform.PointToWorld( local );
-			return new Vector4( world.x, world.y, world.z, EyeRadius );
-		}
-		return Vector4.Zero;
+		var local = PicassoEyesFollow.EyeCentreOf( stand.Model, 0 );
+		if ( local == Vector3.Zero ) return Vector4.Zero;
+		var world = stand.WorldTransform.PointToWorld( local );
+		return new Vector4( world.x, world.y, world.z, EyeRadius );
 	}
 
 	// A file name's worth of a key
@@ -149,19 +139,26 @@ public sealed class PicassoEyeStills
 			else if ( hidden >= 0 ) stand.SetBodyGroup( group.Name, hidden );
 		}
 
-		// The head and skin cleared, then the eye material last (on the human model the eyes answer to "skin" too)
+		// Only the left eyeball drawn: the skin and face wear the eye material too (on the human model the eyes answer
+		// to "skin", so a cleared skin hid them: r13 probe 23), and the eye shader keeps only what lies inside the eyeball
+		// (eye_keep_l); the eye shadow is cleared
 		if ( _clear is null ) _clear = PicassoEyesWear.ClearFor( stand.Model );
-		stand.SetMaterialOverride( _clear, "skin" );
-		stand.SetMaterialOverride( _clear, "face" );
-		stand.SetMaterialOverride( _clear, "eyeao" );
 		var source = _materials.SourceOf( stand.Model, stand.MaterialGroup ?? "", head );
-		stand.SetMaterialOverride( null, "eyes" );
-		stand.SetMaterialOverride( _materials.For( source ) ?? source, "eyes" );
+		var eye = _materials.For( source ) ?? source;
+		stand.SetMaterialOverride( eye, "skin" );
+		stand.SetMaterialOverride( eye, "face" );
+		stand.SetMaterialOverride( _clear, "eyeao" );
+		stand.SetMaterialOverride( eye, "eyes" );
+		var centre = PicassoEyesFollow.EyeCentreOf( stand.Model, 0 );
+		stand.Attributes.Set( "eye_keep_l", new Vector4( centre.x, centre.y, centre.z, centre == Vector3.Zero ? 0f : PicassoEyesWear.KeepRadius ) );
+		stand.Attributes.Set( "eye_keep_r", Vector4.Zero );
 
 		_frame.Load( _eyes[data] );
 		_materials.Writer.Write( stand.Attributes, _frame, Vector4.Zero, 1f, 1f, true, 0f );
 		stand.Attributes.Set( "eye_hide_r", new Vector4( 1f, 0f, 0f, 0f ) );
 		_dressed++;
+		// A traced path's picture is drawn over a few frames: the still waits for it (and is written again once it is)
+		if ( !_materials.Paths.Ready( _frame ) ) return false;
 		return _dressed >= DressFrames;
 	}
 
@@ -170,6 +167,7 @@ public sealed class PicassoEyeStills
 		if ( stand is null || !stand.IsValid() ) return;
 		stand.ClearMaterialOverrides();
 		stand.Attributes.Set( "eye_hide_r", Vector4.Zero );
+		stand.Attributes.Set( "eye_keep_l", Vector4.Zero );
 		_frame.Load( null );
 		_materials.Writer.Write( stand.Attributes, _frame, Vector4.Zero, 1f, 1f, false, 0f );
 		_dressing = "";

@@ -260,7 +260,7 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 			: !_paint.Ready ? "Getting your character ready to paint"
 			: _paint.Bending ? "Move to bend the curve, click to keep it"
 			: _hoverProblem != "" ? _hoverProblem
-			: _paint.EyesIsolated && _paint.EyesShared ? "Both eyes share one picture: what you paint on one shows on the other, mirrored"
+			: _paint.EyesIsolated && _paint.EyesShared ? "Both eyes share one picture: what you paint on one eye also shows on the other"
 			: _paint.Guest ? GuestWords()
 			: "" );
 		// A guest's layers and history would be its preview's: the owner keeps both
