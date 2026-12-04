@@ -4,6 +4,7 @@
 ### Fixed
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
 Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on
+Effects - Ember sprites (Picture.Ember, and the presets and Ember hands that use it) draw as glowing embers instead of an almost invisible speck
 
 ## 2026-12-03
 ### Added

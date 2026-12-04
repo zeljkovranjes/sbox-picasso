@@ -12,8 +12,9 @@ public sealed class PicassoFxSpriteDrawer
 	// Long enough that the engine never ages a particle out: the swarm decides each sprite's life
 	const float NeverDies = 1000000f;
 
-	// What each Picture is drawn with, by Picture value (Soft: the round smoke puff the Soft shader uses too)
-	static string PicturePath( int picture ) => picture == 1 ? "textures/particles/flame/ember.vtex" : picture == 2 ? "textures/fx/fx_puff.png" : "textures/particles/base_sprite.vtex";
+	// What each Picture is drawn with, by Picture value (Ember: a hot point with a glow round it, since the engine's
+	// flame/ember.vtex is a faint 6-pixel speck in a 32-pixel square; Soft: the round smoke puff the Soft shader uses too)
+	static string PicturePath( int picture ) => picture == 1 ? "textures/fx/fx_ember.png" : picture == 2 ? "textures/fx/fx_puff.png" : "textures/particles/base_sprite.vtex";
 
 	ParticleEffect _particles;
 	ParticleSpriteRenderer _renderer;
