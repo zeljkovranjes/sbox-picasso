@@ -50,8 +50,9 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	// The most characters each section may be: larger ones aren't sent, aren't taken by the host, and aren't shown when
 	// heard. Paint halves its pictures until it fits 46,000 (see PicassoBodyPaintSystem.Export); effects allow four
-	// 16 KB scripts, escaped; cosmetics carry their brush strokes (at most 6,000 each, PicassoCosmetic.MostPaint)
-	const int LookCap = 8000;
+	// 16 KB scripts, escaped; cosmetics carry their brush strokes (at most 6,000 each, PicassoCosmetic.MostPaint); the
+	// look carries the eye design, whose traced outlines run to about 8,000 characters for the largest built-in designs
+	const int LookCap = 24000;
 	const int CosmeticsCap = 56000;
 	const int PaintCap = 48000;
 	const int EffectsCap = 72000;
