@@ -105,7 +105,6 @@ public sealed class PicassoHistoryPage : Sandbox.UI.Panel
 				if ( shown is null ) shown = _list.AddChild( new PicassoPropertySection( PicassoHistoryWords.Title( section ), true ) );
 				var row = shown.Add( new PicassoPropertyRow( change.Name, "history" ) );
 				row.AddClass( "history-row" );
-				row.SetHint( change.Detail );
 				var picked = change;
 				System.Action reset = () => Reset( picked );
 				row.ResetWith = reset;

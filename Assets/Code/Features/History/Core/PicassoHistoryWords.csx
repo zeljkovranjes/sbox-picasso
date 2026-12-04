@@ -62,9 +62,6 @@ public static class PicassoHistoryWords
 		return Readable( name );
 	}
 
-	/// <summary>A skin row's line: "Skin: Gold rush".</summary>
-	public static string Skin( string name ) => (name ?? "") == "" ? "Skin" : "Skin: " + name;
-
 	/// <summary>The toast after one row's reset.</summary>
 	public static string Done( string kind, string name )
 	{

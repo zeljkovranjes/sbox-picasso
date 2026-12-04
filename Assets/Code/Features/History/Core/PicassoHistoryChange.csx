@@ -1,7 +1,7 @@
 /// <summary>
 /// One thing Picasso changed on your character compared with your original one, as History lists it: the part it
 /// belongs to (<see cref="PicassoHistoryWords"/>'s part keys), what kind of change it is, a key that finds it again
-/// when it is reset (an item's path, an effect's id, a body group), and its name and what it is, for people.
+/// when it is reset (an item's path, an effect's id, a body group), and its name for people.
 /// </summary>
 public sealed class PicassoHistoryChange
 {
@@ -16,7 +16,4 @@ public sealed class PicassoHistoryChange
 
 	/// <summary>Its name in game terms ("Gas mask", "Face shape").</summary>
 	public string Name { get; set; } = "";
-
-	/// <summary>What it is, one short line ("Cosmetic", "Skin: Gold rush").</summary>
-	public string Detail { get; set; } = "";
 }

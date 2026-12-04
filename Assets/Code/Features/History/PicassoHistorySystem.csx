@@ -99,7 +99,7 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		AddModel( list );
 		AddLook( list );
 		var paint = Paint;
-		if ( paint is not null && paint.HasPaint ) Add( list, PicassoHistoryWords.Paint, "paint", "", "Body paint", "Painted on your body" );
+		if ( paint is not null && paint.HasPaint ) Add( list, PicassoHistoryWords.Paint, "paint", "", "Body paint" );
 		AddCosmetics( list );
 		AddEffects( list );
 		AddWeapons( list );
@@ -113,7 +113,7 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		if ( models is null || models.Forced || models.External || models.Worn is null || models.Worn.IsOriginal ) return;
 		var worn = models.Worn;
 		var title = (worn.Title ?? "") != "" ? worn.Title : PicassoModelEntry.TitleOf( worn.Model );
-		Add( list, PicassoHistoryWords.Model, "model", "", title, "Player model" );
+		Add( list, PicassoHistoryWords.Model, "model", "", title );
 	}
 
 	void AddLook( List<PicassoHistoryChange> list )
@@ -123,14 +123,14 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		if ( looks is null || looks.IsGuest ) return;
 		var look = looks.Look;
 		var part = PicassoHistoryWords.Look;
-		if ( look.Morphs.Count > 0 ) Add( list, part, "face", "", "Face shape", PicassoHistoryWords.Count( look.Morphs.Count, "shape changed", "shapes changed" ) );
-		if ( look.Body is not null && look.Body.Count > 0 ) Add( list, part, "body", "", "Height and proportions", PicassoHistoryWords.Count( look.Body.Count, "dial changed", "dials changed" ) );
-		if ( (look.Skin ?? "") != "" ) Add( list, part, "skin", "", "Skin", PicassoHistoryWords.Readable( look.Skin ) );
+		if ( look.Morphs.Count > 0 ) Add( list, part, "face", "", "Face shape" );
+		if ( look.Body is not null && look.Body.Count > 0 ) Add( list, part, "body", "", "Height and proportions" );
+		if ( (look.Skin ?? "") != "" ) Add( list, part, "skin", "", "Skin" );
 		foreach ( var group in look.BodyGroups )
-			if ( group is not null ) Add( list, part, "group", group.Group, PicassoHistoryWords.Readable( group.Group ), "Body group" );
-		if ( look.Eyes is not null && look.Eyes.IsSet() ) Add( list, part, "eyes", "", "Eyes", "Colour, size or design" );
+			if ( group is not null ) Add( list, part, "group", group.Group, PicassoHistoryWords.Readable( group.Group ) );
+		if ( look.Eyes is not null && look.Eyes.IsSet() ) Add( list, part, "eyes", "", "Eyes" );
 		foreach ( var paint in look.Paints )
-			if ( paint is not null && paint.IsSet() ) Add( list, part, "part", paint.Part, PicassoHistoryWords.Readable( paint.Part ), "Colour and finish" );
+			if ( paint is not null && paint.IsSet() ) Add( list, part, "part", paint.Part, PicassoHistoryWords.Readable( paint.Part ) );
 	}
 
 	void AddCosmetics( List<PicassoHistoryChange> list )
@@ -141,11 +141,11 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		foreach ( var cosmetic in dresser.Cosmetics.Worn )
 		{
 			if ( cosmetic is null || (cosmetic.Item ?? "") == "" ) continue;
-			if ( !cosmetic.Avatar ) Add( list, part, "worn", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ), "Cosmetic" );
-			else if ( PicassoAvatarClothes.IsEdited( cosmetic ) ) Add( list, part, "edited", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ), "Your avatar's, changed" );
+			if ( !cosmetic.Avatar ) Add( list, part, "worn", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ) );
+			else if ( PicassoAvatarClothes.IsEdited( cosmetic ) ) Add( list, part, "edited", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ) );
 		}
 		foreach ( var key in dresser.Cosmetics.Removed )
-			if ( (key ?? "") != "" ) Add( list, part, "removed", key, CosmeticTitle( dresser, key ), "Your avatar's, taken off" );
+			if ( (key ?? "") != "" ) Add( list, part, "removed", key, CosmeticTitle( dresser, key ) );
 	}
 
 	void AddEffects( List<PicassoHistoryChange> list )
@@ -156,7 +156,7 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		{
 			var index = effects.Library.IndexOf( id );
 			if ( index < 0 ) continue;
-			Add( list, PicassoHistoryWords.Effects, "effect", id, effects.EffectName( index ), "Worn effect" );
+			Add( list, PicassoHistoryWords.Effects, "effect", id, effects.EffectName( index ) );
 		}
 	}
 
@@ -169,11 +169,11 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 			foreach ( var key in weapons.SkinnedItems() )
 			{
 				var name = key.EndsWith( ".clothing" ) && dresser is not null ? CosmeticTitle( dresser, key ) : weapons.WeaponName( key );
-				Add( list, PicassoHistoryWords.Weapons, "skin", key, name, PicassoHistoryWords.Skin( weapons.SkinName( key, weapons.ActiveSkin( key ) ) ) );
+				Add( list, PicassoHistoryWords.Weapons, "skin", key, name );
 			}
 		}
 		var viewModels = ViewModels;
-		if ( viewModels is not null && !viewModels.WearsOriginal() ) Add( list, PicassoHistoryWords.ViewModel, "viewmodel", "", "View model", "Placement, motion or arms" );
+		if ( viewModels is not null && !viewModels.WearsOriginal() ) Add( list, PicassoHistoryWords.ViewModel, "viewmodel", "", "View model" );
 	}
 
 	void AddStickers( List<PicassoHistoryChange> list )
@@ -187,18 +187,17 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 			if ( placement.Target == PicassoStickerPlacement.TargetWeapon ) weapons++;
 			else body++;
 		}
-		if ( body > 0 ) Add( list, PicassoHistoryWords.Stickers, "stickers-body", "", "On your body", PicassoHistoryWords.Count( body, "sticker", "stickers" ) );
-		if ( weapons > 0 ) Add( list, PicassoHistoryWords.Stickers, "stickers-weapons", "", "On your weapons", PicassoHistoryWords.Count( weapons, "sticker", "stickers" ) );
+		if ( body > 0 ) Add( list, PicassoHistoryWords.Stickers, "stickers-body", "", "On your body" );
+		if ( weapons > 0 ) Add( list, PicassoHistoryWords.Stickers, "stickers-weapons", "", "On your weapons" );
 	}
 
-	static void Add( List<PicassoHistoryChange> list, string part, string kind, string key, string name, string detail )
+	static void Add( List<PicassoHistoryChange> list, string part, string kind, string key, string name )
 	{
 		var change = new PicassoHistoryChange();
 		change.Part = part;
 		change.Kind = kind;
 		change.Key = key ?? "";
 		change.Name = (name ?? "") == "" ? PicassoHistoryWords.Title( PicassoHistoryWords.SectionOf( part ) ) : name;
-		change.Detail = detail ?? "";
 		list.Add( change );
 	}
 

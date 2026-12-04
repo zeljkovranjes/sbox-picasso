@@ -50,7 +50,6 @@ public static class PicassoUiTextTests
 		foreach ( var kind in new string[] { "worn", "effect", "removed", "model", "stickers-body", "stickers-weapons", "paint", "face" } )
 			Check( failures, "history done " + kind, PicassoHistoryWords.Done( kind, "Gas mask" ) );
 		Check( failures, "history cleared with", PicassoHistoryWords.ClearedWith( "Your model didn't come off" ) );
-		Check( failures, "history skin", PicassoHistoryWords.Skin( "Gold rush" ) );
 		Check( failures, "history count", PicassoHistoryWords.Count( 3, "sticker", "stickers" ) );
 		if ( PicassoHistoryWords.NameOfPath( "models/citizen_clothes/hat/gas_mask/gas_mask.clothing" ) != "Gas mask" ) failures.Add( "History: a clothing path should read as its name" );
 		if ( PicassoHistoryWords.SectionOf( PicassoHistoryWords.ViewModel ) != PicassoHistoryWords.Weapons ) failures.Add( "History: the view model shows under Weapons" );

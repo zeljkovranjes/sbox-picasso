@@ -2,6 +2,7 @@
 
 ## 2026-12-03
 ### Added
+History - a new section listing everything Picasso changed on your character compared with your original one (player model, look, body paint, Dresser items, effects, weapon and cosmetic skins, view model, stickers), each with its own Reset that puts back only that thing, and Clear everything to go back to your original character in one step, with Undo
 Animations - Custom animations as code: a name, a few settings (length, loop, speed, smooth, travel) and keys for each bone, shown on your character as you type
 Animations - Paste a whole BVH or glTF (Mixamo, ActorCore, CMU, Unreal mannequin, Unity humanoid, VRM, Character Creator) and it becomes animation code that plays on the citizen and on custom models, scaled to their height
 Animations - Import mocap: a paste field above the code that converts motion data with its progress shown, and also reads a file you put in the game's data folder; motion data pasted into the code goes there too
@@ -311,6 +312,9 @@ Scenes: characters hold weapons in their hand on any player model, and Workshop 
 Scenes: after the scene you worked in is deleted, the scene picker waits for the next one instead of showing its id.
 Scenes: a character dressed like you wears your head too, so your face paint shows on it.
 Scenes: weapons lie in the palm the right way round on Workshop player models.
+
+### Removed
+The Original button in Models, Reset to original in Customize, and the Reset to original, Back to original and Switch to original menu items: History does this now
 
 ## 2026-11-29
 ### Added
