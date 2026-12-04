@@ -50,9 +50,12 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	// The most characters each section may be: larger ones aren't sent, aren't taken by the host, and aren't shown when
 	// heard. Paint halves its pictures until it fits 46,000 (see PicassoBodyPaintSystem.Export); effects allow four
-	// 16 KB scripts, escaped; cosmetics carry their brush strokes (at most 6,000 each, PicassoCosmetic.MostPaint); the
-	// look carries the eye design, whose traced outlines run to about 8,000 characters for the largest built-in designs
-	const int LookCap = 24000;
+	// 16 KB scripts, escaped; cosmetics carry their brush strokes (at most 6,000 each, PicassoCosmetic.MostPaint).
+	// Cosmetics and effects over their cap leave out what they can (see Export). The look carries both eyes' designs,
+	// each up to three traced outlines of 4,000 characters (PicassoEyePath.MostText, MostPaths) and ten layers, plus the
+	// face's morphs: about 40,000 at the most. Its citizen copy in the body section and a co-edited look
+	// (PicassoModelsBodySection.MostLook, PicassoCustomizeTogether) use the same number
+	public const int LookCap = 48000;
 	const int CosmeticsCap = 56000;
 	const int PaintCap = 48000;
 	const int EffectsCap = 72000;
@@ -259,6 +262,8 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 			// A section the host won't take from you goes as "": others stop seeing it, and it comes back with the rules
 			var text = PicassoAppearanceAdmin.CapabilityOn( rules, s, Connection.Local ) ? Export( s ) : "";
+			// Worn and weapon effects share a section: a part the rules turn off for you stays home, the other goes
+			if ( s == EffectsSection && text is not null ) text = PicassoAppearanceAdmin.EffectsAllowed( rules, text, Connection.Local );
 			if ( text is null )
 			{
 				// Not ready (no character yet): asked again a little later
@@ -304,12 +309,60 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 
 	/// <summary>
 	/// Section <paramref name="section"/> of your appearance as it is sent (compact JSON, <see cref="PicassoNetJson"/>);
-	/// null while there is no character yet.
+	/// null while there is no character yet. Cosmetics over their cap leave out the brush strokes of the last painted
+	/// items, then the stickers; effects over theirs the held weapon's, then the last worn; so the rest still shows.
 	/// </summary>
 	public string Export( int section )
 	{
 		var text = Exported( section );
-		return text is null ? null : PicassoNetJson.Compact( text );
+		if ( text is null ) return null;
+		text = PicassoNetJson.Compact( text );
+		if ( text.Length <= CapOf( section ) ) return text;
+		if ( section == CosmeticsSection ) return FitCosmetics( text );
+		if ( section == EffectsSection ) return FitEffects( text );
+		return text;
+	}
+
+	// Cosmetics over their cap (many items with brush strokes): the strokes of the last painted items go first, then
+	// the stickers, until it fits; every item still reaches other players in its colours. Read from the text, so what
+	// you wear is untouched
+	static string FitCosmetics( string text )
+	{
+		var cosmetics = ReadCosmetics( text );
+		if ( cosmetics is null || cosmetics.Worn is null ) return text;
+		var fitted = text;
+		for ( int i = cosmetics.Worn.Count - 1; i >= -1; i-- )
+		{
+			if ( i >= 0 )
+			{
+				var worn = cosmetics.Worn[i];
+				if ( worn is null || string.IsNullOrEmpty( worn.PaintCode ) ) continue;
+				worn.PaintCode = "";
+			}
+			else if ( string.IsNullOrEmpty( cosmetics.Stickers ) ) break;
+			else cosmetics.Stickers = "";
+			fitted = PicassoNetJson.Compact( Json.Serialize( cosmetics ) );
+			if ( fitted.Length <= CosmeticsCap ) return fitted;
+		}
+		return fitted;
+	}
+
+	// Effects over their cap (several long scripts): the held weapon's go first, then the last worn, until it fits;
+	// "" when none is left
+	static string FitEffects( string text )
+	{
+		var shown = ReadEffects( text );
+		if ( shown is null ) return text;
+		if ( shown.Effects is null ) shown.Effects = new List<PicassoEffectShare>();
+		if ( shown.Weapon is null ) shown.Weapon = new List<PicassoEffectShare>();
+		while ( shown.Effects.Count + shown.Weapon.Count > 1 )
+		{
+			if ( shown.Weapon.Count > 0 ) shown.Weapon.RemoveAt( shown.Weapon.Count - 1 );
+			else shown.Effects.RemoveAt( shown.Effects.Count - 1 );
+			var fitted = PicassoNetJson.Compact( Json.Serialize( shown ) );
+			if ( fitted.Length <= EffectsCap ) return fitted;
+		}
+		return "";
 	}
 
 	string Exported( int section )

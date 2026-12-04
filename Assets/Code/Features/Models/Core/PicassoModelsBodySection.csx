@@ -9,8 +9,9 @@
 public sealed class PicassoModelsBodySection
 {
 	/// <summary>The most characters the section may be (a model, plus the citizen's look and cosmetics at their own caps).</summary>
-	public const int Cap = 66000;
-	public const int MostLook = 8000;
+	public const int Cap = 106000;
+	/// <summary>The citizen's look: as the network's look section (PicassoAppearanceSystem.LookCap), eye designs included.</summary>
+	public const int MostLook = 48000;
 	public const int MostCosmetics = 56000;
 
 	public PicassoModelChoice Choice { get; set; } = PicassoModelChoice.Original();

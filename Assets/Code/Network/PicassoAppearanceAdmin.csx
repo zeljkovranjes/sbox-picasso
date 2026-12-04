@@ -35,7 +35,40 @@ public sealed class PicassoAppearanceAdmin
 		{
 			return false;
 		}
-		return EffectsFit( shown );
+		if ( !EffectsFit( shown ) ) return false;
+		// A part the rules turn off for them isn't taken (their client leaves it out, see EffectsAllowed)
+		if ( rules is null ) return true;
+		if ( Any( shown.Effects ) && !rules.Allows( PicassoAdminCapability.Effects, caller ) ) return false;
+		return !Any( shown.Weapon ) || rules.Allows( PicassoAdminCapability.WeaponEffects, caller );
+	}
+
+	static bool Any( List<PicassoEffectShare> shares ) => shares is not null && shares.Count > 0;
+
+	/// <summary>
+	/// Your effects section <paramref name="text"/> as <paramref name="who"/> may send it: worn and weapon effects share
+	/// it, so a part the rules turn off for them is left out and the other still goes; "" when neither may.
+	/// </summary>
+	public static string EffectsAllowed( PicassoServerRulesSystem rules, string text, Connection who )
+	{
+		if ( rules is null || text == "" ) return text;
+		var worn = rules.Allows( PicassoAdminCapability.Effects, who );
+		var weapon = rules.Allows( PicassoAdminCapability.WeaponEffects, who );
+		if ( worn && weapon ) return text;
+		if ( !worn && !weapon ) return "";
+		PicassoAppearanceEffects shown;
+		try
+		{
+			shown = Json.Deserialize<PicassoAppearanceEffects>( text );
+		}
+		catch ( Exception )
+		{
+			return "";
+		}
+		if ( shown is null ) return "";
+		if ( !worn ) shown.Effects = new List<PicassoEffectShare>();
+		if ( !weapon ) shown.Weapon = new List<PicassoEffectShare>();
+		if ( !Any( shown.Effects ) && !Any( shown.Weapon ) ) return "";
+		return PicassoNetJson.Compact( Json.Serialize( shown ) );
 	}
 
 	// The cosmetics section's stickers: within their own cap, no links, readable as a sticker set
@@ -101,7 +134,7 @@ public sealed class PicassoAppearanceAdmin
 			if ( (rules.ModelRefusal( c.Source, c.Ident, c.Model, c.Kind ?? "", "", owner ) ?? "") == "" ) return own;
 			body.Choice = PicassoModelChoice.Original();
 		}
-		return Json.Serialize( body );
+		return PicassoNetJson.Compact( Json.Serialize( body ) );
 	}
 
 	/// <summary>
@@ -117,7 +150,8 @@ public sealed class PicassoAppearanceAdmin
 			case 0: return rules.Allows( PicassoAdminCapability.Look, who );
 			case 1: return rules.Allows( PicassoAdminCapability.Cosmetics, who );
 			case 2: return rules.Allows( PicassoAdminCapability.Paint, who );
-			case 3: return rules.Allows( PicassoAdminCapability.Effects, who );
+			// Worn and weapon effects share the section: either one being on sends it (EffectsAllowed leaves out the other)
+			case 3: return rules.Allows( PicassoAdminCapability.Effects, who ) || rules.Allows( PicassoAdminCapability.WeaponEffects, who );
 			// The body (the model shown) is always on: hiding it would show nothing at all
 			case 5: return true;
 		}

@@ -10,14 +10,16 @@
 /// removed, or the session ending puts the guest's own look back exactly. It needs the same character model on both
 /// sides (a look is made for one model).
 ///
-/// The owner: a "look.set" from a guest is read like a network look (at most 8000 characters) and worn
+/// The owner: a "look.set" from a guest is read like a network look (at most <see cref="PicassoAppearanceSystem.LookCap"/>
+/// characters, eye designs included) and worn
 /// (<see cref="PicassoLookSystem.Wear"/>, which saves and sends it). A toast says who changed it, with Undo back to
 /// the look before that guest's burst of changes.
 /// </summary>
 public sealed class PicassoCustomizeTogether : GameObjectSystem
 {
 	const string Feature = "customize";
-	const int MostLook = 8000;
+	// As the network's look section: a look others can see can be edited together (CoEdit's payload takes 64,000)
+	const int MostLook = PicassoAppearanceSystem.LookCap;
 	// The owner's newer look waits until the guest has paused this long
 	const float PauseSeconds = 1.5f;
 	// Changes from one guest closer together than this are one Undo

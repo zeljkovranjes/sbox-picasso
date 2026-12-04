@@ -295,6 +295,7 @@ The Eyes panel opens smoothly with every design, traced shapes included
 Eyes only shows your eyes alone
 Eye designs with long traced outlines (Shion's Eye, Byakugan and others) reach other players: your look can now carry up to 24,000 characters
 Eye designs in game - rings, shapes, traced paths and covers stay on your eyes in a real game; they no longer turn back to a plain coloured iris once your avatar's Workshop clothing has loaded
+Multiplayer - large eye designs show on other players when you wear a Picasso model too; a look with two traced eyes reaches everyone; heavily painted outfits and long effects still reach others (the extra brush strokes or the last effects are left out instead of nothing changing); weapon effects show when the server turns only worn effects off
 Underwear through trousers - underwear no longer shows through trousers, shorts, skirts or dresses (or a bra through a top), whether the clothes are Picasso's or your avatar's own, and Workshop underwear with no category set is found by its name; it shows again when the trousers come off
 Balaclava chin - your chin and lips no longer poke through a balaclava, gas mask or other mask over the mouth, whatever your face shape or expression; your face shows as you made it again when it comes off
 Paint colours - the palette's swatches fill the colour panel's width, nine to a row, instead of leaving a gap at the right

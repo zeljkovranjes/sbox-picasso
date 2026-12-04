@@ -738,7 +738,20 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			section.CitizenCosmetics = "";
 			if ( !PicassoModelsBodySection.Fits( section ) ) return "";
 		}
-		return Json.Serialize( section );
+		// Nested, the fallbacks' quotes are escaped, so the whole can pass the cap while each part fits its own: then
+		// their cosmetics go, then their look (the model always goes)
+		var text = PicassoNetJson.Compact( Json.Serialize( section ) );
+		if ( text.Length > PicassoModelsBodySection.Cap )
+		{
+			section.CitizenCosmetics = "";
+			text = PicassoNetJson.Compact( Json.Serialize( section ) );
+		}
+		if ( text.Length > PicassoModelsBodySection.Cap )
+		{
+			section.CitizenLook = "";
+			text = PicassoNetJson.Compact( Json.Serialize( section ) );
+		}
+		return text;
 	}
 
 	static string CitizenLook( string citizen )
@@ -750,7 +763,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var look = new PicassoAppearanceLook();
 			look.Character = citizen;
 			look.Look = Json.Deserialize<PicassoLook>( FileSystem.Data.ReadAllText( path ) ) ?? new PicassoLook();
-			var text = Json.Serialize( look );
+			var text = PicassoNetJson.Compact( Json.Serialize( look ) );
 			return text.Length <= PicassoModelsBodySection.MostLook ? text : "";
 		}
 		catch ( Exception )
@@ -769,7 +782,9 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 			var cosmetics = new PicassoAppearanceCosmetics();
 			cosmetics.Character = citizen;
 			if ( saved is not null && saved.Worn is not null ) cosmetics.Worn = saved.Worn;
-			var text = Json.Serialize( cosmetics );
+			// The avatar items taken off stay off on the citizen too (the game dresses it from their avatar)
+			if ( saved is not null && saved.Removed is not null ) cosmetics.Removed = saved.Removed;
+			var text = PicassoNetJson.Compact( Json.Serialize( cosmetics ) );
 			return text.Length <= PicassoModelsBodySection.MostCosmetics ? text : "";
 		}
 		catch ( Exception )
