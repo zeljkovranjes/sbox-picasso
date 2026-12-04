@@ -1,0 +1,99 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// History: the window (PicassoWindow) with a section per part, each change a row (its name, what it is under it, Reset
+// at the row's end), the empty line, and the foot with the count and Clear everything.
+
+@mixin picasso-theme
+{
+	// The page covers the screen and lets the mouse through; only its window takes it
+	.picasso-history-host
+	{
+		position: absolute;
+		left: 0;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		pointer-events: none;
+	}
+
+	.picasso-history
+	{
+		color: $text;
+
+		.hidden { display: none; }
+
+		// The body pads 16 round it; the list only scrolls
+		.history-list
+		{
+			flex-grow: 1;
+			flex-direction: column;
+			min-height: 0;
+			overflow-y: scroll;
+		}
+
+		.history-row
+		{
+			.row-label
+			{
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
+			}
+
+			.row-name
+			{
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				min-width: 0;
+				flex-shrink: 1;
+			}
+
+			.row-hint
+			{
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				min-width: 0;
+			}
+
+			.picasso-button-text
+			{
+				flex-shrink: 0;
+				margin-left: auto;
+			}
+		}
+
+		.history-empty
+		{
+			flex-shrink: 0;
+			padding: 8px 0;
+			font-family: $font-body;
+			font-size: $fs-body;
+			line-height: 20px;
+			color: $text-2;
+		}
+
+		.history-foot
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+		}
+
+		.history-count
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		.history-spacer { flex-grow: 1; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

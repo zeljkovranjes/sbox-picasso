@@ -155,6 +155,9 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	/// <summary>What you wear as view model code.</summary>
 	public string CurrentCode() => _code.Write( Worn );
 
+	/// <summary>Whether you wear the game's own view model in every way (what <see cref="UseOriginal"/> puts on).</summary>
+	public bool WearsOriginal() => CurrentCode() == _code.Write( new PicassoViewModelLook() );
+
 	/// <summary>Wears <paramref name="code"/> (the appearance code's Save); its mistakes in plain words, "" when none (then nothing changes).</summary>
 	public string SetCode( string code )
 	{

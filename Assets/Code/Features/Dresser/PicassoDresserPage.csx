@@ -1003,12 +1003,6 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			_editor.Pick( _dresser.Cosmetics.Worn.Count - 1 );
 		};
 		menu.Add( "duplicate", "Duplicate", "Shift+D", !guest && _dresser.CanWear, guest ? whose : "You're wearing as many as you can", duplicate );
-		menu.AddSeparator();
-		System.Action original = () =>
-		{
-			if ( !_dresser.Guest ) PicassoOriginals.ResetCosmetic( Game.ActiveScene, index, this );
-		};
-		menu.Add( "restore", "Back to original", "", !guest && PicassoOriginals.CosmeticChanged( Game.ActiveScene, index ), guest ? whose : "It is original already", original );
 	}
 
 	// Takes off the cosmetic at <paramref name="index"/> (picked or not), with an Undo toast that puts it back in its

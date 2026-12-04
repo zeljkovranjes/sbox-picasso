@@ -1,6 +1,7 @@
 /// <summary>
 /// The sections in a column on the left side of the screen, centred top to bottom, in four captioned groups in the
-/// order a player works (Character: choose a body, shape it, dress it, paint it, add effects; Gear; Play; Share), with
+/// order a player works (Character: choose a body, shape it, dress it, paint it, add effects; Gear; Play, with History:
+/// what Picasso changed and the way back to your original character; Share), with
 /// the menu's own tools under them (code, theme, settings). Clicking a section (or its number key) picks it and opens
 /// its page; clicking the picked one again folds it away. Nothing is picked when the menu opens. A 1px indicator slides
 /// beside the picked section from wherever it was. Until the first section is ever picked, a help line above the rail
@@ -8,15 +9,15 @@
 /// </summary>
 public sealed class PicassoMenuToolbar : Sandbox.UI.Panel
 {
-	// The sections, top to bottom, and each one's icon (Assets/ui/badges/<name>.svg, or a whole path: Scenes has no
-	// badge of its own yet and shows the prop action icon)
-	string[] _sections = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "workshop", "server" };
-	string[] _titles = new string[] { "Models", "Customize", "Dresser", "Paint", "Effects", "Weapons", "View model", "Poses", "Scenes", "Loadouts", "Workshop", "Server" };
-	string[] _badges = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "/ui/actions/prop.svg", "loadouts", "workshop", "server" };
+	// The sections, top to bottom, and each one's icon (Assets/ui/badges/<name>.svg, or a whole path: Scenes and History
+	// have no badge of their own yet and show an action icon)
+	string[] _sections = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "history", "workshop", "server" };
+	string[] _titles = new string[] { "Models", "Customize", "Dresser", "Paint", "Effects", "Weapons", "View model", "Poses", "Scenes", "Loadouts", "History", "Workshop", "Server" };
+	string[] _badges = new string[] { "models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "/ui/actions/prop.svg", "loadouts", "/ui/actions/paint-history.svg", "workshop", "server" };
 
 	// The groups' captions and the index of each group's first section
 	string[] _groups = new string[] { "Character", "Gear", "Play", "Share" };
-	int[] _groupStarts = new int[] { 0, 5, 7, 10 };
+	int[] _groupStarts = new int[] { 0, 5, 7, 11 };
 
 	// A section row's height in px, as in PicassoMenu.scss (.picasso-button); the indicator steps by it
 	const float RowHeight = 48f;

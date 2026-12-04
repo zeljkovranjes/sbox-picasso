@@ -30,6 +30,15 @@ public sealed class PicassoToasts : Sandbox.UI.Panel
 	/// <param name="actionLabel">The action's words ("Undo"), or "" for none; ignored without an action.</param>
 	public static void Show( Sandbox.UI.Panel anyPanel, string text, string kind, string actionLabel, System.Action action )
 	{
+		ShowReplacing( anyPanel, "", text, kind, actionLabel, action );
+	}
+
+	/// <summary>
+	/// As <see cref="Show"/>, but a toast of the same <paramref name="slot"/> still shown leaves first: a feature's new
+	/// answer replaces its last (one Undo offered at a time) instead of stacking. "" replaces nothing.
+	/// </summary>
+	public static void ShowReplacing( Sandbox.UI.Panel anyPanel, string slot, string text, string kind, string actionLabel, System.Action action )
+	{
 		if ( anyPanel is null || !anyPanel.IsValid() ) return;
 		var root = PicassoLayer.Host( anyPanel );
 		if ( root is null || !root.IsValid() ) return;
@@ -39,7 +48,17 @@ public sealed class PicassoToasts : Sandbox.UI.Panel
 			if ( child is PicassoToasts found ) host = found;
 		}
 		if ( host is null ) host = root.AddChild( new PicassoToasts() );
-		host.Add( text ?? "", kind ?? "info", action is null ? "" : actionLabel ?? "", action );
+		var tag = (slot ?? "") == "" ? "" : "slot-" + slot;
+		if ( tag != "" ) host.LeaveTagged( tag );
+		var toast = host.Add( text ?? "", kind ?? "info", action is null ? "" : actionLabel ?? "", action );
+		if ( tag != "" ) toast.AddClass( tag );
+	}
+
+	// Every toast still shown with class tag leaves
+	void LeaveTagged( string tag )
+	{
+		for ( int i = 0; i < _toasts.Count; i++ )
+			if ( _toasts[i].HasClass( tag ) ) Leave( _toasts[i] );
 	}
 
 	/// <summary>
@@ -83,7 +102,7 @@ public sealed class PicassoToasts : Sandbox.UI.Panel
 		AddClass( "picasso-toasts" );
 	}
 
-	void Add( string text, string kind, string actionLabel, System.Action action )
+	Sandbox.UI.Panel Add( string text, string kind, string actionLabel, System.Action action )
 	{
 		var toast = AddChild<Sandbox.UI.Panel>( "picasso-toast" );
 		toast.AddClass( kind );
@@ -111,6 +130,7 @@ public sealed class PicassoToasts : Sandbox.UI.Panel
 				break;
 			}
 		}
+		return toast;
 	}
 
 	int Live()

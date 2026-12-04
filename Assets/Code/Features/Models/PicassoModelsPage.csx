@@ -2,7 +2,7 @@
 /// The Models window (the menu's "Models" section): a floating <see cref="PicassoWindow"/> (kept in
 /// <c>picasso/models-window.json</c>) to switch your body to any human, animal or bird from the sbox.game workshop or a
 /// game on this machine, the game's own way.
-/// - Head: what you wear and who chose it (ours, "Chosen in another selector", the server's force), Original, and
+/// - Head: what you wear and who chose it (ours, "Chosen in another selector", the server's force) and
 ///   "Styles (n)": a popover with your saved styles (saved outfits) for the model you wear (each one wears it), Save
 ///   style, Copy style and Paste style.
 /// - Left: the source rail (workshop, recent, favourites, then each game by its logo, its name as the tooltip).
@@ -57,7 +57,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 	Sandbox.UI.Panel _mine;
 	PicassoButton _use;
 	PicassoIconButton _back;
-	PicassoButton _original;
 	string _stylesShown = "";
 	PicassoIconButton _favourite;
 	PicassoTurntableShelf _shelf = new PicassoTurntableShelf();
@@ -166,7 +165,7 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		root.AddClass( "flush" );
 		root.AddClass( "picasso-models" );
 
-		// Head: what you wear, Original, and your styles in a popover
+		// Head: what you wear, and your styles in a popover
 		var head = root.AddChild<Sandbox.UI.Panel>( "models-head" );
 		var worn = head.AddChild<Sandbox.UI.Panel>( "models-worn" );
 		var wornLabel = worn.AddChild( new Sandbox.UI.Label( "Wearing" ) );
@@ -176,8 +175,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_wornState = worn.AddChild( new Sandbox.UI.Label( "" ) );
 		_wornState.AddClass( "models-state" );
 		_mine = head.AddChild<Sandbox.UI.Panel>( "models-tools" );
-		System.Action original = Original;
-		_original = _mine.AddChild( new PicassoButton( "Original", "secondary", original ) );
 		System.Action openStyles = OpenStyles;
 		_stylesButton = _mine.AddChild( new PicassoButton( "Styles", "ghost", openStyles ) );
 		_stylesButton.Tooltip = "Saved outfits for this model: wear, save, copy and paste";
@@ -601,11 +598,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_catalog.Refresh( _system.Picks );
 	}
 
-	void Original()
-	{
-		_system.Original();
-	}
-
 	void ToggleFavourite()
 	{
 		var card = Picked;
@@ -794,7 +786,6 @@ public sealed class PicassoModelsPage : Sandbox.UI.Panel
 		_wornState.Text = state;
 		_wornState.SetClass( "hidden", state == "" );
 		_wornState.SetClass( "warn", _system.Forced );
-		_original.SetEnabled( !_system.Forced && !worn.IsOriginal, _system.Forced ? _system.ForceWords : "You wear your citizen" );
 		ShowPicked();
 	}
 

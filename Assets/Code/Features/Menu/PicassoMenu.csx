@@ -57,6 +57,7 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoWeaponsPage _weapons;
 	PicassoViewModelPage _viewModel;
 	PicassoLoadoutsPage _loadouts;
+	PicassoHistoryPage _history;
 	PicassoPosesPage _posesPage;
 	PicassoModelsPage _models;
 	PicassoPaintPage _paint;
@@ -304,6 +305,7 @@ public sealed class PicassoMenu : PanelComponent
 		_weapons = null;
 		_viewModel = null;
 		_loadouts = null;
+		_history = null;
 		_posesPage = null;
 		_models = null;
 		_paint = null;
@@ -506,6 +508,7 @@ public sealed class PicassoMenu : PanelComponent
 	bool WeaponsOpen => _weapons is not null && _weapons.IsValid();
 	bool ViewModelOpen => _viewModel is not null && _viewModel.IsValid();
 	bool LoadoutsOpen => _loadouts is not null && _loadouts.IsValid();
+	bool HistoryOpen => _history is not null && _history.IsValid();
 	bool PosesOpen => _posesPage is not null && _posesPage.IsValid();
 	bool PaintOpen => _paint is not null && _paint.IsValid();
 	bool EffectsOpen => _effects is not null && _effects.IsValid();
@@ -573,7 +576,7 @@ public sealed class PicassoMenu : PanelComponent
 		else if ( _camera.IsHeld ) _camera.ResetView( Camera );
 	}
 
-	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "workshop", "server"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>
+	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "history", "workshop", "server"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>
 	public void PickSection( string name )
 	{
 		// Kept for the next update as well: a menu opened this frame may still build its tree again
@@ -934,7 +937,7 @@ public sealed class PicassoMenu : PanelComponent
 
 	// ------------------------------------------------------------------ sections
 
-	// Shows what the picked section has: a window section (Models, Weapons, Poses, Loadouts, Workshop, Server) as a
+	// Shows what the picked section has: a window section (Models, Weapons, Poses, Loadouts, History, Workshop, Server) as a
 	// window above the rail, a workspace section (Customize, Dresser, Paint, Effects, View model, Scenes) over the whole
 	// screen with the rail hidden; "" shows nothing
 	void Open( string section )
@@ -951,6 +954,7 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_loadouts = null;
+		_history = null;
 		_posesPage = null;
 		_models = null;
 		if ( CustomizeOpen ) _customize.ClosePart();
@@ -1046,6 +1050,11 @@ public sealed class PicassoMenu : PanelComponent
 			_loadouts = WindowHost.AddChild( new PicassoLoadoutsPage( Scene ) );
 			_page = _loadouts;
 		}
+		else if ( section == "history" )
+		{
+			_history = WindowHost.AddChild( new PicassoHistoryPage( Scene ) );
+			_page = _history;
+		}
 		else if ( section == "server" )
 		{
 			_admin = WindowHost.AddChild( new PicassoAdminPage( Scene ) );
@@ -1116,6 +1125,7 @@ public sealed class PicassoMenu : PanelComponent
 		if ( AdminOpen ) return _admin.Back();
 		if ( WeaponsOpen ) return _weapons.Back();
 		if ( LoadoutsOpen ) return _loadouts.Back();
+		if ( HistoryOpen ) return _history.Back();
 		if ( PosesOpen ) return _posesPage.Back();
 		if ( ModelsOpen ) return _models.Back();
 		return false;
@@ -1250,8 +1260,6 @@ public sealed class PicassoMenu : PanelComponent
 			PicassoToasts.Show( Panel, part + " colour reset", "info", "Undo", undo );
 		};
 		menu.Add( "reset", "Reset colour", "R", painted, "Nothing to reset: this part has its own colour", reset );
-		System.Action original = () => PicassoOriginals.ResetCharacter( Scene, Panel );
-		menu.Add( "restore", "Reset character to original", "", PicassoOriginals.CharacterChanged( Scene ), "Your character is the original already", original );
 	}
 
 	void CosmeticMenu( PicassoContextMenu menu, PicassoDresserSystem dresser, int index )
@@ -1294,8 +1302,6 @@ public sealed class PicassoMenu : PanelComponent
 			dresser.Save();
 		};
 		menu.Add( "duplicate", "Duplicate", "Shift+D", dresser.CanWear, "You're wearing as many as you can", duplicate );
-		System.Action original = () => PicassoOriginals.ResetCosmetic( Scene, index, Panel );
-		menu.Add( "restore", "Reset to original", "", PicassoOriginals.CosmeticChanged( Scene, index ), "It is the original already", original );
 		menu.AddSeparator();
 		System.Action takeOff = () =>
 		{
@@ -1344,8 +1350,6 @@ public sealed class PicassoMenu : PanelComponent
 		menu.AddSubmenu( "effects", "Effects", effects );
 		System.Action code = () => OpenCode( null, "weapons" );
 		menu.Add( "code", "Edit as code", "", true, "", code );
-		System.Action original = () => PicassoWeaponOriginal.Use( weapons, key, Panel );
-		menu.Add( "restore", "Switch to original", "", weapons.ActiveSkin( key ) >= 0, "The original is in use", original );
 	}
 
 	void EmptyMenu( PicassoContextMenu menu )

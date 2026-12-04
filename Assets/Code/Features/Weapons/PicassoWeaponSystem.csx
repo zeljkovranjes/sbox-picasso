@@ -186,6 +186,15 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>The index of the skin in use on <paramref name="key"/>, -1 for none (as made).</summary>
 	public int ActiveSkin( string key ) => Skins.Active( key );
 
+	/// <summary>Every item with a skin in use (a weapon's model path or a cosmetic's clothing path), in the library's order.</summary>
+	public List<string> SkinnedItems()
+	{
+		var keys = new List<string>();
+		foreach ( var set in Store.Library.Items )
+			if ( set is not null && (set.Item ?? "") != "" && Skins.Active( set.Item ) >= 0 ) keys.Add( set.Item );
+		return keys;
+	}
+
 	/// <summary>Uses skin <paramref name="index"/> on <paramref name="key"/>; -1 (or any index it doesn't have) for none.</summary>
 	public void UseSkin( string key, int index ) => Skins.Use( key, index );
 
