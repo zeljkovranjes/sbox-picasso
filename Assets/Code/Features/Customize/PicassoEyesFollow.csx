@@ -92,18 +92,44 @@ public sealed class PicassoEyesFollow
 	/// </summary>
 	public static Vector3 EyeCentreOf( Model model, int side )
 	{
-		if ( model is null ) return Vector3.Zero;
+		var bone = EyeBoneOf( model, side );
+		return bone < 0 ? Vector3.Zero : model.GetBoneTransform( bone ).Position;
+	}
+
+	/// <summary>
+	/// The eyeball's bone: <paramref name="side"/> 0 the left eye (+y at the bind pose), 1 the right; -1 when the model
+	/// has none. Looks every bone's name up: keep the answer per model.
+	/// </summary>
+	public static int EyeBoneOf( Model model, int side )
+	{
+		if ( model is null ) return -1;
 		var head = -1;
 		for ( int b = 0; b < model.BoneCount; b++ )
 			if ( model.GetBoneName( b ).ToLowerInvariant() == "head" ) head = b;
-		if ( head < 0 ) return Vector3.Zero;
+		if ( head < 0 ) return -1;
 		for ( int b = 0; b < model.BoneCount; b++ )
 		{
 			if ( !IsEyeBone( model, b, head ) ) continue;
-			var at = model.GetBoneTransform( b ).Position;
-			if ( (side == 0) == (at.y > 0f) ) return at;
+			if ( (side == 0) == (model.GetBoneTransform( b ).Position.y > 0f) ) return b;
 		}
-		return Vector3.Zero;
+		return -1;
+	}
+
+	/// <summary>
+	/// Where <paramref name="bone"/> (an eye's, see <see cref="EyeBoneOf"/>) is drawn now, in the world (xyz), and its
+	/// scale (w): the posed bone (after the animation, the proportions and the follow), else its bind pose under the
+	/// renderer. Zero for no bone.
+	/// </summary>
+	public static Vector4 EyeWorldOf( SkinnedModelRenderer body, int bone )
+	{
+		if ( bone < 0 || body is null || body.Model is null || bone >= body.Model.BoneCount ) return Vector4.Zero;
+		if ( body.SceneModel is null )
+		{
+			var bind = body.WorldTransform.PointToWorld( body.Model.GetBoneTransform( bone ).Position );
+			return new Vector4( bind.x, bind.y, bind.z, body.WorldScale.x );
+		}
+		var posed = body.SceneModel.GetBoneWorldTransform( bone );
+		return new Vector4( posed.Position.x, posed.Position.y, posed.Position.z, posed.UniformScale );
 	}
 
 	static bool IsEyeName( string name )

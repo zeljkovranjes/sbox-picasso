@@ -1,7 +1,9 @@
 /// <summary>
 /// Engine-free checks of eye designs: every built-in design reads and comes back the same through its code, every
 /// keyframable field finds itself by name and stays within its limits, a right-eye field gives the right eye its own,
-/// blending lands on the other design, gradients sort, blend and drive, and code mistakes are refused plainly (shares: probe r12b/26).
+/// blending lands on the other design, gradients sort, blend and drive, a design covers the whole eye and a white
+/// blends between two colours (r18), traced paths as long as their limits read, and code mistakes are refused plainly
+/// (shares: probe r12b/26).
 /// </summary>
 public static class PicassoEyeDesignTests
 {
@@ -14,6 +16,7 @@ public static class PicassoEyeDesignTests
 		Gradients( failures );
 		MoreShapes( failures );
 		Paths( failures );
+		Cover( failures );
 		Mistakes( failures );
 		return failures;
 	}
@@ -245,6 +248,67 @@ public static class PicassoEyeDesignTests
 		var hole = rgba[((n / 2) * n + n / 2) * 4 + 1];
 		var corner = rgba[1];
 		if ( ring <= 128 || hole >= 128 || corner != 0 ) failures.Add( $"The path's picture is wrong: ring {ring}, hole {hole}, corner {corner}" );
+	}
+
+	// r18: Look.EyeCover and a white of two colours read, reach the frame, survive their code and blend; a path of 256
+	// points (far past the code's usual 256-character texts) reads
+	static void Cover( List<string> failures )
+	{
+		var code = "Look.EyeIris( \"#ffcc00\", \"#ffcc00\", 0, 1, 0 );\nLook.EyeCover( true );\nLook.EyeWhite( \"#ff0000\", \"paint\", \"#200000\" );\n"
+			+ "Look.EyeSide( \"right\" );\nLook.EyeIris( \"#00ccff\", \"#00ccff\", 0, 1, 0 );\nLook.EyeWhite( \"#ffffff\", \"tint\" );";
+		var eyes = PicassoEyeDesigns.FromCode( code );
+		if ( eyes is null || eyes.Design is null || eyes.Right is null )
+		{
+			failures.Add( "EyeCover or a two-colour EyeWhite didn't read: " + PicassoEyeDesigns.Mistake( code ) );
+			return;
+		}
+		if ( !eyes.Design.Cover || eyes.Design.White2 != "#200000" || !eyes.Design.WhitePaint ) failures.Add( "EyeCover or the white's second colour didn't land on the design" );
+		if ( eyes.Right.Cover || eyes.Right.White2 != "" ) failures.Add( "The right eye took the left's cover or second white" );
+		var frame = new PicassoEyeFrame();
+		frame.Load( eyes );
+		var v = frame.Values;
+		var right = PicassoEyeFrame.SideAt( 1 );
+		if ( v[PicassoEyeFrame.Cover] != 1f || v[PicassoEyeFrame.White2 + 3] != 1f || Math.Abs( v[PicassoEyeFrame.White2] - 32f / 255f ) > 0.01f )
+			failures.Add( "The frame lacks the cover or the white's second colour" );
+		if ( v[right + PicassoEyeFrame.Cover] != 0f || v[right + PicassoEyeFrame.White2 + 3] != 0f ) failures.Add( "The right eye's frame covers or has a second white" );
+		var again = PicassoEyeDesigns.FromCode( PicassoEyeDesigns.CodeOf( eyes ) );
+		var back = new PicassoEyeFrame();
+		if ( again is not null ) back.Load( again );
+		if ( again is null || !frame.Same( back ) ) failures.Add( "A covering design didn't survive its code: " + PicassoEyeDesigns.CodeOf( eyes ) );
+		var plain = new PicassoEyeFrame();
+		plain.Load( PicassoEyeDesigns.FromCode( "Look.EyeIris( \"#ffcc00\", \"#ffcc00\", 0, 1, 0 );" ) );
+		plain.Mix( frame, 0.5f );
+		if ( Math.Abs( plain.Values[PicassoEyeFrame.Cover] - 0.5f ) > 1e-5f ) failures.Add( $"Half way into a covering design should cover half: {plain.Values[PicassoEyeFrame.Cover]}" );
+		Mistake( failures, "Look.EyeWhite( \"#ff0000\", \"paint\", \"red\" );", "#rrggbb" );
+		Mistake( failures, "Look.EyeCover();", "Look.EyeCover( true or false )" );
+
+		// 256 points in three contours, three decimals each: about 3500 characters in one text
+		var path = "";
+		var sizes = new int[] { 96, 96, 64 };
+		for ( int c = 0; c < sizes.Length; c++ )
+		{
+			if ( c > 0 ) path += " | ";
+			for ( int p = 0; p < sizes[c]; p++ )
+			{
+				var turn = p * 2f * MathF.PI / sizes[c];
+				var reach = 0.45f - 0.12f * c;
+				path += (p > 0 ? " " : "") + Thousandths( -0.123f + reach * MathF.Cos( turn ) ) + "," + Thousandths( -0.045f + reach * MathF.Sin( turn ) );
+			}
+		}
+		var longCode = "Look.EyePath( \"#000000\", 3, 0, 0, \"" + path + "\" );";
+		if ( path.Length <= 3000 ) failures.Add( $"The long path test's text is only {path.Length} characters" );
+		var mistake = PicassoEyeDesigns.Mistake( longCode );
+		if ( mistake != "" ) failures.Add( $"A path of 256 points ({path.Length} characters) doesn't read: {mistake}" );
+		if ( PicassoEyePath.Mistake( path + new string( ' ', PicassoEyePath.MostText ) ) == "" ) failures.Add( "A path text past its most was taken" );
+	}
+
+	// A number written with exactly three decimals ("-0.120")
+	static string Thousandths( float value )
+	{
+		var t = (int)MathF.Round( value * 1000f );
+		var whole = Math.Abs( t ) / 1000;
+		var rest = Math.Abs( t ) % 1000;
+		return (t < 0 ? "-" : "") + whole + "." + rest.ToString().PadLeft( 3, '0' );
 	}
 
 	static PicassoEyeFrame Design( string code )

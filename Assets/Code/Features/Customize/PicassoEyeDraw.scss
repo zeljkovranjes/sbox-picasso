@@ -1,0 +1,226 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// "Draw your eye" (PicassoEyeDrawPad): a layer over the whole menu holding one window (the mouse passes beside it).
+// The body is a row: the canvas, square and as tall as the body (the iris disc inside it with room round it for the
+// selection's handles), then the tools column (300 wide, scrolling). The disc clips the 256 picture, which reaches a
+// little past it (the picture spans 128/120 iris radii each way). Over the disc: the selection's frame (a strong
+// hairline, a round turn handle above it, a square scale corner), the line and circle guides and the lasso's dots.
+// Shapes are 48px tiles; built-in ones are white line art tinted by the theme.
+
+.picasso-eye-draw
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	pointer-events: none;
+
+	.ed-body
+	{
+		flex-direction: row;
+		flex-grow: 1;
+		gap: $s-4;
+		min-height: 0;
+	}
+
+	.ed-canvas
+	{
+		position: relative;
+		height: 100%;
+		aspect-ratio: 1;
+		flex-shrink: 0;
+		cursor: crosshair;
+
+		&.selecting { cursor: pointer; }
+	}
+
+	.ed-disc, .ed-overlay
+	{
+		position: absolute;
+		left: 6%;
+		top: 6%;
+		width: 88%;
+		height: 88%;
+	}
+
+	.ed-disc
+	{
+		border-radius: 50%;
+		overflow: hidden;
+	}
+
+	.ed-picture
+	{
+		position: absolute;
+		left: -3.333%;
+		top: -3.333%;
+		width: 106.667%;
+		height: 106.667%;
+		background-size: 100% 100%;
+	}
+
+	.ed-overlay { pointer-events: none; }
+
+	.ed-frame
+	{
+		position: absolute;
+		pointer-events: none;
+	}
+
+	.ed-turn
+	{
+		position: absolute;
+		left: 50%;
+		top: -28px;
+		width: 9px;
+		height: 9px;
+		margin-left: -4px;
+		border-radius: 50%;
+	}
+
+	.ed-scale
+	{
+		position: absolute;
+		right: -4px;
+		bottom: -4px;
+		width: 7px;
+		height: 7px;
+	}
+
+	.ed-guide-line
+	{
+		position: absolute;
+		height: 1px;
+		transform-origin: 0% 50%;
+	}
+
+	.ed-guide-ring
+	{
+		position: absolute;
+		border-radius: 50%;
+	}
+
+	.ed-dot
+	{
+		position: absolute;
+		width: 2px;
+		height: 2px;
+		margin-left: -1px;
+		margin-top: -1px;
+	}
+
+	.hidden { display: none; }
+
+	.ed-side
+	{
+		flex-direction: column;
+		width: 300px;
+		flex-shrink: 0;
+		overflow-y: scroll;
+	}
+
+	.ed-icons
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		flex-shrink: 0;
+		margin-left: -8px;
+	}
+
+	.ed-swatches
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		flex-grow: 1;
+		justify-content: flex-end;
+	}
+
+	.ed-swatch
+	{
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		cursor: pointer;
+	}
+
+	.ed-keep
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $s-2;
+		flex-shrink: 0;
+		margin-top: $s-2;
+	}
+
+	.ed-tiles
+	{
+		flex-direction: row;
+		flex-wrap: wrap;
+		gap: $s-2;
+		flex-shrink: 0;
+		padding: $s-2 0;
+	}
+
+	.ed-tile
+	{
+		width: 48px;
+		height: 48px;
+		padding: 6px;
+		cursor: pointer;
+	}
+
+	.ed-tile-picture
+	{
+		flex-grow: 1;
+		background-size: contain;
+		background-position: center;
+		background-repeat: no-repeat;
+	}
+
+	.ed-status
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+	}
+}
+
+.ed-code .ed-code-text
+{
+	height: 240px;
+	font-family: $font-ui;
+	white-space: pre;
+}
+
+@mixin picasso-theme
+{
+	.picasso-eye-draw
+	{
+		.ed-disc { border: 1px solid $frame; }
+		.ed-frame { border: 1px solid $line-strong; }
+		.ed-turn { border: 1px solid $accent; background-color: $bg-solid; }
+		.ed-scale { border: 1px solid $accent; background-color: $bg-solid; }
+		.ed-guide-line { background-color: $line-strong; }
+		.ed-guide-ring { border: 1px solid $line-strong; }
+		.ed-dot { background-color: $line-strong; }
+		.ed-swatch { border: 1px solid $frame; }
+		.ed-swatch:hover { border-color: $line-strong; }
+		.ed-tile { border: 1px solid $frame; }
+		.ed-tile:hover { border-color: $line; }
+		.ed-tile.armed { border-color: $line-strong; }
+		.ed-tile-picture.builtin { background-tint: $text; }
+		.ed-status { color: $text-2; }
+		.ed-status.error { color: $red-text; }
+	}
+
+	.ed-code .ed-code-text { color: $text; }
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

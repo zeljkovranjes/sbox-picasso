@@ -56,6 +56,15 @@ public sealed class PicassoEyeLook
 	/// <summary>The white's colour ("" the eyes' Sclera), and whether it is painted solid (black or red whites) rather than tinted.</summary>
 	public string White { get; set; } = "";
 	public bool WhitePaint { get; set; }
+	/// <summary>The white's second colour ("" none): the white goes from <see cref="White"/> at the iris's edge to this at the eyeball's edge.</summary>
+	public string White2 { get; set; } = "";
+
+	/// <summary>
+	/// The drawing covers the whole visible eye, not just the iris: its disc's edge (radius 1) is the eyeball's visible
+	/// edge, so the iris colour, gradient, layers and paths fill the white too (owner, r18: references whose whole eye is
+	/// coloured).
+	/// </summary>
+	public bool Cover { get; set; }
 
 	/// <summary>Veins on the white: colour ("" the eye's own red) and how many more, 0 to 1.</summary>
 	public string Veins { get; set; } = "";
@@ -143,7 +152,7 @@ public sealed class PicassoEyeLook
 		return Rgb( Inner ) is not null || Rgb( Outer ) is not null || StopCount() > 0 || StreaksNow() != 0f || FromNow() != 0f || ToNow() != 1f || TextureNow() != 1f
 			|| Rgb( Limbal ) is not null || LimbalWidthNow() != 0.09f || LimbalSoftnessNow() != 0.5f
 			|| PupilIndex() != 0 || PupilSizeNow() != 1f || PupilTurnNow() != 0f || Rgb( PupilColour ) is not null
-			|| Rgb( White ) is not null || WhitePaint || Rgb( Veins ) is not null || VeinAmountNow() != 0f
+			|| Rgb( White ) is not null || WhitePaint || Rgb( White2 ) is not null || Cover || Rgb( Veins ) is not null || VeinAmountNow() != 0f
 			|| ShineSizeNow() != 0f || Shine2SizeNow() != 0f || GlossNow() != 1f || Rgb( GlowColour ) is not null || TurnNow() != 0f || LayerCount() > 0;
 	}
 
@@ -170,6 +179,8 @@ public sealed class PicassoEyeLook
 		PupilColour = "";
 		White = "";
 		WhitePaint = false;
+		White2 = "";
+		Cover = false;
 		Veins = "";
 		VeinAmount = 0f;
 		ShineSize = 0f;
@@ -208,6 +219,8 @@ public sealed class PicassoEyeLook
 		PupilColour = other.PupilColour ?? "";
 		White = other.White ?? "";
 		WhitePaint = other.WhitePaint;
+		White2 = other.White2 ?? "";
+		Cover = other.Cover;
 		Veins = other.Veins ?? "";
 		VeinAmount = other.VeinAmount;
 		ShineSize = other.ShineSize;
@@ -284,6 +297,8 @@ public sealed class PicassoEyeLook
 		clean.PupilColour = Hex( PupilColour );
 		clean.White = Hex( White );
 		clean.WhitePaint = WhitePaint;
+		clean.White2 = Hex( White2 );
+		clean.Cover = Cover;
 		clean.Veins = Hex( Veins );
 		clean.VeinAmount = VeinAmountNow();
 		clean.ShineSize = ShineSizeNow();

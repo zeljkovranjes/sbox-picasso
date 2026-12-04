@@ -20,6 +20,8 @@ public sealed class PicassoFxLexer
 
 	/// <summary>Reads on past mistakes, and records <see cref="CommentStarts"/> / <see cref="CommentLengths"/>.</summary>
 	public bool Tolerant { get; set; }
+	/// <summary>The longest text it takes (<see cref="MaxTextLength"/> unless a reader needs longer: appearance code's traced eye paths).</summary>
+	public int MostText { get; set; } = MaxTextLength;
 	public List<int> CommentStarts { get; private set; } = new List<int>();
 	public List<int> CommentLengths { get; private set; } = new List<int>();
 
@@ -205,7 +207,7 @@ public sealed class PicassoFxLexer
 		{
 			var plain = _source.Substring( _at, stop - _at );
 			_at = stop + 1;
-			if ( plain.Length > MaxTextLength ) Fail( $"A text is at most {MaxTextLength} characters", start );
+			if ( plain.Length > MostText ) Fail( $"A text is at most {MostText} characters", start );
 			Add( PicassoFxToken.Text, plain, 0, start );
 			return;
 		}
@@ -242,7 +244,7 @@ public sealed class PicassoFxLexer
 		}
 
 		_at++;
-		if ( text.Length > MaxTextLength ) Fail( $"A text is at most {MaxTextLength} characters", start );
+		if ( text.Length > MostText ) Fail( $"A text is at most {MostText} characters", start );
 		Add( PicassoFxToken.Text, text.ToString(), 0, start );
 	}
 

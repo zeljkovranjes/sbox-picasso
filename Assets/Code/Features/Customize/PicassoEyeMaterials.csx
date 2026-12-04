@@ -108,4 +108,25 @@ public sealed class PicassoEyeMaterials
 		_made[key] = made;
 		return made;
 	}
+
+	Material _hidden;
+	bool _hiddenMade;
+
+	/// <summary>
+	/// Picasso's eye material set to draw nothing at all (<c>g_flPicassoHidden</c>, every pass): Eyes only and eye stills
+	/// put it on the head ("face"), eye shadow ("eyeao") and body ("skin") slots, so only the eyes draw. Opaque with a
+	/// discard, never translucent: a clear (translucent) material on any slot left the whole body, eyes included, drawn
+	/// as nothing (r19 probe 11). Made once; null where the shader isn't here.
+	/// </summary>
+	public Material Hidden
+	{
+		get
+		{
+			if ( _hiddenMade ) return _hidden;
+			_hiddenMade = true;
+			_hidden = PicassoShipped.Create( "picasso_eye_hidden", Shader );
+			if ( _hidden is not null ) _hidden.Set( "g_flPicassoHidden", 1f );
+			return _hidden;
+		}
+	}
 }

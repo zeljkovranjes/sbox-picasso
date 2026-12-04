@@ -224,6 +224,9 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		return _eyeStills.Still( key, eyes );
 	}
 
+	/// <summary>Whether the still asked for under <paramref name="key"/> (as given to <see cref="EyeStill"/>) couldn't be made: stop asking and keep your own art.</summary>
+	public bool EyeStillFailed( string key ) => _eyeStills is not null && _eyeStills.Failed( key );
+
 	/// <summary>Around a list of eye stills being built: unused ones are freed after <see cref="SweepEyeStills"/>.</summary>
 	public void HoldEyeStills()
 	{

@@ -18,10 +18,11 @@ public sealed class PicassoEyePathRaster
 	float[] _distance = new float[Size * Size];
 	byte[] _inside = new byte[Size * Size];
 	int[] _flips = new int[Size + 1];
-	// Progress: the scan of rows (inside), then the edges (distance) contour by contour
+	// Progress: the scan of rows (inside), then the edges (distance) contour by contour, then the channel written
 	int _row;
 	int _contour;
 	int _edge;
+	int _edges;
 
 	/// <summary>Whether a path is being drawn.</summary>
 	public bool Busy { get; private set; }
@@ -32,6 +33,8 @@ public sealed class PicassoEyePathRaster
 		_rgba = rgba;
 		_channel = channel;
 		_contours = PicassoEyePath.Contours( points ) ?? new List<float[]>();
+		_edges = 0;
+		foreach ( var contour in _contours ) _edges += contour.Length / 2;
 		for ( int i = 0; i < _distance.Length; i++ )
 		{
 			_distance[i] = Band;
@@ -43,21 +46,31 @@ public sealed class PicassoEyePathRaster
 		Busy = true;
 	}
 
-	/// <summary>Does about <paramref name="budget"/> units of work (a row, or an edge's neighbourhood); true when the channel is written.</summary>
+	/// <summary>
+	/// Does about <paramref name="budget"/> pixels' worth of work (a row costs its pixels and 4 a crossing test, an
+	/// edge the pixels round it, the channel's writing a call of its own), at least one piece a call; true when the
+	/// channel is written. A long edge costs up to the whole picture, so pieces are never split but the budget stops
+	/// before one that doesn't fit (a script's instructions a frame are bounded).
+	/// </summary>
 	public bool Work( int budget )
 	{
 		if ( !Busy ) return true;
-		while ( budget > 0 && _row < Size )
+		var started = false;
+		var rowCost = Size + 4 * _edges;
+		while ( _row < Size && (!started || budget >= rowCost) )
 		{
 			ScanRow( _row );
 			_row++;
-			budget--;
+			budget -= rowCost;
+			started = true;
 		}
-		while ( budget > 0 && _contour < _contours.Count )
+		while ( _contour < _contours.Count )
 		{
 			var contour = _contours[_contour];
 			var count = contour.Length / 2;
 			var next = (_edge + 1) % count;
+			var cost = EdgeCost( contour[_edge * 2], contour[_edge * 2 + 1], contour[next * 2], contour[next * 2 + 1] );
+			if ( started && cost > budget ) return false;
 			Edge( contour[_edge * 2], contour[_edge * 2 + 1], contour[next * 2], contour[next * 2 + 1] );
 			_edge++;
 			if ( _edge >= count )
@@ -65,9 +78,10 @@ public sealed class PicassoEyePathRaster
 				_edge = 0;
 				_contour++;
 			}
-			budget -= 8;
+			budget -= cost;
+			started = true;
 		}
-		if ( _row < Size || _contour < _contours.Count ) return false;
+		if ( started ) return false;
 		for ( int i = 0; i < _distance.Length; i++ )
 		{
 			var signed = _inside[i] != 0 ? -_distance[i] : _distance[i];
@@ -76,6 +90,15 @@ public sealed class PicassoEyePathRaster
 		}
 		Busy = false;
 		return true;
+	}
+
+	// The pixels an edge's neighbourhood covers (see Edge)
+	static int EdgeCost( float ax, float ay, float bx, float by )
+	{
+		var reach = Band * Size / 2f;
+		var width = (MathF.Abs( bx - ax ) * Size / 2f) + 2f * reach + 2f;
+		var height = (MathF.Abs( by - ay ) * Size / 2f) + 2f * reach + 2f;
+		return (int)(MathF.Min( width, Size ) * MathF.Min( height, Size ));
 	}
 
 	/// <summary>A pixel's centre (iris radii).</summary>

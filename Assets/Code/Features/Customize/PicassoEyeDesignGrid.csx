@@ -3,15 +3,22 @@
 /// (<see cref="PicassoEyePresetStore"/>), each a close-up still of one eyeball wearing it (<see cref="PicassoLookSystem.EyeStill"/>;
 /// a disc of its iris colour until the still is ready). Resting on a tile tries it on your character (the camera is on
 /// the eyes), leaving takes it off, a click keeps it with Undo in a toast, right-click on yours removes it with Undo.
-/// <see cref="SaveMine"/> keeps your eyes as a new preset.
+/// <see cref="SaveMine"/> keeps your eyes as a new preset; <see cref="Apply"/> puts any eyes on (a traced picture).
+/// Tiles are made a few a frame: reading a design's code (a traced path is thousands of characters) for every tile at
+/// once passed a script call's instruction budget (r17).
 /// </summary>
 public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 {
 	const float StillSeconds = 0.3f;
+	// Characters of design code read into tiles a frame, at least one tile
+	const int CodePerFrame = 6000;
 
 	PicassoLookSystem _looks;
 	PicassoEyePresetStore _store = new PicassoEyePresetStore();
 	int _builtFor = -1;
+	// The next tile to make: built-in designs first, then yours (-1 when every tile is made)
+	int _next = -1;
+	List<PicassoEyePresetEntry> _mine = new List<PicassoEyePresetEntry>();
 	// Per tile: its key, eyes, picture panel and whether its still is in
 	List<string> _keys = new List<string>();
 	List<PicassoEyes> _eyes = new List<PicassoEyes>();
@@ -27,6 +34,7 @@ public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 		Build();
 	}
 
+	// Starts again: the tiles are made from the next frame on (see MakeSome)
 	void Build()
 	{
 		_builtFor = _store.Version;
@@ -35,12 +43,39 @@ public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 		_eyes.Clear();
 		_pictures.Clear();
 		_stilled.Clear();
+		_mine.Clear();
+		foreach ( var mine in _store.All() ) _mine.Add( mine );
 		_looks.HoldEyeStills();
-		for ( int i = 0; i < PicassoEyePresets.Count(); i++ )
-			Tile( "preset:" + PicassoEyePresets.NameOf( i ), PicassoEyePresets.NameOf( i ), PicassoEyeDesigns.Read( PicassoEyePresets.NameOf( i ) ), false );
-		foreach ( var mine in _store.All() )
-			Tile( "mine:" + mine.Name, mine.Name, PicassoEyeDesigns.FromCode( mine.Code ), true );
-		_looks.SweepEyeStills();
+		_next = 0;
+	}
+
+	// A few tiles, as much code as a frame reads; the unused stills go once the last is made
+	void MakeSome()
+	{
+		var read = 0;
+		var presets = PicassoEyePresets.Count();
+		while ( _next >= 0 && (read == 0 || read < CodePerFrame) )
+		{
+			if ( _next < presets )
+			{
+				var name = PicassoEyePresets.NameOf( _next );
+				var code = PicassoEyePresets.CodeOf( _next );
+				read += code.Length + 1;
+				Tile( "preset:" + name, name, PicassoEyeDesigns.FromCode( code ), false );
+			}
+			else if ( _next - presets < _mine.Count )
+			{
+				var mine = _mine[_next - presets];
+				read += (mine.Code ?? "").Length + 1;
+				Tile( "mine:" + mine.Name, mine.Name, PicassoEyeDesigns.FromCode( mine.Code ), true );
+			}
+			_next++;
+			if ( _next >= presets + _mine.Count )
+			{
+				_next = -1;
+				_looks.SweepEyeStills();
+			}
+		}
 	}
 
 	void Tile( string key, string name, PicassoEyes eyes, bool mine )
@@ -64,7 +99,7 @@ public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 			_looks.TryOnEyes( eyes );
 		};
 		System.Action leave = () => StopTrying();
-		System.Action pick = () => Pick( name, eyes );
+		System.Action pick = () => Apply( name, eyes );
 		tile.AddEventListener( "onmouseenter", enter );
 		tile.AddEventListener( "onmouseleave", leave );
 		tile.AddEventListener( "onclick", pick );
@@ -86,9 +121,13 @@ public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 		_looks.TryOnEyes( null );
 	}
 
-	// Your eyes become the design, with Undo
-	void Pick( string name, PicassoEyes eyes )
+	/// <summary>
+	/// Your eyes become <paramref name="eyes"/> (a design, a traced picture), saved, with Undo in a toast that names
+	/// <paramref name="name"/>.
+	/// </summary>
+	public void Apply( string name, PicassoEyes eyes )
 	{
+		if ( eyes is null ) return;
 		StopTrying();
 		var look = _looks.Look;
 		var before = look.Eyes is null ? "" : Json.Serialize( look.Eyes );
@@ -133,13 +172,23 @@ public sealed class PicassoEyeDesignGrid : Sandbox.UI.Panel
 	{
 		base.Tick();
 		if ( _store.Version != _builtFor ) Build();
+		if ( _next >= 0 )
+		{
+			MakeSome();
+			return;
+		}
 		if ( RealTime.Now - _stillAt < StillSeconds ) return;
 		_stillAt = RealTime.Now;
 		for ( int i = 0; i < _keys.Count; i++ )
 		{
 			if ( _stilled[i] ) continue;
 			var still = _looks.EyeStill( _keys[i], _eyes[i] );
-			if ( still is null ) continue;
+			if ( still is null )
+			{
+				// A still that couldn't be made: the tile keeps its colour disc and stops asking
+				if ( _looks.EyeStillFailed( _keys[i] ) ) _stilled[i] = true;
+				continue;
+			}
 			_stilled[i] = true;
 			_pictures[i].Style.SetBackgroundImage( still );
 			_pictures[i].AddClass( "stilled" );

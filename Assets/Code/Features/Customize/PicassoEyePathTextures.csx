@@ -7,8 +7,9 @@
 public sealed class PicassoEyePathTextures
 {
 	const int MostKept = 24;
-	// Raster work a frame (rows, or edges × 8): well inside a script's instruction budget
-	const int WorkPerFrame = 160;
+	// Raster work a frame, in pixels (see PicassoEyePathRaster.Work): about a million script instructions, well inside
+	// a call's budget (r17 drew whole long edges at once and could pass it)
+	const int WorkPerFrame = 40000;
 
 	Dictionary<string, Texture> _made = new Dictionary<string, Texture>();
 	List<string> _order = new List<string>();
@@ -78,6 +79,7 @@ public sealed class PicassoEyePathTextures
 			_waitingPaths.RemoveAt( 0 );
 			for ( int i = 0; i < _rgba.Length; i++ ) _rgba[i] = (byte)((i & 3) == 3 ? 255 : 0);
 			_channel = -1;
+			return;
 		}
 		if ( !_raster.Busy )
 		{
@@ -89,6 +91,7 @@ public sealed class PicassoEyePathTextures
 				return;
 			}
 			_raster.Begin( _makingPaths[_channel], _rgba, _channel );
+			return;
 		}
 		_raster.Work( WorkPerFrame );
 	}

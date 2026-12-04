@@ -292,11 +292,7 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	// A character with your body and everything you wear (your look, cosmetics, paint and effects as others see them)
 	void PlaceMe()
 	{
-		var watch = _scene.GetSystem<PicassoCharacterWatch>();
-		var body = watch is null ? null : watch.Body;
-		var path = body is not null && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
-		if ( !PicassoSceneRules.SafePath( path, ".vmdl" ) ) path = PicassoSceneCatalog.Citizen;
-		PlaceCharacter( PicassoSceneRules.Npc, "npc:" + path, _system.MyName == "" ? "You" : _system.MyName, PicassoScenesInspector.MyLook( _scene, false ) );
+		PlaceCharacter( PicassoSceneRules.Npc, PicassoScenesInspector.MySource( _scene ), _system.MyName == "" ? "You" : _system.MyName, PicassoScenesInspector.MyLook( _scene, false ) );
 	}
 
 	// ---- Modes and keys

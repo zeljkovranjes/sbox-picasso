@@ -11,7 +11,7 @@ HEADER
 {
 	Description = "Picasso eye";
 	DevShader = true;
-	Version = 48;
+	Version = 50;
 	CompileTargets = ( IS_SM_50 && ( PC || VULKAN ) );
 }
 
@@ -39,8 +39,10 @@ struct VS_INPUT
 struct PS_INPUT
 {
 	#include "vr_shared_standard_ps_input.fxc"
-	// Picasso: w carries the eye's side (1 the model's left, +y; -1 its right)
+	// Picasso: w carries the eye's side (1 the model's left, +y; -1 its right; 3 in size while eye_keep_debug is on and
+	// the vertex shader reads it)
 	float4 vEyeForwardWs : TEXCOORD14;
+	// The eye's bind-pose +Y axis; while eye_keep_debug is on, the vertex's position as the vertex shader got it instead
 	float3 vEyeRightWs : TEXCOORD15;
 };
 
@@ -49,11 +51,9 @@ VS
 	#include "vr_common_vs_code.fxc"
 	DynamicCombo( D_BAKED_LIGHTING_FROM_LIGHTMAP, 0..1, Sys( ALL ) );
 
-	// Picasso: keep only what lies within w of xyz (the model's own space, bind pose) round each eye, when the skin
-	// wears this material too (Eyes only, eye stills). Tested per vertex here, where the bind-pose position is known
-	// (r15 tested it per pixel through TEXCOORD16, which never kept anything: r13 probe 24)
-	float4 g_vPicassoKeepL < Attribute( "eye_keep_l" ); Default4( 0, 0, 0, 0 ); >;
-	float4 g_vPicassoKeepR < Attribute( "eye_keep_r" ); Default4( 0, 0, 0, 0 ); >;
+	// Picasso: the keep test's diagnostic (eye_keep_debug, see MainPs): with x > 0 the vertex shader marks that it reads
+	// per-renderer attributes (w 3 in size) and hands the pixel shader the vertex position it got (vEyeRightWs)
+	float4 g_vPicassoKeepDebugVs < Attribute( "eye_keep_debug" ); Default4( 0, 0, 0, 0 ); >;
 
 	PS_INPUT MainVs( VS_INPUT i )
 	{
@@ -65,19 +65,17 @@ VS
 		float4 tangentOs;
 		VS_DecodeObjectSpaceNormalAndTangent( i, normalOs, tangentOs );
 		float3 bitangentOs = cross( normalOs, tangentOs.xyz ) * tangentOs.w;
-		// w: the side (+ the model's left, - its right), 2 in size where the vertex isn't kept (see g_vPicassoKeepL)
-		float dropped = 1;
-		if ( g_vPicassoKeepL.w > 0 || g_vPicassoKeepR.w > 0 )
-		{
-			bool keepLeft = g_vPicassoKeepL.w > 0 && length( i.vPositionOs.xyz - g_vPicassoKeepL.xyz ) < g_vPicassoKeepL.w;
-			bool keepRight = g_vPicassoKeepR.w > 0 && length( i.vPositionOs.xyz - g_vPicassoKeepR.xyz ) < g_vPicassoKeepR.w;
-			dropped = keepLeft || keepRight ? 1 : 2;
-		}
-		o.vEyeForwardWs.w = (i.vPositionOs.y >= 0 ? 1 : -1) * dropped;
+		// w: the side (+ the model's left, - its right)
+		o.vEyeForwardWs.w = i.vPositionOs.y >= 0 ? 1 : -1;
 		o.vEyeForwardWs.xyz = o.vTangentUWs.xyz * tangentOs.x
 			+ o.vTangentVWs.xyz * bitangentOs.x + o.vNormalWs.xyz * normalOs.x;
 		o.vEyeRightWs = o.vTangentUWs.xyz * tangentOs.y
 			+ o.vTangentVWs.xyz * bitangentOs.y + o.vNormalWs.xyz * normalOs.y;
+		if ( g_vPicassoKeepDebugVs.x > 0 )
+		{
+			o.vEyeForwardWs.w *= 3;
+			o.vEyeRightWs = i.vPositionOs.xyz;
+		}
 
 		return VS_CommonProcessing_Post( o );
 	}
@@ -104,6 +102,9 @@ PS
 	float g_flPupilSize < Default( 0.30 ); Range( 0.15, 0.75 ); UiGroup( "Iris,10/30" ); >;
 	float g_flIrisRadius < Default( 0.20 ); Range( 0.10, 0.30 ); UiGroup( "Mesh Fit,20/10" ); >;
 	float2 g_vIrisCenter < Default2( 0.5, 0.5 ); Range2( 0.35, 0.35, 0.65, 0.65 ); UiGroup( "Mesh Fit,20/20" ); >;
+	// Picasso: a hidden material (PicassoEyeMaterials.Hidden) draws nothing, in every pass. Eyes only and eye stills put it
+	// on the head, eye shadow and skin slots, so only the eyes slot (this material, not hidden) draws
+	float g_flPicassoHidden < Default( 0 ); Range( 0, 1 ); UiGroup( "Picasso,30/10" ); >;
 
 	// Shared UV scale for projection, refraction and contact occlusion.
 	static const float EyeUvRadius = 0.49101;
@@ -183,8 +184,22 @@ PS
 	float4 g_vPicassoScleraR < Attribute( "eye_sclera_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoGlowR < Attribute( "eye_glow_r" ); Default4( 0, 0, 0, 0 ); >;
 	float4 g_vPicassoSideR < Attribute( "eye_side_r" ); Default4( 0, 0, 0, 0 ); >;
+	// The white's outer colour (rgb sRGB, a = set): the white blends into it towards the eyeball's edge (r18)
+	float4 g_vPicassoWhite2L < Attribute( "eye_white2" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoWhite2R < Attribute( "eye_white2_r" ); Default4( 0, 0, 0, 0 ); >;
 	// Stills of one eyeball: the right eye isn't drawn
 	float4 g_vPicassoHideR < Attribute( "eye_hide_r" ); Default4( 0, 0, 0, 0 ); >;
+	// The keep test (r18): only what lies within w of xyz (world space, from the eye bones as drawn, see
+	// PicassoEyesWear.KeepAt) round each eye is drawn. Eyes only and stills hide the other slots with a hidden material
+	// (g_flPicassoHidden) instead; the keep test stays for the eye probes' fallback check
+	float4 g_vPicassoKeepL < Attribute( "eye_keep_l" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoKeepR < Attribute( "eye_keep_r" ); Default4( 0, 0, 0, 0 ); >;
+	// The keep test's diagnostic: x the mode (0 off; 1 the pixel's world offset from eye_keep_l; 2 the vertex
+	// shader's position's offset from eye_keep_debug_os.xyz; 3 the reference colour 0.25, 0.5, 0.75), y the offset at
+	// full colour (inches). Instead of the drawing and the keep test: rgb = 0.5 + offset / (2 y), alpha 1 where the vertex
+	// shader read eye_keep_debug and 0.5 where it didn't
+	float4 g_vPicassoKeepDebug < Attribute( "eye_keep_debug" ); Default4( 0, 0, 0, 0 ); >;
+	float4 g_vPicassoKeepDebugOs < Attribute( "eye_keep_debug_os" ); Default4( 0, 0, 0, 0 ); >;
 	// Up to 10 shape layers per side, five float4 each (a: shape + 64 morph shape, count, radius, angle; b: size,
 	// thickness, turn, detail; c: rgba; d: bend, spin, morph, mirror; e: pulse, pulse rate)
 	float4 g_vPicassoLayerL0a < Attribute( "eye_l0a" ); Default4( 0, 0, 0, 0 ); >;
@@ -1338,15 +1353,22 @@ PS
 		float capillaries = EyePolarNoise( uv * 127 + cloud + 131, 4096 ) - 0.5;
 		scleraColor *= 1 + cloud * float3( 0.08, 0.12, 0.15 ) + capillaries * 0.06;
 		float veins = EyeVeins( uv ) + EyeVeins( float2( uv.y, -uv.x ) * 1.28 ) * 0.45;
-		// Picasso: the white takes the chosen colour (tinted, keeping its shading; or painted solid), then the veins
+		// Picasso: the white takes the chosen colour (tinted, keeping its shading; or painted solid), then the veins. With a
+		// second colour (eye_white2, r18) it blends from the first at the iris's edge to the second at the eyeball's
 		float4 sclera = PicassoSide( g_vPicassoEyeSclera, g_vPicassoScleraR );
 		float4 misc = PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR );
-		float3 tinted = scleraColor * SrgbGammaToLinear( sclera.rgb ) / SrgbGammaToLinear( EyeScleraColor );
+		float4 white2 = PicassoSide( g_vPicassoWhite2L, g_vPicassoWhite2R );
+		float3 whiteColour = SrgbGammaToLinear( sclera.rgb );
+		if ( white2.a > 0 ) whiteColour = lerp( whiteColour, SrgbGammaToLinear( white2.rgb ), smoothstep( EyeIrisRadius(), EyeUvRadius, radius ) );
+		float3 tinted = scleraColor * whiteColour / SrgbGammaToLinear( EyeScleraColor );
 		scleraColor = lerp( scleraColor, tinted, saturate( sclera.a ) );
-		scleraColor = lerp( scleraColor, SrgbGammaToLinear( sclera.rgb ), saturate( sclera.a ) * saturate( misc.y ) );
+		scleraColor = lerp( scleraColor, whiteColour, saturate( sclera.a ) * saturate( misc.y ) );
 		float4 veinColor = PicassoSide( g_vPicassoVeinsL, g_vPicassoVeinsR );
 		float3 vein = veinColor.a > 0 ? SrgbGammaToLinear( veinColor.rgb ) : SrgbGammaToLinear( EyeScleraEdgeColor ) * 0.65;
-		scleraColor = lerp( scleraColor, vein, saturate( veins * (EyeVeinStrength + misc.x * 1.6) ) );
+		// A painted white without a vein colour of its own shows no veins: it is exactly its colour (black stays black)
+		float veinAmount = veins * (EyeVeinStrength + misc.x * 1.6);
+		if ( veinColor.a <= 0 ) veinAmount *= 1 - saturate( sclera.a ) * saturate( misc.y );
+		scleraColor = lerp( scleraColor, vein, saturate( veinAmount ) );
 		return scleraColor;
 	}
 
@@ -1497,19 +1519,38 @@ PS
 
 	PS_OUTPUT MainPs( PS_INPUT i )
 	{
+		// Picasso: a hidden material draws nothing (before anything else, the diagnostic included)
+		if ( g_flPicassoHidden > 0.5 ) discard;
 		// Picasso: which eye this is (the iris colour reads it)
 		PicassoEyeSide = sign( i.vEyeForwardWs.w );
 		PicassoRight = PicassoEyeSide < 0 && g_vPicassoSideR.x > 0;
 		// A still of one eyeball: the right eye isn't drawn
 		if ( PicassoEyeSide < 0 && g_vPicassoHideR.x > 0 ) discard;
-		// Only the eyeballs, when the skin wears this material too (the vertex shader marks what isn't kept)
-		if ( abs( i.vEyeForwardWs.w ) > 1.5 ) discard;
+		float3 position = i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz;
+		// Only the eyeballs, when the skin wears this material too: what lies round the eye bones' centres
+		float4 keepL = g_vPicassoKeepL;
+		float4 keepR = g_vPicassoKeepR;
+		if ( g_vPicassoKeepDebug.x > 0 )
+		{
+			PS_OUTPUT d = ( PS_OUTPUT )0;
+			float reach = 2 * max( g_vPicassoKeepDebug.y, 0.001 );
+			float3 shade = float3( 0.25, 0.5, 0.75 );
+			if ( g_vPicassoKeepDebug.x < 1.5 ) shade = saturate( 0.5 + (position - keepL.xyz) / reach );
+			else if ( g_vPicassoKeepDebug.x < 2.5 ) shade = saturate( 0.5 + (i.vEyeRightWs - g_vPicassoKeepDebugOs.xyz) / reach );
+			d.vColor = float4( shade, abs( i.vEyeForwardWs.w ) > 2 ? 1 : 0.5 );
+			return d;
+		}
+		if ( keepL.w > 0 || keepR.w > 0 )
+		{
+			float kept = (keepL.w > 0 && length( position - keepL.xyz ) < keepL.w) ? 1 : 0;
+			kept += (keepR.w > 0 && length( position - keepR.xyz ) < keepR.w) ? 1 : 0;
+			if ( kept < 0.5 ) discard;
+		}
 		PS_OUTPUT o = ( PS_OUTPUT )0;
 		#if ( S_MODE_DEPTH && D_OPAQUE_FADE )
 			OpaqueFadeDepth( i.vVertexColor.a, i.vPositionSs.xy );
 		#endif
 
-		float3 position = i.vPositionWithOffsetWs.xyz + g_vHighPrecisionLightingOffsetWs.xyz;
 		float3 normal, tangentU, tangentV;
 		EyeTangentFrame( i.vNormalWs.xyz, i.vTangentUWs.xyz, i.vTangentVWs.xyz, normal, tangentU, tangentV );
 		float3 cameraToPosition = CalculateCameraToPositionDirWs( position );
@@ -1563,6 +1604,12 @@ PS
 			float rimHeight = sqrt( max( EyeUvRadius * EyeUvRadius - irisRadius * irisRadius, 0 ) );
 			irisPoint = surfacePoint + viewRay.xy / max( -viewRay.z, 0.05 ) * max( projection.z - rimHeight, 0 ) / irisRadius;
 		}
+		// Picasso (r18): a design that covers the whole eye (Look.EyeCover, eye_limbal_shape.z) lies on the eyeball's
+		// surface with its disc's edge (radius 1) at the eyeball's outline seen straight on, and takes the white's place:
+		// its colours, gradient, layers and paths fill the white too. Lighting keeps the real iris (irisMask)
+		float cover = PicassoSide( g_vPicassoIrisMixL, g_vPicassoIrisMixR ).w > 0 ? saturate( PicassoSide( g_vPicassoLimbalShapeL, g_vPicassoLimbalShapeR ).z ) : 0;
+		irisPoint = lerp( irisPoint, uv / EyeUvRadius, cover );
+		float drawnMask = lerp( irisMask, frontHemisphere, cover );
 		float radius = length( irisPoint );
 		// Keep the pupil crisp, with only pixel-footprint antialiasing.
 		float pupilMask = PicassoPupilMask( irisPoint, radius );
@@ -1573,9 +1620,10 @@ PS
 		PicassoIrisXY = float2( irisPoint.x, -irisPoint.y );
 		float3 irisColor = IrisColor( radius, pupilMask, tissue );
 		float3 scleraColor = ScleraColor( uv );
-		float3 albedo = lerp( scleraColor, irisColor, irisMask );
-		// Picasso: the shape layers, cut at the iris's edge (a drawn eye's irisPoint is the cornea's opening, see above)
-		albedo = PicassoLayers( albedo, irisPoint, irisMask );
+		float3 albedo = lerp( scleraColor, irisColor, drawnMask );
+		// Picasso: the shape layers, cut at the iris's edge (a drawn eye's irisPoint is the cornea's opening, see above),
+		// or at the eyeball's when the design covers the eye
+		albedo = PicassoLayers( albedo, irisPoint, drawnMask );
 		albedo *= i.vVertexColor.rgb;
 
 		// Shade the same bowl that the viewing ray intersects.
@@ -1653,12 +1701,12 @@ PS
 		// reflection lifted a black white to brown (r17, the Curse Mark eye). Only the iris keeps its lighting; the
 		// cornea's catchlights below still draw on top
 		float4 paintedWhite = PicassoSide( g_vPicassoEyeSclera, g_vPicassoScleraR );
-		float paint = saturate( paintedWhite.a ) * saturate( PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR ).y ) * (1 - irisMask);
+		float paint = saturate( paintedWhite.a ) * saturate( PicassoSide( g_vPicassoMiscL, g_vPicassoMiscR ).y ) * (1 - drawnMask);
 		o.vColor.rgb = lerp( o.vColor.rgb, scleraColor, paint );
 		// Picasso: the iris glows (the pupil stays dark), on top of its lighting
 		float4 glow = PicassoSide( g_vPicassoEyeGlow, g_vPicassoGlowR );
 		o.vColor.rgb += SrgbGammaToLinear( glow.rgb ) * saturate( glow.a ) * PicassoEyeGlowScale
-			* irisMask * (1 - pupilMask * 0.85);
+			* drawnMask * (1 - pupilMask * 0.85);
 		// Picasso: the cornea's catchlight, a soft white spot on the iris
 		float4 shine = PicassoSide( g_vPicassoShineL, g_vPicassoShineR );
 		if ( shine.x > 0 )

@@ -1104,6 +1104,79 @@ public sealed class PicassoScenesEditor
 
 	// ---- Duplicate, delete
 
+	/// <summary>
+	/// Dresses the picked characters like you (look, clothes, paint, head; not your effects). A look fits only the body it
+	/// was made on, so a character with another body than yours is made again on yours: same place, name, animation and
+	/// weapon. One undo step.
+	/// </summary>
+	public void DressLikeYou()
+	{
+		var look = PicassoScenesInspector.MyLook( _scene, false );
+		var source = PicassoScenesInspector.MySource( _scene );
+		var model = source.Substring( 4 );
+		var step = new PicassoScenesStep();
+		step.Label = "Dress like you";
+		step.SceneId = _system.Working;
+		var again = new List<PicassoSceneItem>();
+		var olds = new List<string>();
+		var keys = new List<string>();
+		for ( int i = 0; i < Picked.Count; i++ ) keys.Add( Picked[i] );
+		for ( int i = 0; i < keys.Count; i++ )
+		{
+			var o = _system.ObjectOf( keys[i] );
+			if ( o is null ) continue;
+			var body = o.GameObject.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
+			var path = body is not null && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
+			if ( PicassoCharacterBinding.Same( path, model ) )
+			{
+				var before = TextOf( o, "look" );
+				if ( before == look ) continue;
+				step.Add( o.Key, "text", "look", before, look );
+				SendText( o.Key, "look", look, "" );
+				continue;
+			}
+			var item = PicassoSceneText.ReadItem( PicassoScenesHost.FullRecord( o ) );
+			if ( item.Kind != PicassoSceneRules.Npc || PicassoSceneRules.Clean( item ) != "" )
+			{
+				Tell( "Your look is made for your body, and this one can't take it." );
+				continue;
+			}
+			item.Source = source;
+			item.Look = look;
+			item.Pinned = false;
+			again.Add( item );
+			olds.Add( o.Key );
+		}
+		if ( again.Count == 0 )
+		{
+			Keep( step );
+			return;
+		}
+		// Each made again on your body first; the old one goes only once the new one stands (a refused body keeps it).
+		// They join the same step as they are placed, and the last answer keeps it
+		LetGo();
+		var answered = new List<string>();
+		for ( int i = 0; i < again.Count; i++ )
+		{
+			var old = olds[i];
+			System.Action<string> placed = answer =>
+			{
+				answered.Add( answer ?? "" );
+				var o = _system.ObjectOf( old );
+				if ( Good( answer ) && o is not null )
+				{
+					var key = Id( answer );
+					step.Add( key, "spawn", "", "", "" );
+					step.Add( old, "delete", "", PicassoScenesHost.FullRecord( o ), "" );
+					_system.Send( "op=delete;id=" + PicassoSceneText.Escape( old ) + ";", Answer() );
+					Pick( key, true );
+				}
+				if ( answered.Count == again.Count ) Keep( step );
+			};
+			_system.Send( "op=spawn;scene=" + PicassoSceneText.Escape( _system.Working ) + ";sit=0;at=;item=" + PicassoSceneText.Escape( PicassoSceneText.WriteItem( again[i], true ) ) + ";", placed );
+		}
+	}
+
 	public void Duplicate()
 	{
 		var camera = _scene.Camera;

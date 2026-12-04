@@ -45,7 +45,10 @@ public sealed class PicassoEyeFrame
 	public const int Shine2Strength = 54;
 	public const int Shine2Angle = 55;
 	public const int Stops = 56;
-	public const int LayersAt = 80;
+	// r18: the drawing covers the whole eye (1) or the iris (0); the white's second colour (rgb, set), at its outer edge
+	public const int Cover = 80;
+	public const int White2 = 81;
+	public const int LayersAt = 88;
 
 	// Offsets in a layer's block
 	public const int Shape = 0;
@@ -140,6 +143,8 @@ public sealed class PicassoEyeFrame
 		Colour3( at + PupilColour, look.PupilColour );
 		Colour3( at + White, look.White );
 		v[at + WhitePaint] = look.WhitePaint ? 1f : 0f;
+		Colour3( at + White2, look.White2 );
+		v[at + Cover] = look.Cover ? 1f : 0f;
 		Colour3( at + Veins, look.Veins );
 		v[at + VeinAmount] = look.VeinAmountNow();
 		v[at + ShineSize] = look.ShineSizeNow();
@@ -299,6 +304,8 @@ public sealed class PicassoEyeFrame
 			MixColour( a, at + PupilColour, b, from + PupilColour, t );
 			MixColour( a, at + White, b, from + White, t );
 			a[at + WhitePaint] = Lerp( a[at + WhitePaint], b[from + WhitePaint], t );
+			MixColour( a, at + White2, b, from + White2, t );
+			a[at + Cover] = Lerp( a[at + Cover], b[from + Cover], t );
 			MixColour( a, at + Veins, b, from + Veins, t );
 			for ( int k = VeinAmount; k <= Turn; k++ ) a[at + k] = Lerp( a[at + k], b[from + k], t );
 			a[at + IrisSize] = Lerp( a[at + IrisSize], b[from + IrisSize], t );

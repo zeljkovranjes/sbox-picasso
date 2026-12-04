@@ -11,7 +11,7 @@ public sealed class PicassoEyeWriter
 	const int LayerParts = 7;
 
 	string[] _base = new string[] { "eye_iris_out", "eye_iris_mix", "eye_limbal", "eye_limbal_shape", "eye_pupil", "eye_pupil_shape", "eye_veins", "eye_misc", "eye_shine", "eye_sclera", "eye_glow",
-		"eye_grad", "eye_streak", "eye_stop0", "eye_stop1", "eye_stop2", "eye_stop3", "eye_stop4", "eye_stop5", "eye_shine2" };
+		"eye_grad", "eye_streak", "eye_stop0", "eye_stop1", "eye_stop2", "eye_stop3", "eye_stop4", "eye_stop5", "eye_shine2", "eye_white2" };
 	string[] _baseRight;
 	string[] _layers;
 
@@ -68,7 +68,8 @@ public sealed class PicassoEyeWriter
 			attributes.Set( names[0], Four( v, at + PicassoEyeFrame.Outer ) );
 			attributes.Set( names[1], new Vector4( v[at + PicassoEyeFrame.From], v[at + PicassoEyeFrame.To], v[at + PicassoEyeFrame.Texture], 1f ) );
 			attributes.Set( names[2], Four( v, at + PicassoEyeFrame.Limbal ) );
-			attributes.Set( names[3], new Vector4( v[at + PicassoEyeFrame.LimbalWidth], v[at + PicassoEyeFrame.LimbalSoftness], 0f, 0f ) );
+			// z: the drawing covers the whole eye (r18)
+			attributes.Set( names[3], new Vector4( v[at + PicassoEyeFrame.LimbalWidth], v[at + PicassoEyeFrame.LimbalSoftness], v[at + PicassoEyeFrame.Cover], 0f ) );
 			attributes.Set( names[4], Four( v, at + PicassoEyeFrame.PupilColour ) );
 			attributes.Set( names[5], new Vector4( v[at + PicassoEyeFrame.PupilShape], v[at + PicassoEyeFrame.PupilSize], v[at + PicassoEyeFrame.PupilTurn] * Radians, 0f ) );
 			attributes.Set( names[6], Four( v, at + PicassoEyeFrame.Veins ) );
@@ -81,6 +82,8 @@ public sealed class PicassoEyeWriter
 			attributes.Set( names[12], new Vector4( v[at + PicassoEyeFrame.Streaks], v[at + PicassoEyeFrame.StreakScale], 0f, 0f ) );
 			for ( int stop = 0; stop < PicassoEyeLook.MostStops; stop++ ) attributes.Set( names[13 + stop], Four( v, at + PicassoEyeFrame.Stops + stop * 4 ) );
 			attributes.Set( names[19], new Vector4( v[at + PicassoEyeFrame.Shine2Size], v[at + PicassoEyeFrame.Shine2Strength], v[at + PicassoEyeFrame.Shine2Angle] * Radians, 0f ) );
+			// The white's outer colour (rgb, set), r18
+			attributes.Set( names[20], Four( v, at + PicassoEyeFrame.White2 ) );
 			for ( int layer = 0; layer < PicassoEyeLook.MostLayers; layer++ )
 			{
 				var name = (side * PicassoEyeLook.MostLayers + layer) * LayerParts;

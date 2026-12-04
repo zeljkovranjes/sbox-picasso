@@ -202,13 +202,17 @@ public sealed class PicassoWorkshopStills
 		_bodies.Hold();
 		_look?.HoldEyeStills();
 		ReleaseStickers();
-		_panels.Clear();
-		_shares.Clear();
+		// Pictures still waiting stay: the list's tiles go with the list (their panels leave the tree and are forgotten
+		// in Fill), the item page's picture is asked for again before the sweep
 	}
 
 	/// <summary>After a list is built: pictures nothing showed since <see cref="Hold"/> are freed.</summary>
 	public void Sweep()
 	{
+		// Everything still waiting is asked for again first (the item page's picture, built outside the list), so the
+		// sweep keeps it
+		_stepping = false;
+		for ( int i = _panels.Count - 1; i >= 0; i-- ) Fill( i );
 		_items.Sweep();
 		_bodies.Sweep();
 		_look?.SweepEyeStills();
@@ -221,10 +225,15 @@ public sealed class PicassoWorkshopStills
 		_items.Step();
 		_bodies.Step();
 		_eyesAsking = false;
+		_stepping = true;
 		for ( int i = _panels.Count - 1; i >= 0; i-- ) Fill( i );
+		_stepping = false;
 		if ( _eyesAsking ) _eyesAskedAt = RealTime.Now;
 		_eyesAsking = false;
 	}
+
+	// Whether Fill runs from Step (eye pictures spaced EyesEvery apart) or from a build or sweep (asked at once)
+	bool _stepping;
 
 	/// <summary>Frees every picture (the window closed).</summary>
 	public void Destroy()
@@ -329,10 +338,14 @@ public sealed class PicassoWorkshopStills
 			Forget( i );
 			return;
 		}
-		if ( RealTime.Now - _eyesAskedAt < EyesEvery && !_eyesAsking ) return;
+		if ( _stepping && RealTime.Now - _eyesAskedAt < EyesEvery && !_eyesAsking ) return;
 		_eyesAsking = true;
 		var still = _look.EyeStill( share.Id, eyes );
-		if ( still is null ) return;
+		if ( still is null )
+		{
+			if ( _look.EyeStillFailed( share.Id ) ) Forget( i );
+			return;
+		}
 		picture.Style.SetBackgroundImage( still );
 		picture.RemoveClass( "waiting" );
 		picture.AddClass( "ready" );

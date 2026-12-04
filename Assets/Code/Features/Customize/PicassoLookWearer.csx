@@ -108,7 +108,10 @@ public sealed class PicassoLookWearer
 			Rebase( body, look );
 		}
 
-		for ( int i = 0; i < look.BodyGroups.Count; i++ )
+		// While Eyes only shows (and the frame it ends in), the body groups are the eyes' (PicassoEyesWear hides every
+		// part but the head and puts them back): taking them now would record a hidden part as the avatar's
+		var groupsFree = !EyesOnly && !_eyes.Cleared;
+		for ( int i = 0; groupsFree && i < look.BodyGroups.Count; i++ )
 		{
 			var choice = look.BodyGroups[i];
 			var shown = body.GetBodyGroup( choice.Group );
@@ -119,7 +122,7 @@ public sealed class PicassoLookWearer
 		}
 
 		// A body group the look no longer changes goes back to what the avatar had
-		if ( _avatarBodyGroups.Count > look.BodyGroups.Count ) RestoreBodyGroups( body, look );
+		if ( groupsFree && _avatarBodyGroups.Count > look.BodyGroups.Count ) RestoreBodyGroups( body, look );
 
 		if ( look.Skin != "" && body.MaterialGroup != look.Skin )
 		{

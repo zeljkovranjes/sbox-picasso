@@ -122,7 +122,9 @@ public sealed class PicassoAppearanceWriter
 		if ( look.PupilIndex() != 0 || look.PupilSizeNow() != 1f || pupil != "" || look.PupilTurnNow() != 0f )
 			Line( "Look.EyePupil( " + Text( PicassoEyeShapes.PupilNameOf( look.PupilIndex() ) ) + ", " + Number( look.PupilSizeNow() ) + ", " + Text( pupil ) + ", " + Number( look.PupilTurnNow() ) + " );" );
 		if ( PicassoEyes.Rgb( look.White ) is not null )
-			Line( "Look.EyeWhite( " + Text( look.White ) + ", " + Text( look.WhitePaint ? "paint" : "tint" ) + " );" );
+			Line( "Look.EyeWhite( " + Text( look.White ) + ", " + Text( look.WhitePaint ? "paint" : "tint" )
+				+ (PicassoEyes.Rgb( look.White2 ) is null ? "" : ", " + Text( look.White2 )) + " );" );
+		if ( look.Cover ) Line( "Look.EyeCover( true );" );
 		var veins = PicassoEyes.Rgb( look.Veins ) is null ? "" : look.Veins;
 		if ( veins != "" || look.VeinAmountNow() != 0f ) Line( "Look.EyeVeins( " + Text( veins ) + ", " + Number( look.VeinAmountNow() ) + " );" );
 		if ( look.ShineSizeNow() != 0f || look.ShineStrengthNow() != 1f || look.ShineAngleNow() != 45f )

@@ -118,7 +118,7 @@ Iridescence and holographic finishes - colours that shift as the weapon turns, l
 Moderation queue - staff can review waiting shares, reviews and names in one list, approve or deny them, and set automatic rules
 Moving finishes - layers that scroll, pulse, play their flames and smoke, or cycle through the colours, drawn entirely on the graphics card
 Outfit pictures in the Workshop - shared outfits show their own picture: a stand-in wearing the outfit's cosmetics, look and body paint
-Paint the eyes - "Eyes" in what you paint on (on characters with eyes, like the citizen): every brush, shape, layer and undo works on them, the paint follows the eyes as they look and blink, saves with your body paint and other players see it; while painting them an Eyes only / Eyes and body switch shows just the eyes or everything; the citizen's two eyes share one picture, so a stroke on one shows on the other, mirrored, and the bar says so
+Paint the eyes - "Eyes" in what you paint on (on characters with eyes, like the citizen): every brush, shape, layer and undo works on them, the paint follows the eyes as they look and blink, saves with your body paint and other players see it; while painting them an Eyes only / Eyes and body switch shows just the eyes or everything; when a character's eyes share one picture, a stroke on one shows on the other too, and the bar says so
 Paint together - invite a nearby player from the Paint bar (the person icon) to paint your character with you: their strokes land on your active layer as your own steps (you can undo them), you both see each other's cursor, and a part someone is painting is kept for them ("Ann is editing chest."); as a guest you paint their character with every brush and shape, and your own paint comes back when you leave
 Photo mode - Add more to your shot from the In the shot panel at the left: copies of yourself or other characters, props from the prop list, and point or spot lights with a colour, brightness and reach. Click one in the view or in the list to pick it (outlined), then move, turn or size it with the gizmo (G, R, S; Delete removes it). Only you see them, and they are gone when you leave photo mode
 Photo mode - Eyes follow the camera: your character looks into the lens
@@ -149,6 +149,16 @@ Body groups - a body group that can be left off the character (a hat, a chest pi
 Effect sounds - Each effect layer has a Sound choice: pick one to play it when the layer shows (with Plays set to a moment, each time it happens)
 Effects free placement - Click anywhere on your character's body in the Effects workspace to put the picked layer or the whole effect exactly there, then fine-tune it with the move gizmo
 Workshop previews - a skin, cosmetic skin or finish opens with its item turning in 3D wearing the look, before you wear it or hold its weapon
+Eye designs - draw your eyes in appearance code: an iris gradient, flat or real iris texture, the limbal ring, pupil shapes (round, slit, bar, cross, star, ring, none), painted or tinted whites, veins, a catchlight and gloss, and up to 10 shape layers per eye from 36 shapes (tomoe, blades, petals, rings, stars, spirals and more), each eye on its own if you like
+Eye animation - layers spin, pulse and cycle colour, and your eyes can blend into a built-in design and back; animations can drive every eye setting by name
+Eye presets - 67 built-in eye designs (the Naruto and Boruto eyes from the reference sheet and more) with eyeball close-ups in the Eyes panel; hover to try one on, and save your own eyes as presets
+Eye gradients: the iris in up to 6 colours blended smoothly, from the centre out, round the eye or across it, with optional streaks; each eye layer can fade between 2 or 3 colours along its shapes, out from the centre or round the eye
+Eye code: a second catchlight, each copy of a layer outlined on its own, star depth, hatch lines and straight-cut discs
+Traced eye shapes: eye code can draw any outline exactly (Look.EyePath), so a design copied from a picture keeps its real shape
+Eye designs can cover the whole eye, white included (Look.EyeCover), and whites can blend between two colours
+Draw your eye - draw an eye by hand from the Eyes panel's Draw button: pen, eraser, line, circle, fill and stamp on a big round iris, with the pen's size and colour, the iris colour and the pupil's shape, size and colour. Symmetry draws 1 to 12 copies round the centre (mirrored too if you like), so one stroke draws them all. Your eyes show the drawing as you go, and Done puts it on with Undo and opens your look as code
+Shapes on the eye pad - select a mark (click it, or draw round several), move, turn, scale and flip it with its handles, copy, paste and duplicate it (Ctrl+C, Ctrl+V, Ctrl+D), give it the symmetry, and save it to My shapes by name to stamp again later, beside built-in tomoe, petal, crescent, star, heart and more. Copy as code gives the selection's exact Look.EyePath lines. Undo and redo with Ctrl+Z and Ctrl+Y, and the pad keeps your drawing for next time
+Trace from picture - put a PNG or JPG of an eye in the game's data folder under picasso/eye-pictures, pick it in the Eyes panel, and it becomes an eye design you can edit as code and share: the iris colour or gradient, the pupil, rings, and the drawn shapes traced, with repeating shapes found and drawn once with their copies
 ### Changed
 Animations - Caps: at most 30 seconds, 30 keys a second per bone, the 22 body bones and 48,000 characters; longer mocap is thinned to fit or you are told how many seconds to cut it to, and every mistake says its line and what to change
 Code window pastes - a paste (or an imported text) that would make the code longer than it may be is refused before it reaches the code, and the status bar says "Too long to paste: the most is N characters"; in the animation code window the pasted text goes to Import mocap instead
@@ -215,6 +225,10 @@ Scenes - Add a prop opens a window with real previews of the game's and your mou
 Scenes - Characters and ragdolls from any player model you can wear (the Models window: its previews, recents, favourites, mounted games and sbox.game) (round 11)
 Scenes - The finish editor opens compact, with a close icon (round 11)
 Scenes - Tint changes show to everyone while you drag the colour, and the drag is one undo step (round 11)
+Animations - Eyes in animations: any part of the eye drawing keyed by name over time (turn, pupil, iris, glow, each layer's spin, turn and morph, the right eye alone), blends from one eye design into another, and where the eyes look; spins and blinks can repeat on their own, with linear, smooth, in, out or stepped easing.
+Animations - Face tracks and eye looks work on custom models' own faces and eyes (ARKit, VRM, MMD and common names), not only the citizen's.
+Eye designs stay inside the iris unless they are made to cover the whole eye
+Revised built-in eye designs: traced shapes for many Sharingan, Rinnegan and Byakugan eyes, whites in each eye's own colour, whole-eye designs where the picture is coloured all over
 ### Fixed
 Code window hang - pasting a very long text (368,000 characters) into a code window no longer freezes the game for minutes
 Code window closing - closing a page while its code window was open no longer logs "Cannot access a member on null"
@@ -268,6 +282,24 @@ Scenes - Mounted games' props list when a game is picked, and their tab no longe
 Scenes - Opening a scene no longer turns parts of the map black (the editor's light no longer takes over the map's reflections) (round 11)
 Scenes - sbox.game props show in the prop picker (round 11)
 Workshop pictures - after you change your character, pictures no longer show two bodies over each other; they're made again with your new character
+Eyes only - the eyes show again while the rest of the character hides
+Each eye its own colour - the right eye now takes its own colour
+Body groups - None stays on when your avatar's clothing was taken off
+Eyes follow the camera on bodies whose eye bones sit deeper in the head
+Eye designs and their pupil stay centred in the iris from any angle, and their sizes match the iris edge
+Eye design tiles and Workshop eye tiles show a close-up of the eyeball, and keep their own picture when a close-up can't be made
+Black eye whites are truly black
+Traced eye shapes read in eye code (any real one was refused as too long)
+The Eyes panel opens smoothly with every design, traced shapes included
+Eyes only shows your eyes alone
+Photo mode - Menus, lists and the prop picker in photo mode now open in photo mode's own look, and the prop picker closes with the screen it was opened from instead of leaving its card names across the top of the screen.
+Scenes: a character dressed "Like you now" copies your look, clothes and paint, not your worn effects; "Wear my effects too" in its inspector adds them.
+Scenes: a character whose body doesn't load stands as the citizen, so its look and effects never float on their own.
+Scenes: "Human" in the character menu is the game's human body (it showed the error model).
+Scenes: characters hold weapons in their hand on any player model, and Workshop player models raise their arms to aim them.
+Scenes: after the scene you worked in is deleted, the scene picker waits for the next one instead of showing its id.
+Scenes: a character dressed like you wears your head too, so your face paint shows on it.
+Scenes: weapons lie in the palm the right way round on Workshop player models.
 
 ## 2026-11-29
 ### Added

@@ -1,0 +1,167 @@
+@import "/Code/Core/Controls/PicassoPalette.scss";
+
+// "Trace from picture" (PicassoEyeTraceSource), a 320 wide popover under the Eyes panel's button: a 40px title bar
+// (mono capitals, the close icon at the right edge pulled 8px out), the "iris fills the picture" toggle row, the
+// pictures as rows (a 32px thumbnail, the file name clipped) in a list that scrolls past 320px, then a 1px progress
+// line and the status under it. Rows dim while a picture traces. Spacing from the scale: 16 from the edges.
+
+.picasso-eye-trace
+{
+	.et-head
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		height: $bar-h;
+		padding: 0 $s-4;
+	}
+
+	.et-title
+	{
+		flex-grow: 1;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track-title;
+		text-transform: uppercase;
+	}
+
+	.et-close { margin-right: -8px; }
+
+	.et-body
+	{
+		flex-direction: column;
+		padding: 0 $s-4 $s-4 $s-4;
+	}
+
+	.et-row
+	{
+		flex-direction: row;
+		align-items: center;
+		height: $row;
+		flex-shrink: 0;
+		gap: $s-2;
+		cursor: pointer;
+	}
+
+	.et-label
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+	}
+
+	.et-list
+	{
+		flex-direction: column;
+		max-height: 320px;
+		overflow-y: scroll;
+		flex-shrink: 0;
+		margin-top: $s-2;
+	}
+
+	.et-picture
+	{
+		flex-direction: row;
+		align-items: center;
+		gap: $s-3;
+		height: 40px;
+		flex-shrink: 0;
+		cursor: pointer;
+		transition: opacity $t-fast $ease-out;
+
+		&.busy
+		{
+			opacity: 0.5;
+			pointer-events: none;
+		}
+	}
+
+	.et-thumb
+	{
+		width: 32px;
+		height: 32px;
+		flex-shrink: 0;
+		background-size: cover;
+		background-position: center;
+	}
+
+	.et-name
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-body;
+		font-size: $fs-body;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+
+	.et-hint
+	{
+		font-family: $font-body;
+		font-size: $fs-body;
+		padding: $s-2 0;
+	}
+
+	.et-foot
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: $s-2;
+		margin-top: $s-3;
+	}
+
+	.et-bar
+	{
+		height: 1px;
+		flex-shrink: 0;
+	}
+
+	.et-fill
+	{
+		height: 1px;
+		width: 0%;
+		transition: width $t-base $ease-out;
+	}
+
+	.et-status
+	{
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+	}
+}
+
+@mixin picasso-theme
+{
+	// Inside the theme like the controls' own .picasso-popover rule, so this one wins over its width, padding and gap
+	.picasso-popover.picasso-eye-trace
+	{
+		width: $dock-w;
+		padding: 0;
+		gap: 0;
+	}
+
+	.picasso-eye-trace
+	{
+		.et-head { border-bottom: 1px solid $line; }
+		.et-title { color: $text; }
+		.et-label { color: $text-2; }
+		.et-thumb { border: 1px solid $frame; }
+		.et-name { color: $text-2; }
+		.et-picture:hover .et-name { color: $text; }
+		.et-hint { color: $text-2; }
+		.et-bar { background-color: $line; }
+		.et-fill { background-color: $line-strong; }
+		.et-status { color: $text-2; }
+		.et-status.error { color: $red-text; }
+	}
+}
+
+@import "/Code/Core/Controls/PicassoThemeApply.scss";

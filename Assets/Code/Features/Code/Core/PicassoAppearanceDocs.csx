@@ -57,9 +57,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeRight", "EyeRight", "Look.EyeRight( colour )",
 			"Gives your right eye its own iris colour (\"#rrggbb\"), so each eye has its own; leave it out for both alike.",
 			"Look.Eyes( \"#3a6ea5\", 1, 1 );\nLook.EyeRight( \"#6d8065\" );" );
-		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeWhite", "EyeWhite", "Look.EyeWhite( colour )",
-			"The colour of the whites of your eyes (\"#rrggbb\"; \"\" for the eye's own).",
-			"Look.EyeWhite( \"#f2e3c4\" );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeWhite", "EyeWhite", "Look.EyeWhite( colour [, \"paint\" or \"tint\" [, outer colour]] )",
+			"The colour of the whites of your eyes (\"#rrggbb\"; \"\" for the eye's own). In an eye design, \"tint\" keeps the white's shading and veins and \"paint\" makes it that solid colour (black or red whites). A third colour blends the white from the first at the iris's edge to it at the eyeball's edge, for whites tinted with the iris's colour.",
+			"Look.EyeWhite( \"#f2e3c4\" );\nLook.EyeWhite( \"#e0503a\", \"paint\", \"#2a0606\" );" );
 		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeGlow", "EyeGlow", "Look.EyeGlow( colour, strength )",
 			"Makes your irises glow in a colour (\"#rrggbb\"), from 0 (not at all) to 1 (brightly).",
 			"Look.EyeGlow( \"#ffd400\", 0.6 );" );
@@ -96,6 +96,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeGloss", "EyeGloss", "Look.EyeGloss( amount )",
 			"How wet the eye's reflection is, 0 to 2 (1 as made).",
 			"Look.EyeGloss( 1.5 );" );
+		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeCover", "EyeCover", "Look.EyeCover( true or false )",
+			"The design covers the whole eye, not just the iris: its edge (radius 1) is the eyeball's outline seen straight on, so the iris colour, gradient, layers and traced shapes fill the white too, and every size is a part of the whole eye (the pupil too). The limbal ring sits at the eyeball's edge (EyeLimbal with width 0 takes it away). For pictures whose whole eye is coloured.",
+			"Look.EyeCover( true );\nLook.EyeGradient( \"radial\", 0, \"#ffe14a\", 0, \"#e07a10\", 1 );\nLook.EyePupil( \"slit\", 0.5 );" );
 		Add( PicassoFxDoc.KindFunction, Look, "Look.EyeTurn", "EyeTurn", "Look.EyeTurn( degrees )",
 			"Turns the whole drawing (every layer) round the eye's centre.",
 			"Look.EyeTurn( 30 );" );

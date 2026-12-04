@@ -8,25 +8,26 @@
 /// - the iris colour and sizes are the stock eye shader's own attributes; everything else needs Picasso's eye shader:
 ///   the body's "eyes" material slot wears Picasso's copy of the shown head's eye material (see
 ///   <see cref="PicassoEyeMaterials"/>);
-/// - "Eyes only" (<see cref="PicassoEyesView"/>): the body's skin, face and eye shadow slots wear a clear material, so
-///   of the body only its eyes draw. On the human model the eye materials answer to "skin" too, so the eyes' own
-///   override is put again after the clears, last, and wins (QA 2026-12-03).
+/// - "Eyes only" (<see cref="PicassoEyesView"/>): the body ("skin"), the head ("face") and the eye shadow wear
+///   <see cref="PicassoEyeMaterials.Hidden"/> (draws nothing), the eyes keep their own slot, and every body group but
+///   the head shows its empty choice (for pieces on materials no slot reaches).
 /// What the avatar had (its eye colour and sizes) is kept and put back when the look lets the eyes go.
 /// </summary>
 public sealed class PicassoEyesWear
 {
 	const string EyesTarget = "eyes";
-	const string SkinTarget = "skin";
 	const string FaceTarget = "face";
 	const string ShadowTarget = "eyeao";
+	const string SkinTarget = "skin";
 	const float RewriteSeconds = 1f;
 	const float ClearSeconds = 0.25f;
 	// A drive not renewed for this long lets go (an animation drives every frame and releases when it stops)
 	const float DriveSeconds = 1f;
 
 	/// <summary>
-	/// The radius round each eye bone (inches, the model's own space) inside which the eye material keeps what it draws
-	/// while the skin wears it too (Eyes only, eye stills): the eyeball and its cornea, not the lids round it.
+	/// The radius round each eye bone (inches at the bone's own scale) the shader's keep test (eye_keep_l/_r) keeps when
+	/// a material over the whole head should draw only the eyeballs. Nothing uses it in play (Eyes only and stills hide
+	/// the other slots with <see cref="PicassoEyeMaterials.Hidden"/>); it stays for the eye probes' fallback check.
 	/// </summary>
 	public const float KeepRadius = 0.62f;
 
@@ -48,10 +49,13 @@ public sealed class PicassoEyesWear
 	// Picasso's eye material on the "eyes" slot, or null; the slot's own material (for Eyes only)
 	Material _eyeMaterial;
 	Material _source;
-	// Eyes only: the clear material on the skin, face and eye shadow slots, and when it was last put there
+	// Eyes only: the hidden material on the skin, face and eye shadow slots, and when it was last put there
 	bool _cleared;
 	float _clearedAt = -100f;
-	Material _clear;
+	// Eyes only: the body groups put on their empty choice, and what each showed before
+	PicassoBodyChoices _choices = new PicassoBodyChoices();
+	List<string> _hiddenGroups = new List<string>();
+	List<int> _hiddenWere = new List<int>();
 	// An animation's drive for this body, and when it was last renewed
 	PicassoEyeDrive _drive;
 	float _driveAt = -100f;
@@ -151,59 +155,77 @@ public sealed class PicassoEyesWear
 		_wrote = set;
 	}
 
-	// Eyes only: the body's skin and face wear Picasso's eye material too, which keeps only what lies inside each eyeball
-	// (eye_keep_l/_r round the eye bones): a cleared skin also hid the eyes, which answer to "skin" on the human model
-	// (r13 probe 23). The eye shadow wears the clear material. Put again now and then (a face paint made meanwhile takes
-	// the face slot). A model without eye bones, or without Picasso's shader, gets the clear material as before.
+	/// <summary>Whether Eyes only is on now (its body groups are this wearer's until it ends).</summary>
+	public bool Cleared => _cleared;
+
+	// Eyes only: the body, the head and the eye shadow wear the hidden material and the eyes their own slot's (Picasso's
+	// or the head's), put again now and then (a face or piece paint made meanwhile takes its slot). Only the eyes answer
+	// to "eyes" (r19 probe 11: skin and face overrides left the eyes as they were). Never a clear (translucent) material:
+	// on any slot it left the whole body drawn as nothing, eyes included (r19 probe 11). Pieces on materials no slot
+	// reaches go by their body groups. Without Picasso's eye shader there is no hidden material, and the body shows.
 	void Clear( SkinnedModelRenderer body, PicassoEyeMaterials materials )
 	{
 		if ( _cleared && RealTime.Now - _clearedAt < ClearSeconds ) return;
-		if ( _clear is null ) _clear = ClearFor( body.Model );
-		var left = PicassoEyesFollow.EyeCentreOf( body.Model, 0 );
-		var right = PicassoEyesFollow.EyeCentreOf( body.Model, 1 );
-		var keep = left == Vector3.Zero && right == Vector3.Zero ? null : _eyeMaterial ?? materials.For( _source );
-		body.SetMaterialOverride( keep ?? _clear, SkinTarget );
-		body.SetMaterialOverride( keep ?? _clear, FaceTarget );
-		body.SetMaterialOverride( _clear, ShadowTarget );
-		body.SetMaterialOverride( null, EyesTarget );
-		body.SetMaterialOverride( keep ?? _eyeMaterial ?? _source, EyesTarget );
-		body.Attributes.Set( "eye_keep_l", keep is null || left == Vector3.Zero ? Vector4.Zero : new Vector4( left.x, left.y, left.z, KeepRadius ) );
-		body.Attributes.Set( "eye_keep_r", keep is null || right == Vector3.Zero ? Vector4.Zero : new Vector4( right.x, right.y, right.z, KeepRadius ) );
+		var hidden = materials.Hidden;
+		if ( hidden is null ) return;
+		body.SetMaterialOverride( hidden, SkinTarget );
+		body.SetMaterialOverride( hidden, FaceTarget );
+		body.SetMaterialOverride( hidden, ShadowTarget );
+		body.SetMaterialOverride( _eyeMaterial ?? _source, EyesTarget );
+		HideGroups( body );
 		_cleared = true;
 		_clearedAt = RealTime.Now;
 	}
 
-	// The citizen's eye shadow: a translucent complex material drawn in front of the eyes without hiding them
-	const string EyeShadowMaterial = "models/citizen/skin/citizen_eyeao.vmat";
+	// Every body group but the head on its first choice that shows nothing (as eye stills dress), remembering what it was
+	void HideGroups( SkinnedModelRenderer body )
+	{
+		foreach ( var group in body.Model.BodyParts )
+		{
+			if ( (group.Name ?? "").ToLowerInvariant() == "head" ) continue;
+			var index = 0;
+			var hidden = -1;
+			foreach ( var choice in group.Choices )
+			{
+				if ( hidden < 0 && !_choices.Shows( choice.Name ) ) hidden = index;
+				index++;
+			}
+			var shown = body.GetBodyGroup( group.Name );
+			if ( hidden < 0 || shown == hidden ) continue;
+			if ( !_hiddenGroups.Contains( group.Name ) )
+			{
+				_hiddenGroups.Add( group.Name );
+				_hiddenWere.Add( shown );
+			}
+			body.SetBodyGroup( group.Name, hidden );
+		}
+	}
 
 	/// <summary>
-	/// See-through for cleared slots: an eye shadow material at no opacity (the model's own, else the citizen's), so it
-	/// keeps that material's translucent pass, which never hides the eyes behind it.
+	/// The keep sphere round eye bone <paramref name="bone"/> of <paramref name="body"/> as drawn now (world centre,
+	/// radius <see cref="KeepRadius"/> at the bone's scale), for eye_keep_l/_r; zero for no bone.
 	/// </summary>
-	public static Material ClearFor( Model model )
+	public static Vector4 KeepAt( SkinnedModelRenderer body, int bone )
 	{
-		Material shadow = null;
-		foreach ( var material in model.Materials )
-			if ( shadow is null && material is not null && (material.Name ?? "").ToLowerInvariant().Contains( "eyeao" ) ) shadow = material;
-		if ( shadow is null ) shadow = Material.Load( EyeShadowMaterial );
-		var copy = shadow is null ? null : shadow.CreateCopy();
-		if ( copy is null ) return PicassoPaintLayer.Translucent( Texture.Transparent );
-		copy.Set( "g_flOpacityScale", 0f );
-		return copy;
+		var eye = PicassoEyesFollow.EyeWorldOf( body, bone );
+		return eye.w <= 0f ? Vector4.Zero : new Vector4( eye.x, eye.y, eye.z, KeepRadius * eye.w );
 	}
 
 	void Unclear( SkinnedModelRenderer body )
 	{
 		_cleared = false;
-		if ( body is null || !body.IsValid() ) return;
-		body.SetMaterialOverride( null, SkinTarget );
-		body.SetMaterialOverride( null, FaceTarget );
-		body.SetMaterialOverride( null, ShadowTarget );
-		body.Attributes.Set( "eye_keep_l", Vector4.Zero );
-		body.Attributes.Set( "eye_keep_r", Vector4.Zero );
-		// The eyes' slot as the look has it (the head's own when the look needs no Picasso material)
-		body.SetMaterialOverride( null, EyesTarget );
-		if ( _eyeMaterial is not null ) body.SetMaterialOverride( _eyeMaterial, EyesTarget );
+		if ( body is not null && body.IsValid() )
+		{
+			body.SetMaterialOverride( null, SkinTarget );
+			body.SetMaterialOverride( null, FaceTarget );
+			body.SetMaterialOverride( null, ShadowTarget );
+			// The eyes' slot as the look has it (the head's own when the look needs no Picasso material)
+			body.SetMaterialOverride( null, EyesTarget );
+			if ( _eyeMaterial is not null ) body.SetMaterialOverride( _eyeMaterial, EyesTarget );
+			for ( int i = 0; i < _hiddenGroups.Count; i++ ) body.SetBodyGroup( _hiddenGroups[i], _hiddenWere[i] );
+		}
+		_hiddenGroups.Clear();
+		_hiddenWere.Clear();
 	}
 
 	/// <summary>
@@ -225,8 +247,6 @@ public sealed class PicassoEyesWear
 			}
 		}
 		_cleared = false;
-		// Made from the model's own eye shadow: made again for the next model
-		_clear = null;
 		_eyeMaterial = null;
 		_source = null;
 		_captured = false;

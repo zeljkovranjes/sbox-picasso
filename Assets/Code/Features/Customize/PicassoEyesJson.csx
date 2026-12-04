@@ -92,6 +92,8 @@ public static class PicassoEyesJson
 		look.PupilColour = Field( node, "PupilColour" );
 		look.White = Field( node, "White" );
 		look.WhitePaint = Field( node, "WhitePaint" ).ToLowerInvariant() == "true";
+		look.White2 = Field( node, "White2" );
+		look.Cover = Field( node, "Cover" ).ToLowerInvariant() == "true";
 		look.Veins = Field( node, "Veins" );
 		look.VeinAmount = Number( node, "VeinAmount", 0f );
 		look.ShineSize = Number( node, "ShineSize", 0f );

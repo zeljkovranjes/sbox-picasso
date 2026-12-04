@@ -78,6 +78,9 @@ public sealed class PicassoAppearanceReader
 			return Done();
 		}
 
+		// A traced eye path's points are one text of up to PicassoEyePath.MostText characters (texts joined with + were
+		// never capped)
+		_lexer.MostText = PicassoEyePath.MostText;
 		if ( !_lexer.Read( code ) )
 		{
 			var error = _lexer.Error;
@@ -291,18 +294,26 @@ public sealed class PicassoAppearanceReader
 			}
 			case "EyeWhite":
 			{
-				CountBetween( member, args, 1, 2, "Look.EyeWhite( colour [, \"paint\" or \"tint\"] )" );
+				CountBetween( member, args, 1, 3, "Look.EyeWhite( colour [, \"paint\" or \"tint\" [, outer colour]] )" );
 				var colour = EyeColour( args[0], true );
-				if ( args.Count == 2 || _rightEye )
+				if ( args.Count >= 2 || _rightEye )
 				{
-					var mode = args.Count == 2 ? Text( args, 1 ).ToLowerInvariant() : "tint";
+					var mode = args.Count >= 2 ? Text( args, 1 ).ToLowerInvariant() : "tint";
 					if ( mode != "paint" && mode != "tint" ) Fail( args[1], "The white is \"paint\" (a solid colour) or \"tint\" (keeps its shading)" );
 					var design = EyeLook( look );
 					design.White = colour;
 					design.WhitePaint = mode == "paint";
+					// A second colour: the white blends from the first at the iris's edge to it at the eyeball's edge
+					design.White2 = args.Count == 3 ? EyeColour( args[2], false ) : "";
 					return;
 				}
 				look.EyesOrNew().Sclera = colour;
+				return;
+			}
+			case "EyeCover":
+			{
+				Count( member, args, 1, "Look.EyeCover( true or false )" );
+				EyeLook( look ).Cover = Flag( args, 0 );
 				return;
 			}
 			case "EyeGlow":

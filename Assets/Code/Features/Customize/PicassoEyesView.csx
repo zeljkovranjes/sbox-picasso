@@ -1,8 +1,9 @@
 /// <summary>
 /// "Eyes only" or "Eyes and body" while you work on your eyes (Customize's Eyes part, Paint's eye painting): Eyes only
 /// draws your body's eyes and nothing else, for this machine's view only.
-/// - Your body: its skin, face and eye shadow slots wear a clear material (your look's wearer does it, see
-///   <see cref="PicassoEyesWear"/>), so only the eyes of it draw.
+/// - Your body: its skin, face and eye shadow slots wear a material that draws nothing (your look's wearer does it, see
+///   <see cref="PicassoEyesWear"/> and <see cref="PicassoEyeMaterials.Hidden"/>), so only the eyes of it draw. A human
+///   head's mouth and a female head's lashes have materials no slot reaches: they still draw.
 /// - Everything else under your player (clothing, cosmetics, paint copies, the weapon) and every effect: their scene
 ///   objects stop drawing (models: <c>SceneObject.RenderingEnabled</c>; sprites, particles and the like:
 ///   <c>RenderOptions.Game</c>), never their body's own RenderOptions, tags or anything networked. Objects named

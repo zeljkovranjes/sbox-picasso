@@ -1,6 +1,6 @@
 /// <summary>
 /// What the Eyes part's panel holds (see <see cref="PicassoEyes"/>), in folding sections: Designs (built-in eye designs
-/// and your own presets, see <see cref="PicassoEyeDesignGrid"/>), Colour (the iris: your
+/// and your own presets, see <see cref="PicassoEyeDesignGrid"/>, "Trace from picture" and "Draw"), Colour (the iris: your
 /// avatar's, seven natural colours as s&amp;box's own avatar editor offers them, six bright ones, any colour), Size (iris
 /// and pupil in percent), White (the sclera's colour), Glow (its colour and strength) and Pattern (the iris's fibres:
 /// the eye's own at 0, another at each step). Every change shows at once and saves once it settles; the panel's undo
@@ -26,6 +26,8 @@ public sealed class PicassoEyesRows
 	bool _apartOn;
 	List<string> _glowColours = new List<string> { "#ffd400", "#ff3b30", "#19c3e6", "#3be05a", "#c58cff", "#ffffff" };
 	List<string> _glowNames = new List<string> { "Gold", "Red", "Cyan", "Green", "Violet", "White" };
+	PicassoButton _trace;
+	PicassoButton _draw;
 
 	/// <summary>The Designs grid (built-in designs and your presets).</summary>
 	public PicassoEyeDesignGrid Designs { get; private set; }
@@ -38,6 +40,13 @@ public sealed class PicassoEyesRows
 		Designs = designs.Content.AddChild( new PicassoEyeDesignGrid( looks ) );
 		var hint = designs.Content.AddChild( new Sandbox.UI.Label( "Shapes, rings and motion: edit your eyes as code" ) );
 		hint.AddClass( "hint" );
+		System.Action trace = () => Trace();
+		_trace = designs.Content.AddChild( new PicassoButton( "Trace from picture", "ghost", trace ) );
+		_trace.Tooltip = "Copy an eye from a picture: its colours, rings and shapes become a design you can edit as code";
+		// Draw an eye by hand (PicassoEyeDrawPad, EyeDraw's): it applies with its own Undo and opens the look as code
+		System.Action draw = () => PicassoEyeDrawPad.Open( Game.ActiveScene );
+		_draw = designs.Content.AddChild( new PicassoButton( "Draw", "ghost", draw ) );
+		_draw.Tooltip = "Draw an eye by hand: strokes, shapes and symmetry become a design you can edit as code";
 
 		var colour = rows.AddChild( new PicassoPropertySection( "Colour", true ) );
 		_leftTitle = Title( colour.Content, "Left eye" );
@@ -120,6 +129,24 @@ public sealed class PicassoEyesRows
 	}
 
 	PicassoEyes Eyes() => _looks.Look.EyesOrNew();
+
+	// A picture of an eye (PicassoEyeTraceSource, EyeTrace's), traced into Look.Eye lines: your eyes become it with Undo,
+	// and the code opens so the traced design can be touched up
+	void Trace()
+	{
+		System.Action<string> done = code =>
+		{
+			var eyes = PicassoEyeDesigns.FromCode( code );
+			if ( eyes is null )
+			{
+				PicassoToasts.Show( Designs, "The traced eye did not read: " + PicassoEyeDesigns.Mistake( code ), "error", "", null );
+				return;
+			}
+			Designs.Apply( "Traced from a picture", eyes );
+			Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
+		};
+		PicassoEyeTraceSource.Open( _trace, done );
+	}
 
 	static Sandbox.UI.Label Title( Sandbox.UI.Panel into, string text )
 	{

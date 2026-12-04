@@ -14,10 +14,13 @@ public static class PicassoEyePath
 	public const int MostPaths = 3;
 	/// <summary>The widest outline a path takes (the texture's distances reach a little past it).</summary>
 	public const float MostThickness = 0.12f;
+	/// <summary>The longest a path's text is (256 points at 3 decimals take about 3600).</summary>
+	public const int MostText = 4000;
 
 	/// <summary>The first mistake in <paramref name="text"/> ("" when it reads).</summary>
 	public static string Mistake( string text )
 	{
+		if ( (text ?? "").Length > MostText ) return $"A path's text is at most {MostText} characters";
 		var contours = Contours( text );
 		if ( contours is null ) return "A path is points \"x,y x,y ...\" (numbers from -1 to 1), contours split by \" | \"";
 		if ( contours.Count == 0 ) return "A path needs at least one contour of 3 points or more";

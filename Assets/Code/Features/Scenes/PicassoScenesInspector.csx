@@ -278,7 +278,12 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		dress.Set( "", false );
 		System.Action<string> dressed = value =>
 		{
-			var text = value == "me" ? MyLook( _scene, false ) : value.StartsWith( "loadout:" ) ? LoadoutLook( loadouts, value.Substring( 8 ) ) : "";
+			if ( value == "me" )
+			{
+				_editor.DressLikeYou();
+				return;
+			}
+			var text = value.StartsWith( "loadout:" ) ? LoadoutLook( loadouts, value.Substring( 8 ) ) : "";
 			_editor.SetText( "Dress", "look", text, "" );
 		};
 		dress.Changed = dressed;
@@ -772,6 +777,16 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		var paint = appearance.Export( PicassoAppearanceSystem.PaintSection ) ?? "";
 		var worn = effects ? appearance.Export( PicassoAppearanceSystem.EffectsSection ) ?? "" : "";
 		return Pack( look, cosmetics, paint, worn, MyHead( scene ) );
+	}
+
+	/// <summary>Your body as a character's source ("npc:" and its model; the citizen when yours can't be placed).</summary>
+	public static string MySource( Scene scene )
+	{
+		var watch = scene.GetSystem<PicassoCharacterWatch>();
+		var body = watch is null ? null : watch.Body;
+		var path = body is not null && body.Model is not null ? body.Model.ResourcePath ?? "" : "";
+		if ( !PicassoSceneRules.SafePath( path, ".vmdl" ) ) path = PicassoSceneCatalog.Citizen;
+		return "npc:" + path;
 	}
 
 	/// <summary><paramref name="look"/> (a character's packed look) with your worn effects put in, or taken out.</summary>
