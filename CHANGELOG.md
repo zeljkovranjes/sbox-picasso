@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-04
+### Fixed
+Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
+
 ## 2026-12-03
 ### Added
 History - a new section listing everything Picasso changed on your character compared with your original one (player model, look, body paint, Dresser items, effects, weapon and cosmetic skins, view model, stickers), each with its own Reset that puts back only that thing, and Clear everything to go back to your original character in one step, with Undo
