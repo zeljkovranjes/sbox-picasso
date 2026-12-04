@@ -7,7 +7,8 @@
 ///   game's Dresser writes eye_color again when it dresses). Spin and pulse run in the shader;
 /// - the iris colour and sizes are the stock eye shader's own attributes; everything else needs Picasso's eye shader:
 ///   the body's "eyes" material slot wears Picasso's copy of the shown head's eye material (see
-///   <see cref="PicassoEyeMaterials"/>);
+///   <see cref="PicassoEyeMaterials"/>), put on again after a rewrite and once a second besides (the game's Dresser
+///   clears every override when it dresses, and a script can't read a slot's override back);
 /// - "Eyes only" (<see cref="PicassoEyesView"/>): the body ("skin"), the head ("face") and the eye shadow wear
 ///   <see cref="PicassoEyeMaterials.Hidden"/> (draws nothing), the eyes keep their own slot, and every body group but
 ///   the head shows its empty choice (for pieces on materials no slot reaches).
@@ -46,8 +47,10 @@ public sealed class PicassoEyesWear
 	// The look's own animation: the target it plays and when it started
 	string _animTarget = "";
 	float _animStart;
-	// Picasso's eye material on the "eyes" slot, or null; the slot's own material (for Eyes only)
+	// Picasso's eye material on the "eyes" slot, or null, and when it was last put there; the slot's own material (for
+	// Eyes only)
 	Material _eyeMaterial;
+	float _eyePutAt = -100f;
 	Material _source;
 	// Eyes only: the hidden material on the skin, face and eye shadow slots, and when it was last put there
 	bool _cleared;
@@ -115,12 +118,16 @@ public sealed class PicassoEyesWear
 			_drive.ApplyFields( _frame );
 		}
 
-		// Picasso's shader on the eyes slot, while the look needs what only it has
+		// Picasso's shader on the eyes slot, while the look needs what only it has. Put again after a rewrite and once a
+		// second: the game's Dresser clears every override whenever it dresses (Dresser.ApplyBodyReplacement and
+		// ResetClothing call ClearMaterialOverrides), as it does again once an avatar's Workshop clothing has
+		// downloaded, and left alone the eyes fall back to the stock shader (the iris colour only)
 		_source = materials.SourceOf( body.Model, body.MaterialGroup ?? "", headChoice );
 		var wanted = set && (driven || eyes.NeedsShader()) ? materials.For( _source ) : null;
-		if ( wanted != _eyeMaterial )
+		if ( wanted != _eyeMaterial || (wanted is not null && (rewritten || now - _eyePutAt > RewriteSeconds)) )
 		{
 			_eyeMaterial = wanted;
+			_eyePutAt = now;
 			body.SetMaterialOverride( wanted, EyesTarget );
 		}
 
