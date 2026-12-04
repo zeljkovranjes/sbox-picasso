@@ -74,6 +74,83 @@ public sealed class PicassoCosmeticRules
 	// Whether the category is one of the names in <paramref name="names"/>, written "|A|B|C|"
 	static bool Is( string category, string names ) => names.Contains( "|" + category + "|" );
 
+	/// <summary>The parts of the body underwear sits on and other clothes cover: the hips (and thighs), the chest.</summary>
+	public const int Hips = 1;
+	public const int Chest = 2;
+
+	// Body slots (Clothing.Slots) that lie over each part: chest; groin, thighs and waist
+	const int ChestSlots = 1 << 4;
+	const int HipSlots = (1 << 11) | (1 << 12) | (1 << 13) | (1 << 28);
+
+	/// <summary>
+	/// Which part underwear sits on (<see cref="Hips"/> or <see cref="Chest"/>), 0 for anything that isn't underwear: by
+	/// its clothing category (Underwear, Underpants, Bra), or, for an item whose category says nothing (many Workshop items
+	/// leave it unset), by the words in its name or path ("Y Front Pants", "heart_pattern_boxers", "lace_bra").
+	/// </summary>
+	public int UnderwearOf( string category, string name )
+	{
+		var group = GroupOf( category );
+		if ( category == "Bra" ) return Chest;
+		if ( group == "Underwear" || category == "Underpants" ) return BraWords( name ) ? Chest : Hips;
+		if ( group != "Other" && group != "" ) return 0;
+		if ( BraWords( name ) ) return Chest;
+		return PantsWords( name ) ? Hips : 0;
+	}
+
+	/// <summary>
+	/// Which parts a garment that isn't underwear covers (<see cref="Hips"/> | <see cref="Chest"/>): by its category
+	/// (trousers, jeans, shorts, skirts, dresses, suits, tops, jackets …), by the body slots it takes (groin, thighs, waist;
+	/// chest), or, with neither, by the words in its name. 0 for underwear and for what covers neither.
+	/// </summary>
+	public int CoverOf( string category, int slots, string name )
+	{
+		if ( UnderwearOf( category, name ) != 0 ) return 0;
+		var covers = 0;
+		var group = GroupOf( category );
+		if ( group == "Bottoms" || group == "Outfits" ) covers |= Hips;
+		if ( group == "Tops" || group == "Jackets" || (group == "Outfits" && category != "Skirt") ) covers |= Chest;
+		if ( (slots & HipSlots) != 0 ) covers |= Hips;
+		if ( (slots & ChestSlots) != 0 ) covers |= Chest;
+		if ( covers != 0 || slots != 0 || (group != "Other" && group != "") ) return covers;
+		if ( HasWord( name, "|trousers|pants|jeans|shorts|skirt|leggings|joggers|overalls|jumpsuit|dress|robe|gown|kilt|chaps|" ) ) covers |= Hips;
+		if ( HasWord( name, "|shirt|tshirt|hoodie|jacket|coat|top|sweater|jumper|vest|blouse|jumpsuit|dress|robe|gown|" ) ) covers |= Chest;
+		return covers;
+	}
+
+	// Words that make an item underwear for the hips: "underwear", "boxers", "briefs", "y front" …
+	static bool PantsWords( string name )
+	{
+		if ( HasWord( name, "|underwear|underpants|boxer|boxers|brief|briefs|panties|panty|knickers|thong|lingerie|yfront|yfronts|undies|" ) ) return true;
+		// "Y Front Pants", "y_front_pants_white": a "y" before "front"
+		var text = (name ?? "").ToLowerInvariant();
+		for ( int at = text.IndexOf( "front" ); at >= 0; at = text.IndexOf( "front", at + 1 ) )
+		{
+			var y = at - 1;
+			while ( y >= 0 && !char.IsLetterOrDigit( text[y] ) ) y--;
+			if ( y >= 0 && text[y] == 'y' && (y == 0 || !char.IsLetterOrDigit( text[y - 1] )) && y < at - 1 ) return true;
+		}
+		return false;
+	}
+
+	static bool BraWords( string name ) => HasWord( name, "|bra|bras|bralette|sportsbra|" );
+
+	// Whether one of <paramref name="name"/>'s words (letters and digits, split at anything else, any case) is in
+	// <paramref name="words"/>, written "|a|b|c|"
+	static bool HasWord( string name, string words )
+	{
+		var text = (name ?? "").ToLowerInvariant();
+		var start = -1;
+		for ( int i = 0; i <= text.Length; i++ )
+		{
+			var letter = i < text.Length && char.IsLetterOrDigit( text[i] );
+			if ( letter && start < 0 ) start = i;
+			if ( letter || start < 0 ) continue;
+			if ( words.Contains( "|" + text.Substring( start, i - start ) + "|" ) ) return true;
+			start = -1;
+		}
+		return false;
+	}
+
 	/// <summary>The shelf a group sits on.</summary>
 	public string ShelfOf( string group )
 	{

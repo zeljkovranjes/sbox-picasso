@@ -163,6 +163,14 @@ public sealed class PicassoCosmeticRack
 			_groups = body.BodyGroups;
 			foreach ( var on in _worn ) Unfit( on );
 		}
+		// The game's own garments on the body that cover a part (the avatar's trousers, not worn as Picasso's): underwear
+		// of Picasso's under them hides too. Found again when they change
+		var outside = Wardrobe is null ? 0 : Wardrobe.CoveringOutside( worn );
+		if ( outside != _outside )
+		{
+			_outside = outside;
+			_coverDirty = true;
+		}
 		Cover();
 
 		// Fitting an item costs a pass over a body's skin or a few hundred skin tests, and so does pushing it out of your
@@ -566,9 +574,15 @@ public sealed class PicassoCosmeticRack
 	// Clothes that follow the body and can't be worn together as the game dresses them (their body slots overlap:
 	// Clothing.CanBeWornWith, as ClothingContainer.Add takes the other off) both stay worn, but only the one on top shows:
 	// underwear goes under anything else, else the one taking fewer slots, else the one put on first (the game keeps the
-	// newest). Boxers under jeans hide while the jeans are worn and show again once they come off. Found again only when
-	// what is built changes
+	// newest). And underwear (by category, or by name when a Workshop item leaves its category unset: "Y Front Pants")
+	// hides while anything covers its part, Picasso's or the game's own garment (_outside): trousers, jeans, a skirt or a
+	// dress over the hips, a top over a bra. Boxers under jeans hide while the jeans are worn and show again once they
+	// come off. Found again only when what is built, or the game's garments, change
 	bool _coverDirty = true;
+	int _outside;
+
+	/// <summary>The parts (<see cref="PicassoCosmeticRules.Hips"/>, <see cref="PicassoCosmeticRules.Chest"/>) Picasso's clothes cover now: the game's own underwear under them hides too.</summary>
+	public int CoverParts { get; private set; }
 
 	void Cover()
 	{
@@ -587,7 +601,18 @@ public sealed class PicassoCosmeticRack
 				else b.Covered = true;
 			}
 		}
+
+		var parts = 0;
+		foreach ( var on in _worn )
+			if ( OnBody( on ) && on.UnderPart == 0 ) parts |= on.CoverParts;
+		CoverParts = parts;
+		var covering = parts | _outside;
+		foreach ( var on in _worn )
+			if ( OnBody( on ) && (on.UnderPart & covering) != 0 ) on.Covered = true;
 	}
+
+	// Whether the item follows the body (not pinned, not placed freely) and is built
+	static bool OnBody( PicassoWornCosmetic on ) => on.Joint == "" && on.Object is not null && on.Object.IsValid();
 
 	// Whether the item is clothing that follows the body (not pinned, not placed freely), built
 	static bool Layered( PicassoWornCosmetic on ) => on.Clothing is not null && on.Joint == "" && on.Object is not null && on.Object.IsValid();
@@ -662,6 +687,12 @@ public sealed class PicassoCosmeticRack
 		on.Joint = _rules.JointFor( on.Item.Joint, cosmetic.Free );
 		// Its body slots and category, as the game's Dresser reads them (what it can be worn with)
 		if ( on.Built.EndsWith( ".clothing" ) ) on.Clothing = GameResource.Load<Clothing>( on.Built );
+		// Underwear, and what it covers, by category and slots, else by name (Workshop items often leave both unset)
+		var category = on.Clothing is not null ? on.Clothing.Category.ToString() : "";
+		var slots = on.Clothing is not null ? (int)on.Clothing.SlotsUnder | (int)on.Clothing.SlotsOver : 0;
+		var words = on.Built + " " + on.Item.Title;
+		on.UnderPart = _rules.UnderwearOf( category, words );
+		on.CoverParts = _rules.CoverOf( category, slots, words );
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
 		var made = MadeFor( on.Item );

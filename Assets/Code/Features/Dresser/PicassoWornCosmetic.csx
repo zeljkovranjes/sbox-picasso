@@ -163,6 +163,10 @@ public sealed class PicassoWornCosmetic
 	public Clothing Clothing { get; set; }
 	public bool Covered { get; set; }
 
+	/// <summary>The part it is underwear for (<see cref="PicassoCosmeticRules.Hips"/>, <see cref="PicassoCosmeticRules.Chest"/>; 0: not underwear), and the parts it covers.</summary>
+	public int UnderPart { get; set; }
+	public int CoverParts { get; set; }
+
 	/// <summary>Whether it is where it shows: fitted, or placed freely (which waits for no fit).</summary>
 	public bool Placed => Fitted || (Cosmetic is not null && Cosmetic.Free);
 

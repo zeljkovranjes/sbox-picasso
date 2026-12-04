@@ -69,8 +69,9 @@ public sealed class PicassoPaintOverlay
 			var head = _heads[i];
 			var groups = role == Face ? target.BodyGroups & head : role == Skin ? target.BodyGroups & ~head : target.BodyGroups;
 			if ( copy.BodyGroups != groups ) copy.BodyGroups = groups;
-			// A head copy with no head choice showing would draw every group's empty choice: nothing, but kept off
-			var shows = role != Face || groups != 0UL;
+			// A head copy with no head choice showing would draw every group's empty choice: nothing, but kept off. A copy
+			// of a hidden renderer (underwear the Dresser hides under trousers) hides with it, or it draws the garment
+			var shows = target.Enabled && (role != Face || groups != 0UL);
 			if ( copy.Enabled != shows ) copy.Enabled = shows;
 			if ( copy.MaterialGroup != target.MaterialGroup ) copy.MaterialGroup = target.MaterialGroup;
 			if ( lod is not null ) _levels[i] = lod.Keep( copy, _levels[i] );

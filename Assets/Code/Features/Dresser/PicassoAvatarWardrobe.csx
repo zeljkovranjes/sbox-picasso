@@ -28,6 +28,14 @@ public sealed class PicassoAvatarWardrobe
 	List<SkinnedModelRenderer> _renderers = new List<SkinnedModelRenderer>();
 	List<int> _hides = new List<int>();
 	List<bool> _off = new List<bool>();
+	// Each garment's underwear part and the parts it covers (PicassoCosmeticRules.UnderwearOf / CoverOf), found once per
+	// key and name: the avatar's underwear hides under trousers worn over it, the avatar's trousers hide Picasso's
+	List<int> _under = new List<int>();
+	List<int> _covers = new List<int>();
+	Dictionary<string, int> _partsOf = new Dictionary<string, int>();
+	PicassoCosmeticRules _rules = new PicassoCosmeticRules();
+	// What the game's own garments (those Picasso doesn't wear for them) covered at the last look
+	int _outside;
 	// Each garment's key by "name|model", found once
 	Dictionary<string, string> _keyOf = new Dictionary<string, string>();
 	Dictionary<string, int> _hidesOf = new Dictionary<string, int>();
@@ -83,6 +91,8 @@ public sealed class PicassoAvatarWardrobe
 		_objects.Clear();
 		_renderers.Clear();
 		_hides.Clear();
+		_under.Clear();
+		_covers.Clear();
 		foreach ( var child in _body.GameObject.Children )
 		{
 			if ( child is null || !child.IsValid() || !child.Name.StartsWith( PicassoAvatarClothes.ObjectPrefix ) || !child.Tags.Has( ClothingTag ) ) continue;
@@ -93,6 +103,9 @@ public sealed class PicassoAvatarWardrobe
 			_renderers.Add( renderer );
 			Keys.Add( key );
 			_hides.Add( key != "" && _hidesOf.ContainsKey( key ) ? _hidesOf[key] : 0 );
+			var parts = PartsOf( key, child.Name );
+			_under.Add( parts & 15 );
+			_covers.Add( parts >> 4 );
 		}
 		for ( int i = _hidden.Count - 1; i >= 0; i-- )
 			if ( !_hidden[i].IsValid() ) _hidden.RemoveAt( i );
@@ -256,6 +269,8 @@ public sealed class PicassoAvatarWardrobe
 			if ( !garment.IsValid() ) continue;
 			var key = Keys[i];
 			var hide = key != "" && ((removed is not null && removed.Contains( key )) || Shows( worn, rack, key ));
+			// The avatar's underwear while anything covers its part (Picasso's clothes, or the avatar's own trousers)
+			if ( !hide && _under[i] != 0 && rack is not null && (_under[i] & (rack.CoverParts | _outside)) != 0 ) hide = true;
 			if ( hide && garment.Enabled )
 			{
 				garment.Enabled = false;
@@ -283,8 +298,44 @@ public sealed class PicassoAvatarWardrobe
 		_objects.Clear();
 		_renderers.Clear();
 		_hides.Clear();
+		_under.Clear();
+		_covers.Clear();
+		_outside = 0;
 		Keys = new List<string>();
 		_children = -1;
+	}
+
+	/// <summary>
+	/// The parts (<see cref="PicassoCosmeticRules.Hips"/>, <see cref="PicassoCosmeticRules.Chest"/>) the game's own garments
+	/// cover now: those shown that Picasso doesn't wear for the avatar (an avatar entry of <paramref name="worn"/> is
+	/// Picasso's copy, which counts on the rack instead). Picasso's underwear under them hides. No allocation.
+	/// </summary>
+	public int CoveringOutside( List<PicassoCosmetic> worn )
+	{
+		var parts = 0;
+		for ( int i = 0; i < _objects.Count; i++ )
+		{
+			if ( _covers[i] == 0 || !_objects[i].IsValid() || !_objects[i].Enabled ) continue;
+			if ( Keys[i] != "" && worn is not null && PicassoAvatarClothes.AvatarIndex( worn, Keys[i] ) >= 0 ) continue;
+			parts |= _covers[i];
+		}
+		_outside = parts;
+		return parts;
+	}
+
+	// A garment's underwear part (low 4 bits) and the parts it covers (above), by its clothing's category and slots, else
+	// by its name; found once per key and name
+	int PartsOf( string key, string objectName )
+	{
+		var cached = key + "|" + objectName;
+		if ( _partsOf.ContainsKey( cached ) ) return _partsOf[cached];
+		var clothing = key.EndsWith( ".clothing" ) ? GameResource.Load<Clothing>( key ) : null;
+		var category = clothing is not null ? clothing.Category.ToString() : "";
+		var slots = clothing is not null ? (int)clothing.SlotsUnder | (int)clothing.SlotsOver : 0;
+		var words = objectName + " " + key;
+		var parts = _rules.UnderwearOf( category, words ) | (_rules.CoverOf( category, slots, words ) << 4);
+		_partsOf[cached] = parts;
+		return parts;
 	}
 
 	// Whether Picasso's copy of avatar item <paramref name="key"/> stands in for it on the body now: shown, or covered by

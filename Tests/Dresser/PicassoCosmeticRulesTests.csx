@@ -48,6 +48,22 @@ public static class PicassoCosmeticRulesTests
 		if ( !rules.IsFemaleBody( Human, "female_skin_dark" ) || !rules.IsFemaleBody( Human, "Female_Body_02" ) ) failures.Add( "The human citizen in a woman's skin didn't count as a woman's body" );
 		if ( !rules.IsFemaleBody( "models/citizen_human/citizen_human_female.vmdl", "" ) ) failures.Add( "The old female human model didn't count as a woman's body" );
 
+		// Underwear and what covers it: by category, else by name (Workshop items leave the category unset)
+		var hips = PicassoCosmeticRules.Hips;
+		var chest = PicassoCosmeticRules.Chest;
+		if ( rules.UnderwearOf( "Underwear", "models/citizen_clothes/underwear/boxers/white_boxers.clothing" ) != hips ) failures.Add( "Boxers weren't underwear for the hips" );
+		if ( rules.UnderwearOf( "Bra", "bra_white" ) != chest ) failures.Add( "A bra wasn't underwear for the chest" );
+		if ( rules.UnderwearOf( "None", "Y Front Pants White" ) != hips || rules.UnderwearOf( "", "models/citizen_clothes/underwear/y_front_pants/y_front_pants_white.clothing" ) != hips ) failures.Add( "Y front pants with no category weren't underwear" );
+		if ( rules.UnderwearOf( "", "Lace Bralette" ) != chest || rules.UnderwearOf( "", "heart_pattern_boxers" ) != hips ) failures.Add( "Named underwear with no category wasn't found" );
+		if ( rules.UnderwearOf( "", "Zebra Jacket" ) != 0 || rules.UnderwearOf( "", "Bracelet" ) != 0 || rules.UnderwearOf( "", "Boxing Gloves" ) != 0 || rules.UnderwearOf( "", "Frontier Hat" ) != 0 ) failures.Add( "A name only like underwear counted as underwear" );
+		if ( rules.UnderwearOf( "Trousers", "boxer shorts style trousers" ) != 0 ) failures.Add( "Trousers named like underwear counted as underwear" );
+		var jeansSlots = (1 << 11) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15) | (1 << 16) | (1 << 17);
+		if ( (rules.CoverOf( "Jeans", jeansSlots, "jeans" ) & hips) == 0 ) failures.Add( "Jeans didn't cover the hips" );
+		if ( (rules.CoverOf( "None", 0, "OG Pants [Red]" ) & hips) == 0 || (rules.CoverOf( "", 0, "Cargo Shorts" ) & hips) == 0 ) failures.Add( "Trousers with no category didn't cover the hips" );
+		if ( rules.CoverOf( "Skirt", 0, "" ) != hips || rules.CoverOf( "Dress", 0, "" ) != (hips | chest) || rules.CoverOf( "TShirt", 0, "" ) != chest ) failures.Add( "Skirt, dress or shirt covered the wrong parts" );
+		if ( rules.CoverOf( "Underwear", jeansSlots, "boxers" ) != 0 || rules.CoverOf( "", 0, "Y Front Pants" ) != 0 ) failures.Add( "Underwear counted as covering" );
+		if ( rules.CoverOf( "Hat", 0, "Pants Hat" ) != 0 || rules.CoverOf( "Shoes", 1 << 18, "" ) != 0 ) failures.Add( "A hat or shoes covered the hips" );
+
 		return failures;
 	}
 
