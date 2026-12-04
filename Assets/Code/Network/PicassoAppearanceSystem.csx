@@ -146,7 +146,7 @@ public sealed class PicassoAppearanceSystem : GameObjectSystem
 	void Update()
 	{
 		// Every scene gets this system: only the game's scene has players
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 
 		_heavyFree = true;
 		var now = RealTime.Now;

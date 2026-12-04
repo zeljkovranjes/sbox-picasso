@@ -168,7 +168,7 @@ public sealed class PicassoCharacterWatch : GameObjectSystem
 	/// <summary>Looks now (the frame's own look runs by itself; checks call this to time it).</summary>
 	public void Check()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var now = RealTime.Now;
 		var player = FindPlayer( now );
 		CheckBody( player, now );
@@ -402,7 +402,7 @@ public sealed class PicassoCharacterWatch : GameObjectSystem
 	// What the body and the view show once every feature has put Picasso on this frame
 	void Settle()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 
 		var body = Body;
 		if ( body is not null && body.IsValid() && body.Model is not null )

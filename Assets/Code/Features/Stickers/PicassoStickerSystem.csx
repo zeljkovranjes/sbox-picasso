@@ -61,7 +61,7 @@ public sealed class PicassoStickerSystem : GameObjectSystem
 
 	public void Tick()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( !_registered )
 		{
 			_registered = true;

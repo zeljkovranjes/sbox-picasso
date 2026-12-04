@@ -137,7 +137,7 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		Tick();
 	}
 

@@ -23,7 +23,7 @@ public sealed class PicassoAdminMenuLink : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( _waiting >= 0 ) Settle();
 
 		var now = RealTime.Now;

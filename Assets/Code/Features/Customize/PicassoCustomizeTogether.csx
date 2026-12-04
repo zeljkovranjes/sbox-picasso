@@ -40,7 +40,7 @@ public sealed class PicassoCustomizeTogether : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var co = Scene.GetSystem<PicassoCoEditSystem>();
 		var looks = Scene.GetSystem<PicassoLookSystem>();
 		if ( co is null || looks is null ) return;

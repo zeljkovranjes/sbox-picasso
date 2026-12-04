@@ -514,7 +514,7 @@ public sealed class PicassoModelsSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		ReadFiles();
 		// The player model as a loadout section, once
 		if ( !_inLoadouts )

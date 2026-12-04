@@ -32,7 +32,7 @@ public sealed class PicassoAdminModelsLink : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var now = RealTime.Now;
 		if ( now - _installedAt < InstallSeconds ) return;
 		_installedAt = now;

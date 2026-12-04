@@ -25,7 +25,7 @@ public sealed class PicassoAdminWorkshop : GameObjectSystem
 
 	void Install()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene || RealTime.Now - _checkedAt < CheckSeconds ) return;
+		if ( !PicassoGameScene.Is( Scene ) || RealTime.Now - _checkedAt < CheckSeconds ) return;
 		_checkedAt = RealTime.Now;
 		var workshop = Workshop;
 		var rules = Rules;

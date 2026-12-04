@@ -217,6 +217,8 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		base.OnDeleted();
 		_editor.Destroy();
 		_thumbs.Destroy();
+		// The animation cards' pictures made here go with the page (kept on disk: read back next time)
+		if ( _scene is not null && _scene.IsValid() ) Animations?.ReleasePictures();
 	}
 
 	public override void Tick()
@@ -351,6 +353,9 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	{
 		_rebuildWanted = false;
 		if ( _editor.IsOpen || _poses is null ) return;
+		// Animation pictures nothing asks for again by the end of the build are freed
+		var animations = Animations;
+		animations?.HoldPictures();
 		_grid.DeleteChildren( true );
 		_grid.SetClass( "empty", false );
 		_waiting.Clear();
@@ -360,7 +365,6 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		_waitingAnimations.Clear();
 		_waitingAnimationIds.Clear();
 		_shownChanges = _poses.Changes;
-		var animations = Animations;
 		_shownAnimations = animations is not null ? animations.Changes : 0;
 
 		var count = 0;
@@ -384,6 +388,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		var pages = Math.Max( 1, (count + PerPage - 1) / PerPage );
 		_pager.Set( _page, pages );
 		_pager.SetClass( "hidden", pages <= 1 );
+		animations?.SweepPictures();
 
 		var playing = _poses.State.IsActive || (animations is not null && animations.Playing != "");
 		_stop.SetEnabled( playing, "Nothing plays" );

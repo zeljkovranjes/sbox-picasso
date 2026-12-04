@@ -84,7 +84,7 @@ public sealed class PicassoCoEditSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var now = RealTime.Now;
 		if ( Net is null && now - _lookedAt >= LookSeconds )
 		{

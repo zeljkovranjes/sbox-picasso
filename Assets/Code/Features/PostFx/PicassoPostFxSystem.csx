@@ -187,7 +187,7 @@ public sealed class PicassoPostFxSystem : GameObjectSystem
 			Save();
 		}
 
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene )
+		if ( !PicassoGameScene.Is( Scene ) )
 		{
 			Detach();
 			return;

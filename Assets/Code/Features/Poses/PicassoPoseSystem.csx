@@ -569,7 +569,7 @@ public sealed class PicassoPoseSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( !_partRegistered ) RegisterLoadoutPart();
 
 		ShowMine();

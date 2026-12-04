@@ -1233,7 +1233,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		Rules();
 		FollowCharacter();
 		RegisterStill();

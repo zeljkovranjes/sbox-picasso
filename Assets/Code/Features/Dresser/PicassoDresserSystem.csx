@@ -187,7 +187,7 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		_shapes.NewFrame();
 		// Props' cosmetics ride their props (cheap: no fitting)
 		_props.Place();

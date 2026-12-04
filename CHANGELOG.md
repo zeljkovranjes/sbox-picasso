@@ -295,6 +295,9 @@ Eyes only shows your eyes alone
 Eye designs with long traced outlines (Shion's Eye, Byakugan and others) reach other players: your look can now carry up to 24,000 characters
 Underwear through trousers - underwear no longer shows through trousers, shorts, skirts or dresses (or a bra through a top), whether the clothes are Picasso's or your avatar's own, and Workshop underwear with no category set is found by its name; it shows again when the trousers come off
 Painted legs flicker - a finish on the legs (or chest, hands, feet) no longer flickers through the skin, when the avatar's own trousers are taken off or when worn clothing brings its own skin (that skin takes the finish)
+Dresser freeze - opening a part in the Dresser (Legs, Head and the rest) no longer freezes the game while the item pictures are made; they fill in a few at a time
+Stutter with the menu open - card previews and item pictures no longer run all of Picasso again in the background for each one
+Animations memory - pictures of your animations are let go when the Poses page closes
 Photo mode - Menus, lists and the prop picker in photo mode now open in photo mode's own look, and the prop picker closes with the screen it was opened from instead of leaving its card names across the top of the screen.
 Scenes: a character dressed "Like you now" copies your look, clothes and paint, not your worn effects; "Wear my effects too" in its inspector adds them.
 Scenes: a character whose body doesn't load stands as the citizen, so its look and effects never float on their own.

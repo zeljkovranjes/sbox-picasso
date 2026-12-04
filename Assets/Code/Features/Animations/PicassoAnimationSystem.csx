@@ -371,7 +371,7 @@ public sealed class PicassoAnimationSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( !_hooked ) Hook();
 		ShowMine();
 		Send();
@@ -543,6 +543,24 @@ public sealed class PicassoAnimationSystem : GameObjectSystem
 	{
 		var entry = Library.Find( id );
 		return entry is null || Cards.Failed( CardKey( entry, CardModel() ) );
+	}
+
+	/// <summary>Before the cards are built: no card picture is in use until asked for again (see <see cref="SweepPictures"/>).</summary>
+	public void HoldPictures()
+	{
+		if ( _cards is not null ) _cards.Hold();
+	}
+
+	/// <summary>After the cards are built: the pictures (and queued ones) no card asked for since <see cref="HoldPictures"/> are freed.</summary>
+	public void SweepPictures()
+	{
+		if ( _cards is not null ) _cards.Sweep();
+	}
+
+	/// <summary>The cards are gone: every card picture made is freed and the queue dropped (they are read back from disk next time).</summary>
+	public void ReleasePictures()
+	{
+		if ( _cards is not null ) _cards.Destroy();
 	}
 
 	string CardModel()

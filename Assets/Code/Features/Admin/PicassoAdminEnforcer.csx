@@ -66,7 +66,7 @@ public sealed class PicassoAdminEnforcer : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var now = RealTime.Now;
 		if ( _waiting != "" ) Tell( _waiting );
 		if ( now - _checkedAt < CheckSeconds ) return;

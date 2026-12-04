@@ -83,7 +83,7 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 	void Update()
 	{
 		// Every scene gets this system: only the game's scene has the menu
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var guarded = KeyGuarded;
 		if ( _guardFrames > 0 ) _guardFrames--;
 		Hud.Update( Scene );
@@ -124,7 +124,7 @@ public sealed class PicassoMenuSystem : GameObjectSystem
 	/// <summary>Opens the menu (made the first time) and returns it; null outside the game's scene.</summary>
 	public PicassoMenu OpenMenu()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return null;
+		if ( !PicassoGameScene.Is( Scene ) ) return null;
 
 		var screen = FindScreen();
 		if ( !screen.IsValid() ) return CreateScreen();

@@ -545,7 +545,7 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	void Update()
 	{
 		// Every scene gets this system: only the game's scene has your character
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 
 		_retired.Tick();
 		_liveSpent = 0f;

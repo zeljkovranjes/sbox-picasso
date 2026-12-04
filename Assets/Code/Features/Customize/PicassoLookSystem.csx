@@ -313,7 +313,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	// Poses your body and every other player's kept up to their looks' proportions, after the animation
 	void Shape()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 
 		var body = MergeRoot( Body );
 		if ( body.IsValid() && body.Model is not null ) _wearer.Shape( body, _tryOn ?? Look, RigOf( body.Model ) );
@@ -356,7 +356,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	void Apply()
 	{
 		// Every scene gets this system: only the game's scene has your character
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( _eyeStills is not null ) _eyeStills.Step();
 		_eyeMaterials.Paths.Step();
 		if ( _saveAt > 0f && RealTime.Now >= _saveAt )

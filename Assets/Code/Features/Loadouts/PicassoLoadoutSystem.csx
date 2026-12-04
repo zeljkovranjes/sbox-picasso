@@ -445,7 +445,7 @@ public sealed class PicassoLoadoutSystem : GameObjectSystem
 
 	void Update()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( _applying is not null ) Step();
 		TakePicture();
 		QuickKey();

@@ -443,7 +443,7 @@ public sealed class PicassoViewModelSystem : GameObjectSystem
 	/// <summary>One frame's work before the camera stage (the listener calls it at FinishUpdate; checks may time it).</summary>
 	public void Frame()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( _dirty && RealTime.Now - _changedAt >= Feel.SaveSeconds ) Save();
 		EnsureDriver();
 		// The Workshop's pictures of shared view models (ViewLoad's hooks), once

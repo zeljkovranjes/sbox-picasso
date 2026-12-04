@@ -24,9 +24,10 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The catalog's cards: at least this wide (UI units at 1080p) with this gap, as many to a row as the dock holds
 	const float CardWidth = 92f;
 	const float CardGap = 8f;
-	// Thumbnails judged (drawn or the engine's error model) at most this often, one per look
+	// Thumbnails judged (drawn or the engine's error model) at most this often, one per look, from this many samples a
+	// side of one read of the picture
 	const float PictureCheckSeconds = 0.1f;
-	const int PictureSamples = 6;
+	const int PictureSamples = 12;
 	// Number edits closer together than this are one undo step
 	const float NumbersStepSeconds = 0.6f;
 	// "All parts" in the catalog's part row
@@ -82,6 +83,16 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	List<Sandbox.UI.Panel> _waiting = new List<Sandbox.UI.Panel>();
 	List<PicassoCosmeticItem> _waitingItems = new List<PicassoCosmeticItem>();
 	float _checkedAt;
+	// Cards whose thumbnail waits its turn, and the thumbnails asked for that aren't in yet (when asked, at most
+	// PicturesAtOnce, given up on after PictureWaitSeconds). A model the engine has no thumbnail of yet is drawn on the
+	// main thread in a scene of its own (the model loaded, the scene ticked eight times, drawn twice): a page's 24 asked
+	// at once could all land in one frame
+	List<Sandbox.UI.Panel> _toPicture = new List<Sandbox.UI.Panel>();
+	List<PicassoCosmeticItem> _toPictureItems = new List<PicassoCosmeticItem>();
+	List<Texture> _asked = new List<Texture>();
+	List<float> _askedAt = new List<float>();
+	const int PicturesAtOnce = 2;
+	const float PictureWaitSeconds = 10f;
 
 	// What you wear: the count, the "n off" chip, the rows, and the empty state
 	Sandbox.UI.Label _count;
@@ -408,6 +419,8 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_waitingItems.Clear();
 		_toTurn.Clear();
 		_toTurnItems.Clear();
+		_toPicture.Clear();
+		_toPictureItems.Clear();
 		_livePictures.Clear();
 		_liveItems.Clear();
 	}
@@ -597,10 +610,10 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		if ( item is not null ) Wear( item );
 	}
 
-	// A card's picture: its thumbnail, or, when that came out as the engine's error model, the item's initials and its
-	// part's badge on a tile; a card you hover gets the item itself slowly turning in 3D over it (PicassoTurntable),
-	// made later, one a frame (TurnNext), at most MostLive at once, kept across rebuilds. A thumbnail not judged yet is
-	// looked at once it has drawn (CheckPictures).
+	// A card's picture: its thumbnail (asked a few at a time: PictureNext), or, when that came out as the engine's error
+	// model, the item's initials and its part's badge on a tile; a card you hover gets the item itself slowly turning in
+	// 3D over it (PicassoTurntable), made later, one a frame and only while the card is still hovered (TurnNext), at most
+	// MostLive at once, kept across rebuilds. A thumbnail not judged yet is looked at once it has drawn (CheckPictures).
 	void ShowPicture( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
 	{
 		ShowStill( picture, item );
@@ -645,10 +658,47 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			Fallback( picture, item );
 			return;
 		}
-		picture.Style.SetBackgroundImage( item.Icon );
-		if ( item.Picture != PicassoCosmeticPicture.Unknown ) return;
-		_waiting.Add( picture );
-		_waitingItems.Add( item );
+		_toPicture.Add( picture );
+		_toPictureItems.Add( item );
+	}
+
+	// The next waiting cards get their thumbnails, in card order: while fewer than PicturesAtOnce asked are still on their
+	// way (a thumbnail already in costs nothing and frees its place at once)
+	void PictureNext()
+	{
+		var now = RealTime.Now;
+		for ( int i = _asked.Count - 1; i >= 0; i-- )
+		{
+			var asked = _asked[i];
+			if ( asked is not null && !asked.IsError && !asked.IsLoaded && now - _askedAt[i] < PictureWaitSeconds ) continue;
+			_asked.RemoveAt( i );
+			_askedAt.RemoveAt( i );
+		}
+		while ( _toPicture.Count > 0 && _asked.Count < PicturesAtOnce )
+		{
+			var picture = _toPicture[0];
+			var item = _toPictureItems[0];
+			_toPicture.RemoveAt( 0 );
+			_toPictureItems.RemoveAt( 0 );
+			if ( !picture.IsValid() ) continue;
+
+			var texture = Texture.Load( item.Icon );
+			if ( texture is null || texture.IsError )
+			{
+				item.Picture = PicassoCosmeticPicture.Failed;
+				Fallback( picture, item );
+				continue;
+			}
+			picture.Style.BackgroundImage = texture;
+			if ( !texture.IsLoaded )
+			{
+				_asked.Add( texture );
+				_askedAt.Add( now );
+			}
+			if ( item.Picture != PicassoCosmeticPicture.Unknown ) continue;
+			_waiting.Add( picture );
+			_waitingItems.Add( item );
+		}
 	}
 
 	// Makes the next hovered card's 3D preview, one new one a frame (kept ones cost nothing). Each is a scene of its
@@ -663,6 +713,8 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			_toTurn.RemoveAt( 0 );
 			_toTurnItems.RemoveAt( 0 );
 			if ( !picture.IsValid() || picture.HasClass( "has-turntable" ) ) continue;
+			// Only a card still under the mouse: a sweep across the cards makes no scenes on the way
+			if ( picture.Parent is null || !picture.Parent.HasHovered ) continue;
 
 			var model = item.Model ?? "";
 			var made = !_turntables.Has( item.Path, model );
@@ -713,31 +765,40 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		}
 	}
 
-	// Samples a grid of the thumbnail's pixels for PicassoCosmeticPicture.Judge
+	// Samples a grid of the thumbnail's pixels for PicassoCosmeticPicture.Judge, from one read of the picture (a pixel
+	// read is a wait on the GPU each). Final once the thumbnail is in: still the 1x1 stand-in means there is none (the
+	// initials tile); nothing drawn where it was sampled (a thin chain) shows it as it is.
 	int Judge( string icon )
 	{
 		var texture = Texture.Load( icon );
 		if ( texture is null || texture.IsError ) return PicassoCosmeticPicture.Failed;
-		if ( !texture.IsLoaded || texture.Width < PictureSamples || texture.Height < PictureSamples ) return PicassoCosmeticPicture.Unknown;
+		if ( !texture.IsLoaded ) return PicassoCosmeticPicture.Unknown;
+		if ( texture.Width < PictureSamples || texture.Height < PictureSamples ) return PicassoCosmeticPicture.Failed;
 
+		var bitmap = texture.GetBitmap( 0 );
+		if ( bitmap is null ) return PicassoCosmeticPicture.Drawn;
+		var pixels = bitmap.GetPixels32();
+		var width = bitmap.Width;
+		var height = bitmap.Height;
 		var red = new List<float>();
 		var green = new List<float>();
 		var blue = new List<float>();
 		var alpha = new List<float>();
 		for ( int y = 0; y < PictureSamples; y++ )
 		{
+			var row = (int)((y + 0.5f) * height / PictureSamples) * width;
 			for ( int x = 0; x < PictureSamples; x++ )
 			{
-				var pixel = texture.GetPixel( (x + 0.5f) * texture.Width / PictureSamples, (y + 0.5f) * texture.Height / PictureSamples, 0 );
-				// Some formats read back in 0..255
-				var scale = pixel.r > 1f || pixel.g > 1f || pixel.b > 1f || pixel.a > 1f ? 1f / 255f : 1f;
-				red.Add( pixel.r * scale );
-				green.Add( pixel.g * scale );
-				blue.Add( pixel.b * scale );
-				alpha.Add( pixel.a * scale );
+				var pixel = pixels[row + (int)((x + 0.5f) * width / PictureSamples)];
+				red.Add( pixel.r / 255f );
+				green.Add( pixel.g / 255f );
+				blue.Add( pixel.b / 255f );
+				alpha.Add( pixel.a / 255f );
 			}
 		}
-		return _pictures.Judge( red, green, blue, alpha );
+		bitmap.Dispose();
+		var verdict = _pictures.Judge( red, green, blue, alpha );
+		return verdict == PicassoCosmeticPicture.Unknown ? PicassoCosmeticPicture.Drawn : verdict;
 	}
 
 	// How many of <paramref name="path"/> the edited outfit wears
@@ -1160,6 +1221,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		if ( _workshop && _dresser.Catalog.WorkshopVersion != _workshopShown ) ShowWorkshop();
 		_fit.Fit( _cards, "dresser-card" );
 		TurnNext();
+		PictureNext();
 		CheckPictures();
 		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout, a guest), or the owner's
 		// outfit heard while you dress them: the list follows

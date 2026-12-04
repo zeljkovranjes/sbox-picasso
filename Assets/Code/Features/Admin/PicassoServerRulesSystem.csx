@@ -68,7 +68,7 @@ public sealed class PicassoServerRulesSystem : GameObjectSystem
 
 	void Keep()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 
 		if ( (_net is null || !_net.IsValid()) && RealTime.Now - _lookedAt >= LookSeconds )
 		{

@@ -11,7 +11,7 @@ public sealed class PicassoFxPlayerEvents : GameObjectSystem, Global.IPlayerEven
 
 	public void OnPlayerDamage( Player player, PlayerDamageParams args )
 	{
-		if ( player is null || !player.IsValid() || Scene != Game.ActiveScene ) return;
+		if ( player is null || !player.IsValid() || !PicassoGameScene.Is( Scene ) ) return;
 		var effects = Scene.GetSystem<PicassoEffectsSystem>();
 		if ( effects is null ) return;
 		var head = args.Tags is not null && args.Tags.Has( "head" );
@@ -22,7 +22,7 @@ public sealed class PicassoFxPlayerEvents : GameObjectSystem, Global.IPlayerEven
 
 	public void OnPlayerDied( Player player, PlayerDiedParams args )
 	{
-		if ( player is null || !player.IsValid() || Scene != Game.ActiveScene ) return;
+		if ( player is null || !player.IsValid() || !PicassoGameScene.Is( Scene ) ) return;
 		var effects = Scene.GetSystem<PicassoEffectsSystem>();
 		if ( effects is null ) return;
 		effects.Died( player.GameObject, args.Instigator );

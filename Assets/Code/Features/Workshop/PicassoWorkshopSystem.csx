@@ -271,7 +271,7 @@ public sealed class PicassoWorkshopSystem : GameObjectSystem
 
 	void Frame()
 	{
-		if ( !Game.IsPlaying || Scene != Game.ActiveScene ) return;
+		if ( !PicassoGameScene.Is( Scene ) ) return;
 		var now = RealTime.Now;
 		var wanted = _codec.TidyUrl( Policy.CloudUrl() );
 		if ( wanted != _wantedUrl ) Trust( wanted );
