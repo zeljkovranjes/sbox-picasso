@@ -125,7 +125,8 @@ public sealed class PicassoMenuStudio
 		if ( height > 1f ) _scale = Math.Clamp( height / StandardHeight, 0.25f, 4f );
 	}
 
-	// Your effects live at the scene's top level: each gets the tag while the studio is up
+	// Your effects live at the scene's top level: each gets the tag while the studio is up. A trail already drawing
+	// keeps the tags its scene object was made with, so each is switched off and on to take the new one
 	void TagEffects( Scene scene )
 	{
 		foreach ( var child in scene.Children )
@@ -133,6 +134,11 @@ public sealed class PicassoMenuStudio
 			if ( !child.Name.StartsWith( EffectPrefix ) || child.Tags.Has( StudioTag ) ) continue;
 			child.Tags.Add( StudioTag );
 			_taggedEffects.Add( child );
+			foreach ( var trail in child.GetComponentsInChildren<TrailRenderer>( false, true ) )
+			{
+				trail.Enabled = false;
+				trail.Enabled = true;
+			}
 		}
 	}
 
