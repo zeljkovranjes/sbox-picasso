@@ -293,6 +293,8 @@ Traced eye shapes read in eye code (any real one was refused as too long)
 The Eyes panel opens smoothly with every design, traced shapes included
 Eyes only shows your eyes alone
 Eye designs with long traced outlines (Shion's Eye, Byakugan and others) reach other players: your look can now carry up to 24,000 characters
+Underwear through trousers - boxers and other underwear no longer show through trousers, jeans or anything else worn over them; they show again when the trousers come off
+Painted legs flicker - painted legs (and chest, hands, feet) no longer flicker through the skin when the avatar's own trousers are taken off
 Photo mode - Menus, lists and the prop picker in photo mode now open in photo mode's own look, and the prop picker closes with the screen it was opened from instead of leaving its card names across the top of the screen.
 Scenes: a character dressed "Like you now" copies your look, clothes and paint, not your worn effects; "Wear my effects too" in its inspector adds them.
 Scenes: a character whose body doesn't load stands as the citizen, so its look and effects never float on their own.

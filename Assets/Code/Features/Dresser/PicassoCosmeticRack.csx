@@ -163,6 +163,7 @@ public sealed class PicassoCosmeticRack
 			_groups = body.BodyGroups;
 			foreach ( var on in _worn ) Unfit( on );
 		}
+		Cover();
 
 		// Fitting an item costs a pass over a body's skin or a few hundred skin tests, and so does pushing it out of your
 		// skin: one of those a frame (at most WorkAFrame of skin tests, the rest next frame), the rest wait their turn (an
@@ -203,7 +204,12 @@ public sealed class PicassoCosmeticRack
 
 			if ( !Skin( on ) ) Colour( on );
 			Strokes( on );
-			if ( !on.Pinned ) continue;
+			// Clothes that follow the body: shown unless a garment worn over them covers them (see Cover)
+			if ( !on.Pinned )
+			{
+				if ( on.Renderer.Enabled == on.Covered ) on.Renderer.Enabled = !on.Covered;
+				continue;
+			}
 
 			if ( free )
 			{
@@ -525,6 +531,7 @@ public sealed class PicassoCosmeticRack
 		_skinFor = null;
 		_roundFor = null;
 		_refitFor = null;
+		_coverDirty = true;
 	}
 
 	/// <summary>Shows or hides every worn item (another player's far away), keeping them as fitted.</summary>
@@ -552,8 +559,67 @@ public sealed class PicassoCosmeticRack
 	{
 		if ( !Matches( worn ) ) return false;
 		foreach ( var on in _worn )
-			if ( on.Object is not null && on.Object.IsValid() && on.Renderer is not null && on.Renderer.IsValid() && !on.Renderer.Enabled ) return false;
+			if ( on.Object is not null && on.Object.IsValid() && on.Renderer is not null && on.Renderer.IsValid() && !on.Renderer.Enabled && !on.Covered ) return false;
 		return true;
+	}
+
+	// Clothes that follow the body and can't be worn together as the game dresses them (their body slots overlap:
+	// Clothing.CanBeWornWith, as ClothingContainer.Add takes the other off) both stay worn, but only the one on top shows:
+	// underwear goes under anything else, else the one taking fewer slots, else the one put on first (the game keeps the
+	// newest). Boxers under jeans hide while the jeans are worn and show again once they come off. Found again only when
+	// what is built changes
+	bool _coverDirty = true;
+
+	void Cover()
+	{
+		if ( !_coverDirty ) return;
+		_coverDirty = false;
+		foreach ( var on in _worn ) on.Covered = false;
+		for ( int i = 0; i < _worn.Count; i++ )
+		{
+			var a = _worn[i];
+			if ( !Layered( a ) ) continue;
+			for ( int j = i + 1; j < _worn.Count; j++ )
+			{
+				var b = _worn[j];
+				if ( !Layered( b ) || a.Clothing.CanBeWornWith( b.Clothing ) ) continue;
+				if ( Under( a, b ) ) a.Covered = true;
+				else b.Covered = true;
+			}
+		}
+	}
+
+	// Whether the item is clothing that follows the body (not pinned, not placed freely), built
+	static bool Layered( PicassoWornCosmetic on ) => on.Clothing is not null && on.Joint == "" && on.Object is not null && on.Object.IsValid();
+
+	// Whether <paramref name="first"/> (put on before <paramref name="then"/>) goes under it
+	static bool Under( PicassoWornCosmetic first, PicassoWornCosmetic then )
+	{
+		var underwear = IsUnderwear( first.Clothing );
+		if ( underwear != IsUnderwear( then.Clothing ) ) return underwear;
+		var slots = SlotCount( first.Clothing );
+		var other = SlotCount( then.Clothing );
+		if ( slots != other ) return slots < other;
+		return true;
+	}
+
+	static bool IsUnderwear( Clothing clothing )
+	{
+		var category = clothing.Category;
+		return category == Clothing.ClothingCategory.Underwear || category == Clothing.ClothingCategory.Underpants || category == Clothing.ClothingCategory.Bra;
+	}
+
+	// How many body slots a garment takes, inner and outer
+	static int SlotCount( Clothing clothing )
+	{
+		var bits = (int)clothing.SlotsUnder | (int)clothing.SlotsOver;
+		var count = 0;
+		while ( bits != 0 )
+		{
+			count += bits & 1;
+			bits >>= 1;
+		}
+		return count;
 	}
 
 	void Rebuild( List<PicassoCosmetic> worn )
@@ -574,6 +640,7 @@ public sealed class PicassoCosmeticRack
 		Forget( old );
 		var on = Build( cosmetic );
 		_worn[index] = on;
+		_coverDirty = true;
 		return on;
 	}
 
@@ -593,6 +660,8 @@ public sealed class PicassoCosmeticRack
 		// What it rides: its item's joint, or (one that follows the whole body) none, or once placed freely, a bone. Noted
 		// before the model loads, so an item whose model won't load isn't built again every frame (see Apply)
 		on.Joint = _rules.JointFor( on.Item.Joint, cosmetic.Free );
+		// Its body slots and category, as the game's Dresser reads them (what it can be worn with)
+		if ( on.Built.EndsWith( ".clothing" ) ) on.Clothing = GameResource.Load<Clothing>( on.Built );
 
 		// The version made for this body where one ships (the human citizen's), else the citizen's
 		var made = MadeFor( on.Item );

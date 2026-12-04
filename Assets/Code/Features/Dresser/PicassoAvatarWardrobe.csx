@@ -14,6 +14,9 @@ public sealed class PicassoAvatarWardrobe
 	// The body groups clothing can hide (Clothing.BodyGroups bits; the head's is Customize's, never touched)
 	string[] _groupNames = new string[] { "Chest", "Legs", "Hands", "Feet" };
 	int[] _groupBits = new int[] { 2, 4, 8, 16 };
+	// The copy Customize paints a piece on names itself after it ("Picasso paint: legs", PicassoPiecePaint): while it shows,
+	// the body's group is the copy's to hide
+	string[] _copyNames = new string[] { "Picasso paint: chest", "Picasso paint: legs", "Picasso paint: hands", "Picasso paint: feet" };
 
 	PicassoCosmeticCatalog _catalog;
 	SkinnedModelRenderer _body;
@@ -179,6 +182,17 @@ public sealed class PicassoAvatarWardrobe
 				}
 				continue;
 			}
+			// Customize paints this piece on a copy of it, which hid the body's own: shown again here, body and copy fight
+			// (gold legs flickering through the skin). Let go without restoring: the copy holds the group now
+			if ( HandedToCopy( g ) )
+			{
+				if ( at >= 0 )
+				{
+					_shownGroups.RemoveAt( at );
+					_groupsWere.RemoveAt( at );
+				}
+				continue;
+			}
 			if ( (uncovered & _groupBits[g]) != 0 )
 			{
 				var choice = ChoiceOf( name );
@@ -198,6 +212,14 @@ public sealed class PicassoAvatarWardrobe
 				_groupsWere.RemoveAt( at );
 			}
 		}
+	}
+
+	// Whether body group <paramref name="g"/> (of _groupNames) is handed to an enabled paint copy under the body
+	bool HandedToCopy( int g )
+	{
+		foreach ( var child in _body.GameObject.Children )
+			if ( child.Enabled && child.Name == _copyNames[g] ) return true;
+		return false;
 	}
 
 	// The choice body group <paramref name="name"/> shows, or -1 when the body's model has no such group (the game's
@@ -265,12 +287,13 @@ public sealed class PicassoAvatarWardrobe
 		_children = -1;
 	}
 
-	// Whether Picasso's copy of avatar item <paramref name="key"/> shows on the body now
+	// Whether Picasso's copy of avatar item <paramref name="key"/> stands in for it on the body now: shown, or covered by
+	// a garment worn over it (boxers under jeans: the game's own boxers stay hidden too)
 	static bool Shows( List<PicassoCosmetic> worn, PicassoCosmeticRack rack, string key )
 	{
 		if ( worn is null || rack is null ) return false;
 		var on = rack.At( PicassoAvatarClothes.AvatarIndex( worn, key ) );
-		return on is not null && on.Object is not null && on.Object.IsValid() && on.Object.Active && on.Renderer is not null && on.Renderer.IsValid() && on.Renderer.Enabled;
+		return on is not null && on.Object is not null && on.Object.IsValid() && on.Object.Active && on.Renderer is not null && on.Renderer.IsValid() && (on.Renderer.Enabled || on.Covered);
 	}
 
 	// A garment's clothing path: where its name says it is beside its model (colour variants share a model), else the

@@ -156,6 +156,13 @@ public sealed class PicassoWornCosmetic
 
 	public bool Pinned => Bone != "";
 
+	/// <summary>
+	/// Its clothing resource (body slots, category), and whether a garment worn over it covers it now: clothes that
+	/// follow the body and can't be worn together as the game dresses (their slots overlap) show only the one on top.
+	/// </summary>
+	public Clothing Clothing { get; set; }
+	public bool Covered { get; set; }
+
 	/// <summary>Whether it is where it shows: fitted, or placed freely (which waits for no fit).</summary>
 	public bool Placed => Fitted || (Cosmetic is not null && Cosmetic.Free);
 
