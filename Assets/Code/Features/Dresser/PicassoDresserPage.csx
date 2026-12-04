@@ -24,10 +24,6 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	// The catalog's cards: at least this wide (UI units at 1080p) with this gap, as many to a row as the dock holds
 	const float CardWidth = 92f;
 	const float CardGap = 8f;
-	// Thumbnails judged (drawn or the engine's error model) at most this often, one per look, from this many samples a
-	// side of one read of the picture
-	const float PictureCheckSeconds = 0.1f;
-	const int PictureSamples = 12;
 	// Number edits closer together than this are one undo step
 	const float NumbersStepSeconds = 0.6f;
 	// "All parts" in the catalog's part row
@@ -78,21 +74,21 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	List<Sandbox.UI.Panel> _livePictures = new List<Sandbox.UI.Panel>();
 	List<PicassoCosmeticItem> _liveItems = new List<PicassoCosmeticItem>();
 	const int MostLive = 6;
-	// Cards whose thumbnail isn't judged yet, and their items
+	// The cards' and worn rows' pictures: Picasso's own stills of each item's model (one made at a time over a few frames
+	// in the game's scene, kept as PNGs on disk so a picture is made once per machine), not the engine's "thumb:"
+	// thumbnails, which the engine draws in a new scene each on the main thread (every game system made, eight ticks, two
+	// renders: one long frame per item the first time). The pictures still on their way (their items, keys, and whether
+	// each is a worn row's), the items the worn rows show (kept through a card rebuild's Sweep), and the initials tile's maker
+	PicassoStillCache _stills;
+	List<Sandbox.UI.Panel> _stillPictures = new List<Sandbox.UI.Panel>();
+	List<PicassoCosmeticItem> _stillItems = new List<PicassoCosmeticItem>();
+	List<string> _stillKeys = new List<string>();
+	List<bool> _stillRows = new List<bool>();
+	List<PicassoCosmeticItem> _rowItems = new List<PicassoCosmeticItem>();
 	PicassoCosmeticPicture _pictures = new PicassoCosmeticPicture();
-	List<Sandbox.UI.Panel> _waiting = new List<Sandbox.UI.Panel>();
-	List<PicassoCosmeticItem> _waitingItems = new List<PicassoCosmeticItem>();
-	float _checkedAt;
-	// Cards whose thumbnail waits its turn, and the thumbnails asked for that aren't in yet (when asked, at most
-	// PicturesAtOnce, given up on after PictureWaitSeconds). A model the engine has no thumbnail of yet is drawn on the
-	// main thread in a scene of its own (the model loaded, the scene ticked eight times, drawn twice): a page's 24 asked
-	// at once could all land in one frame
-	List<Sandbox.UI.Panel> _toPicture = new List<Sandbox.UI.Panel>();
-	List<PicassoCosmeticItem> _toPictureItems = new List<PicassoCosmeticItem>();
-	List<Texture> _asked = new List<Texture>();
-	List<float> _askedAt = new List<float>();
-	const int PicturesAtOnce = 2;
-	const float PictureWaitSeconds = 10f;
+	const string StillTag = "picasso-dresser-still";
+	const string StillFolder = "picasso/dresser-stills";
+	const int StillSize = 160;
 
 	// What you wear: the count, the "n off" chip, the rows, and the empty state
 	Sandbox.UI.Label _count;
@@ -160,6 +156,13 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		// A guest's edit to your outfit is one undo step here (a burst of the same edit, one step)
 		System.Action beforeGuest = () => _editor.BeforeChange();
 		_dresser.BeforeGuestEdit = beforeGuest;
+
+		_stills = new PicassoStillCache( StillTag, StillFolder, StillSize );
+		_stills.Spot = new Vector3( 8000f, 8000f, -30000f );
+		System.Func<SkinnedModelRenderer, bool> dressStill = DressStill;
+		_stills.Dress = dressStill;
+		System.Action<SkinnedModelRenderer> undressStill = UndressStill;
+		_stills.Undress = undressStill;
 
 		BuildTools();
 		BuildCatalog();
@@ -408,21 +411,26 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 
 	int KeptPage() => PicassoUiMemory.GetNumber( PageKey(), 0 );
 
-	// Clears the cards (their 3D previews step out first: the same items keep theirs) and what waits on them
+	// Clears the cards (their 3D previews step out first: the same items keep theirs; their stills are kept if asked for
+	// again by the end of the build) and what waits on them
 	void ClearCards()
 	{
 		_turntables.Hold();
+		_stills.Hold();
 		_cards.DeleteChildren( true );
 		_cardPanels.Clear();
 		_cardPaths.Clear();
-		_waiting.Clear();
-		_waitingItems.Clear();
 		_toTurn.Clear();
 		_toTurnItems.Clear();
-		_toPicture.Clear();
-		_toPictureItems.Clear();
 		_livePictures.Clear();
 		_liveItems.Clear();
+	}
+
+	// After a build: stills no card or worn row asked for since ClearCards go (the rows' are asked again here)
+	void SweepStills()
+	{
+		foreach ( var item in _rowItems ) _stills.Still( StillKey( item ), item.Model, item.MaterialGroup ?? "" );
+		_stills.Sweep();
 	}
 
 	// The items the catalog shows now: the picked part's (or every part's), those whose name has the search in it, a page
@@ -480,6 +488,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_found.Text = matches.Count == 1 ? "1 item" : matches.Count + " items";
 		PicassoMotion.Stagger( _cards );
 		_turntables.Sweep();
+		SweepStills();
 	}
 
 	// The Workshop's clothing: a page of sbox.game's clothing packages (every part; the search narrows it), asked when
@@ -509,6 +518,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_pager.Set( _page, pages );
 		PicassoMotion.Stagger( _cards );
 		_turntables.Sweep();
+		SweepStills();
 	}
 
 	// A card: its picture in a hairline frame, its name, its part (<paramref name="withPart"/>), and the worn mark
@@ -610,10 +620,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		if ( item is not null ) Wear( item );
 	}
 
-	// A card's picture: its thumbnail (asked a few at a time: PictureNext), or, when that came out as the engine's error
-	// model, the item's initials and its part's badge on a tile; a card you hover gets the item itself slowly turning in
-	// 3D over it (PicassoTurntable), made later, one a frame and only while the card is still hovered (TurnNext), at most
-	// MostLive at once, kept across rebuilds. A thumbnail not judged yet is looked at once it has drawn (CheckPictures).
+	// A card's picture: the item's still (StillFor), or, when its model can't be drawn, the item's initials and its part's
+	// badge on a tile; a card you hover gets the item itself slowly turning in 3D over it (PicassoTurntable), made later,
+	// one a frame and only while the card is still hovered (TurnNext), at most MostLive at once, kept across rebuilds.
 	void ShowPicture( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
 	{
 		ShowStill( picture, item );
@@ -653,52 +662,83 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 
 	void ShowStill( Sandbox.UI.Panel picture, PicassoCosmeticItem item )
 	{
-		if ( item.Picture == PicassoCosmeticPicture.Failed )
-		{
-			Fallback( picture, item );
-			return;
-		}
-		_toPicture.Add( picture );
-		_toPictureItems.Add( item );
+		StillFor( picture, item, false );
 	}
 
-	// The next waiting cards get their thumbnails, in card order: while fewer than PicturesAtOnce asked are still on their
-	// way (a thumbnail already in costs nothing and frees its place at once)
-	void PictureNext()
+	// The still of item's model (in its material group) on picture: at once when made before (in memory or on disk),
+	// else once made (ShowStills); a model that can't be drawn gets the initials tile, or a worn row its part's badge
+	void StillFor( Sandbox.UI.Panel picture, PicassoCosmeticItem item, bool row )
 	{
-		var now = RealTime.Now;
-		for ( int i = _asked.Count - 1; i >= 0; i-- )
+		var model = item.Model ?? "";
+		var key = model == "" || item.Picture == PicassoCosmeticPicture.Failed ? "" : StillKey( item );
+		var still = key == "" ? null : _stills.Still( key, model, item.MaterialGroup ?? "" );
+		if ( still is not null )
 		{
-			var asked = _asked[i];
-			if ( asked is not null && !asked.IsError && !asked.IsLoaded && now - _askedAt[i] < PictureWaitSeconds ) continue;
-			_asked.RemoveAt( i );
-			_askedAt.RemoveAt( i );
+			item.Picture = PicassoCosmeticPicture.Drawn;
+			picture.Style.SetBackgroundImage( still );
+			return;
 		}
-		while ( _toPicture.Count > 0 && _asked.Count < PicturesAtOnce )
+		if ( key == "" || _stills.Failed( key ) )
 		{
-			var picture = _toPicture[0];
-			var item = _toPictureItems[0];
-			_toPicture.RemoveAt( 0 );
-			_toPictureItems.RemoveAt( 0 );
-			if ( !picture.IsValid() ) continue;
+			item.Picture = PicassoCosmeticPicture.Failed;
+			NoPicture( picture, item, row );
+			return;
+		}
+		_stillPictures.Add( picture );
+		_stillItems.Add( item );
+		_stillKeys.Add( key );
+		_stillRows.Add( row );
+	}
 
-			var texture = Texture.Load( item.Icon );
-			if ( texture is null || texture.IsError )
+	// What a still is kept by: the model and its material group ("dresser1": framed by the still cache's own lights)
+	static string StillKey( PicassoCosmeticItem item ) => "dresser1|" + (item.Model ?? "").ToLowerInvariant() + "|" + (item.MaterialGroup ?? "");
+
+	// The still's stand-in in the item's material group (a colour of a model several items share)
+	bool DressStill( SkinnedModelRenderer stand )
+	{
+		var group = _stills.DressData;
+		if ( group != "" && stand.MaterialGroup != group ) stand.MaterialGroup = group;
+		return true;
+	}
+
+	void UndressStill( SkinnedModelRenderer stand )
+	{
+		if ( !string.IsNullOrEmpty( stand.MaterialGroup ) ) stand.MaterialGroup = null;
+	}
+
+	// Stills made since their pictures asked go in (one still a few frames; gone pictures drop out)
+	void ShowStills()
+	{
+		_stills.Step();
+		for ( int i = _stillPictures.Count - 1; i >= 0; i-- )
+		{
+			var picture = _stillPictures[i];
+			var item = _stillItems[i];
+			var key = _stillKeys[i];
+			var valid = picture.IsValid();
+			var texture = valid ? _stills.Still( key, item.Model, item.MaterialGroup ?? "" ) : null;
+			if ( valid && texture is null && !_stills.Failed( key ) ) continue;
+			if ( texture is not null )
+			{
+				item.Picture = PicassoCosmeticPicture.Drawn;
+				picture.Style.SetBackgroundImage( texture );
+			}
+			else if ( valid )
 			{
 				item.Picture = PicassoCosmeticPicture.Failed;
-				Fallback( picture, item );
-				continue;
+				NoPicture( picture, item, _stillRows[i] );
 			}
-			picture.Style.BackgroundImage = texture;
-			if ( !texture.IsLoaded )
-			{
-				_asked.Add( texture );
-				_askedAt.Add( now );
-			}
-			if ( item.Picture != PicassoCosmeticPicture.Unknown ) continue;
-			_waiting.Add( picture );
-			_waitingItems.Add( item );
+			_stillPictures.RemoveAt( i );
+			_stillItems.RemoveAt( i );
+			_stillKeys.RemoveAt( i );
+			_stillRows.RemoveAt( i );
 		}
+	}
+
+	void NoPicture( Sandbox.UI.Panel picture, PicassoCosmeticItem item, bool row )
+	{
+		if ( row ) picture.Style.SetBackgroundImage( PartBadge( item.Shelf ) );
+		else Fallback( picture, item );
 	}
 
 	// Makes the next hovered card's 3D preview, one new one a frame (kept ones cost nothing). Each is a scene of its
@@ -733,73 +773,6 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	}
 
 	static string PartBadge( string shelf ) => "/ui/callouts/part-" + shelf.ToLowerInvariant() + ".svg";
-
-	// Judges one waiting thumbnail at a time: still drawing (nothing opaque yet) waits; the error model swaps in the
-	// initials tile on every card of that item
-	void CheckPictures()
-	{
-		if ( _waiting.Count == 0 || RealTime.Now - _checkedAt < PictureCheckSeconds ) return;
-		_checkedAt = RealTime.Now;
-
-		var last = _waiting.Count - 1;
-		var item = _waitingItems[last];
-		if ( item.Picture == PicassoCosmeticPicture.Unknown ) item.Picture = Judge( item.Icon );
-		if ( item.Picture == PicassoCosmeticPicture.Unknown )
-		{
-			// Back of the queue, so the others get their turn
-			var waiting = _waiting[last];
-			_waiting.RemoveAt( last );
-			_waitingItems.RemoveAt( last );
-			_waiting.Insert( 0, waiting );
-			_waitingItems.Insert( 0, item );
-			return;
-		}
-
-		for ( int i = _waiting.Count - 1; i >= 0; i-- )
-		{
-			if ( _waitingItems[i].Path != item.Path ) continue;
-			var picture = _waiting[i];
-			_waiting.RemoveAt( i );
-			_waitingItems.RemoveAt( i );
-			if ( item.Picture == PicassoCosmeticPicture.Failed && picture.IsValid() ) Fallback( picture, item );
-		}
-	}
-
-	// Samples a grid of the thumbnail's pixels for PicassoCosmeticPicture.Judge, from one read of the picture (a pixel
-	// read is a wait on the GPU each). Final once the thumbnail is in: still the 1x1 stand-in means there is none (the
-	// initials tile); nothing drawn where it was sampled (a thin chain) shows it as it is.
-	int Judge( string icon )
-	{
-		var texture = Texture.Load( icon );
-		if ( texture is null || texture.IsError ) return PicassoCosmeticPicture.Failed;
-		if ( !texture.IsLoaded ) return PicassoCosmeticPicture.Unknown;
-		if ( texture.Width < PictureSamples || texture.Height < PictureSamples ) return PicassoCosmeticPicture.Failed;
-
-		var bitmap = texture.GetBitmap( 0 );
-		if ( bitmap is null ) return PicassoCosmeticPicture.Drawn;
-		var pixels = bitmap.GetPixels32();
-		var width = bitmap.Width;
-		var height = bitmap.Height;
-		var red = new List<float>();
-		var green = new List<float>();
-		var blue = new List<float>();
-		var alpha = new List<float>();
-		for ( int y = 0; y < PictureSamples; y++ )
-		{
-			var row = (int)((y + 0.5f) * height / PictureSamples) * width;
-			for ( int x = 0; x < PictureSamples; x++ )
-			{
-				var pixel = pixels[row + (int)((x + 0.5f) * width / PictureSamples)];
-				red.Add( pixel.r / 255f );
-				green.Add( pixel.g / 255f );
-				blue.Add( pixel.b / 255f );
-				alpha.Add( pixel.a / 255f );
-			}
-		}
-		bitmap.Dispose();
-		var verdict = _pictures.Judge( red, green, blue, alpha );
-		return verdict == PicassoCosmeticPicture.Unknown ? PicassoCosmeticPicture.Drawn : verdict;
-	}
 
 	// How many of <paramref name="path"/> the edited outfit wears
 	int Wearing( string path )
@@ -1074,6 +1047,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		var picked = _editor.Picked;
 
 		_wornList.DeleteChildren( true );
+		_rowItems.Clear();
 		for ( int i = 0; i < worn.Count; i++ )
 			if ( worn[i].Avatar ) Row( i, picked );
 		for ( int i = 0; i < worn.Count; i++ )
@@ -1104,7 +1078,11 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		var row = _wornList.AddChild<Sandbox.UI.Panel>( "dresser-row" );
 		row.SetClass( "picked", index == picked );
 		var picture = row.AddChild<Sandbox.UI.Panel>( "dresser-row-picture" );
-		if ( item is not null ) picture.Style.SetBackgroundImage( item.Picture == PicassoCosmeticPicture.Failed ? PartBadge( item.Shelf ) : item.Icon );
+		if ( item is not null )
+		{
+			_rowItems.Add( item );
+			StillFor( picture, item, true );
+		}
 		var name = row.AddChild( new Sandbox.UI.Label( TitleOf( index ) ) );
 		name.AddClass( "dresser-row-name" );
 		PicassoText.Clip( name );
@@ -1221,8 +1199,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		if ( _workshop && _dresser.Catalog.WorkshopVersion != _workshopShown ) ShowWorkshop();
 		_fit.Fit( _cards, "dresser-card" );
 		TurnNext();
-		PictureNext();
-		CheckPictures();
+		ShowStills();
 		// Saved elsewhere (avatar items adopted as the game dresses you, the 3D menu, a loadout, a guest), or the owner's
 		// outfit heard while you dress them: the list follows
 		if ( _dresser.EditingVersion != _shownChanges || _dresser.Guest != _shownGuest || _editor.Picked != _shownPick ) ShowWorn();
@@ -1258,6 +1235,7 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	{
 		base.OnDeleted();
 		_turntables.Clear();
+		_stills.Destroy();
 		PicassoKeepClear.Clear( this );
 		_editor.Clear();
 		_dresser.Posing = false;

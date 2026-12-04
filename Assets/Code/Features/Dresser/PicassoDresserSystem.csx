@@ -47,8 +47,17 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 	public PicassoCosmeticCatalog Catalog { get; private set; }
 	public PicassoPoses Poses { get; private set; } = new PicassoPoses();
 
-	/// <summary>The pose held while <see cref="Posing"/>; the Dresser sets both while it is open.</summary>
-	public PicassoPose Pose { get; set; }
+	/// <summary>The pose held while <see cref="Posing"/> (at first the one you picked last); the Dresser sets both while it is open.</summary>
+	public PicassoPose Pose
+	{
+		get
+		{
+			if ( _pose is null ) _pose = KeptPose();
+			return _pose;
+		}
+		set { _pose = value; }
+	}
+	PicassoPose _pose;
 	public bool Posing { get; set; }
 
 	public PicassoDresserSystem( Scene scene ) : base( scene )
@@ -59,16 +68,22 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 		_props = new PicassoCosmeticProps( Rules, Catalog );
 		_wardrobe = new PicassoAvatarWardrobe( Catalog );
 		_rack.Wardrobe = _wardrobe;
-		// The pose you picked last (PicassoUiMemory "dresser/pose")
-		Pose = Poses.Default;
-		var keptPose = PicassoUiMemory.Get( "dresser/pose", "" );
-		foreach ( var pose in Poses.All )
-			if ( pose.Name == keptPose ) Pose = pose;
+		// The pose you picked last is read when first asked (KeptPose), not here: every scene makes this system, each
+		// card preview's and engine thumbnail's too, and reading it here read the menu's remembered UI in each
 		// After the animation has posed the body, so pinned items ride their bones where they are this frame
 		// Only in a game's scene: a reload in the editor can't carry a script listener across, and the editor scene's
 		// would then fail every frame
 		if ( scene.IsEditor ) return;
 		Listen( GameObjectSystem.Stage.FinishUpdate, 1, Apply, "PicassoDresser" );
+	}
+
+	// The pose you picked last (PicassoUiMemory "dresser/pose"), else the default
+	PicassoPose KeptPose()
+	{
+		var kept = PicassoUiMemory.Get( "dresser/pose", "" );
+		foreach ( var pose in Poses.All )
+			if ( pose.Name == kept ) return pose;
+		return Poses.Default;
 	}
 
 	/// <summary>The local player's body as drawn now, or null while there is none (see <see cref="PicassoCharacterWatch"/>).</summary>

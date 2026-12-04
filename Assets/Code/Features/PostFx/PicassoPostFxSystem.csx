@@ -36,11 +36,9 @@ public sealed class PicassoPostFxSystem : GameObjectSystem
 
 	public PicassoPostFxSystem( Scene scene ) : base( scene )
 	{
-		// Only in a game's scene: a reload in the editor can't carry a script listener across
+		// Only in a game's scene: a reload in the editor can't carry a script listener across. The prefs (Prefs) and the
+		// passes (Step) are made when first needed: every scene makes this system, card previews and thumbnails too
 		if ( scene.IsEditor ) return;
-		_prefs = Load();
-		_style = new PicassoPostFxPass( StyleShader, "Picasso look: style" );
-		_grade = new PicassoPostFxPass( GradeShader, "Picasso look: grade" );
 		Listen( GameObjectSystem.Stage.FinishUpdate, 20, Step, "PicassoPostFx" );
 	}
 
@@ -203,6 +201,11 @@ public sealed class PicassoPostFxSystem : GameObjectSystem
 		var s = Settings;
 		if ( _camera is null || !_camera.IsValid() || camera.Id != _cameraId || s.StyleOrder != _styleOrder || s.GradeOrder != _gradeOrder )
 		{
+			if ( _style is null )
+			{
+				_style = new PicassoPostFxPass( StyleShader, "Picasso look: style" );
+				_grade = new PicassoPostFxPass( GradeShader, "Picasso look: grade" );
+			}
 			_style.Attach( camera, s.StyleOrder );
 			_grade.Attach( camera, s.GradeOrder );
 			_camera = camera;
