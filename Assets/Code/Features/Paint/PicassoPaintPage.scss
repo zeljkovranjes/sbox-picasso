@@ -241,7 +241,8 @@
 		{
 			flex-direction: row;
 			flex-wrap: wrap;
-			// Ten 24px swatches with 5px between fill the dock's 288px inside to within 3px (5.33 wrapped to nine)
+			// Nine swatches a row (the palette's 18 and the nine recent colours): from 27px they grow to fill the row,
+			// so it ends at the dock's padding
 			gap: 5px;
 			min-height: 24px;
 			align-items: center;
@@ -249,8 +250,11 @@
 
 		.paint-swatch
 		{
-			width: 24px;
-			height: 24px;
+			flex-grow: 1;
+			flex-shrink: 0;
+			flex-basis: 27px;
+			max-width: 28px;
+			height: 27px;
 			border: 1px solid $frame;
 			cursor: pointer;
 			transition: border-color $t-fast $ease-out;

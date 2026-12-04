@@ -296,6 +296,7 @@ Eyes only shows your eyes alone
 Eye designs with long traced outlines (Shion's Eye, Byakugan and others) reach other players: your look can now carry up to 24,000 characters
 Underwear through trousers - underwear no longer shows through trousers, shorts, skirts or dresses (or a bra through a top), whether the clothes are Picasso's or your avatar's own, and Workshop underwear with no category set is found by its name; it shows again when the trousers come off
 Balaclava chin - your chin and lips no longer poke through a balaclava, gas mask or other mask over the mouth, whatever your face shape or expression; your face shows as you made it again when it comes off
+Paint colours - the palette's swatches fill the colour panel's width, nine to a row, instead of leaving a gap at the right
 Painted legs flicker - a finish on the legs (or chest, hands, feet) no longer flickers through the skin, when the avatar's own trousers are taken off or when worn clothing brings its own skin (that skin takes the finish)
 Dresser freeze - opening a part in the Dresser (Legs, Head and the rest) no longer freezes the game while the item pictures are made; they fill in a few at a time
 Stutter with the menu open - card previews and item pictures no longer run all of Picasso again in the background for each one
