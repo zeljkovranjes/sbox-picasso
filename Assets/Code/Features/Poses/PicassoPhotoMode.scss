@@ -134,7 +134,7 @@
 		}
 		&.tools-hidden
 		{
-			.workspace-bar, .workspace-dock { display: none; }
+			.workspace-bar, .workspace-dock, .picasso-side-tools { display: none; }
 			.photo-show-tools { display: flex; }
 		}
 
@@ -252,13 +252,13 @@
 	// Taking the photo: only the camera's picture (the screen panel's root carries the class)
 	&.photo-capturing
 	{
-		.workspace-bar, .workspace-dock, .photo-frame, .photo-show-tools, .photo-note, .photo-count, .photo-viewer, .picasso-toasts, .picasso-layer { display: none; }
+		.workspace-bar, .workspace-dock, .picasso-side-tools, .photo-frame, .photo-show-tools, .photo-note, .photo-count, .photo-viewer, .picasso-toasts, .picasso-layer { display: none; }
 	}
 
 	// Recording an orbit clip: the frame and the note only (the camera goes round by itself)
 	&.photo-recording
 	{
-		.workspace-bar, .workspace-dock, .photo-show-tools, .photo-count { display: none; }
+		.workspace-bar, .workspace-dock, .picasso-side-tools, .photo-show-tools, .photo-count { display: none; }
 	}
 }
 

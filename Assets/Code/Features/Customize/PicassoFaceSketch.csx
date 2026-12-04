@@ -2,8 +2,8 @@
 /// The Face's panel: a head drawn in thin lines, not your character's, in a hairline frame. Each feature the face can move
 /// is a piece of the drawing (<see cref="PicassoFaceGrip"/>) where it sits on a face seen straight on, moved by the
 /// same pull as on your character, so shaping either shows on both; the eyes also open and close. Its header holds
-/// a type line and the part's name, a mark that hides your clothing and accessories while you work, and a mark that puts
-/// the whole face back to rest.
+/// a type line, the part's name and a mark that puts the whole face back to rest; its side tools (outside the frame)
+/// a mark that hides your clothing and accessories while you work. Your look as code is the workspace bar's.
 /// </summary>
 public sealed class PicassoFaceSketch : Sandbox.UI.Panel
 {
@@ -32,14 +32,13 @@ public sealed class PicassoFaceSketch : Sandbox.UI.Panel
 		titles.AddChild( new Sandbox.UI.Label( "Drag a feature" ) ).AddClass( "type" );
 		titles.AddChild( new Sandbox.UI.Label( part.Name ) ).AddClass( "title" );
 
-		PicassoIconButton cosmetics = null;
-		System.Action toggle = () => cosmetics.Active = _sculpt.ToggleCosmetics();
-		cosmetics = header.AddChild( new PicassoIconButton( "cosmetic", "Hide clothing and accessories while you work", "", toggle ) );
-
 		System.Action rest = _sculpt.RestAll;
 		header.AddChild( new PicassoIconButton( "reset", "Put the whole face back to rest", "", rest ) );
-		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
-		header.AddChild( new PicassoIconButton( "code", "Edit your look as code", "", code ) );
+
+		var side = PicassoSideTools.On( this );
+		PicassoIconButton cosmetics = null;
+		System.Action toggle = () => cosmetics.Active = _sculpt.ToggleCosmetics();
+		cosmetics = side.Add( "cosmetic", "Hide clothing and accessories while you work", "", toggle );
 
 		var drawing = AddChild<Sandbox.UI.Panel>( "drawing" );
 		drawing.AddChild<Sandbox.UI.Panel>( "head" );

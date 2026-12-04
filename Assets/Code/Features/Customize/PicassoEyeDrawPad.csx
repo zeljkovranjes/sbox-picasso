@@ -2,11 +2,12 @@
 /// "Draw your eye": a window over the menu (the code windows' place, <see cref="PicassoCodeWindowPanel"/>) with a big
 /// round iris to draw on (<see cref="PicassoEyeDrawCanvas"/>) and its tools beside it: pen, eraser, line, circle, fill,
 /// select and stamp, the pen's size and colour, the iris and pupil, the symmetry new marks get (1 to 12 copies,
-/// mirrored or not), the selection's actions (copy, paste, duplicate, flip, take the symmetry, delete, save as a shape,
-/// copy as code) and the shapes to stamp (built-in, and yours: <see cref="PicassoEyeShapeLibrary"/>). Your eyes show
-/// the drawing as you go: exact code when the drawing can be written exactly (<see cref="PicassoEyeDrawCode.Exact"/>),
-/// else traced from its picture once you pause (<see cref="PicassoEyeTracer"/>, a little each frame). Done puts it on
-/// with Undo and opens your look as code. Leaving keeps the drawing for next time. Undo/redo: Ctrl+Z, Ctrl+Y.
+/// mirrored or not), the selection's actions (copy, paste, duplicate, flip, take the symmetry, delete, save as a shape)
+/// and the shapes to stamp (built-in, and yours: <see cref="PicassoEyeShapeLibrary"/>); copy as code is the window's
+/// side tool, outside it. Your eyes show the drawing as you go: exact code when the drawing can be written exactly
+/// (<see cref="PicassoEyeDrawCode.Exact"/>), else traced from its picture once you pause (<see cref="PicassoEyeTracer"/>,
+/// a little each frame). Done puts it on with Undo and opens your look as code. Leaving keeps the drawing for next
+/// time. Undo/redo: Ctrl+Z, Ctrl+Y.
 /// </summary>
 public sealed class PicassoEyeDrawPad : PicassoCodeWindowPanel
 {
@@ -124,6 +125,9 @@ public sealed class PicassoEyeDrawPad : PicassoCodeWindowPanel
 		_undo = _window.Tools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = Redo;
 		_redo = _window.Tools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+		// Outside the window, its helper: the selection or the whole drawing as code
+		System.Action asCode = CopyAsCode;
+		PicassoSideTools.On( _window ).Add( "code", "Copy as code: the selection, or the whole drawing, as Look.EyePath lines", "", asCode );
 
 		var body = _window.Body.AddChild<Sandbox.UI.Panel>( "ed-body" );
 		_canvas = body.AddChild( new PicassoEyeDrawCanvas( this, _drawing ) );
@@ -301,8 +305,6 @@ public sealed class PicassoEyeDrawPad : PicassoCodeWindowPanel
 		_name.MaxLength = PicassoEyeShapeLibrary.MostName;
 		System.Action save = SaveShape;
 		_save = keep.AddChild( new PicassoButton( "Save shape", "secondary", save ) );
-		System.Action asCode = CopyAsCode;
-		section.Content.AddChild( new PicassoButton( "Copy as code", "ghost", asCode ) ).Tooltip = "The selection, or the whole drawing, as Look.EyePath lines";
 	}
 
 	// Tools

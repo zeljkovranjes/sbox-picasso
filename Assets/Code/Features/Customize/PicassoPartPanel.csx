@@ -8,7 +8,8 @@
 /// - "Style": each body group the part owns, and the skin tone on the Torso, as tiles (rest on one to see it on your
 ///   character, click to keep it; see <see cref="PicassoChoiceTiles"/>);
 /// - the face shapes by region, for a model whose face can't be shaped on the face itself;
-/// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>).
+/// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>);
+/// - the Eyes part's side tools (<see cref="SideTools"/>, outside the panel): Eyes only, how you see them while you work.
 /// Each section folds, remembered by its title. Every change shows at once and is saved once it settles.
 /// </summary>
 public sealed class PicassoPartPanel : Sandbox.UI.Panel
@@ -24,10 +25,11 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 	int _changesAtOpen;
 	PicassoIconButton _revert;
 	bool _revertShown;
-	// The Eyes part: its rows, and the view it keeps (Eyes only or Eyes and body)
+	// The Eyes part: its rows, and the view it keeps (Eyes only or Eyes and body) with its side tool
 	PicassoEyesRows _eyesRows;
 	PicassoEyesView _view;
 	bool _eyesOnly;
+	PicassoIconButton _eyesOnlyTool;
 	const string ViewMemory = "eyes/view";
 	PicassoButton _publish;
 	PicassoButton _save;
@@ -38,6 +40,9 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 
 	/// <summary>Called by the close icon.</summary>
 	public System.Action Closed { get; set; }
+
+	/// <summary>The panel's side tools (the Eyes part's view), or null; its callout says which side stands away from the body.</summary>
+	public PicassoSideTools SideTools { get; private set; }
 
 	public PicassoPartPanel( PicassoCalloutPart part, PicassoPartOptions options, PicassoLookSystem looks, SkinnedModelRenderer body, PicassoCalloutParts parts )
 	{
@@ -56,9 +61,9 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		System.Action close = () => { if ( Closed is not null ) Closed(); };
 		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) );
 
-		// The Eyes part: how you see them while you work, right under the header
+		// The Eyes part: how you see them while you work, a side tool outside the panel
 		var eyes = part.EditsEyes && PicassoEyesView.Supports( body );
-		if ( eyes ) ViewSwitch( AddChild<Sandbox.UI.Panel>( "eyes-view" ) );
+		if ( eyes ) ViewSwitch();
 
 		var rows = AddChild<Sandbox.UI.Panel>( "part-rows picasso-scroll" );
 		var model = body.Model;
@@ -117,32 +122,29 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		PicassoMotion.Stagger( rows );
 	}
 
-	// "Eyes only" or "Eyes and body", remembered
-	void ViewSwitch( Sandbox.UI.Panel row )
+	// "Eyes only" as a side tool (on: only the eyes; off: your whole character), remembered
+	void ViewSwitch()
 	{
 		_view = new PicassoEyesView();
-		var segments = row.AddChild( new PicassoSegmented() );
-		segments.Add( "eyes", "Eyes only", "", "Hide your body and everything you wear and hold, while you work on the eyes" );
-		segments.Add( "body", "Eyes and body", "", "Your whole character" );
-		var start = PicassoUiMemory.Get( ViewMemory, "body" );
-		_eyesOnly = start == "eyes";
-		segments.Set( start, false );
-		System.Action<string> pick = value =>
+		_eyesOnly = PicassoUiMemory.Get( ViewMemory, "body" ) == "eyes";
+		SideTools = PicassoSideTools.On( this );
+		System.Action flip = () =>
 		{
-			_eyesOnly = value == "eyes";
-			PicassoUiMemory.Set( ViewMemory, value );
+			ShowEyesOnly( !_eyesOnly );
+			PicassoUiMemory.Set( ViewMemory, _eyesOnly ? "eyes" : "body" );
 		};
-		segments.Changed = pick;
+		_eyesOnlyTool = SideTools.Add( "preview", "Eyes only: hide your body and everything you wear and hold while you work on the eyes", "", flip );
+		_eyesOnlyTool.Active = _eyesOnly;
 	}
 
 	/// <summary>Whether the Eyes part shows the eyes alone now.</summary>
 	public bool EyesOnly => _view is not null && _view.EyesOnly;
 
-	/// <summary>Shows the eyes alone (true) or with the body, as its switch does.</summary>
+	/// <summary>Shows the eyes alone (true) or with the body, as its side tool does.</summary>
 	public void ShowEyesOnly( bool eyesOnly )
 	{
 		_eyesOnly = eyesOnly;
-		foreach ( var segments in Descendants.OfType<PicassoSegmented>() ) segments.Set( eyesOnly ? "eyes" : "body", false );
+		if ( _eyesOnlyTool is not null ) _eyesOnlyTool.Active = eyesOnly;
 	}
 
 	// A body group's looks as tiles under its name (a group named as the part itself, the citizen's Head, is its "Look")

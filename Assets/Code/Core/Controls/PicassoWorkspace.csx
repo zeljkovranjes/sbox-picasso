@@ -105,7 +105,7 @@ public class PicassoWorkspace : Sandbox.UI.Panel
 		set => WorkspaceTitle.Text = value ?? "";
 	}
 
-	/// <summary>The dock (or the bar, or a stage child that takes the mouse) under the mouse, or null: then the mouse is the 3D view's.</summary>
+	/// <summary>The dock (or the bar, a stage child that takes the mouse, or a dock's side tools) under the mouse, or null: then the mouse is the 3D view's.</summary>
 	public Sandbox.UI.Panel MouseOwner
 	{
 		get
@@ -115,6 +115,8 @@ public class PicassoWorkspace : Sandbox.UI.Panel
 			if ( RightDock.HasHovered ) return RightDock;
 			if ( BottomDock.HasHovered ) return BottomDock;
 			if ( Stage.HasHovered ) return Stage;
+			// A dock's side tools (PicassoSideTools.Beside) stand in the docks' row
+			if ( WorkspaceMain.HasHovered ) return WorkspaceMain;
 			return null;
 		}
 	}

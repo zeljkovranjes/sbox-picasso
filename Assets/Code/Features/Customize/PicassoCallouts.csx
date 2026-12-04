@@ -531,6 +531,8 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 
 		_panel.Style.Left = Sandbox.UI.Length.Pixels( left );
 		_panel.Style.Top = Sandbox.UI.Length.Pixels( top );
+		// Its side tools stand on its far side, away from the body: the leader keeps its near side
+		if ( _panel.SideTools is not null ) _panel.SideTools.Prefer = onLeft ? "left" : "right";
 		// The leader's tail runs to the panel's near edge (the callout measures it from its hidden label's width)
 		var elbow = new Vector2( onLeft ? left + size.x + tail : left - tail, elbowY );
 		var corner = new Vector2( onLeft ? left + size.x - _callouts[_focused].TagSize.x : left, top );

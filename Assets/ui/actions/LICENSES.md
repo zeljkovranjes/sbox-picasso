@@ -36,6 +36,7 @@ Most icons here were drawn for Picasso (astra). These come from Lucide and were 
 | workshop-heart.svg | Lucide `heart` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | workshop-heart-filled.svg | Lucide `heart`, filled (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | workshop-users.svg | Lucide `users` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| thirds.svg | Lucide `grid-3x3`, sharp corners (lucide-static 0.468.0, https://lucide.dev) | ISC |
 
 `star-filled.svg` and `star-outline.svg` are the astra `star.svg`, filled and as drawn.
 

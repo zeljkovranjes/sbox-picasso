@@ -149,6 +149,41 @@
 		}
 	}
 
+	// ---------------------------------------------------------------- side tools
+	// PicassoSideTools: a slim column of icon buttons just outside a panel's edge, for the helpers that aren't the
+	// panel's content. No frame, no fill: only the icons (60% at rest, full on hover), 4px apart. Hidden while empty.
+	.picasso-side-tools
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: $s-1;
+		z-index: 10;
+		pointer-events: none;
+		animation: picasso-fade-in 250ms $ease-out 1;
+		animation-delay: 100ms;
+		animation-fill-mode: both;
+
+		> .picasso-icon-button { pointer-events: all; }
+		> .picasso-icon-button.hidden { display: none; }
+		&.empty { display: none; }
+
+		// Beside a workspace dock, in the dock's row: 4px from the dock, its 36px and gaps given back so the stage keeps
+		// its width (the row's gap is 8)
+		&.docked { align-self: flex-start; }
+		&.docked.left { margin-left: -40px; margin-right: -4px; }
+		&.docked.right { margin-left: -4px; margin-right: -40px; }
+
+		// On a floating panel: 4px outside its border, at its top; inside its right edge, under the title bar, when there
+		// is no room outside (a maximised window)
+		&.attached { position: absolute; top: 0; }
+		&.attached.left { left: -41px; }
+		&.attached.right { right: -41px; }
+		&.attached.inside { right: $s-2; top: 48px; }
+	}
+
+	// A window folded to its title bar, or not placed yet: its side tools go with it
+	.picasso-window.minimised > .picasso-side-tools, .picasso-window.placing > .picasso-side-tools { display: none; }
+
 	// ---------------------------------------------------------------- buttons
 	// Text in Gothic A1 capitals with a 1px line under it. Primary: the line always full and white. Secondary: a faint
 	// line that goes white on hover. Ghost: the line grows from the left on hover (800ms) and leaves to the right

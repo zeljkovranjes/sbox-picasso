@@ -258,13 +258,6 @@
 		}
 	}
 
-	// The Eyes part: the view switch under the header
-	.picasso-part-panel .eyes-view
-	{
-		flex-shrink: 0;
-		padding: 8px 16px 0 16px;
-	}
-
 	.picasso-part-panel .eye-right, .picasso-part-panel .style-title
 	{
 		&.hidden { display: none; }

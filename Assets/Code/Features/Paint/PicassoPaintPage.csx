@@ -5,7 +5,8 @@
 /// - Top bar: what you paint on ("Painting: under the brush", Body, a cosmetic, the weapon; then its part) and, while
 ///   one is isolated, a chip that lets go of it; Undo, Redo and More (clear the part, paint as code, the weapon's skin).
 /// - Options bar over the 3D view (<see cref="PicassoPaintOptions"/>): the picked tool's name and only its settings.
-/// - Left dock (<see cref="PicassoPaintToolColumn"/>): the tools and shapes, two to a row, then the colour well.
+/// - Left dock (<see cref="PicassoPaintToolColumn"/>): the tools and shapes, two to a row, then the colour well. Its side
+///   tools, between it and the 3D view: Eyes only, while the eyes are what you paint on.
 /// - Right dock: Colour (<see cref="PicassoPaintSwatches"/>), Layers (<see cref="PicassoPaintLayersPanel"/>) and
 ///   History (<see cref="PicassoPaintHistoryPanel"/>), each folding and remembered.
 /// - In the 3D view: left-drag paints (a stroke keeps to the part it started on), a shape is dragged from corner to
@@ -41,10 +42,13 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 	PicassoBodyPaintSystem _paint;
 	PicassoPaintToolColumn _tools;
 	PicassoPaintOptions _options;
-	// Customize's eye view while the eyes are painted: Eyes only, or Eyes and body (remembered), and whether it is on
+	// Customize's eye view while the eyes are painted: Eyes only, or Eyes and body (remembered), whether it is on, and
+	// the tool column's side tool that switches it (shown only then)
 	PicassoEyesView _eyesView = new PicassoEyesView();
 	bool _eyesOnly;
 	bool _eyesViewing;
+	PicassoSideTools _side;
+	PicassoIconButton _eyesOnlyTool;
 	// The Layers and History sections (hidden while you paint someone else's character as their guest)
 	PicassoPropertySection _layersSection;
 	PicassoPropertySection _historySection;
@@ -115,16 +119,22 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		System.Action defaults = Defaults;
 		_tools.Defaults = defaults;
 
+		// The tool column's side tools, facing the 3D view: Eyes only, while the eyes are painted (ShowEyes)
+		_eyesOnly = PicassoUiMemory.Get( Memory + "eyes-view", "body" ) == "eyes";
+		_side = PicassoSideTools.Beside( LeftDock, false );
+		System.Action eyesView = () =>
+		{
+			_eyesOnly = !_eyesOnly;
+			_eyesOnlyTool.Active = _eyesOnly;
+			PicassoUiMemory.Set( Memory + "eyes-view", _eyesOnly ? "eyes" : "body" );
+		};
+		_eyesOnlyTool = _side.Add( "preview", "Eyes only: only the eyes are drawn while you paint them", "", eyesView );
+		_eyesOnlyTool.Active = _eyesOnly;
+		_side.Show( _eyesOnlyTool, false );
+
 		_options = Stage.AddChild( new PicassoPaintOptions( _paint ) );
 		System.Action told = () => { ShowBrush(); _remember = true; };
 		_options.Changed = told;
-		System.Action<bool> eyesView = only =>
-		{
-			_eyesOnly = only;
-			PicassoUiMemory.Set( Memory + "eyes-view", only ? "eyes" : "body" );
-		};
-		_options.EyesViewChanged = eyesView;
-		_eyesOnly = PicassoUiMemory.Get( Memory + "eyes-view", "body" ) == "eyes";
 
 		var colour = RightDock.AddChild( new PicassoPropertySection( "Colour", true ) );
 		_swatches = colour.Content.AddChild( new PicassoPaintSwatches() );
@@ -282,13 +292,13 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		return "Painting " + owner + "'s character: " + owner + " keeps your strokes, and their undo";
 	}
 
-	// While the eyes are what you paint on: the Eyes only / Eyes and body switch, and Customize's eye view kept as it
-	// says (every frame); anything else puts everything back
+	// While the eyes are what you paint on: the Eyes only side tool, and Customize's eye view kept as it says (every
+	// frame); anything else puts everything back
 	void ShowEyes()
 	{
 		var body = _paint.Body;
 		var eyes = !_paint.Guest && _paint.EyesIsolated && body.IsValid() && PicassoEyesView.Supports( body );
-		_options.ShowEyesView( eyes, _eyesOnly );
+		_side.Show( _eyesOnlyTool, eyes );
 		if ( eyes )
 		{
 			_eyesView.Show( body, _eyesOnly );

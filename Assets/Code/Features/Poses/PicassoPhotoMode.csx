@@ -4,10 +4,11 @@
 /// frames it:
 /// - The view: left-drag orbits round your character, right- or middle-drag pans, the wheel zooms (Ctrl + wheel the
 ///   field of view); Shift is finer. Home frames your character again.
-/// - The right dock: Camera (field of view, roll), Frame (an aspect's bars, a thirds grid), Look (a filter and its
-///   strength, vignette, grain, a picture style from Picasso's post-processing), Lens (depth of field with a focus you
-///   click in the world, exposure), Pose (an emote or pose, its frame, an expression, freeze time), Scene (hide you,
-///   your weapon, other players; lights, background).
+/// - The right dock: Camera (field of view, roll), Frame (an aspect's bars), Look (a filter and its strength, vignette,
+///   grain, a picture style from Picasso's post-processing), Lens (depth of field with a focus you click in the world,
+///   exposure), Pose (an emote or pose, its frame, an expression, freeze time), Scene (hide you, your weapon, other
+///   players; lights, background). Its side tools, between it and the view: frame your character (Home), pick the
+///   focus (F) and the thirds grid.
 /// - The bottom dock: the newest photos (one opens large: step, delete with Undo), the timer and Take photo (Space).
 /// - The bar: hide the tools (H), undo and redo of the look (Ctrl+Z, Ctrl+Y), close.
 /// A photo is the frame's part of the screen without the tools, saved as PNG to picasso/photos/. Escape backs out (the
@@ -98,6 +99,9 @@ public sealed class PicassoPhotoMode : PanelComponent
 	PicassoIconButton _redo;
 	PicassoSlider _fovSlider;
 	PicassoButton _shutter;
+	// The right dock's side tools: picking the focus and the thirds grid show whether they are on
+	PicassoIconButton _focusTool;
+	PicassoIconButton _gridTool;
 	string _timer = "0";
 	bool _toolsHidden;
 	bool _pickingFocus;
@@ -501,15 +505,26 @@ public sealed class PicassoPhotoMode : PanelComponent
 		System.Action<string> setChanged = SetChanged;
 		_set.Changed = setChanged;
 
-		// The bar: hide the tools, pick the focus, undo, redo (the workspace's close after them)
+		// The bar: hide the tools, undo, redo (the workspace's close after them)
 		System.Action hide = ToggleTools;
 		_workspace.BarTools.AddChild( new PicassoIconButton( "preview-off", "Hide the tools", "H", hide ) );
-		System.Action focus = ToggleFocusPick;
-		_workspace.BarTools.AddChild( new PicassoIconButton( "eyedropper", "Pick the focus: click what should be sharp", "F", focus ) );
 		System.Action undo = () => Restore( _history.Undo() );
 		_undo = _workspace.BarTools.AddChild( new PicassoIconButton( "undo", "Undo", "Ctrl+Z", undo ) );
 		System.Action redo = () => Restore( _history.Redo() );
 		_redo = _workspace.BarTools.AddChild( new PicassoIconButton( "redo", "Redo", "Ctrl+Y", redo ) );
+
+		// The right dock's side tools, facing the view: the camera's helpers (the dock holds what goes in the photo)
+		var side = PicassoSideTools.Beside( _workspace.RightDock, true );
+		System.Action frame = FrameCharacter;
+		side.Add( "frame", "Frame your character", "Home", frame );
+		System.Action focus = ToggleFocusPick;
+		_focusTool = side.Add( "eyedropper", "Pick the focus: click what should be sharp, depth of field turns on", "F", focus );
+		System.Action grid = () =>
+		{
+			Change( "Thirds grid", () => _look.Grid = !_look.Grid );
+			_gridTool.Active = _look.Grid;
+		};
+		_gridTool = side.Add( "thirds", "Thirds grid: lines to place things on, never in the photo", "", grid );
 
 		// The bottom: the newest photos, then the timer and the shutter at the right
 		var bottom = _workspace.BottomDock.AddChild<Sandbox.UI.Panel>( "photo-bottom" );
@@ -564,13 +579,11 @@ public sealed class PicassoPhotoMode : PanelComponent
 		_fovSlider = Slider( camera, "Angle", 10f, 120f, 60f, "°", _look.Fov, v => _look.Fov = v );
 		camera.Rows[camera.Rows.Count - 1].SetTip( "Field of view: how wide the camera sees (Ctrl + wheel)" );
 		Slider( camera, "Roll", -45f, 45f, 0f, "°", _look.Roll, v => _look.Roll = v );
-		System.Action frame = FrameCharacter;
-		var framing = camera.Content.AddChild( new PicassoButton( "Frame your character", "secondary", frame ) );
-		framing.Tooltip = "Puts the camera in front of you (Home)";
 
 		var cut = dock.AddChild( new PicassoPropertySection( "Frame", true ) );
 		Choice( cut, "Aspect", PicassoPhotoLook.AspectCount, i => PicassoPhotoLook.AspectAt( i ), i => PicassoPhotoLook.AspectNameAt( i ), _look.Aspect, v => _look.Aspect = v );
-		Toggle( cut, "Thirds grid", false, _look.Grid, v => _look.Grid = v ).SetTip( "Lines to place things on; never in the photo" );
+		// The thirds grid is a side tool: shown as the look has it (undo comes back through here)
+		if ( _gridTool is not null ) _gridTool.Active = _look.Grid;
 
 		var look = dock.AddChild( new PicassoPropertySection( "Look", true ) );
 		Choice( look, "Filter", PicassoPhotoLook.MoodCount, i => PicassoPhotoLook.MoodAt( i ), i => PicassoPhotoLook.MoodNameAt( i ), _look.Mood, v => _look.Mood = v );
@@ -585,9 +598,6 @@ public sealed class PicassoPhotoMode : PanelComponent
 		Toggle( lens, "Depth of field", false, _look.Focus, v => _look.Focus = v );
 		Slider( lens, "Focus distance", 4f, 2000f, 80f, " in", _look.FocusDistance, v => _look.FocusDistance = v );
 		Slider( lens, "Blur", 0f, 1f, 0.5f, "%", _look.Blur, v => _look.Blur = v );
-		System.Action pick = ToggleFocusPick;
-		var picking = lens.Content.AddChild( new PicassoButton( "Pick focus in the view", "secondary", pick ) );
-		picking.Tooltip = "Then click what should be sharp; depth of field turns on (F)";
 		Slider( lens, "Exposure", -3f, 3f, 0f, "", _look.Exposure, v => _look.Exposure = v );
 
 		PoseControls( dock.AddChild( new PicassoPropertySection( "Face and time", false ) ) );
@@ -674,6 +684,7 @@ public sealed class PicassoPhotoMode : PanelComponent
 		var text = _pickingFocus ? "Click what should be sharp (Esc cancels)" : _orbit.Recording ? "Recording the orbit clip (Esc stops)" : _orbit.Packing ? "Making the GIF" : "";
 		if ( _note.Text != text ) _note.Text = text;
 		_root.SetClass( "picking", _pickingFocus );
+		if ( _focusTool is not null ) _focusTool.Active = _pickingFocus;
 	}
 
 	// ------------------------------------------------------------------ the camera, by mouse
