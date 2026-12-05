@@ -37,6 +37,9 @@ public sealed class PicassoWeaponHands
 		_store = store;
 		_shapes = shapes;
 		World = world;
+		// A world model hangs still on the hand as made: part by part even when it has bones (a mounted game's weapon),
+		// as Paint picks and paints it
+		World.Rigid = true;
 		View = view;
 	}
 

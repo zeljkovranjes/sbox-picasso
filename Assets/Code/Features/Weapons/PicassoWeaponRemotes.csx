@@ -260,6 +260,8 @@ public sealed class PicassoWeaponRemotes
 		remote.Player = player;
 		remote.Finishes = new PicassoItemFinishCatalog( _presets );
 		remote.Dresser = new PicassoItemSkinDresser( _shapes, remote.Finishes, _patterns, _surfaces, _canvases );
+		// Their weapon's world model, part by part even when it has bones (as yours)
+		remote.Dresser.Rigid = true;
 		_remotes.Add( remote );
 		return remote;
 	}
