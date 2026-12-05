@@ -1,10 +1,10 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
 // The Effects workspace on the design system's themed tokens (dark and light share every name). The workspace's bar
-// and docks are PicassoWorkspace.scss's; this sheet styles what the page puts in them: the name field in the bar, the
-// shelf (left), the inspector (right; the code editor docked in it has its own sheets), the preview strip (bottom) and
-// the joint label over the stage. Spacing from 4/8/12/16/24: 8 between controls, 12 from a label to its group, 24
-// between sections.
+// and docks are PicassoWorkspace.scss's; this sheet styles what the page puts in them: the list of your effects and the
+// presets gallery (left), the open effect (right: header, tabs; the code editor docked in it has its own sheets), the
+// preview strip (bottom) and the joint label over the stage. Spacing from 4/8/12/16/24: 8 between controls, 12 from a
+// label to its group, 24 between sections.
 
 @mixin picasso-theme
 {
@@ -28,8 +28,7 @@
 			color: $text-2;
 		}
 
-		// ---- The bar: the name over a line, then the tools
-		// Saved / Saving / Not saved: mono capitals in secondary text, red-text when a mistake stops it
+		// ---- The bar: Saved / Saving / Not saved, mono capitals in secondary text, red-text when a mistake stops it
 		.fx-saved
 		{
 			flex-shrink: 0;
@@ -42,18 +41,9 @@
 			&.error { color: $red-text; }
 		}
 
-		.fx-name-field
-		{
-			width: 200px;
-			flex-shrink: 1;
-			min-width: 96px;
-
-			.picasso-field { flex-grow: 1; min-width: 0; }
-		}
-
 		.workspace-tools .picasso-button.active { border-bottom: 1px solid $line-strong; }
 
-		// ---- Docks: the shelf's width, the inspector's, and the inspector wide while it shows code
+		// ---- Docks: the list's width, the open effect's, and the open effect wide while it shows code
 		.workspace-dock.left { width: 264px; }
 		.workspace-dock.right { width: 340px; }
 		.workspace-dock.right.wide { width: 46%; min-width: 520px; height: 100%; padding: 0; }
@@ -75,7 +65,7 @@
 			&.picked { border-left: 1px solid $accent; }
 		}
 
-		// ---- The shelf
+		// ---- Your effects and the presets
 		.fx-shelf
 		{
 			flex-direction: column;
@@ -84,18 +74,9 @@
 			gap: 12px;
 		}
 
-		.fx-shelf-top
-		{
-			flex-direction: row;
-			align-items: center;
-			flex-shrink: 0;
-			gap: 8px;
+		.fx-shelf-tabs { flex-shrink: 0; }
 
-			.fx-shelf-tabs { flex-grow: 1; }
-			.fx-new { flex-shrink: 0; }
-		}
-
-		.fx-search, .fx-family, .fx-quality { flex-shrink: 0; }
+		.fx-search, .fx-family { flex-shrink: 0; }
 
 		// A switch row: the name takes the room the switch leaves (40% cut "Locked to the joint" short)
 		.picasso-row.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
@@ -122,21 +103,17 @@
 			.fx-heading:first-child { padding-top: 0; }
 		}
 
+		// A row of yours: picture, name, the fault mark, More (on hover), the wear switch
 		.fx-card
 		{
 			min-height: 44px;
-
-			.fx-card-text
-			{
-				flex-direction: column;
-				flex-grow: 1;
-				flex-shrink: 1;
-				min-width: 0;
-				gap: 0;
-			}
+			padding-right: 0;
 
 			.fx-card-name
 			{
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
 				font-size: $fs-body;
 				font-weight: 500;
 				color: $text-2;
@@ -144,6 +121,9 @@
 
 			&:hover .fx-card-name, &.picked .fx-card-name { color: $text; }
 			&.faulty .fx-card-name { color: $red-text; }
+
+			.fx-more { flex-shrink: 0; opacity: 0; transition: opacity $t-fast $ease-out; }
+			&:hover .fx-more { opacity: 1; }
 
 			.picasso-toggle
 			{
@@ -153,18 +133,70 @@
 			}
 		}
 
-		.fx-card-sub
+		// An effect's picture: its part's line art in its own colour (secondary text when it has none to see)
+		.fx-pic
 		{
 			flex-shrink: 0;
-			min-width: 0;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
+			width: 32px;
+			height: 32px;
+			justify-content: center;
+			align-items: center;
+			border: 1px solid $frame;
+
+			.fx-pic-icon
+			{
+				width: 20px;
+				height: 20px;
+				background-size: contain;
+				background-repeat: no-repeat;
+				background-position: center;
+				background-tint: $text-2;
+			}
+		}
+
+		// The presets gallery: two pictures a row, the name under each; the one tried on has a line under it
+		.fx-cards.fx-tiles
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 8px;
+		}
+
+		.fx-tile
+		{
+			flex-direction: column;
+			align-items: stretch;
+			width: 112px;
+			min-height: 0;
+			gap: 4px;
+			padding: 0 0 4px 0;
+			border-left: 0;
+			border-bottom: 1px solid transparent;
+
+			&:hover { background-color: transparent; }
+			&.picked { border-left: 0; border-bottom: 1px solid $accent; }
+
+			.fx-pic
+			{
+				width: 100%;
+				height: 64px;
+				transition: border-color $t-fast $ease-out;
+
+				.fx-pic-icon { width: 32px; height: 32px; }
+			}
+
+			&:hover .fx-pic { border-color: $line; }
+
+			.fx-card-name
+			{
+				min-width: 0;
+				font-size: $fs-body;
+				font-weight: 500;
+				color: $text-2;
+			}
+
+			&:hover .fx-card-name, &.picked .fx-card-name { color: $text; }
 		}
 
 		.fx-fault
@@ -180,7 +212,7 @@
 
 		.picasso-pager { flex-shrink: 0; }
 
-		// ---- The inspector
+		// ---- The open effect
 		.fx-inspector
 		{
 			flex-direction: column;
@@ -191,7 +223,9 @@
 
 		.workspace-dock.right.wide .fx-inspector { gap: 0; }
 		.workspace-dock.right.wide .fx-inspector-head { margin: 16px 16px 8px 16px; }
+		.workspace-dock.right.wide .fx-inspector-tabs { margin: 0 16px 8px 16px; }
 
+		// Back, the name (type to rename), the wear switch, More: the icons pull into the padding to line up
 		.fx-inspector-head
 		{
 			flex-direction: row;
@@ -199,15 +233,27 @@
 			flex-shrink: 0;
 			gap: 8px;
 
-			.fx-inspector-tabs { flex-grow: 1; }
-			.destructive .picasso-icon { background-tint: $red-text; }
+			.fx-back { flex-shrink: 0; margin-left: -8px; }
+			.fx-name { flex-grow: 1; flex-shrink: 1; min-width: 0; font-size: $fs-name; }
+			.picasso-toggle { flex-shrink: 0; }
+			.fx-head-more { flex-shrink: 0; margin-right: -8px; }
 		}
+
+		.fx-inspector-tabs { flex-shrink: 0; }
 
 		.fx-edit
 		{
 			flex-direction: column;
 			flex-grow: 1;
 			min-height: 0;
+			gap: 24px;
+			overflow-y: scroll;
+		}
+
+		.fx-plays
+		{
+			flex-direction: column;
+			flex-shrink: 0;
 			gap: 24px;
 		}
 
@@ -320,12 +366,22 @@
 			padding-top: 12px;
 		}
 
-		// ---- A preset tried on, and nothing open
+		// ---- A preset tried on: its name and close, what it is, Use preset
 		.fx-preset-pane
 		{
 			flex-direction: column;
 			flex-shrink: 0;
 			gap: 8px;
+		}
+
+		.fx-preset-head
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: 8px;
+
+			.fx-preset-name { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+			.fx-preset-close { flex-shrink: 0; margin-right: -8px; }
 		}
 
 		.fx-preset-name { font-size: $fs-name; font-weight: 500; color: $text; }
@@ -336,8 +392,6 @@
 			color: $text-2;
 			white-space: normal;
 		}
-
-		.fx-empty { flex-shrink: 0; }
 
 		// ---- Over the stage: the hovered joint's name, a move's words
 		.fx-joint-label

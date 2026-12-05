@@ -1,25 +1,33 @@
 /// <summary>
-/// The Effects workspace's left dock: your effects and the stock presets as compact cards.
-/// - Mine: the ones you wear first ("Worn 3 of 8"), then the rest you saved; each card has a switch that wears it or
-///   takes it off (refused by the server: dashed, the reason as its tooltip); a script that stopped shows a warning
-///   mark with its line. A click opens it in the editor; right-click: Wear or Take off, Duplicate, Delete.
-/// - Presets: every stock effect, by family, searched by words; a click tries it on you (shown on your character),
-///   right-click or the editor's button uses it.
-/// The search field filters either list; long lists page. The tab, family and page are remembered.
+/// The Effects workspace's left dock while no effect is open: your effects, or the presets gallery.
+/// - Mine: a list, the ones you wear first ("Worn 3 of 8"), then the rest. Each row is the effect's picture (its body
+///   part's icon in its colour, <see cref="PicassoEffectPicture"/>), its name, a switch that wears it or takes it off
+///   (refused by the server: dashed, the reason as its tooltip) and More (Open, Wear or Take off, Duplicate, Remove;
+///   right-click offers the same). A script that stopped shows a warning mark with its line. A click opens it to edit.
+///   New effect (primary) at the foot. The search shows once the list is longer than a page.
+/// - Presets: a gallery of pictures by family, searched by words; a click tries one on you (again: lets it go),
+///   right-click offers Use preset too.
+/// Long lists page. The tab, family and page are remembered.
 /// </summary>
 public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 {
-	const int PageCards = 12;
+	const int PageRows = 12;
+	const int PageTiles = 12;
 
 	PicassoEffectsSystem _effects;
 	PicassoServerRulesSystem _server;
 	PicassoEffectPresets _presets = new PicassoEffectPresets();
+	PicassoEffectPicture _picture = new PicassoEffectPicture();
+	// Each preset's part, read once (its script doesn't change)
+	Dictionary<string, string> _presetParts = new Dictionary<string, string>();
 	PicassoSegmented _tabs;
+	Sandbox.UI.Panel _searchField;
 	Sandbox.UI.TextEntry _search;
 	PicassoDropdown _family;
 	Sandbox.UI.Label _rules;
 	Sandbox.UI.Panel _list;
 	PicassoPager _pager;
+	Sandbox.UI.Panel _foot;
 	bool _showPresets;
 	string _familyValue = "";
 	string _query = "";
@@ -29,7 +37,6 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 	int _shownVersion = -1;
 	int _shownChanges = -1;
 	int _shownRules = -1;
-	string _shownOpen = "";
 	string _shownPicked = "";
 	int _shownFaults = -1;
 
@@ -39,23 +46,20 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		_server = server;
 		AddClass( "fx-shelf" );
 
-		var top = AddChild<Sandbox.UI.Panel>( "fx-shelf-top" );
-		_tabs = top.AddChild( new PicassoSegmented() );
+		_tabs = AddChild( new PicassoSegmented() );
 		_tabs.AddClass( "fx-shelf-tabs" );
-		_tabs.Add( "mine", "Mine", "", "Your effects: wear them, open one to change it" );
-		_tabs.Add( "presets", "Presets", "", "Ready-made effects: try one on, then use it" );
+		_tabs.Add( "mine", "Mine", "", "" );
+		_tabs.Add( "presets", "Presets", "", "" );
 		_showPresets = PicassoUiMemory.Get( "effects/tab", "mine" ) == "presets" || _effects.Library.Effects.Count == 0;
 		_tabs.Set( _showPresets ? "presets" : "mine", false );
 		_tabs.Changed = value => ShowTab( value == "presets" );
-		System.Action create = () => { if ( Created is not null ) Created(); };
-		top.AddChild( new PicassoIconButton( "add", "New effect", "Ctrl+N", create ) ).AddClass( "fx-new" );
 
-		var field = AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
-		field.AddClass( "fx-search" );
-		PicassoIcons.Add( field, "search" );
-		_search = field.AddChild( new Sandbox.UI.TextEntry() );
+		_searchField = AddChild<Sandbox.UI.Panel>( "picasso-search-field" );
+		_searchField.AddClass( "fx-search" );
+		PicassoIcons.Add( _searchField, "search" );
+		_search = _searchField.AddChild( new Sandbox.UI.TextEntry() );
 		_search.AddClass( "picasso-field" );
-		_search.Placeholder = "Search effects";
+		_search.Placeholder = "Search";
 
 		_family = AddChild( new PicassoDropdown() );
 		_family.AddClass( "fx-family" );
@@ -83,22 +87,16 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 			_version++;
 		};
 		_page = PicassoUiMemory.GetNumber( "effects/page", 0 );
+
+		_foot = AddChild<Sandbox.UI.Panel>( "fx-foot" );
+		_foot.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
+		System.Action create = () => { if ( Created is not null ) Created(); };
+		var button = _foot.AddChild( new PicassoButton( "New effect", "primary", create ) );
+		button.Tooltip = "New effect (Ctrl+N)";
+		button.TooltipClass = "picasso-tooltip";
 	}
 
-	/// <summary>The switch for richer shaders on smoke, fire and ribbons (this machine only), at the shelf's foot.</summary>
-	public void AddQuality( PicassoPostFxSystem fx )
-	{
-		if ( fx is null ) return;
-		var row = AddChild( new PicassoPropertyRow( "High quality", "effects-quality" ) );
-		row.AddClass( "fx-quality" );
-		row.SetTip( "Draws smoke, fire and ribbons with richer shaders; costs more on slow machines" );
-		var toggle = row.AddToggle();
-		toggle.Default = false;
-		toggle.Set( fx.HighQualityEffects, false );
-		toggle.Changed = on => fx.HighQualityEffects = on;
-	}
-
-	/// <summary>An effect's card was clicked (its id).</summary>
+	/// <summary>An effect's row was clicked (its id).</summary>
 	public System.Action<string> Opened { get; set; }
 	/// <summary>New effect.</summary>
 	public System.Action Created { get; set; }
@@ -106,7 +104,7 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 	public System.Action<string> PresetPicked { get; set; }
 	/// <summary>Use preset (its name).</summary>
 	public System.Action<string> PresetUsed { get; set; }
-	/// <summary>Delete or Duplicate from a card's menu (its id).</summary>
+	/// <summary>Remove or Duplicate from a row's menu (its id).</summary>
 	public System.Action<string> DeleteRequested { get; set; }
 	public System.Action<string> DuplicateRequested { get; set; }
 	/// <summary>A wear switch: the effect's id; the page wears it (and says why not) or takes it off.</summary>
@@ -119,9 +117,7 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		if ( request is not null ) request( id );
 	}
 
-	/// <summary>The effect open in the editor (its card is marked).</summary>
-	public string OpenId { get; set; } = "";
-	/// <summary>The preset tried on (its card is marked).</summary>
+	/// <summary>The preset tried on (its tile is marked).</summary>
 	public string PickedPreset { get; set; } = "";
 	/// <summary>Whether the presets show.</summary>
 	public bool ShowingPresets => _showPresets;
@@ -137,7 +133,7 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		_version++;
 	}
 
-	/// <summary>Shows the cards again (after a change the shelf can't see).</summary>
+	/// <summary>Shows the rows again (after a change the shelf can't see).</summary>
 	public void Refresh() => _version++;
 
 	void Keep()
@@ -161,17 +157,16 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 
 		var rules = _server is null ? 0 : _server.Version;
 		var faults = Faults();
-		if ( _shownVersion == _version && _shownChanges == _effects.Changes && _shownRules == rules && _shownOpen == OpenId && _shownPicked == PickedPreset && _shownFaults == faults ) return;
+		if ( _shownVersion == _version && _shownChanges == _effects.Changes && _shownRules == rules && _shownPicked == PickedPreset && _shownFaults == faults ) return;
 		_shownVersion = _version;
 		_shownChanges = _effects.Changes;
 		_shownRules = rules;
-		_shownOpen = OpenId;
 		_shownPicked = PickedPreset;
 		_shownFaults = faults;
 		Show();
 	}
 
-	// Which of your effects stopped with a mistake, as a key (cards are made again when it changes); worn ones only
+	// Which of your effects stopped with a mistake, as a key (rows are made again when it changes); worn ones only
 	int Faults()
 	{
 		if ( _showPresets ) return 0;
@@ -189,7 +184,11 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 	void Show()
 	{
 		_list.DeleteChildren( true );
+		_list.SetClass( "fx-tiles", _showPresets );
 		_family.SetClass( "hidden", !_showPresets );
+		_foot.SetClass( "hidden", _showPresets );
+		// A short list needs no search (one typed in stays until it is cleared)
+		_searchField.SetClass( "hidden", !_showPresets && _query == "" && _effects.Library.Effects.Count <= PageRows );
 		ShowRules();
 		if ( _showPresets ) ShowPresets();
 		else ShowMine();
@@ -210,35 +209,35 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		var all = new List<int>();
 		all.AddRange( worn );
 		all.AddRange( rest );
-		var first = Paged( all.Count );
-		var last = Math.Min( all.Count, first + PageCards );
+		var first = Paged( all.Count, PageRows );
+		var last = Math.Min( all.Count, first + PageRows );
 		for ( int k = first; k < last; k++ )
 		{
 			if ( k == first || k == worn.Count ) Heading( k < worn.Count ? $"Worn {library.Worn.Count} of {PicassoEffectLibrary.MaxWorn}" : "Saved" );
-			MineCard( all[k], k < worn.Count );
+			MineRow( all[k], k < worn.Count );
 		}
 
-		if ( library.Effects.Count == 0 ) Empty( "No effects yet", "Start from a preset, or make a new one.", "New effect", Created );
-		else if ( all.Count == 0 ) Empty( "No matches", "Try another word.", "", null );
+		if ( library.Effects.Count == 0 ) Empty( "No effects yet: try a preset, or make a new one" );
+		else if ( all.Count == 0 ) Empty( "No matches" );
 	}
 
 	void ShowPresets()
 	{
 		var searching = _query != "";
 		var found = _presets.SearchIn( _query, searching ? "" : _familyValue, "" );
-		var first = Paged( found.Count );
-		for ( int k = first; k < Math.Min( found.Count, first + PageCards ); k++ ) PresetCard( found[k] );
+		var first = Paged( found.Count, PageTiles );
+		for ( int k = first; k < Math.Min( found.Count, first + PageTiles ); k++ ) PresetTile( found[k] );
 		_family.SetClass( "searching", searching );
-		if ( found.Count == 0 ) Empty( "No matches", "Try another word or family.", "", null );
+		if ( found.Count == 0 ) Empty( "No matches" );
 	}
 
-	int Paged( int count )
+	int Paged( int count, int size )
 	{
-		var pages = Math.Max( 1, (count + PageCards - 1) / PageCards );
+		var pages = Math.Max( 1, (count + size - 1) / size );
 		_page = Math.Clamp( _page, 0, pages - 1 );
 		_pager.Set( _page, pages );
 		_pager.SetClass( "hidden", pages <= 1 );
-		return _page * PageCards;
+		return _page * size;
 	}
 
 	void Heading( string words )
@@ -246,12 +245,10 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		_list.AddChild( new Sandbox.UI.Label( words ) ).AddClass( "fx-heading" );
 	}
 
-	void Empty( string title, string text, string action, System.Action act )
+	void Empty( string text )
 	{
 		var empty = _list.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
-		empty.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "empty-title" );
 		empty.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "empty-text" );
-		if ( action != "" && act is not null ) empty.AddChild( new PicassoButton( action, "secondary", act ) );
 	}
 
 	// Why this server holds your effects or their scripts back, if it does
@@ -276,28 +273,38 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		return _server.ItemRefusal( PicassoAdminItemKind.Effect, PicassoFingerprint.Of( source ), me ) ?? "";
 	}
 
-	void MineCard( int index, bool worn )
+	// The picture: the part's line art in the effect's own colour (secondary text when it has none to see)
+	void Picture( Sandbox.UI.Panel into, string part, string source )
+	{
+		var frame = into.AddChild<Sandbox.UI.Panel>( "fx-pic" );
+		var icon = frame.AddChild<Sandbox.UI.Panel>( "fx-pic-icon" );
+		icon.Style.SetBackgroundImage( PicassoEffectPicture.Icon( part ) );
+		var colour = PicassoEffectPicture.Colour( source );
+		if ( colour != "" ) icon.Style.Set( "background-tint", colour );
+	}
+
+	void MineRow( int index, bool worn )
 	{
 		var effect = _effects.Library.Effects[index];
 		var id = effect.Id;
-		var card = _list.AddChild( new PicassoEffectsRow() );
-		card.AddClass( "fx-card" );
-		card.SetClass( "picked", id == OpenId );
-		var text = card.AddChild<Sandbox.UI.Panel>( "fx-card-text" );
-		PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( effect.Name ) ) ).AddClass( "fx-card-name" );
-		text.AddChild( new Sandbox.UI.Label( effect.Part == "" ? "Several parts" : PicassoEffectRecipe.Words( effect.Part ) ) ).AddClass( "fx-card-sub" );
+		var row = _list.AddChild( new PicassoEffectsRow() );
+		row.AddClass( "fx-card" );
+		Picture( row, effect.Part, effect.Source );
+		PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( effect.Name ) ) ).AddClass( "fx-card-name" );
 
 		var run = _effects.RunOf( index );
 		if ( run is not null && run.Error is not null )
 		{
-			card.AddClass( "faulty" );
-			var mark = card.AddChild<Sandbox.UI.Panel>( "fx-fault" );
+			row.AddClass( "faulty" );
+			var mark = row.AddChild<Sandbox.UI.Panel>( "fx-fault" );
 			PicassoIcons.Add( mark, "warning" );
 			mark.Tooltip = $"Stopped at line {run.ErrorLine}: {run.Error}";
 			mark.TooltipClass = "picasso-tooltip";
 		}
 
-		var toggle = card.AddChild( new PicassoToggle() );
+		System.Action menu = () => MineMenu( id, worn );
+		row.AddChild( new PicassoIconButton( "more", "More", "", menu ) ).AddClass( "fx-more" );
+		var toggle = row.AddChild( new PicassoToggle() );
 		toggle.Set( worn, false );
 		var refused = worn ? "" : Refusal( effect.Source );
 		toggle.SetClass( "refused", refused != "" );
@@ -305,12 +312,9 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		toggle.TooltipClass = "picasso-tooltip";
 		toggle.Changed = on => RequestWear( id, on );
 
-		card.Tooltip = "Open it in the editor\nRight-click for more";
-		card.TooltipClass = "picasso-tooltip";
 		System.Action open = () => { if ( Opened is not null ) Opened( id ); };
-		card.Clicked = open;
-		System.Action menu = () => MineMenu( id, worn );
-		card.MenuRequested = menu;
+		row.Clicked = open;
+		row.MenuRequested = menu;
 	}
 
 	void MineMenu( string id, bool worn )
@@ -323,27 +327,27 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 		System.Action wear = () => RequestWear( id, !worn );
 		System.Action duplicate = () => { if ( DuplicateRequested is not null ) DuplicateRequested( id ); };
 		System.Action remove = () => { if ( DeleteRequested is not null ) DeleteRequested( id ); };
-		menu.Add( "edit", "Open", "", true, "", open );
+		menu.Add( "edit", "Edit", "", true, "", open );
 		menu.Add( worn ? "take-off" : "check", worn ? "Take off" : "Wear", "", true, "", wear );
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		menu.AddSeparator();
-		menu.Add( "delete", "Delete", "", true, "", remove );
+		menu.Add( "delete", "Remove", "", true, "", remove );
 	}
 
-	void PresetCard( PicassoEffectPreset preset )
+	void PresetTile( PicassoEffectPreset preset )
 	{
 		string name = preset.Name;
-		var card = _list.AddChild( new PicassoEffectsRow() );
-		card.AddClass( "fx-card" );
-		card.AddClass( "preset" );
-		card.SetClass( "picked", name == PickedPreset );
-		var text = card.AddChild<Sandbox.UI.Panel>( "fx-card-text" );
-		PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( preset.Name ) ) ).AddClass( "fx-card-name" );
-		text.AddChild( new Sandbox.UI.Label( preset.Category ) ).AddClass( "fx-card-sub" );
-		card.Tooltip = preset.Summary;
-		card.TooltipClass = "picasso-tooltip";
+		var tile = _list.AddChild( new PicassoEffectsRow() );
+		tile.AddClass( "fx-tile" );
+		tile.SetClass( "picked", name == PickedPreset );
+		if ( !_presetParts.ContainsKey( name ) ) _presetParts[name] = _picture.PartOf( preset.Source );
+		var part = _presetParts[name];
+		Picture( tile, part, preset.Source );
+		PicassoText.Clip( tile.AddChild( new Sandbox.UI.Label( preset.Name ) ) ).AddClass( "fx-card-name" );
+		tile.Tooltip = preset.Summary;
+		tile.TooltipClass = "picasso-tooltip";
 		System.Action pick = () => { if ( PresetPicked is not null ) PresetPicked( PickedPreset == name ? "" : name ); };
-		card.Clicked = pick;
+		tile.Clicked = pick;
 		System.Action menu = () =>
 		{
 			var m = PicassoContextMenu.OpenAt( this, Mouse.Position );
@@ -353,6 +357,6 @@ public sealed class PicassoEffectsShelf : Sandbox.UI.Panel
 			m.Add( "preview", "Try on", "", true, "", tryOn );
 			m.Add( "check", "Use preset", "", true, "", use );
 		};
-		card.MenuRequested = menu;
+		tile.MenuRequested = menu;
 	}
 }

@@ -1,22 +1,29 @@
 /// <summary>
-/// The Effects workspace's right dock: the open effect, without code (Edit) or as code (Code), the two always the same
-/// script (<see cref="PicassoEffectRecipe"/> reads and writes the plain lines; the code editor shows the whole of it).
-/// - Edit: the mistake that stops it (if any), what only the code shows (if anything), "Plays" (always, on a moment,
-///   while moving or sprinting; how long; under More a skin part's colour), the layers (the whole effect first, then
-///   each layer with its visibility; Add layer offers ready-made ones; right-click renames, duplicates or removes),
-///   and the picked one's controls: a few plain ones, its joint (also picked on your character), then Advanced
-///   (folded, remembered) with the rest and its offset in numbers. The knobs its script declares (Settings) follow
-///   while you wear it. A setting the code decides shows dimmed with "Set in the code".
+/// The Effects workspace's right dock while an effect is open: its header (filled by the page: back, name, wear switch,
+/// More), then one tab at a time, the controls and the code always the same script (<see cref="PicassoEffectRecipe"/>
+/// reads and writes the plain lines; the code editor shows the whole of it). Over every tab but Code: the mistake that
+/// stops it (if any), what only the code shows (if anything) and a draft kept from last time.
+/// - Place: the layers (the whole effect first, then each with its visibility; Add layer offers ready-made ones;
+///   right-click renames, duplicates or removes) and where the picked one sits: its joint (also a ring on your
+///   character), then Advanced (folded, remembered): locked to the joint and its offset in numbers (the gizmo moves it).
+/// - Look: the layers again (no whole effect: it has no look) and the picked one's look: a few plain controls, then
+///   Advanced with the rest; the knobs its script declares (Settings) follow while you wear it.
+/// - Plays: when it plays (always, on a moment, while moving or sprinting; how long; folded, a skin part's colour).
 /// - Code: the shared code editor, docked (completion, reference, find …): typing changes the controls 0.4 s later, a
 ///   control changes the code at once (one undo step each in the code).
-/// Nothing here saves: every change goes to the page's draft (<see cref="Change"/>), which previews it.
+/// A setting the code decides shows dimmed with "Set in the code". The tab is remembered. Nothing here saves: every
+/// change goes to the page's draft (<see cref="Change"/>), which previews it.
 /// </summary>
 public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 {
 	PicassoEffectsSystem _effects;
 	PicassoSegmented _tabs;
+	// The last tab with controls (Ctrl+E goes back to it from Code)
+	string _lastEdit = Look;
 	Sandbox.UI.Panel _edit;
 	Sandbox.UI.Panel _code;
+	Sandbox.UI.Panel _playsBox;
+	Sandbox.UI.Panel _layersHead;
 	Sandbox.UI.Label _fault;
 	Sandbox.UI.Label _note;
 	Sandbox.UI.Panel _draftBar;
@@ -58,19 +65,20 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		_effects = effects;
 		AddClass( "fx-inspector" );
 
-		var head = AddChild<Sandbox.UI.Panel>( "fx-inspector-head" );
-		_tabs = head.AddChild( new PicassoSegmented() );
+		Header = AddChild<Sandbox.UI.Panel>( "fx-inspector-head" );
+		_tabs = AddChild( new PicassoSegmented() );
 		_tabs.AddClass( "fx-inspector-tabs" );
-		System.Action copyEffect = () => { if ( DuplicateEffect is not null ) DuplicateEffect(); };
-		head.AddChild( new PicassoIconButton( "duplicate", "Duplicate effect", "", copyEffect ) );
-		System.Action deleteEffect = () => { if ( DeleteEffect is not null ) DeleteEffect(); };
-		head.AddChild( new PicassoIconButton( "delete", "Delete effect (can be undone)", "", deleteEffect ) ).AddClass( "destructive" );
-		_tabs.Add( "edit", "Edit", "", "Change it with controls" );
-		_tabs.Add( "code", "Code", "", "The same effect as code (Ctrl+E)" );
-		_tabs.Set( PicassoUiMemory.Get( "effects/inspector", "edit" ) == "code" ? "code" : "edit", false );
-		_tabs.Changed = value => ShowCode( value == "code" );
+		_tabs.Add( Place, "Place", "", "" );
+		_tabs.Add( Look, "Look", "", "" );
+		_tabs.Add( Plays, "Plays", "", "" );
+		_tabs.Add( Code, "Code", "", "Ctrl+E" );
+		var kept = PicassoUiMemory.Get( "effects/inspector", Look );
+		if ( kept != Place && kept != Plays && kept != Code ) kept = Look;
+		if ( kept != Code ) _lastEdit = kept;
+		_tabs.Set( kept, false );
+		_tabs.Changed = value => ShowTab( value );
 
-		_edit = AddChild<Sandbox.UI.Panel>( "fx-edit" );
+		_edit = AddChild<Sandbox.UI.Panel>( "fx-edit picasso-scroll" );
 		_code = AddChild<Sandbox.UI.Panel>( "fx-code" );
 		Editor = _code.AddChild( new PicassoCodeEditor( effects ) );
 		Editor.Dock();
@@ -84,13 +92,14 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		System.Action discard = () => { if ( Discard is not null ) Discard(); };
 		_draftBar.AddChild( new PicassoButton( "Discard changes", "ghost", discard ) );
 
+		_playsBox = _edit.AddChild<Sandbox.UI.Panel>( "fx-plays" );
 		BuildPlays();
 
-		var layersHead = _edit.AddChild<Sandbox.UI.Panel>( "fx-layers-head" );
-		layersHead.AddChild( new Sandbox.UI.Label( "Layers" ) ).AddClass( "fx-heading" );
-		layersHead.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
+		_layersHead = _edit.AddChild<Sandbox.UI.Panel>( "fx-layers-head" );
+		_layersHead.AddChild( new Sandbox.UI.Label( "Layers" ) ).AddClass( "fx-heading" );
+		_layersHead.AddChild<Sandbox.UI.Panel>( "fx-spacer" );
 		System.Action add = AddLayerMenu;
-		_addLayer = layersHead.AddChild( new PicassoIconButton( "add", "Add layer", "", add ) );
+		_addLayer = _layersHead.AddChild( new PicassoIconButton( "add", "Add layer", "", add ) );
 		_layers = _edit.AddChild<Sandbox.UI.Panel>( "fx-layers" );
 		_controls = _edit.AddChild<Sandbox.UI.Panel>( "fx-controls" );
 		_params = _edit.AddChild( new PicassoEffectParams( effects ) );
@@ -99,14 +108,26 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		ApplyTab();
 	}
 
+	/// <summary>The tabs' values (<see cref="Tab"/>).</summary>
+	public const string Place = "place";
+	public const string Look = "look";
+	public const string Plays = "plays";
+	public const string Code = "code";
+
+	/// <summary>The header row over the tabs: the page puts the way back, the name, the wear switch and More in it.</summary>
+	public Sandbox.UI.Panel Header { get; private set; }
+
 	/// <summary>The docked code editor (Code tab).</summary>
 	public PicassoCodeEditor Editor { get; private set; }
 
 	/// <summary>The layer picked (its name), or <see cref="PicassoEffectRecipe.EffectOwner"/> for the whole effect.</summary>
 	public string Selected { get; private set; } = PicassoEffectRecipe.EffectOwner;
 
+	/// <summary>The tab showing: <see cref="Place"/>, <see cref="Look"/>, <see cref="Plays"/> or <see cref="Code"/>.</summary>
+	public string Tab => _tabs.Value;
+
 	/// <summary>Whether the Code tab shows.</summary>
-	public bool CodeShown => _tabs.Value == "code";
+	public bool CodeShown => _tabs.Value == Code;
 
 	/// <summary>The page's draft now.</summary>
 	public System.Func<string> Draft { get; set; }
@@ -130,9 +151,6 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 	public System.Action Discard { get; set; }
 	/// <summary>The tab changed (true: Code).</summary>
 	public System.Action<bool> TabChanged { get; set; }
-	/// <summary>Duplicate or delete the open effect (the head's icons).</summary>
-	public System.Action DuplicateEffect { get; set; }
-	public System.Action DeleteEffect { get; set; }
 	/// <summary>The effect's name for the code editor's title.</summary>
 	public System.Func<string> EffectName { get; set; }
 
@@ -159,6 +177,7 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		else if ( CodeShown && Editor.IsOpen ) Editor.SyncText( recipe.Source );
 
 		if ( Selected != PicassoEffectRecipe.EffectOwner && recipe.Layer( Selected ) is null ) Selected = PicassoEffectRecipe.EffectOwner;
+		FitSelected();
 		_fault.Text = error;
 		_fault.SetClass( "hidden", error == "" );
 		var note = recipe.CodeNote();
@@ -187,20 +206,47 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		Refresh();
 	}
 
-	/// <summary>Shows the Code tab (or Edit).</summary>
-	public void ShowCode( bool code )
+	/// <summary>Shows the Code tab, or back to the last tab with controls.</summary>
+	public void ShowCode( bool code ) => ShowTab( code ? Code : _lastEdit );
+
+	/// <summary>Shows tab <paramref name="tab"/> (<see cref="Place"/>, <see cref="Look"/>, <see cref="Plays"/>, <see cref="Code"/>); remembered.</summary>
+	public void ShowTab( string tab )
 	{
-		if ( (_tabs.Value == "code") != code ) _tabs.Set( code ? "code" : "edit", false );
-		PicassoUiMemory.Set( "effects/inspector", code ? "code" : "edit" );
+		if ( tab != Place && tab != Look && tab != Plays && tab != Code ) return;
+		if ( _tabs.Value != tab ) _tabs.Set( tab, false );
+		if ( tab != Code ) _lastEdit = tab;
+		PicassoUiMemory.Set( "effects/inspector", tab );
 		ApplyTab();
-		if ( code ) OpenCode();
-		if ( TabChanged is not null ) TabChanged( code );
+		FitSelected();
+		var shape = Shape();
+		if ( shape != _shape )
+		{
+			_shape = shape;
+			BuildLayers();
+			BuildControls();
+			Refresh();
+		}
+		if ( tab == Code ) OpenCode();
+		if ( TabChanged is not null ) TabChanged( tab == Code );
 	}
 
 	void ApplyTab()
 	{
-		_edit.SetClass( "hidden", CodeShown );
-		_code.SetClass( "hidden", !CodeShown );
+		var tab = _tabs.Value;
+		var layered = tab == Place || tab == Look;
+		_edit.SetClass( "hidden", tab == Code );
+		_code.SetClass( "hidden", tab != Code );
+		_playsBox.SetClass( "hidden", tab != Plays );
+		_layersHead.SetClass( "hidden", !layered );
+		_layers.SetClass( "hidden", !layered );
+		_controls.SetClass( "hidden", !layered );
+		_params.SetClass( "hidden", tab != Look );
+	}
+
+	// Look has no whole effect (it has no look of its own): the first layer instead, when there is one
+	void FitSelected()
+	{
+		if ( _tabs.Value == Look && Selected == PicassoEffectRecipe.EffectOwner && _recipe.Layers.Count > 0 ) Selected = _recipe.Layers[0].Name;
 	}
 
 	/// <summary>Opens the draft in the docked code editor (again: another effect, or after Discard).</summary>
@@ -241,7 +287,7 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 	string Shape()
 	{
 		var text = new System.Text.StringBuilder();
-		text.Append( _id ).Append( '|' ).Append( Selected ).Append( '|' );
+		text.Append( _tabs.Value ).Append( '|' ).Append( _id ).Append( '|' ).Append( Selected ).Append( '|' );
 		foreach ( var layer in _recipe.Layers ) text.Append( layer.Name ).Append( ':' ).Append( layer.Kind ).Append( layer.UsedInCode ? "*" : "" ).Append( layer.ShapeCode ).Append( ',' );
 		text.Append( '|' ).Append( _recipe.TriggerInCode ? "t" : "" );
 		var fields = Selected == PicassoEffectRecipe.EffectOwner ? _recipe.EffectFields : (_recipe.Layer( Selected ) is null ? null : _recipe.Layer( Selected ).Fields);
@@ -253,7 +299,7 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 
 	void BuildPlays()
 	{
-		_plays = _edit.AddChild( new PicassoPropertySection( "Plays", true ) );
+		_plays = _playsBox.AddChild( new PicassoPropertySection( "When it plays", true ) );
 		_playsNote = _plays.Content.AddChild( new Sandbox.UI.Label( "When it plays is set in the code: change it in Code." ) );
 		_playsNote.AddClass( "fx-note" );
 
@@ -377,7 +423,7 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 	void BuildLayers()
 	{
 		_layers.DeleteChildren( true );
-		LayerRow( PicassoEffectRecipe.EffectOwner, "Whole effect", "effects", null );
+		if ( _tabs.Value != Look ) LayerRow( PicassoEffectRecipe.EffectOwner, "Whole effect", "effects", null );
 		foreach ( var layer in _recipe.Layers ) LayerRow( layer.Name, PicassoEffectRecipe.Words( layer.Name ), PicassoEffectControls.KindIcon( layer.Kind ), layer );
 		var full = _recipe.Layers.Count >= PicassoEffectRecipe.MostLayers;
 		_addLayer.SetEnabled( !full, $"An effect has {PicassoEffectRecipe.MostLayers} layers at most" );
@@ -529,6 +575,7 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		var effect = Selected == PicassoEffectRecipe.EffectOwner;
 		var layer = effect ? null : _recipe.Layer( Selected );
 		if ( !effect && layer is null ) return;
+		var place = _tabs.Value == Place;
 		var controls = effect ? PicassoEffectControls.ForEffect() : PicassoEffectControls.For( layer.Kind );
 		var title = effect ? "Whole effect" : PicassoEffectRecipe.Words( layer.Name );
 		var basic = _controls.AddChild( new PicassoPropertySection( title, true ) );
@@ -536,11 +583,21 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		var advanced = _controls.AddChild( new PicassoPropertySection( "Advanced", false ) );
 		foreach ( var control in controls )
 		{
+			// Place has where it sits; Look the rest
+			if ( IsPlace( control.Field ) != place ) continue;
 			var section = control.Advanced ? advanced : basic;
 			if ( control.Kind == PicassoEffectControl.Offset ) OffsetRows( section, control );
 			else Bind( section, control );
 		}
+		if ( advanced.Rows.Count == 0 ) advanced.Delete( true );
+		if ( basic.Rows.Count > 0 ) return;
+		basic.Delete( true );
+		var why = effect ? "No layers yet: add one" : "An afterimage copies your whole body: it has no place of its own";
+		_controls.AddChild( new Sandbox.UI.Label( why ) ).AddClass( "fx-note" );
 	}
+
+	// The fields the Place tab shows: where it sits
+	static bool IsPlace( string field ) => field == "Joint" || field == "ToJoint" || field == "Offset" || field == "Bolted";
 
 	void Bind( PicassoPropertySection section, PicassoEffectControl control )
 	{
