@@ -8,6 +8,8 @@ Scenes - Adding things has its own place bar at the bottom of the view: Prop and
 Weapons - The skin cards fill the window down to its bottom edge instead of leaving an empty band under the last row, and they drop the small line under each name (In use, As it comes, Yours, Yours, scripted, Your finish, Preset): the picked mark shows what you use, and a code mark shows a scripted skin of yours as it does a preset
 Menu - Pointless sub text is gone: poses no longer say Pose under each card, the Workshop's Your items list drops its repeated heading, and the server's player list leaves out "Wears their own character" and "Nothing held back"
 ### Fixed
+Stickers - Stickers show again: they were drawn at the exact depth of what they lie on and lost to it, so none showed; they now lie over the body, body paint, cosmetics and weapons, also on bare skin a garment brings (legs under shorts), and stick to cosmetics a human body wears in their human version
+Stickers - The Stickers panel opens without lag and its pictures come in about 2 seconds the first time (about 12 seconds of stutter before), then at once: they are drawn smaller and only as long as a frame allows, and kept on disk
 Dresser - The code icon (beside a cosmetic's skins, and in the Dresser's menu) opens your appearance code again when you wear painted clothes, instead of failing with an error; the code also opens and saves faster
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
 Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on
