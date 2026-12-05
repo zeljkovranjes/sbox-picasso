@@ -10,7 +10,7 @@
 ///   caps at its foot while you have any); an empty scene has none, so it hides.
 /// - Right dock: the picked objects' properties (<see cref="PicassoScenesInspector"/>), or the brush in Paint and
 ///   Sticker modes; with nothing picked it holds nothing, so it hides.
-/// - Stage, top left: what the gizmo does or the mode asks, the keys as chips, or what an empty scene needs.
+/// - Stage, just above the place bar: what the gizmo does or the mode asks, the keys as chips, or what an empty scene needs.
 /// - 3D view: <see cref="PicassoScenesEditor"/>; other editors' cursors and names (<see cref="PicassoScenesPresence"/>).
 /// </summary>
 public sealed class PicassoScenesPage : PicassoWorkspace
@@ -602,7 +602,7 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 		if ( mode == PicassoScenesEditor.StickerMode ) return "Click|Stick|Esc|Stop";
 		if ( mode == PicassoScenesEditor.CopyMaterial ) return "Click|Take its material|Esc|Stop";
 		if ( _editor.Picked.Count > 0 ) return "G|Move|R|Turn|S|Size|F|Frame|Ctrl+D|Duplicate|Delete|Remove";
-		return _objectCount == 0 ? "Empty scene: add a prop, a character or a light below" : "";
+		return _objectCount == 0 ? "Empty scene: add a prop, a character or a light" : "";
 	}
 
 	// The stage's hint: a sentence, or key chips with their words ("G|Move|R|Turn"); nothing when there is nothing to say

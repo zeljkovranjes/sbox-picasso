@@ -2,7 +2,7 @@
 
 // The Scenes workspace (PicassoWorkspace's bar and docks): the scene picker, modes and tools in the bar; the scene's
 // objects (the outliner) in the left dock; the picked objects' properties (or the brush) in the right dock; the place
-// bar at the bottom middle of the stage and the hint (the gizmo's words, the keys) at its top left; other editors'
+// bar at the bottom middle of the stage and the hint (the gizmo's words, the keys) just above it; other editors'
 // names beside their cursors. The add palette (a popover on the menu's top layer, outside the page). Also the "Modify
 // with Picasso" prompt in play (its own screen, outside the menu).
 
@@ -134,12 +134,13 @@
 		.scenes-edge { margin-right: -8px; }
 		.scenes-edge-right { margin-left: auto; margin-right: -8px; }
 
-		// ---- Stage: the hint at its top left (a sentence, or key chips with their words), only while it says something
+		// ---- Stage: the hint just above the place bar (a sentence, or key chips with their words), only while it says something
 		.scenes-hint
 		{
 			position: absolute;
-			left: $s-4;
-			top: $s-4;
+			left: 50%;
+			bottom: 72px;
+			transform: translateX( -50% );
 			flex-direction: row;
 			align-items: center;
 			gap: $s-2;

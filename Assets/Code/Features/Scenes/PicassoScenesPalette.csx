@@ -302,6 +302,8 @@ public sealed class PicassoScenesPalette : Sandbox.UI.Panel
 			foreach ( var file in FileSystem.Mounted.FindFile( folder, "*.vmdl_c", true ) )
 			{
 				var path = folder + "/" + file.Substring( 0, file.Length - 2 );
+				// Break pieces and level-of-detail copies aren't props of their own
+				if ( IsPiece( path ) ) continue;
 				if ( PicassoSceneRules.SafePath( path, ".vmdl" ) ) _stock.Add( path );
 			}
 		}
@@ -582,9 +584,17 @@ public sealed class PicassoScenesPalette : Sandbox.UI.Panel
 		var name = path ?? "";
 		var slash = name.LastIndexOf( '/' );
 		if ( slash >= 0 ) name = name.Substring( slash + 1 );
-		var dot = name.LastIndexOf( '.' );
+		// "vent.mdl.vmdl" (a mounted game's) loses both
+		var dot = name.IndexOf( '.' );
 		if ( dot > 0 ) name = name.Substring( 0, dot );
 		name = name.Replace( '_', ' ' );
 		return PicassoSceneRules.CleanName( name.Length > 0 ? char.ToUpperInvariant( name[0] ) + name.Substring( 1 ) : name );
+	}
+
+	static bool IsPiece( string path )
+	{
+		var slash = path.LastIndexOf( '/' );
+		var file = path.Substring( slash + 1 ).ToLowerInvariant();
+		return file.Contains( "gib" ) || file.Contains( "_lod" );
 	}
 }
