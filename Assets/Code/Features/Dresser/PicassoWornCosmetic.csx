@@ -39,6 +39,8 @@ public sealed class PicassoWornCosmetic
 	public List<Material> Shown { get; set; } = new List<Material>();
 	/// <summary>Whether each part (by <see cref="Materials"/>) is left out as it shows now (<see cref="PicassoCosmetic.HiddenParts"/>).</summary>
 	public List<bool> Hidden { get; set; } = new List<bool>();
+	/// <summary>Whether each part (by <see cref="Materials"/>) is body skin the item brings: it keeps the skin under the whole item's colour.</summary>
+	public List<bool> SkinPart { get; set; } = new List<bool>();
 
 	/// <summary>
 	/// The parts its nearest detail level (LOD0) draws, each name once: the parts it is put together from when it hides

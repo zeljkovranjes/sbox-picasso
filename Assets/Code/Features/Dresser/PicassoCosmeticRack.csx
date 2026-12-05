@@ -419,8 +419,9 @@ public sealed class PicassoCosmeticRack
 				continue;
 			}
 
-			var paint = c.PaintOf( name );
-			if ( !paint.IsSet() )
+			// Skin the item brings (a T-shirt's arms placed freely) takes only a colour given to it, not the whole item's
+			var paint = on.SkinPart[i] ? c.FindPart( name ) : c.PaintOf( name );
+			if ( paint is null || !paint.IsSet() )
 			{
 				on.Shown[i] = on.Originals[i];
 				showing += "|";
@@ -864,6 +865,7 @@ public sealed class PicassoCosmeticRack
 			on.Paints.Add( new PicassoPaintMaterial() );
 			on.Shown.Add( material );
 			on.Hidden.Add( false );
+			on.SkinPart.Add( PicassoPaintOverlay.IsSkin( material ) );
 		}
 		foreach ( var mesh in model.MeshInfo.Meshes )
 		{
@@ -881,7 +883,7 @@ public sealed class PicassoCosmeticRack
 			// Skin it brings (underwear's legs) in the body's own skin, as the game dresses it; only on items of several
 			// materials (one material is coloured through MaterialOverride, which a target override would undo)
 			if ( Wardrobe is not null && on.Materials.Count > 1 ) Wardrobe.DressSkin( on.Renderer );
-			on.CarriesSkin = on.Materials.Count > 1 && PicassoPaintOverlay.HasSkin( model );
+			on.CarriesSkin = on.Materials.Count > 1 && on.SkinPart.Contains( true );
 			return on;
 		}
 
