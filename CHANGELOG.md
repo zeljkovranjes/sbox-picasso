@@ -21,6 +21,7 @@ Menu - Switches show on and off at a glance: on is a solid white track (black in
 Loadouts - Each loadout card shows only its picture and name: the row of part icons and the small arrow under it are gone (double-click or the right-click menu still opens a loadout)
 History - The window is two panels: Areas on the left lists each part with changes and how many, and the area you pick shows its changes on the right, each with its Reset; the picked area is remembered
 ### Fixed
+Effects - A single click on your character no longer moves an effect's layer to another part of your body (a click on the hand while editing Devil horns put the horns on your right hand, so they followed the hand and every weapon in it instead of staying on your head): a click within the same part still moves it at once, a click on another part says so and a double-click moves it there, with Undo
 Weapons - Skin pictures are framed to the weapon: the toolgun's showed small at the top of each card, or zoomed into its grip; pictures are wider, so long weapons fill the card (every picture is drawn again once)
 Weapon skins - Every weapon you hold takes skins, paint, props and stickers: the toolgun (whose world model the game draws without bones) and weapons from mounted games too, in your hands and in first person, and other players see them
 View model - The settings panel has one line between Advanced and Reset and Save as skin instead of two

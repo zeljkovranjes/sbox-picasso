@@ -28,6 +28,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 	const float RenameAfter = 0.5f;
 	// Seconds after the last change before a draft that plays is saved (a gizmo drag or a slider is saved once it rests)
 	const float SaveAfter = 1f;
+	// The toast a click on your character shows (one at a time: a move's replaces its ask)
+	const string JointToast = "effects-joint";
 
 	PicassoEffectsSystem _effects;
 	PicassoServerRulesSystem _server;
@@ -36,6 +38,7 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 	PicassoEffectsShelf _shelf;
 	PicassoEffectsInspector _inspector;
 	PicassoEffectsAnchors _anchors;
+	PicassoEffectsJointClick _jointClick = new PicassoEffectsJointClick();
 	PicassoEffectsPreviewBar _previewBar;
 
 	Sandbox.UI.TextEntry _name;
@@ -845,8 +848,40 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 			Say( "Its joint is set in the code: change it in Code", "info" );
 			return;
 		}
+		var from = PickedPlace();
+		if ( !ClickMoves( from, names[joint] ) ) return;
+		var before = _draft;
 		_stepKey = "";
 		_inspector.WriteJoint( _inspector.Selected, names[joint] );
+		SayMoved( before, from, names[joint] );
+	}
+
+	// The joint the picked one sits on now (a layer without its own: the effect's)
+	string PickedPlace()
+	{
+		var joint = _inspector.PickedJoint();
+		return joint == "" ? _inspector.EffectJoint() : joint;
+	}
+
+	string PickedWords() => _inspector.Selected == PicassoEffectRecipe.EffectOwner ? "The effect" : PicassoEffectRecipe.Words( _inspector.Selected );
+
+	// Whether a click putting the picked one on joint moves it: on its own body part at once; to another part (horns
+	// from the head to a hand) only on a double-click, the first click saying so (a stray click once carried the
+	// owner's devil horns off his head onto his right hand)
+	bool ClickMoves( string from, string joint )
+	{
+		if ( _jointClick.Moves( _inspector.Selected, from, joint, RealTime.Now ) ) return true;
+		PicassoToasts.ShowReplacing( this, JointToast, PickedWords() + " is on the " + _jointClick.PartOf( from ) + ": double-click to move it to the " + _jointClick.PartOf( joint ), "info", "", null );
+		return false;
+	}
+
+	// After a click moved the picked one to another body part: says where, with Undo (while nothing changed since)
+	void SayMoved( string before, string from, string joint )
+	{
+		var moved = _draft;
+		if ( moved == before || _jointClick.SamePart( from, joint ) ) return;
+		System.Action undo = () => { if ( _draft == moved ) Undo(); };
+		PicassoToasts.ShowReplacing( this, JointToast, PickedWords() + " moved to the " + _jointClick.PartOf( joint ), "info", "Undo", undo );
 	}
 
 	// A click on your character away from the rings: the picked layer (or the whole effect) goes exactly there
@@ -864,8 +899,12 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 			Say( "Its place is set in the code: change it in Code", "info" );
 			return;
 		}
+		var from = PickedPlace();
+		if ( !ClickMoves( from, names[place.Joint] ) ) return;
+		var before = _draft;
 		_stepKey = "";
 		_inspector.WritePlace( _inspector.Selected, names[place.Joint], place.Offset );
+		SayMoved( before, from, names[place.Joint] );
 	}
 
 	// The picked layer's place for the rings and the gizmo, read again only when the draft or the pick changes
