@@ -413,7 +413,7 @@ public sealed class PicassoMenu : PanelComponent
 		// where its page puts it; under the code, beside the code window
 		var shift = 0f;
 		var width = Panel is null ? 0f : Panel.Box.Rect.Width;
-		var window = PageWindow();
+		var window = FramingWindow();
 		if ( window is not null ) shift = window.CharacterShift( _toolbar.Box.Rect.Right, width );
 		if ( CustomizeOpen ) shift = _customize.FocusShift;
 		else if ( _workspace is PicassoWorkspace stageOwner && stageOwner.IsValid() && stageOwner.Stage.Box.Rect.Width > 0f )
@@ -562,6 +562,16 @@ public sealed class PicassoMenu : PanelComponent
 			}
 		}
 		return null;
+	}
+
+	// The window your character stands beside: the open window section's, else the History window while no section's
+	// page or workspace is open (a workspace keeps its own stage)
+	PicassoWindow FramingWindow()
+	{
+		var page = PageWindow();
+		if ( page is not null ) return page;
+		if ( !HistoryOpen || (_workspace is not null && _workspace.IsValid()) ) return null;
+		return _history.Window;
 	}
 
 	// The open workspace's panel under the mouse (a dock, its bar, a stage child that takes the mouse), or null
@@ -796,7 +806,7 @@ public sealed class PicassoMenu : PanelComponent
 	// to it). The wheel and a middle drag still move the camera as anywhere else.
 	void FrameBesideModels()
 	{
-		var window = CodeOpen ? null : PageWindow();
+		var window = CodeOpen ? null : FramingWindow();
 		if ( window is null )
 		{
 			if ( _modelsRoom <= 0f ) return;
