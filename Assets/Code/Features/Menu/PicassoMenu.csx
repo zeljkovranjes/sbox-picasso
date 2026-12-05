@@ -83,8 +83,13 @@ public sealed class PicassoMenu : PanelComponent
 	System.Func<PicassoCodeWindowPanel> _codeMake;
 	// A section asked for before the tree was built (or while it is built again), picked on the next update
 	string _sectionWanted = "";
-	// Whether Scenes (the real world, no studio) was open last frame
+	// Whether the real world (no studio) showed last frame: Scenes, or Paint aimed at a prop
 	bool _scenesShown;
+	// The prop Paint is aimed at (it stands in the real world, so the studio goes), and the one the camera last framed
+	ModelRenderer _worldProp;
+	ModelRenderer _framedProp;
+	// Whether Scenes' studio light is on the prop Paint paints
+	bool _propLit;
 	bool _darkShown;
 	bool _themeKnown;
 	// The mood class on the root now (`mood-<name>`), and which side the key light's lit edges are on (1 left, 2 right)
@@ -261,6 +266,7 @@ public sealed class PicassoMenu : PanelComponent
 		_staff?.MenuChanged( false );
 		_notice?.MenuClosed();
 		_studio.Remove();
+		LightProp( null );
 		PicassoUiSound.Room( false );
 		PicassoUiMemory.Flush( true );
 		_camera.Release();
@@ -410,7 +416,8 @@ public sealed class PicassoMenu : PanelComponent
 		Panel?.SetClass( "viewmodel-eye", _camera.IsEye );
 		// A workspace's own camera (Effects' preview through your eyes or over your shoulder); Scenes zooms out to the world
 		_camera.View( _workspace is PicassoWorkspace viewer && viewer.IsValid() ? viewer.CameraView : 0, Camera.FlightSeconds );
-		_camera.FarLimit = ScenesOpen ? ScenesFarLimit : 0f;
+		_worldProp = PaintedProp();
+		_camera.FarLimit = InWorld ? ScenesFarLimit : 0f;
 		_camera.Apply();
 
 		// The mouse over an open panel is the panel's, not the camera's (the viewport exists once the tree is built)
@@ -448,9 +455,9 @@ public sealed class PicassoMenu : PanelComponent
 		var camera = _camera.TakenCamera;
 		var player = _camera.TakenPlayer;
 		if ( Atmosphere is null ) Atmosphere = new PicassoMenuAtmosphereSettings();
-		// Scenes edits the real world: no studio while it is open, back once it closes
+		// Scenes edits the real world, and Paint paints a prop where it stands: no studio then, back once they close
 		ShowScenes();
-		if ( camera.IsValid() && player.IsValid() && !_studio.IsOn && !ScenesOpen ) _studio.Create( Scene, camera, player, Atmosphere );
+		if ( camera.IsValid() && player.IsValid() && !_studio.IsOn && !InWorld ) _studio.Create( Scene, camera, player, Atmosphere );
 		// The picked section's mood: the studio's light, the glass and the accent
 		var mood = Scene.GetSystem<PicassoMoodSystem>();
 		if ( mood is not null ) mood.Follow( _toolbar is null ? "" : _toolbar.Picked, _darkShown, Atmosphere.Moods );
@@ -513,6 +520,7 @@ public sealed class PicassoMenu : PanelComponent
 	bool PaintOpen => _paint is not null && _paint.IsValid();
 	bool EffectsOpen => _effects is not null && _effects.IsValid();
 	bool ScenesOpen => _scenes is not null && _scenes.IsValid();
+	bool InWorld => ScenesOpen || _worldProp is not null;
 	bool CodeOpen => _code is not null && _code.IsValid();
 	bool ModelsOpen => _models is not null && _models.IsValid();
 
@@ -565,15 +573,40 @@ public sealed class PicassoMenu : PanelComponent
 		return _weaponClick;
 	}
 
-	// Scenes opened: the studio goes (the real world shows, lit as it is); Scenes closed: the camera flies back to your
-	// character (the update makes the studio again)
+	// Paint aimed at a prop (Scenes' Paint it): the prop's renderer, or null
+	ModelRenderer PaintedProp()
+	{
+		if ( !PaintOpen ) return null;
+		var painter = Scene.GetSystem<PicassoBodyPaintSystem>();
+		return painter is null ? null : painter.IsolatedObject;
+	}
+
+	// The real world opened (Scenes, or Paint on a prop): the studio goes and the camera flies to a painted prop, lit by
+	// Scenes' studio light as Scenes lights what is picked (a map's shaded side would leave it black); closed: the camera
+	// flies back to your character (the update makes the studio again)
 	void ShowScenes()
 	{
-		var open = ScenesOpen;
+		var prop = _worldProp;
+		if ( prop is not null && prop != _framedProp )
+			FrameWorld( prop.Bounds.Center, MathF.Max( prop.Bounds.Size.Length * 1.6f, 64f ) );
+		_framedProp = prop;
+		LightProp( prop );
+		var open = InWorld;
 		if ( open == _scenesShown ) return;
 		_scenesShown = open;
 		if ( open ) _studio.Remove();
 		else if ( _camera.IsHeld ) _camera.ResetView( Camera );
+	}
+
+	// Scenes' studio light on the prop Paint paints (null: taken away once it lit one; Scenes lights its own picks)
+	void LightProp( ModelRenderer prop )
+	{
+		if ( prop is null && !_propLit ) return;
+		var scenes = Scene.GetSystem<PicassoScenesSystem>();
+		if ( scenes is null ) return;
+		if ( prop is not null ) scenes.Studio.Follow( prop.GameObject, Scene.Camera );
+		else if ( !ScenesOpen ) scenes.Studio.Remove();
+		_propLit = prop is not null;
 	}
 
 	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "history", "workshop", "server"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>

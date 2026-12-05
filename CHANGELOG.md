@@ -6,6 +6,8 @@ Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look 
 Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on
 Effects - Ember sprites (Picture.Ember, and the presets and Ember hands that use it) draw as glowing embers instead of an almost invisible speck
 Effects - Trails (Trail() without a shader) on effects you already wear show in the menu's studio instead of disappearing when the menu opens
+Scenes - Paint it on a prop shows the prop in Paint where it stands (no studio stage), lit by the studio light and with the camera on it, instead of an empty stage round your character
+Scenes - The right side shows only the picked thing's settings; with nothing picked it is gone (no Nothing picked note, no Add a prop button)
 
 ## 2026-12-03
 ### Added

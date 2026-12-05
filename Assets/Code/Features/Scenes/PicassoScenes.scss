@@ -340,29 +340,6 @@
 			border-top: 1px solid $line;
 		}
 
-		.scenes-empty
-		{
-			flex-direction: column;
-			gap: $s-2;
-			padding: $s-6 0;
-			align-items: flex-start;
-		}
-
-		.scenes-empty-title
-		{
-			font-family: $font-ui;
-			font-size: $fs-name;
-			color: $text;
-		}
-
-		.scenes-empty-text
-		{
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-			margin-bottom: $s-2;
-		}
-
 		.scenes-stickers
 		{
 			flex-direction: row;

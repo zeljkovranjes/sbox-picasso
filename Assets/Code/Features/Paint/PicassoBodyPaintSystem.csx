@@ -237,6 +237,17 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return true;
 	}
 
+	/// <summary>The renderer of the prop isolated now (Paint aimed at a prop), or null.</summary>
+	public ModelRenderer IsolatedObject
+	{
+		get
+		{
+			if ( Isolated is null || Isolated.Kind != PicassoPaintTarget.Prop ) return null;
+			var thing = _items.ObjectOf( Isolated.Item );
+			return thing is null || thing.Renderer is null || !thing.Renderer.IsValid() ? null : thing.Renderer;
+		}
+	}
+
 	/// <summary>
 	/// Why <paramref name="renderer"/>'s model can't be painted, in words for players ("" when it can, or while it is
 	/// still being read): no texture layout, or a model that can't be read.

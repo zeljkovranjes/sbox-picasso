@@ -1,7 +1,7 @@
 /// <summary>
 /// The right dock: what the picked objects are and the few things most players change, basic open and the rest
 /// folded; every change goes to all picked objects as one undo step, through the host.
-/// - Nothing picked: what to do, and Add a prop.
+/// - Nothing picked: nothing (the page leaves it out of the right dock, which then hides).
 /// - Look: tint, material (presets, or copy another prop's with the eyedropper); a character's clothes and paint
 ///   (as they are, like you now, or a saved loadout).
 /// - Character: the weapon in its hand and its skin, an emote, pose or animation, and for NPCs pausing their behaviour.
@@ -46,19 +46,7 @@ public sealed class PicassoScenesInspector : Sandbox.UI.Panel
 		DeleteChildren( true );
 		_note = null;
 		_noteShown = "";
-		if ( _editor.Picked.Count == 0 )
-		{
-			var empty = AddChild<Sandbox.UI.Panel>( "scenes-empty" );
-			empty.AddChild( new Sandbox.UI.Label( "Nothing picked" ) ).AddClass( "scenes-empty-title" );
-			empty.AddChild( new Sandbox.UI.Label( "Click an object in the world to change it, or add one." ) ).AddClass( "scenes-empty-text" );
-			System.Action add = () =>
-			{
-				var ask = _editor.AddAt;
-				if ( ask is not null ) ask.Invoke( "prop" );
-			};
-			empty.AddChild( new PicassoButton( "Add a prop", "secondary", add ) );
-			return;
-		}
+		if ( _editor.Picked.Count == 0 ) return;
 		if ( _editor.Picked[0].StartsWith( "map:" ) )
 		{
 			BuildMap( _editor.Picked[0].Substring( 4 ) );

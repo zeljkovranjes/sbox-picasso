@@ -6,7 +6,7 @@
 /// - Left dock: Add (Prop, Character, Light) and the scene's objects (its outliner: a search once it is long, the count
 ///   and your caps in its footer, Pick all).
 /// - Right dock: the picked objects' properties (<see cref="PicassoScenesInspector"/>), or the brush in Paint and
-///   Sticker modes.
+///   Sticker modes; with nothing picked it holds nothing, so it hides.
 /// - Stage: what the gizmo does or the mode asks, and the keys as chips, at its bottom left while anything is picked or
 ///   a mode is on (no strip of its own).
 /// - 3D view: <see cref="PicassoScenesEditor"/>; other editors' cursors and names (<see cref="PicassoScenesPresence"/>).
@@ -78,7 +78,8 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 
 		BuildBar();
 		BuildLeft();
-		_inspector = RightDock.AddChild( new PicassoScenesInspector( scene, _system, _editor ) );
+		// In the right dock only while something is picked (see Tick)
+		_inspector = new PicassoScenesInspector( scene, _system, _editor );
 		_brush = new PicassoScenesBrush( _editor );
 		_names = Stage.AddChild<Sandbox.UI.Panel>( "scenes-names" );
 		_hint = Stage.AddChild<Sandbox.UI.Panel>( "scenes-hint" );
@@ -446,9 +447,12 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 			if ( brush && _brush.Parent is null ) RightDock.AddChild( _brush );
 			if ( !brush && _brush.Parent is not null ) _brush.Parent = null;
 			if ( brush ) _brush.Show( _editor.Mode );
-			_inspector.SetClass( "hidden", brush );
 			_modes.Set( _editor.Mode == PicassoScenesEditor.Place || _editor.Mode == PicassoScenesEditor.CopyMaterial ? PicassoScenesEditor.Select : _editor.Mode, false );
 		}
+		// The right dock holds the brush, or the picked things' inspector; nothing picked leaves it empty, so it hides
+		var inspecting = _editor.Picked.Count > 0 && _brush.Parent is null;
+		if ( inspecting && _inspector.Parent is null ) RightDock.AddChild( _inspector );
+		if ( !inspecting && _inspector.Parent is not null ) _inspector.Parent = null;
 		_undo.SetEnabled( _editor.CanUndo, "Nothing to undo" );
 		_redo.SetEnabled( _editor.CanRedo, "Nothing to redo" );
 		var mine = share is not null && (share.Owner == _system.Me || _system.Unlimited);
@@ -659,6 +663,8 @@ public sealed class PicassoScenesPage : PicassoWorkspace
 	{
 		base.OnDeleted();
 		if ( _props is not null && _props.IsValid() ) _props.Delete( true );
+		if ( _inspector.Parent is null ) _inspector.Delete( true );
+		if ( _brush.Parent is null ) _brush.Delete( true );
 		_editor.Clear();
 		_system.Studio.Remove();
 		_system.Presence.Visible = false;
