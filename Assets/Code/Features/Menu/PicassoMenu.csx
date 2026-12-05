@@ -107,6 +107,12 @@ public sealed class PicassoMenu : PanelComponent
 	int _modelsBody;
 	// The weapon last framed alone beside the Weapons window (null: your character was)
 	ModelRenderer _modelsWeapon;
+	// The middle of the weapon's bounds when it was last framed, and how far it may drift before it is framed again
+	// (inches; a share of its size past that): a weapon just switched to is framed while it still swings up into your
+	// hands, and the camera has to follow it there
+	Vector3 _framedWeaponAt;
+	const float WeaponDrift = 2f;
+	const float WeaponDriftShare = 0.1f;
 	PicassoTooltip _tip;
 	// The notice along the bottom while a service the cloud workshop depends on is in trouble
 	PicassoServiceNotice _notice;
@@ -734,8 +740,9 @@ public sealed class PicassoMenu : PanelComponent
 	// the free side beside its window (never over the rail) and a little further off than the start; framed again once
 	// the window stops moving or sizing, when it changes size or state, and when you change body; flown back when the
 	// window section closes. The Weapons window on the weapon in your hands shows it alone: framed as the View model
-	// section frames your view model (its stage's orbit and fit). The wheel and a middle drag still move the camera as
-	// anywhere else.
+	// section frames your view model (its stage's orbit and fit), in the middle of the free side wherever the window
+	// is, and again when the weapon moves off where it was framed (a weapon swinging up into your hands as you switch
+	// to it). The wheel and a middle drag still move the camera as anywhere else.
 	void FrameBesideModels()
 	{
 		var window = CodeOpen ? null : PageWindow();
@@ -751,12 +758,17 @@ public sealed class PicassoMenu : PanelComponent
 		var room = window.FreeRoom( _toolbar.Box.Rect.Right );
 		if ( room <= 0f ) return;
 		var weapon = WeaponsOpen ? _weapons.Alone : null;
-		if ( MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody && weapon == _modelsWeapon ) return;
+		// The weapon you put away is gone this frame: frame the next one once it is there
+		if ( weapon is not null && !weapon.IsValid() ) return;
+		var box = weapon is null ? new BBox( Vector3.Zero, Vector3.Zero ) : weapon.Bounds;
+		var drifted = weapon is not null && (box.Center - _framedWeaponAt).Length > MathF.Max( WeaponDrift, box.Size.Length * WeaponDriftShare );
+		if ( !drifted && MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody && weapon == _modelsWeapon ) return;
 		_modelsRoom = room;
 		_modelsBody = _bodyChanges;
 		_modelsWeapon = weapon;
+		_framedWeaponAt = box.Center;
 		var stage = weapon is null ? null : Scene.GetSystem<PicassoViewModelSystem>();
-		if ( stage is not null ) _camera.FrameItem( weapon.Bounds, stage.Staging.OrbitYaw, stage.Staging.OrbitPitch, stage.Staging.Fit, room, Camera, Camera.FlightSeconds );
+		if ( stage is not null ) _camera.FrameItem( box, stage.Staging.OrbitYaw, stage.Staging.OrbitPitch, stage.Staging.Fit, room, Camera, Camera.FlightSeconds );
 		else _camera.FrameBody( room, Camera, Camera.FlightSeconds );
 	}
 

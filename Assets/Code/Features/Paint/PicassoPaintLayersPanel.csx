@@ -259,6 +259,9 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 		row.NameHolder.DeleteChildren( true );
 		var field = row.NameHolder.AddChild( new PicassoTextField() );
 		field.AddClass( "layer-rename" );
+		// Typing stops at the most a name keeps: a longer one was cut short silently once saved, reading as a name cut
+		// off without an ellipsis
+		field.MaxLength = PicassoPaintSheets.MostName;
 		field.Text = _paint.Sheets.Of( id ).Name;
 		var done = false;
 		System.Action finish = () =>

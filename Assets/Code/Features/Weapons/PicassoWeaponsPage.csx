@@ -866,6 +866,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var entry = card.AddChild( new Sandbox.UI.TextEntry() );
 		entry.AddClass( "picasso-field" );
 		entry.AddClass( "wp-rename" );
+		// Typing stops where a saved name is cut (a longer one came back cut short, with no ellipsis to say so)
+		entry.MaxLength = PicassoItemSkinLibrary.MaxName;
 		entry.Text = name;
 		System.Action<Sandbox.UI.PanelEvent> done = e =>
 		{
@@ -1154,6 +1156,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_name = head.AddChild( new Sandbox.UI.TextEntry() );
 		_name.AddClass( "picasso-field" );
 		_name.AddClass( "wp-name" );
+		_name.MaxLength = PicassoItemSkinLibrary.MaxName;
 		_name.Text = _system.SkinName( _key, skin );
 		_name.Tooltip = "Its name: type to rename it";
 		_name.TooltipClass = "picasso-tooltip";
@@ -1688,6 +1691,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_name = head.AddChild( new Sandbox.UI.TextEntry() );
 		_name.AddClass( "picasso-field" );
 		_name.AddClass( "wp-name" );
+		_name.MaxLength = PicassoItemSkinLibrary.MaxName;
 		_name.Text = finish.Name;
 		_name.Tooltip = "Its name: type to rename it. Skins using it follow.";
 		_name.TooltipClass = "picasso-tooltip";
