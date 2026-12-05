@@ -19,8 +19,8 @@
 		color: $text;
 		pointer-events: all;
 
-		// One section a card: it ends at the card's padding
-		> .picasso-section:last-child
+		// One section a card: it ends at the card's padding (not :last-child: the glass's grain is the panel's last child)
+		> .picasso-section
 		{
 			border-bottom-width: 0px;
 			> .section-rows { padding-bottom: 0px; }
@@ -56,8 +56,21 @@
 			animation-fill-mode: both;
 		}
 
-		.body-proportions { animation-delay: 150ms; flex-shrink: 1; }
-		.body-skin { animation-delay: 200ms; }
+		// The Body panel and Proportions keep their size; Skin takes what is left, its tiles scrolling inside
+		.body-proportions { animation-delay: 150ms; }
+		.body-skin
+		{
+			animation-delay: 200ms;
+			flex-shrink: 1;
+			min-height: 120px;
+
+			.picasso-choice-tiles
+			{
+				flex-shrink: 1;
+				min-height: 0;
+				overflow-y: scroll;
+			}
+		}
 
 		// Proportions scroll inside their panel when the screen is short
 		.body-panel-scroll
@@ -133,8 +146,8 @@
 			}
 		}
 
-		// Size is the panel's last section, Head and torso / Arms and legs the scroll's
-		.body-shape > .picasso-section:last-child, .body-panel-scroll > .picasso-section:last-child
+		// Size is the Body panel's last section (the grain is its last child), Head and torso / Arms and legs the scroll's
+		.body-shape > .picasso-section, .body-panel-scroll > .picasso-section:last-child
 		{
 			border-bottom-width: 0px;
 			> .section-rows { padding-bottom: 0px; }
@@ -147,7 +160,7 @@
 	{
 		position: absolute;
 		width: $dock-w;
-		max-height: 680px;
+		max-height: 780px;
 		flex-direction: column;
 		gap: $s-2;
 		color: $text;
@@ -273,11 +286,12 @@
 			pointer-events: none;
 		}
 
+		// Four a row in a card (64 + 8 + 64 + 8 + 64 + 8 + 64 = 280 of its 286)
 		&.pictures
 		{
 			.choice
 			{
-				width: 66px;
+				width: 64px;
 				height: auto;
 				flex-direction: column;
 				align-items: stretch;
@@ -291,8 +305,8 @@
 
 			.choice-picture
 			{
-				width: 66px;
-				height: 66px;
+				width: 64px;
+				height: 64px;
 				align-items: center;
 				justify-content: center;
 				background-size: contain;
@@ -300,6 +314,14 @@
 				background-repeat: no-repeat;
 				pointer-events: none;
 				transition: transform $t-fast $ease-out;
+			}
+
+			// Five a row (skin tones: 52 + 6 + 52 + 6 + 52 + 6 + 52 + 6 + 52 = 284)
+			&.compact
+			{
+				gap: 6px;
+				.choice { width: 52px; }
+				.choice-picture { width: 52px; height: 52px; }
 			}
 
 			// Your avatar's and None: line art in the middle
@@ -418,13 +440,13 @@
 			align-content: flex-start;
 			gap: 8px;
 
-			// Three rows of 66 + 4 + 18 + 4
-			&.full { min-height: 292px; }
+			// Three rows of 64 + 4 + 18 + 4, 8 apart
+			&.full { min-height: 286px; }
 		}
 
 		.design
 		{
-			width: 66px;
+			width: 64px;
 			flex-direction: column;
 			align-items: stretch;
 			gap: 4px;
@@ -445,8 +467,8 @@
 
 			.picture
 			{
-				width: 66px;
-				height: 66px;
+				width: 64px;
+				height: 64px;
 				align-items: center;
 				justify-content: center;
 				background-size: contain;

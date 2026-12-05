@@ -110,7 +110,9 @@ public sealed class PicassoBodyDock : Sandbox.UI.Panel
 		System.Func<string, bool> failed = value => stills.Failed( path, head, HeadChoice( head ), value );
 		System.Func<string> get = () => _looks.Look.Skin;
 		System.Action<string> set = value => _looks.Look.Skin = value;
-		panel.AddChild( new PicassoChoiceTiles( _looks, values, labels, icons, still, failed, get, set ) );
+		var tiles = panel.AddChild( new PicassoChoiceTiles( _looks, values, labels, icons, still, failed, get, set ) );
+		tiles.AddClass( "compact" );
+		tiles.AddClass( "picasso-scroll" );
 	}
 
 	// The head look your look picks (its first while it is your avatar's)

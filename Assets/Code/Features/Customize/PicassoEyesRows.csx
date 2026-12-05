@@ -143,7 +143,7 @@ public sealed class PicassoEyesRows
 		}
 		var name = entry.Name;
 		System.Action undo = () => _store.Remove( name );
-		PicassoToasts.Show( _anchor, "Saved as " + name + " in your presets", "ok", "Undo", undo );
+		PicassoToasts.Show( _anchor, "Saved as " + name, "ok", "Undo", undo );
 	}
 
 	// A picture of an eye (PicassoEyeTraceSource, EyeTrace's), traced into Look.Eye lines: your eyes become it with Undo,
