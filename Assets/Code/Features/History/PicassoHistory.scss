@@ -1,7 +1,9 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// History: the window (PicassoWindow) with a section per part, each change a row (its name, what it is under it, Reset
-// at the row's end), the empty line, and the foot with the count and Clear everything.
+// History: the window (PicassoWindow, its body flush) split in two panels: Areas on the left (a line per part with
+// changes and their count; the picked one full white with a 1px mark beside it) and the picked area's Changes on the
+// right (its title and count over a divider, a row per change with Reset at its end); the empty line; and the foot
+// with the count and Clear everything.
 
 @mixin picasso-theme
 {
@@ -22,7 +24,128 @@
 
 		.hidden { display: none; }
 
-		// The body pads 16 round it; the list only scrolls
+		.history-split
+		{
+			flex-grow: 1;
+			flex-direction: row;
+			min-height: 0;
+			min-width: 0;
+		}
+
+		// ---------------------------------------------------------------- areas
+		.history-areas
+		{
+			width: 176px;
+			flex-shrink: 0;
+			flex-direction: column;
+			padding: $s-4 $s-4 $s-4 0;
+			border-right: 1px solid $line;
+			overflow-y: scroll;
+		}
+
+		.history-area
+		{
+			position: relative;
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: $s-2;
+			padding-left: $s-4;
+			cursor: pointer;
+
+			.history-area-mark
+			{
+				position: absolute;
+				left: 0;
+				top: 8px;
+				bottom: 8px;
+				width: 1px;
+				background-color: $accent;
+				opacity: 0;
+				transition: opacity $t-fast $ease-out;
+			}
+
+			.history-area-name
+			{
+				flex-grow: 1;
+				flex-shrink: 1;
+				min-width: 0;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				letter-spacing: $track;
+				text-transform: uppercase;
+				color: $text-2;
+				transition: color $t-fast $ease-out;
+			}
+
+			.history-area-number
+			{
+				flex-shrink: 0;
+				text-align: right;
+				font-family: $font-ui;
+				font-size: $fs-label;
+				font-variant-numeric: tabular-nums;
+				color: $text-2;
+				transition: color $t-fast $ease-out;
+			}
+
+			&:hover .history-area-name { color: $text; }
+
+			&.picked
+			{
+				.history-area-mark { opacity: 1; }
+				.history-area-name, .history-area-number { color: $text; }
+			}
+		}
+
+		// ---------------------------------------------------------------- changes
+		.history-changes
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			min-height: 0;
+			flex-direction: column;
+			padding: $s-4;
+			gap: $s-2;
+		}
+
+		.history-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			height: $row;
+			gap: $s-2;
+			border-bottom: 1px solid $line;
+		}
+
+		.history-title
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track-title;
+			text-transform: uppercase;
+			color: $text;
+		}
+
+		.history-area-count
+		{
+			flex-shrink: 0;
+			text-align: right;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+		}
+
+		// The list only scrolls
 		.history-list
 		{
 			flex-grow: 1;
@@ -67,7 +190,7 @@
 		.history-empty
 		{
 			flex-shrink: 0;
-			padding: 8px 0;
+			padding: $s-4;
 			font-family: $font-body;
 			font-size: $fs-body;
 			line-height: 20px;

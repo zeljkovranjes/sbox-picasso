@@ -1,8 +1,8 @@
 /// <summary>
-/// An on/off switch, slim and quiet: a 28×14 hairline track (no fill) with an 8px knob that slides across (120ms). Off:
-/// a $line track and a $text-2 knob; on: a $line-strong track and a $text knob. Put it in a
-/// <see cref="PicassoPropertyRow"/>: clicking anywhere on the row, its label included, flips it. It takes the keyboard
-/// when clicked; Space or Enter flips it then.
+/// An on/off switch that reads at a glance: off, a 34×18 outlined track with a grey knob at the left; on, the track filled
+/// solid white (black in light) with a dark knob at the right. The knob slides in 200ms; hover and focus draw a hairline
+/// ring round it. Put it in a <see cref="PicassoPropertyRow"/>: clicking anywhere on the row, its label included, flips
+/// it. It takes the keyboard when clicked; Space or Enter flips it then.
 /// </summary>
 public sealed class PicassoToggle : Sandbox.UI.Panel
 {
@@ -19,6 +19,7 @@ public sealed class PicassoToggle : Sandbox.UI.Panel
 		AddClass( "picasso-toggle" );
 		var track = AddChild<Sandbox.UI.Panel>( "track" );
 		track.AddChild<Sandbox.UI.Panel>( "knob" );
+		track.AddChild<Sandbox.UI.Panel>( "ring" );
 		AcceptsFocus = true;
 	}
 

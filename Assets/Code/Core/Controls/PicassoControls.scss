@@ -498,7 +498,7 @@
 		&.changed .changed-dot { opacity: 1; }
 		&.changed .row-name { color: $text; }
 		&.with-toggle { cursor: pointer; }
-		// A switch needs 28px: its name takes three quarters of the row
+		// A switch needs 34px: its name takes three quarters of the row
 		&.with-toggle .row-label { width: 75%; flex-shrink: 1; min-width: 0; }
 		&.hidden { display: none; }
 	}
@@ -669,9 +669,11 @@
 	}
 
 	// ---------------------------------------------------------------- toggle
-	// An on/off switch at the end of its row, slim and quiet: a 28×14 track drawn as a 1px hairline ($line, no fill)
-	// with an 8px knob in $text-2; on, the knob slides right and turns $text and the hairline goes $line-strong (never a
-	// filled track). 120ms. Disabled: all of it at $text-3. The hit area is the row's height.
+	// An on/off switch at the end of its row that reads at a glance (owner, 2026-12-05: the only filled control). Off: a
+	// 34×18 track outlined in $line-strong, empty, with a 12px $text-2 knob at the left. On: the track filled solid
+	// $accent (white, black in light) and the knob in $on-accent at the right. The knob slides in 200ms; colours change
+	// in 120ms. Hover (and focus) draws a 1px $line ring 3px outside the track; off, hover also brightens the outline and
+	// the knob. Disabled: $text-3 (filled $text-3 when on). The hit area is the row's height.
 	.picasso-toggle
 	{
 		position: relative;
@@ -685,12 +687,12 @@
 		.track
 		{
 			position: relative;
-			width: 28px;
-			height: 14px;
+			width: 34px;
+			height: 18px;
 			flex-shrink: 0;
-			border: 1px solid $line;
+			border: 1px solid $line-strong;
 			background-color: transparent;
-			transition: border-color $t-fast $ease-out;
+			transition: border-color $t-fast $ease-out, background-color $t-fast $ease-out;
 		}
 
 		.knob
@@ -698,27 +700,55 @@
 			position: absolute;
 			left: 2px;
 			top: 2px;
-			width: 8px;
-			height: 8px;
-			border-radius: 4px;
+			width: 12px;
+			height: 12px;
+			border-radius: 6px;
 			background-color: $text-2;
-			transition: transform $t-fast $ease-out, background-color $t-fast $ease-out;
+			transition: transform $t-base $ease-out, background-color $t-fast $ease-out;
 		}
 
-		&:hover .track { border-color: $line-strong; }
-		&:focus .track { border-color: $line-strong; }
+		.ring
+		{
+			position: absolute;
+			left: -4px;
+			top: -4px;
+			right: -4px;
+			bottom: -4px;
+			border: 1px solid $line;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity $t-fast $ease-out;
+		}
+
+		&:hover, &:focus
+		{
+			.ring { opacity: 1; }
+		}
+
+		&:hover
+		{
+			.track { border-color: $text; }
+			.knob { background-color: $text; }
+		}
 
 		&.on
 		{
-			.track { border-color: $line-strong; }
-			.knob { background-color: $text; transform: translateX( 14px ); }
+			.track { border-color: $accent; background-color: $accent; }
+			.knob { background-color: $on-accent; transform: translateX( 16px ); }
 		}
 
 		&.disabled
 		{
 			cursor: default;
-			.track { border-color: $text-3; }
+			.ring { opacity: 0; }
+			.track { border-color: $text-3; background-color: transparent; }
 			.knob { background-color: $text-3; }
+
+			&.on
+			{
+				.track { background-color: $text-3; }
+				.knob { background-color: $on-accent; }
+			}
 		}
 	}
 

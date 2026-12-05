@@ -166,26 +166,6 @@
 			text-overflow: ellipsis;
 		}
 
-		.loadout-line
-		{
-			flex-direction: row;
-			align-items: center;
-			gap: 8px;
-			min-width: 0;
-			margin-top: -4px;
-		}
-
-		.loadout-icons
-		{
-			flex-direction: row;
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-width: 0;
-			gap: 8px;
-			height: 16px;
-			overflow: hidden;
-		}
-
 		.loadout-icon
 		{
 			width: 16px;
@@ -195,8 +175,6 @@
 			background-repeat: no-repeat;
 			background-tint: $icon-tint-2;
 		}
-
-		.loadout-edit { flex-shrink: 0; margin-right: -8px; }
 
 		// Nothing to show: a heading, why, the way out
 		.loadouts-empty

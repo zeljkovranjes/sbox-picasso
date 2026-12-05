@@ -1,8 +1,8 @@
 /// <summary>
 /// The Loadouts window (a <see cref="PicassoWindow"/> in the menu's window host, dragged by its title, sized by its
 /// edges, kept in <c>picasso/loadouts-window.json</c>). Two levels:
-/// - The catalog: search and the quick-switch key on top; a grid of loadout cards (picture, number key, name, the parts
-///   it holds as icons, an Edit icon), 12 a page; click a card (or press its number, 1 to 9) to put it on, double-click
+/// - The catalog: search and the quick-switch key on top; a grid of loadout cards (picture, number key, name), 12 a
+///   page; click a card (or press its number, 1 to 9) to put it on, double-click
 ///   or Edit for its detail, right-click for the same actions as a menu. Foot: the count, the pager, Import code
 ///   (secondary) and Save what you wear (primary).
 /// - A loadout's detail (back arrow, or Escape): its name (type to rename), its picture, one switch per part it can carry
@@ -344,20 +344,7 @@ public sealed class PicassoLoadoutsPage : Sandbox.UI.Panel
 		name.AddClass( "loadout-name" );
 		PicassoText.Clip( name );
 
-		var line = card.AddChild<Sandbox.UI.Panel>( "loadout-line" );
-		var icons = line.AddChild<Sandbox.UI.Panel>( "loadout-icons" );
-		foreach ( var part in _system.Parts )
-		{
-			if ( !loadout.Has( part.Key() ) || part.Icon() == "" ) continue;
-			var icon = icons.AddChild<Sandbox.UI.Panel>( "loadout-icon" );
-			icon.Style.SetBackgroundImage( part.Icon() );
-		}
-		icons.Tooltip = Summary( loadout );
-		icons.TooltipClass = "picasso-tooltip";
 		System.Action edit = () => OpenDetail( id );
-		// Not the pencil: that is the paint part's icon in the row beside it
-		line.AddChild( new PicassoIconButton( "chevron-right", "Open loadout", "Double-click", edit ) ).AddClass( "loadout-edit" );
-
 		System.Action apply = () => Apply( id );
 		card.AddEventListener( "onclick", apply );
 		card.AddEventListener( "ondoubleclick", edit );

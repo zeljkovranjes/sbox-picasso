@@ -12,7 +12,11 @@ Weapons - The skin cards fill the window down to its bottom edge instead of leav
 Menu - Pointless sub text is gone: poses no longer say Pose under each card, the Workshop's Your items list drops its repeated heading, and the server's player list leaves out "Wears their own character" and "Nothing held back"
 Dresser - The right side is two panels: Worn lists what you wear, and the item you pick gets its own panel under it with its part and name, More and close, and Place, Colour and Skins tabs (the last one you used opens again); moving, turning and sizing as numbers sit in Move, Rotate and Scale sections, and clothes that bend with you offer Free placement right there
 Poses - The grid shows as many whole rows as the window holds and its pictures grow to fill it, so no empty band is left under the last row; sizing the window shows more or fewer poses a page
+Menu - Switches show on and off at a glance: on is a solid white track (black in the light theme) with the knob at the right, off an outlined track with a grey knob at the left; the knob slides across and a hairline ring shows the one under the mouse
+Loadouts - Each loadout card shows only its picture and name: the row of part icons and the small arrow under it are gone (double-click or the right-click menu still opens a loadout)
+History - The window is two panels: Areas on the left lists each part with changes and how many, and the area you pick shows its changes on the right, each with its Reset; the picked area is remembered
 ### Fixed
+View model - The settings panel has one line between Advanced and Reset and Save as skin instead of two
 Dresser - The item grid settles at every game view size: at some (1280x720) its cards kept jumping between two widths every frame, so nothing could be picked; the Models, Loadouts and Poses grids are sized the same way and settle too
 Customize - An open part's panel (hands and arms most of all) stays on its side of your character instead of jumping from side to side at some camera angles
 Dresser - Colouring clothes that bend with your body and have more than one material (T-shirts, shorts, underwear, coats) works without Free placement: the garment takes the colour and the skin it shows (arms, legs) stays your skin

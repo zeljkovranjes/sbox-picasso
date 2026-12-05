@@ -188,6 +188,7 @@ $vm-looks-w: 264px;
 
 		.picasso-row.inert .picasso-dropdown { opacity: 0.4; pointer-events: none; }
 
+		// Reset and Save as skin, 16 under Advanced's own divider (that divider is the only line between them)
 		.vm-actions
 		{
 			flex-direction: row;
@@ -195,8 +196,7 @@ $vm-looks-w: 264px;
 			justify-content: flex-end;
 			align-items: center;
 			gap: 8px;
-			padding-top: 16px;
-			border-top: 1px solid $line;
+			margin-top: -8px;
 		}
 
 		// The arms' colour field (PicassoWeaponColour): swatch, text, reset
