@@ -138,15 +138,16 @@ public sealed class PicassoCosmeticGeometry
 
 	/// <summary>
 	/// A copy of the model, its most detailed level only, each part (draw call) a mesh with the material
-	/// <paramref name="shown"/> has for it by <paramref name="materials"/> (its name there), else its own. Once
-	/// <see cref="Ready"/>.
+	/// <paramref name="shown"/> has for it by <paramref name="materials"/> (its name there), else its own; a part
+	/// <paramref name="hidden"/> marks is left out. Once <see cref="Ready"/>.
 	/// </summary>
-	public Model Make( List<string> materials, List<Material> shown, BBox bounds )
+	public Model Make( List<string> materials, List<Material> shown, List<bool> hidden, BBox bounds )
 	{
 		var builder = new ModelBuilder();
 		for ( int p = 0; p < _pieceMesh.Count; p++ )
 		{
 			var part = materials.IndexOf( _pieceName[p] );
+			if ( part >= 0 && part < hidden.Count && hidden[part] ) continue;
 			var material = part >= 0 ? shown[part] : _pieceMaterial[p];
 			var corners = _corners[_pieceMesh[p]];
 			var triangles = _pieceTriangles[p];

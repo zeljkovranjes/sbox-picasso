@@ -146,6 +146,9 @@ public sealed class PicassoAppearanceDocs
 		Add( PicassoFxDoc.KindMethod, Cosmetics, "Wear.Part", "Part", "hat.Part( material, finish, hue, tint )",
 			"Colours one part of a cosmetic (one of its materials, by name) on its own; it wins over the whole cosmetic's colour.",
 			"var hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" );\nhat.Part( \"beanie_trim\", Finish.Chrome, 0.1, 0.5 );" );
+		Add( PicassoFxDoc.KindMethod, Cosmetics, "Wear.Shown", "Shown", "hat.Shown( material, shown )",
+			"Hides one part of a cosmetic (one of its materials, by name, as .Part names it) with false, and shows it again with true; every part shows unless told. Hide a part with its eye in the Dresser's Parts list and the code shows its name. Parts hide on an item pinned to a joint or placed freely, of two materials or more, and one part always shows.",
+			"var helmet = Wear( \"models/citizen_clothes/hat/tactical_helmet/tactical_helmet.clothing\" );\nhelmet.Shown( \"tactical_helmet_lense\", false );" );
 		Add( PicassoFxDoc.KindMethod, Cosmetics, ".Motion", "Motion", ".Motion( motion, speed, palette )",
 			$"Moves the colour set just before it (Look.Colour, .Colour or .Part): a motion ({string.Join( ", ", catalog.Motions )}; \"\" for still), its speed (1 its own pace, up to {PicassoSkinAnimator.MaxSpeed}) and the colours it goes through (\"#rrggbb\" each, spaces between; \"\" for the motion's own).",
 			"Look.Colour( \"chest\", Finish.Gold, 0.12, 0.8 ).Motion( \"Rainbow\", 2, \"#ff3333 #00ff00\" );\nvar hat = Wear( \"models/citizen_clothes/hat/beanie/beanie.clothing\" );\nhat.Colour( Finish.Gloss, 0.6, 1 ).Motion( \"Pulse\" );" );

@@ -1,8 +1,8 @@
 /// <summary>
 /// One cosmetic you wear: a stock clothing item, for one pinned to a joint (hats, glasses, hair, necklaces …) how you
 /// moved, turned and sized it there, and its colour: the whole item's, and any part's own (a part is one of the item's
-/// materials, by name), which wins over the whole item's. Plain data, saved as JSON with the outfit; the limits are
-/// applied where it is worn (see <see cref="PicassoCosmeticRules"/>).
+/// materials, by name), which wins over the whole item's; and which parts it hides. Plain data, saved as JSON with the
+/// outfit; the limits are applied where it is worn (see <see cref="PicassoCosmeticRules"/>).
 /// </summary>
 public sealed class PicassoCosmetic
 {
@@ -47,6 +47,63 @@ public sealed class PicassoCosmetic
 
 	/// <summary>Parts' own colours, each keyed by its material's name in <see cref="PicassoPaint.Part"/>.</summary>
 	public List<PicassoPaint> Parts { get; set; } = new List<PicassoPaint>();
+
+	/// <summary>The most parts one cosmetic hides (more, from an old file or another player, are ignored), and the longest part name kept.</summary>
+	public const int MostHidden = 32;
+	public const int MostPartName = 128;
+
+	/// <summary>
+	/// The parts not shown, each a material's name as <see cref="Parts"/> names them; every other part shows (empty, and
+	/// older saves: all of it). Only the first <see cref="MostHidden"/> count. Shown only where the item is drawn rigid
+	/// (pinned, or placed freely) with two materials or more; see PicassoCosmeticRack.
+	/// </summary>
+	public List<string> HiddenParts { get; set; } = new List<string>();
+
+	/// <summary>Whether part <paramref name="material"/> is hidden. No allocation.</summary>
+	public bool Hides( string material )
+	{
+		var hidden = HiddenParts;
+		if ( hidden is null || string.IsNullOrEmpty( material ) ) return false;
+		var count = Math.Min( hidden.Count, MostHidden );
+		for ( int i = 0; i < count; i++ )
+			if ( hidden[i] == material ) return true;
+		return false;
+	}
+
+	/// <summary>Whether any part is hidden.</summary>
+	public bool HidesAnyPart()
+	{
+		var hidden = HiddenParts;
+		if ( hidden is null ) return false;
+		var count = Math.Min( hidden.Count, MostHidden );
+		for ( int i = 0; i < count; i++ )
+			if ( !string.IsNullOrEmpty( hidden[i] ) ) return true;
+		return false;
+	}
+
+	/// <summary>
+	/// Shows part <paramref name="material"/> again (<paramref name="shown"/>) or hides it; false when nothing changed,
+	/// or the name is empty or longer than <see cref="MostPartName"/>, or <see cref="MostHidden"/> parts are hidden already.
+	/// </summary>
+	public bool SetShown( string material, bool shown )
+	{
+		if ( string.IsNullOrEmpty( material ) || material.Length > MostPartName ) return false;
+		if ( HiddenParts is null ) HiddenParts = new List<string>();
+		if ( shown )
+		{
+			var found = false;
+			for ( int i = HiddenParts.Count - 1; i >= 0; i-- )
+			{
+				if ( HiddenParts[i] != material ) continue;
+				HiddenParts.RemoveAt( i );
+				found = true;
+			}
+			return found;
+		}
+		if ( Hides( material ) || HiddenParts.Count >= MostHidden ) return false;
+		HiddenParts.Add( material );
+		return true;
+	}
 
 	/// <summary>The most characters of brush strokes one worn cosmetic carries (it travels with what you wear).</summary>
 	public const int MostPaint = 6000;

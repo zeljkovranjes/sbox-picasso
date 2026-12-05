@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-04
+### Added
+Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
 ### Fixed
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
 Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on

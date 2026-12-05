@@ -862,7 +862,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		_size = Number( "Size", "×", 2, _dresser.Rules.FreeScaleMin, _dresser.Rules.FreeScaleMax, 1f );
 
 		System.Action changed = Changed;
-		_painter = _picked.AddChild( new PicassoCosmeticPainter( _dresser, _scene, changed ) );
+		// Hiding or showing a part notes an undo step first
+		System.Action before = () => _editor.BeforeChange();
+		_painter = _picked.AddChild( new PicassoCosmeticPainter( _dresser, _scene, changed, before ) );
 		_editor.Painter = _painter;
 	}
 

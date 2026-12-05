@@ -46,9 +46,9 @@ public sealed class PicassoCosmeticMesh
 
 	/// <summary>
 	/// The part the ray from <paramref name="from"/> along <paramref name="along"/> (in the model's own space) meets
-	/// first, or "" when it misses the item.
+	/// first, or "" when it misses the item. Parts <paramref name="hiding"/> hides (null: none) aren't there.
 	/// </summary>
-	public string PartAt( Vector3 from, Vector3 along )
+	public string PartAt( Vector3 from, Vector3 along, PicassoCosmetic hiding )
 	{
 		var found = "";
 		var nearest = float.MaxValue;
@@ -56,6 +56,7 @@ public sealed class PicassoCosmeticMesh
 		{
 			var distance = Meets( from, along, _corners[t * 3], _corners[t * 3 + 1], _corners[t * 3 + 2] );
 			if ( distance <= 0f || distance >= nearest ) continue;
+			if ( hiding is not null && hiding.Hides( _parts[t] ) ) continue;
 			nearest = distance;
 			found = _parts[t];
 		}

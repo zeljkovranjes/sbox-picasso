@@ -275,7 +275,7 @@ public sealed class PicassoItemPainter
 		var weapons = Weapons;
 		var renderer = weapons is null ? null : weapons.HeldRenderer;
 		if ( renderer is not null && renderer.Enabled && renderer.Model is not null )
-			best = Nearer( best, RigidHit( ray, renderer, renderer.Model, PicassoPaintTarget.Weapon, weapons.Held, -1, weapons.WeaponName( weapons.Held ) ) );
+			best = Nearer( best, RigidHit( ray, renderer, renderer.Model, PicassoPaintTarget.Weapon, weapons.Held, -1, weapons.WeaponName( weapons.Held ), null ) );
 
 		var dresser = Dresser;
 		var worn = dresser is null ? 0 : dresser.Cosmetics.Worn.Count;
@@ -288,7 +288,7 @@ public sealed class PicassoItemPainter
 			var title = on.Item is null ? "Cosmetic" : on.Item.Title;
 			var key = on.Cosmetic.Item ?? "";
 			best = Nearer( best, on.Pinned
-				? RigidHit( ray, on.Renderer, on.Model, PicassoPaintTarget.Cosmetic, key, i, title )
+				? RigidHit( ray, on.Renderer, on.Model, PicassoPaintTarget.Cosmetic, key, i, title, on )
 				: SkinnedHit( ray, on.Renderer, on.Model, key, i, title ) );
 		}
 		foreach ( var thing in _objects )
@@ -296,7 +296,7 @@ public sealed class PicassoItemPainter
 			var drawn = thing.Renderer;
 			if ( drawn is null || !drawn.IsValid() || !drawn.Enabled || drawn.Model is null || !drawn.GameObject.Active ) continue;
 			if ( Problem( drawn ) != "" ) continue;
-			best = Nearer( best, RigidHit( ray, drawn, drawn.Model, PicassoPaintTarget.Prop, thing.Key, -1, thing.Title ) );
+			best = Nearer( best, RigidHit( ray, drawn, drawn.Model, PicassoPaintTarget.Prop, thing.Key, -1, thing.Title, null ) );
 		}
 		return best;
 	}
@@ -387,8 +387,9 @@ public sealed class PicassoItemPainter
 		return b.Distance < a.Distance ? b : a;
 	}
 
-	// A rigid item (no bones moving it: a weapon's world model, a pinned cosmetic): its shape, in the item's own space
-	PicassoPaintHit RigidHit( Ray ray, ModelRenderer renderer, Model model, int kind, string item, int index, string title )
+	// A rigid item (no bones moving it: a weapon's world model, a pinned cosmetic): its shape, in the item's own space.
+	// A cosmetic's hidden parts (<paramref name="worn"/>, null for weapons and props) aren't hit: the ray goes on behind them
+	PicassoPaintHit RigidHit( Ray ray, ModelRenderer renderer, Model model, int kind, string item, int index, string title, PicassoWornCosmetic worn )
 	{
 		var enter = PicassoItemShape.Enters( ray.Position, ray.Forward, renderer.Bounds.Mins, renderer.Bounds.Maxs );
 		if ( enter < 0f ) return null;
@@ -403,6 +404,8 @@ public sealed class PicassoItemPainter
 		var from = at.PointToLocal( ray.Position );
 		var along = (at.PointToLocal( ray.Position + ray.Forward ) - from).Normal;
 		var found = shape.HitAt( from, along, renderer.BodyGroups );
+		for ( int skip = 0; skip < 8 && found is not null && worn is not null && worn.HidesShapePart( shape.Parts[found.Part] ); skip++ )
+			found = shape.HitAt( found.Point + along * 0.01f, along, renderer.BodyGroups );
 		if ( found is null ) return null;
 
 		var t = found.Triangle;

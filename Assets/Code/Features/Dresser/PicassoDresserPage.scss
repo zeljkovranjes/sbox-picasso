@@ -592,6 +592,15 @@
 			text-overflow: ellipsis;
 		}
 
+		// The parts shown or hidden: a row a part, its name taking the row and the eye at its end (the icon lined up with
+		// the text on the right); a hidden part's name at half strength, its eye crossed out
+		.part-shown
+		{
+			.row-label { width: auto; flex-grow: 1; flex-shrink: 1; min-width: 0; }
+			.part-eye { margin-right: -8px; }
+			&.part-off .row-name { opacity: 0.5; }
+		}
+
 		.paint-hint
 		{
 			font-family: $font-body;

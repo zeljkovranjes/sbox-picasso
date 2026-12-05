@@ -47,8 +47,11 @@ public static class PicassoUiTextTests
 		foreach ( var section in PicassoHistoryWords.Sections() ) Check( failures, "history section " + section, PicassoHistoryWords.Title( section ) );
 		foreach ( var text in new string[] { PicassoHistoryWords.Empty, PicassoHistoryWords.Cleared, PicassoHistoryWords.AlreadyOriginal, PicassoHistoryWords.UndoneAll, PicassoHistoryWords.Wait, PicassoHistoryWords.ModelStuck, PicassoHistoryWords.OtherCharacter } )
 			Check( failures, "history", text );
-		foreach ( var kind in new string[] { "worn", "effect", "removed", "model", "stickers-body", "stickers-weapons", "paint", "face" } )
+		foreach ( var kind in new string[] { "worn", "effect", "removed", "model", "stickers-body", "stickers-weapons", "paint", "face", "hidden" } )
 			Check( failures, "history done " + kind, PicassoHistoryWords.Done( kind, "Gas mask" ) );
+		var hiddenRow = PicassoHistoryWords.HiddenPart( "Tactical helmet", "tactical_helmet_lense" );
+		Check( failures, "history hidden part", hiddenRow );
+		Check( failures, "history hidden part shown", PicassoHistoryWords.Done( "hidden", hiddenRow ) );
 		Check( failures, "history cleared with", PicassoHistoryWords.ClearedWith( "Your model didn't come off" ) );
 		Check( failures, "history count", PicassoHistoryWords.Count( 3, "sticker", "stickers" ) );
 		if ( PicassoHistoryWords.NameOfPath( "models/citizen_clothes/hat/gas_mask/gas_mask.clothing" ) != "Gas mask" ) failures.Add( "History: a clothing path should read as its name" );

@@ -37,6 +37,15 @@ public sealed class PicassoWornCosmetic
 	public List<Material> Originals { get; set; } = new List<Material>();
 	public List<PicassoPaintMaterial> Paints { get; set; } = new List<PicassoPaintMaterial>();
 	public List<Material> Shown { get; set; } = new List<Material>();
+	/// <summary>Whether each part (by <see cref="Materials"/>) is left out as it shows now (<see cref="PicassoCosmetic.HiddenParts"/>).</summary>
+	public List<bool> Hidden { get; set; } = new List<bool>();
+
+	/// <summary>
+	/// The parts its nearest detail level (LOD0) draws, each name once: the parts it is put together from when it hides
+	/// some, and the only ones a player can hide. A model can list a material only its far levels draw (the human Tactical
+	/// Helmet's lens): hiding that would change nothing close up.
+	/// </summary>
+	public List<string> NearParts { get; set; } = new List<string>();
 
 	/// <summary>What the item shows now, part by part (as made, painted in a finish, lit): it is made again when this changes.</summary>
 	public string Showing { get; set; } = "";
@@ -60,6 +69,43 @@ public sealed class PicassoWornCosmetic
 
 	/// <summary>Whether its parts can each take a colour (a pinned item, or one with a single material).</summary>
 	public bool PartsColour => Materials.Count <= 1 || Pinned;
+
+	/// <summary>
+	/// Whether its parts can be hidden one by one: drawn rigid (pinned, or placed freely) with two materials or more, so
+	/// it is put together from its parts. Clothes that bend with the body can't be (scripts can't leave one material of
+	/// a renderer out), nor an item of one material (that part is the whole item: taken off instead).
+	/// </summary>
+	public bool PartsHide => NearParts.Count > 1 && Pinned;
+
+	/// <summary>
+	/// Whether some of its parts are left out now: it can hide parts (<see cref="PartsHide"/>) and hides some but not all
+	/// (every part hidden hides none: the whole item comes off by taking it off). No allocation.
+	/// </summary>
+	public bool HidingParts()
+	{
+		if ( !PartsHide || Cosmetic is null || !Cosmetic.HidesAnyPart() ) return false;
+		var hidden = 0;
+		for ( int i = 0; i < NearParts.Count; i++ )
+			if ( Cosmetic.Hides( NearParts[i] ) ) hidden++;
+		return hidden > 0 && hidden < NearParts.Count;
+	}
+
+	/// <summary>
+	/// Whether <paramref name="part"/> of its shape (Features/Weapons' <see cref="PicassoItemShape"/> of its model: a part
+	/// per material, or per mesh) is left out now: its material is hidden. What paints or picks on the item skips it.
+	/// </summary>
+	public bool HidesShapePart( PicassoItemShapePart part ) => part is not null && part.Material is not null && HidingParts() && Cosmetic.Hides( part.Material.ResourceName );
+
+	/// <summary>
+	/// The skin code and the brush-stroke code as shown on it, with what its hidden parts take out (the skin's parts
+	/// hidden, their strokes dropped), and what each was made from: made again only when that changes.
+	/// </summary>
+	public string SkinFrom { get; set; } = "";
+	public int SkinHash { get; set; }
+	public string SkinShown { get; set; } = "";
+	public string StrokesFrom { get; set; } = "";
+	public int StrokesHash { get; set; }
+	public string StrokesShown { get; set; } = "";
 
 	/// <summary>The colour it shows as made: white, or the one the avatar picked for an avatar item (the game tints some).</summary>
 	public Color BaseTint { get; set; } = Color.White;

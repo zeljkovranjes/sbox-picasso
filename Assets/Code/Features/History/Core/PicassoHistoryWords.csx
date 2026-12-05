@@ -62,6 +62,28 @@ public static class PicassoHistoryWords
 		return Readable( name );
 	}
 
+	const string HiddenEnd = " hidden";
+
+	/// <summary>A hidden part's row: item "Tactical helmet", part "tactical_helmet_lense" → "Tactical helmet: Tactical helmet lense hidden".</summary>
+	public static string HiddenPart( string item, string part ) => (item ?? "") + ": " + Readable( part ) + HiddenEnd;
+
+	/// <summary>A hidden part's row key: the cosmetic's path and the part (its material's name), a line each.</summary>
+	public static string HiddenKey( string path, string part ) => (path ?? "") + "\n" + (part ?? "");
+
+	/// <summary>The cosmetic's path in a hidden part's key, or "".</summary>
+	public static string HiddenItem( string key )
+	{
+		var at = (key ?? "").IndexOf( '\n' );
+		return at < 0 ? "" : key.Substring( 0, at );
+	}
+
+	/// <summary>The part (its material's name) in a hidden part's key, or "".</summary>
+	public static string HiddenPartOf( string key )
+	{
+		var at = (key ?? "").IndexOf( '\n' );
+		return at < 0 ? "" : key.Substring( at + 1 );
+	}
+
 	/// <summary>The toast after one row's reset.</summary>
 	public static string Done( string kind, string name )
 	{
@@ -71,6 +93,7 @@ public static class PicassoHistoryWords
 		if ( kind == "stickers-body" ) return "Stickers taken off your body";
 		if ( kind == "stickers-weapons" ) return "Stickers taken off your weapons";
 		if ( kind == "paint" ) return "Body paint taken off";
+		if ( kind == "hidden" ) return ((name ?? "").EndsWith( HiddenEnd ) ? name.Substring( 0, name.Length - HiddenEnd.Length ) : name ?? "") + " shown again";
 		return name + " back to original";
 	}
 

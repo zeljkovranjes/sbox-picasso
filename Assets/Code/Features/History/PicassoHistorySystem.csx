@@ -141,8 +141,18 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		foreach ( var cosmetic in dresser.Cosmetics.Worn )
 		{
 			if ( cosmetic is null || (cosmetic.Item ?? "") == "" ) continue;
-			if ( !cosmetic.Avatar ) Add( list, part, "worn", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ) );
-			else if ( PicassoAvatarClothes.IsEdited( cosmetic ) ) Add( list, part, "edited", cosmetic.Item, CosmeticTitle( dresser, cosmetic.Item ) );
+			var title = CosmeticTitle( dresser, cosmetic.Item );
+			if ( !cosmetic.Avatar ) Add( list, part, "worn", cosmetic.Item, title );
+			else if ( PicassoAvatarClothes.IsRestyled( cosmetic ) ) Add( list, part, "edited", cosmetic.Item, title );
+			// Each hidden part is a change of its own: its reset shows it again
+			if ( !cosmetic.HidesAnyPart() ) continue;
+			var count = Math.Min( cosmetic.HiddenParts.Count, PicassoCosmetic.MostHidden );
+			for ( int i = 0; i < count; i++ )
+			{
+				var hidden = cosmetic.HiddenParts[i] ?? "";
+				if ( hidden == "" || cosmetic.HiddenParts.IndexOf( hidden ) != i ) continue;
+				Add( list, part, "hidden", PicassoHistoryWords.HiddenKey( cosmetic.Item, hidden ), PicassoHistoryWords.HiddenPart( title, hidden ) );
+			}
 		}
 		foreach ( var key in dresser.Cosmetics.Removed )
 			if ( (key ?? "") != "" ) Add( list, part, "removed", key, CosmeticTitle( dresser, key ) );
@@ -576,8 +586,25 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 			for ( int i = 0; i < worn.Count; i++ )
 			{
 				var cosmetic = worn[i];
-				if ( cosmetic is null || !cosmetic.Avatar || cosmetic.Item != change.Key || !PicassoAvatarClothes.IsEdited( cosmetic ) ) continue;
-				worn[i] = AsMade( cosmetic );
+				if ( cosmetic is null || !cosmetic.Avatar || cosmetic.Item != change.Key || !PicassoAvatarClothes.IsRestyled( cosmetic ) ) continue;
+				// Its hidden parts are rows of their own: they stay hidden
+				var made = AsMade( cosmetic );
+				made.HiddenParts = cosmetic.HiddenParts ?? new List<string>();
+				worn[i] = made;
+				dresser.Save();
+				return true;
+			}
+			return false;
+		}
+		if ( change.Kind == "hidden" )
+		{
+			var item = PicassoHistoryWords.HiddenItem( change.Key );
+			var hidden = PicassoHistoryWords.HiddenPartOf( change.Key );
+			for ( int i = 0; i < worn.Count; i++ )
+			{
+				var cosmetic = worn[i];
+				if ( cosmetic is null || cosmetic.Item != item || !cosmetic.Hides( hidden ) ) continue;
+				cosmetic.SetShown( hidden, true );
 				dresser.Save();
 				return true;
 			}
@@ -594,7 +621,7 @@ public sealed class PicassoHistorySystem : GameObjectSystem
 		return false;
 	}
 
-	// An avatar item as your avatar wears it: no placement, colour, paint or edits
+	// An avatar item as your avatar wears it: no placement, colour, paint, hidden parts or edits
 	static PicassoCosmetic AsMade( PicassoCosmetic cosmetic )
 	{
 		var made = new PicassoCosmetic();

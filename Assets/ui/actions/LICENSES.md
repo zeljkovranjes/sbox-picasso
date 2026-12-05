@@ -33,6 +33,8 @@ Most icons here were drawn for Picasso (astra). These come from Lucide and were 
 | dresser-move.svg | Lucide `move` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | dresser-rotate.svg | Lucide `rotate-cw` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | dresser-scale.svg | Lucide `scale-3d` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| eye.svg | Lucide `eye` (lucide-static 0.468.0, https://lucide.dev) | ISC |
+| eye-off.svg | Lucide `eye-off` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | workshop-heart.svg | Lucide `heart` (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | workshop-heart-filled.svg | Lucide `heart`, filled (lucide-static 0.468.0, https://lucide.dev) | ISC |
 | workshop-users.svg | Lucide `users` (lucide-static 0.468.0, https://lucide.dev) | ISC |

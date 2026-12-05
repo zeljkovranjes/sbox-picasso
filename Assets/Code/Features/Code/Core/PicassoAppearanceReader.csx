@@ -589,7 +589,7 @@ public sealed class PicassoAppearanceReader
 		{
 			Next();
 			var member = Next();
-			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part, Paint, Motion, Avatar or Free" );
+			if ( member.Kind != PicassoFxToken.Name ) Fail( member, "Expected Move, Turn, Size, Colour, Part, Shown, Paint, Motion, Avatar or Free" );
 			var args = Arguments();
 			if ( member.Is( "Motion" ) ) Motion( member, args );
 			else
@@ -600,7 +600,7 @@ public sealed class PicassoAppearanceReader
 			calls++;
 		}
 
-		if ( needsOne && calls == 0 ) Fail( Peek(), "Say what to do with it: .Move, .Turn, .Size, .Colour, .Part or .Paint" );
+		if ( needsOne && calls == 0 ) Fail( Peek(), "Say what to do with it: .Move, .Turn, .Size, .Colour, .Part, .Shown or .Paint" );
 	}
 
 	void CosmeticCall( PicassoCosmetic cosmetic, PicassoFxToken member, List<PicassoAppearanceValue> args )
@@ -653,6 +653,7 @@ public sealed class PicassoAppearanceReader
 				cosmetic.Paint = new PicassoPaint();
 				cosmetic.Parts = new List<PicassoPaint>();
 				cosmetic.PaintCode = "";
+				cosmetic.HiddenParts = new List<string>();
 				return;
 			case "Avatar":
 				// One of your s&box avatar's own items (see PicassoAvatarClothes)
@@ -664,6 +665,18 @@ public sealed class PicassoAppearanceReader
 				Count( member, args, 0, ".Free()" );
 				cosmetic.Free = true;
 				return;
+			case "Shown":
+			{
+				// A part shown (true) or hidden (false); every part shows unless told
+				Count( member, args, 2, ".Shown( material, shown )" );
+				var material = Text( args, 0 );
+				if ( material == "" ) Fail( args[0], "Name the part: the material's name" );
+				if ( material.Length > PicassoCosmetic.MostPartName ) Fail( args[0], $"A part's name is at most {PicassoCosmetic.MostPartName} characters" );
+				var shown = Flag( args, 1 );
+				if ( !shown && !cosmetic.Hides( material ) && cosmetic.HiddenParts.Count >= PicassoCosmetic.MostHidden ) Fail( member, $"A cosmetic hides at most {PicassoCosmetic.MostHidden} parts" );
+				cosmetic.SetShown( material, shown );
+				return;
+			}
 			case "Paint":
 			{
 				var stroke = Stroke( member, args );
@@ -678,7 +691,7 @@ public sealed class PicassoAppearanceReader
 			}
 		}
 
-		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour, Part, Paint, Original, Avatar or Free" );
+		Fail( member, $"A cosmetic has no '{member.Value}': Move, Turn, Size, Colour, Part, Shown, Paint, Original, Avatar or Free" );
 	}
 
 	// Avatar.TakeOff( item ): one of your s&box avatar's own items taken off

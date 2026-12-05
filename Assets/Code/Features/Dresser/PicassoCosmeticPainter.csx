@@ -1,11 +1,12 @@
 /// <summary>
 /// The picked cosmetic's colour, in the Dresser's right dock under the picked item (shown while one is picked): its skins
-/// (<see cref="PicassoCosmeticSkins"/>), its parts (the whole item, then each of its materials, as chips), the finishes
-/// as swatches, a colour field with its live swatch that opens the colour picker, and, under "Fine tune", the hue and
-/// strength strips Customize paints with. The whole item's colour shows on every part without its own; a part's own
-/// wins. A part is picked from the chips or on the item itself (a pinned one): the part under the mouse lights up, a
-/// click picks it. A picked colour becomes the nearest paint the finish can show (a hue blended in from the finish's
-/// own colour).
+/// (<see cref="PicassoCosmeticSkins"/>), which of its parts show ("Parts": a row a material, its eye hides the part and
+/// shows it again; a rigid item of several materials only, also under a skin), its parts to colour (the whole item,
+/// then each of its materials, as chips), the finishes as swatches, a colour field with its live swatch that opens the
+/// colour picker, and, under "Fine tune", the hue and strength strips Customize paints with. The whole item's colour
+/// shows on every part without its own; a part's own wins. A part is picked from the chips or on the item itself (a
+/// pinned one): the part under the mouse lights up, a click picks it. A picked colour becomes the nearest paint the
+/// finish can show (a hue blended in from the finish's own colour).
 /// </summary>
 public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 {
@@ -16,6 +17,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	PicassoDresserSystem _dresser;
 	Scene _scene;
 	System.Action _changed;
+	System.Action _before;
 	PicassoFinishes _finishes = new PicassoFinishes();
 	PicassoFaceColours _colours = new PicassoFaceColours();
 
@@ -23,6 +25,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	string _part = Whole;
 	string _hovered = Whole;
 	string _partsFor = "";
+	// The built item the parts were last shown for: the rack builds a new one when the item at that place changes
+	PicassoWornCosmetic _partsOn;
 
 	Sandbox.UI.Panel _parts;
 	List<Sandbox.UI.Panel> _partChips = new List<Sandbox.UI.Panel>();
@@ -43,16 +47,27 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	PicassoCosmeticSkins _skins;
 	PicassoDropdown _motion;
 	PicassoSlider _speed;
+	// Which parts show: a row a part (its material), its eye at the end; when the undo was last noted (one step for a
+	// section's reset of several)
+	PicassoPropertySection _shownParts;
+	List<PicassoIconButton> _eyes = new List<PicassoIconButton>();
+	List<string> _eyeNames = new List<string>();
+	float _undoNotedAt = -1f;
 
-	/// <param name="changed">Told after a colour changes (to save it).</param>
-	public PicassoCosmeticPainter( PicassoDresserSystem dresser, Scene scene, System.Action changed )
+	/// <param name="changed">Told after a colour changes or a part is hidden or shown (to save it).</param>
+	/// <param name="before">Told before a part is hidden or shown (to note the undo).</param>
+	public PicassoCosmeticPainter( PicassoDresserSystem dresser, Scene scene, System.Action changed, System.Action before )
 	{
 		_dresser = dresser;
 		_scene = scene;
 		_changed = changed;
+		_before = before;
 		AddClass( "cosmetic-paint" );
 
 		_skins = AddChild( new PicassoCosmeticSkins( dresser, scene ) );
+		// Which parts show, also under a skin; each part's eye hides it and shows it again
+		_shownParts = AddChild( new PicassoPropertySection( "Parts", true ) );
+		_shownParts.AddClass( "hidden" );
 		_own = AddChild<Sandbox.UI.Panel>( "own-colours" );
 		_parts = _own.AddChild<Sandbox.UI.Panel>( "paint-parts" );
 		// Parts are also picked on the item itself: the one under the mouse lights up
@@ -63,7 +78,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		_swatchRow = _own.AddChild<Sandbox.UI.Panel>( "swatches" );
 		Swatch( _swatchRow, "", OwnColour );
 		foreach ( var finish in _finishes.All ) Swatch( _swatchRow, finish.Name, finish.Name );
-		_oneColour = _own.AddChild( new Sandbox.UI.Label( "Clothes take one colour over all their parts" ) );
+		_oneColour = _own.AddChild( new Sandbox.UI.Label( "Clothes that bend with your body take one colour over all their parts and show every part. Turn on Free placement (F) to colour or hide its parts one by one." ) );
 		_oneColour.AddClass( "paint-hint" );
 
 		// The colour: its swatch and hex; a click opens the picker
@@ -231,9 +246,11 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		PicassoColourPanel.OpenBelow( _colourField, start, preview, preview );
 	}
 
-	// Its parts as chips, made again when another cosmetic is shown; the picked one underlined
+	// Its parts as chips and as rows with their eyes, made again when another cosmetic is shown; the picked chip
+	// underlined, each eye open or crossed out
 	void ShowParts( PicassoWornCosmetic on )
 	{
+		_partsOn = on;
 		var key = _index + ":" + (on.Model is not null ? on.Model.ResourcePath : "");
 		if ( key != _partsFor )
 		{
@@ -241,9 +258,17 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 			_parts.DeleteChildren( true );
 			_partChips.Clear();
 			_partNames.Clear();
+			_shownParts.Content.DeleteChildren( true );
+			_shownParts.Rows.Clear();
+			_eyes.Clear();
+			_eyeNames.Clear();
 			PartChip( Whole, "Whole item" );
 			foreach ( var material in on.Materials )
-				if ( material != "" && !_partNames.Contains( material ) ) PartChip( material, Pretty( material ) );
+			{
+				if ( material == "" || _partNames.Contains( material ) ) continue;
+				PartChip( material, Pretty( material ) );
+				if ( on.NearParts.Contains( material ) ) ShownRow( material );
+			}
 		}
 
 		// One part, or clothes with several (they bend with the body: one colour over all of them): the whole item only
@@ -252,6 +277,70 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		_swatchRow.SetClass( "hidden", !on.PartsColour );
 		_oneColour.SetClass( "hidden", on.PartsColour );
 		for ( int i = 0; i < _partChips.Count; i++ ) _partChips[i].SetClass( "on", _partNames[i] == _part );
+
+		// Parts hide only on a rigid item of several (it is put together from them); one always shows
+		_shownParts.SetClass( "hidden", !on.PartsHide || _eyes.Count < 2 );
+		var shown = 0;
+		for ( int i = 0; i < _eyeNames.Count; i++ )
+			if ( !Hidden( _eyeNames[i] ) ) shown++;
+		for ( int i = 0; i < _eyes.Count; i++ )
+		{
+			var hidden = Hidden( _eyeNames[i] );
+			var title = Pretty( _eyeNames[i] );
+			var eye = _eyes[i];
+			eye.SetIcon( hidden ? "eye-off" : "eye" );
+			eye.Rename( hidden ? "Show " + title : "Hide " + title );
+			eye.SetEnabled( hidden || shown > 1, "One part always shows: take the item off to hide all of it" );
+			_shownParts.Rows[i].SetClass( "part-off", hidden );
+		}
+	}
+
+	// A part's row: its name (the part lights up on the item while the mouse is over it) and its eye, which hides the
+	// part and shows it again. A hidden part's row counts as changed: its reset, and the section's, show it again
+	void ShownRow( string material )
+	{
+		var title = Pretty( material );
+		var row = _shownParts.Add( new PicassoPropertyRow( title, "cosmetic-part" ) );
+		row.AddClass( "part-shown" );
+		row.SetTip( "Hidden parts aren't drawn, for you or anyone" );
+		System.Action flip = () => SetShown( material, Hidden( material ) );
+		var eye = new PicassoIconButton( "eye", "Hide " + title, "", flip );
+		eye.AddClass( "part-eye" );
+		row.AddControl( eye );
+		System.Func<bool> hidden = () => Hidden( material );
+		row.ChangedWhen = hidden;
+		System.Action show = () => SetShown( material, true );
+		row.ResetWith = show;
+		System.Action enter = () => _hovered = material;
+		System.Action leave = () => _hovered = Whole;
+		row.AddEventListener( "onmouseenter", enter );
+		row.AddEventListener( "onmouseleave", leave );
+		_eyes.Add( eye );
+		_eyeNames.Add( material );
+	}
+
+	// Whether the picked cosmetic hides part <paramref name="material"/>
+	bool Hidden( string material ) => _index >= 0 && _index < _dresser.Editing.Count && _dresser.Editing[_index].Hides( material );
+
+	// Shows part <paramref name="material"/> again or hides it (never the last one shown), as one undo step (several in
+	// one frame, a section's reset, are one step too)
+	void SetShown( string material, bool shown )
+	{
+		if ( _index < 0 || _index >= _dresser.Editing.Count || Hidden( material ) != shown ) return;
+		if ( !shown )
+		{
+			var left = 0;
+			foreach ( var name in _eyeNames )
+				if ( name != material && !Hidden( name ) ) left++;
+			if ( left == 0 ) return;
+		}
+		if ( _undoNotedAt != RealTime.Now )
+		{
+			_undoNotedAt = RealTime.Now;
+			_before();
+		}
+		_dresser.Editing[_index].SetShown( material, shown );
+		Edited();
 	}
 
 	void PartChip( string material, string title )
@@ -360,8 +449,9 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	{
 		base.Tick();
 		if ( _index < 0 || HasClass( "hidden" ) ) return;
-		// A cosmetic just put on is built a frame later: its parts show once it is there
-		if ( _partsFor == "" ) Show( _index );
+		// A cosmetic just put on (or put on in place of another) is built a frame later: its parts show once it is there
+		var built = _dresser.EditingAt( _index );
+		if ( _partsFor == "" || (built is not null && built != _partsOn) ) Show( _index );
 		_own.SetClass( "hidden", Skinned );
 		if ( Skinned )
 		{

@@ -62,6 +62,8 @@ public sealed class PicassoCosmeticRack
 	PicassoFaceColours _colours = new PicassoFaceColours();
 	// Each item model's triangles by part, for picking a part on the item
 	Dictionary<string, PicassoCosmeticMesh> _meshes = new Dictionary<string, PicassoCosmeticMesh>();
+	// Reads and writes brush-stroke code, to leave hidden parts' strokes out
+	PicassoItemSkinSource _strokeCode = new PicassoItemSkinSource();
 
 	PicassoCosmeticRules _rules;
 	PicassoCosmeticCatalog _catalog;
@@ -299,7 +301,8 @@ public sealed class PicassoCosmeticRack
 			on.Skin = Player is null ? weapons.NewDresser() : weapons.NewRemoteDresser( Player );
 			on.Skin.Rigid = on.Pinned;
 		}
-		on.Skin.Show( on.Renderer, weapons.LookFor( source ), source, weapons.FinishesVersion );
+		var shown = SkinWithHidden( on, source );
+		on.Skin.Show( on.Renderer, weapons.LookFor( shown ), shown, weapons.FinishesVersion );
 		return true;
 	}
 
@@ -316,12 +319,71 @@ public sealed class PicassoCosmeticRack
 		}
 		if ( weapons is null ) return;
 		if ( on.Strokes is null ) on.Strokes = weapons.NewPaintOverlay( Player is null );
+		code = StrokesWithoutHidden( on, code, weapons );
 		on.Strokes.Show( on.Renderer, on.Model, code == "" ? null : weapons.LookFor( code ), code, on.Pinned, null );
 	}
 
-	// Each part in its colour (its own, else the whole item's), the lit one pulsing; a part with no colour shows as made.
-	// Colours and the pulse change the parts' materials in place; the item is put together again only when what a part
-	// shows changes (a finish, its colour put on or taken off, lit or not)
+	// Its hidden parts as a number, to know when they change. No allocation
+	static int HiddenHash( PicassoCosmetic c )
+	{
+		var hash = 17;
+		var hidden = c.HiddenParts;
+		if ( hidden is null ) return hash;
+		var count = Math.Min( hidden.Count, PicassoCosmetic.MostHidden );
+		for ( int i = 0; i < count; i++ ) hash = hash * 31 + (hidden[i] ?? "").GetHashCode();
+		return hash;
+	}
+
+	// The skin's code with each of the item's hidden parts hidden too (the skin then draws it part by part, those parts
+	// left out), once the skin's shape of the item is read; made again only when the code or the hidden parts change
+	string SkinWithHidden( PicassoWornCosmetic on, string source )
+	{
+		var shape = on.Skin.Shape;
+		if ( !on.HidingParts() || shape is null || !shape.Ready )
+		{
+			on.SkinFrom = "";
+			on.SkinShown = "";
+			return source;
+		}
+		var hash = HiddenHash( on.Cosmetic );
+		if ( on.SkinFrom == source && on.SkinHash == hash && on.SkinShown != "" ) return on.SkinShown;
+
+		var text = source;
+		foreach ( var part in shape.Parts )
+			if ( on.HidesShapePart( part ) && part.Name.IndexOf( '"' ) < 0 && part.Name.IndexOf( '\\' ) < 0 )
+				text += "\nPart( \"" + part.Name + "\" ).Hidden = true;";
+		on.SkinFrom = source;
+		on.SkinHash = hash;
+		on.SkinShown = text;
+		return text;
+	}
+
+	// The brush strokes without those on hidden parts (they would float where the part was), once the item's shape is
+	// read; made again only when the code or the hidden parts change
+	string StrokesWithoutHidden( PicassoWornCosmetic on, string code, PicassoWeaponSystem weapons )
+	{
+		if ( code == "" || !on.HidingParts() ) return code;
+		var shape = weapons.Shapes.Of( on.Model );
+		if ( shape is null || !shape.Ready ) return code;
+		var hash = HiddenHash( on.Cosmetic );
+		if ( on.StrokesFrom == code && on.StrokesHash == hash ) return on.StrokesShown;
+
+		var look = _strokeCode.Read( code );
+		for ( int i = look.Parts.Count - 1; i >= 0; i-- )
+		{
+			var at = shape.IndexOf( look.Parts[i].Name );
+			if ( at >= 0 && on.HidesShapePart( shape.Parts[at] ) ) look.Parts.RemoveAt( i );
+		}
+		on.StrokesFrom = code;
+		on.StrokesHash = hash;
+		on.StrokesShown = _strokeCode.Write( look );
+		return on.StrokesShown;
+	}
+
+	// Each part in its colour (its own, else the whole item's), the lit one pulsing; a part with no colour shows as made;
+	// a hidden part (a rigid item of several materials) is left out. Colours and the pulse change the parts' materials in
+	// place; the item is put together again only when what a part shows changes (a finish, its colour put on or taken
+	// off, lit or not, hidden or not)
 	void Colour( PicassoWornCosmetic on )
 	{
 		var c = on.Cosmetic;
@@ -331,10 +393,19 @@ public sealed class PicassoCosmeticRack
 			return;
 		}
 
+		var hiding = on.HidingParts();
 		var showing = "";
 		for ( int i = 0; i < on.Materials.Count; i++ )
 		{
 			var name = on.Materials[i];
+			var hidden = hiding && c.Hides( name );
+			on.Hidden[i] = hidden;
+			if ( hidden )
+			{
+				on.Shown[i] = on.Originals[i];
+				showing += "|-";
+				continue;
+			}
 			if ( on.Lit != "" && on.Lit == name )
 			{
 				on.Shown[i] = Light( on, i );
@@ -388,8 +459,8 @@ public sealed class PicassoCosmeticRack
 	}
 
 	// A copy of the item's model, its most detailed level only, each part (draw call) a mesh with the part's material in
-	// <paramref name="showing"/> (see PicassoCosmeticGeometry, read once per model for every rack). The last few looks
-	// are kept made; null while the model's parts are still being read
+	// <paramref name="showing"/>, hidden parts left out (see PicassoCosmeticGeometry, read once per model for every rack).
+	// The last few looks are kept made; null while the model's parts are still being read
 	Model Parted( PicassoWornCosmetic on, string showing )
 	{
 		var at = on.Looks.IndexOf( showing );
@@ -397,7 +468,7 @@ public sealed class PicassoCosmeticRack
 
 		var parts = _shapes.PartsOf( PathOf( on ), on.Model );
 		if ( parts is null ) return null;
-		var model = parts.Make( on.Materials, on.Shown, on.Model.Bounds );
+		var model = parts.Make( on.Materials, on.Shown, on.Hidden, on.Model.Bounds );
 		if ( on.LookModels is null ) on.LookModels = new List<Model>();
 		if ( on.Looks.Count >= MostLooks )
 		{
@@ -440,7 +511,8 @@ public sealed class PicassoCosmeticRack
 
 	/// <summary>
 	/// The part of the cosmetic at <paramref name="index"/> that <paramref name="ray"/> (in the world) meets, or "" when
-	/// it misses the item. Pinned items only: clothes bend with the body, away from their model's own shape.
+	/// it misses the item; a hidden part isn't there (the ray goes on to what is behind it). Pinned items only: clothes
+	/// bend with the body, away from their model's own shape.
 	/// </summary>
 	public string PartAt( int index, Ray ray )
 	{
@@ -453,7 +525,7 @@ public sealed class PicassoCosmeticRack
 		var at = on.Object.WorldTransform;
 		var from = at.Rotation.Inverse * (ray.Position - at.Position) / at.UniformScale;
 		var along = at.Rotation.Inverse * ray.Forward;
-		return _meshes[path].PartAt( from, along );
+		return _meshes[path].PartAt( from, along, on.HidingParts() ? on.Cosmetic : null );
 	}
 
 	/// <summary>Outlines the cosmetic at <paramref name="index"/> (-1 for none): the picked one, full white.</summary>
@@ -742,6 +814,16 @@ public sealed class PicassoCosmeticRack
 			on.Originals.Add( material );
 			on.Paints.Add( new PicassoPaintMaterial() );
 			on.Shown.Add( material );
+			on.Hidden.Add( false );
+		}
+		foreach ( var mesh in model.MeshInfo.Meshes )
+		{
+			if ( (mesh.LodMask & 1) == 0 ) continue;
+			foreach ( var call in mesh.DrawCalls )
+			{
+				var part = call.Material is not null ? call.Material.ResourceName : "";
+				if ( part != "" && !on.NearParts.Contains( part ) ) on.NearParts.Add( part );
+			}
 		}
 
 		if ( on.Joint == "" )

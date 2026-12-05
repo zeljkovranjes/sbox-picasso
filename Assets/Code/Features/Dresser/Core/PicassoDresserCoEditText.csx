@@ -2,7 +2,8 @@
 /// The words Dresser edits travel in while players dress one character together (Features/CoEdit): a guest's edit is
 /// "index\nitem\nbody" (the cosmetic's place in the owner's worn list, its clothing path, so the owner applies it only
 /// to that same item, and the edit's own text), and each cosmetic's part (what a lock names, "army helmet") is its
-/// title in plain words. The owner takes from a guest's cosmetic only its placement and colours, bounded as its own.
+/// title in plain words. The owner takes from a guest's cosmetic only its placement, colours and hidden parts, bounded
+/// as its own.
 /// Engine-free.
 /// </summary>
 public sealed class PicassoDresserCoEditText
@@ -76,8 +77,8 @@ public sealed class PicassoDresserCoEditText
 	}
 
 	/// <summary>
-	/// A copy of <paramref name="from"/> carrying only what a guest may change on it (placement and colours: no paint
-	/// strokes, package, avatar or free flag), for sending.
+	/// A copy of <paramref name="from"/> carrying only what a guest may change on it (placement, colours and hidden
+	/// parts: no paint strokes, package, avatar or free flag), for sending.
 	/// </summary>
 	public PicassoCosmetic Placement( PicassoCosmetic from )
 	{
@@ -88,9 +89,9 @@ public sealed class PicassoDresserCoEditText
 	}
 
 	/// <summary>
-	/// Copies a guest's placement and colours (<paramref name="from"/>) onto the owner's cosmetic <paramref name="to"/>:
-	/// numbers that aren't finite or are absurd are refused whole (false, nothing changed), parts beyond 32 or with long
-	/// names are dropped. The owner's rack then bounds the placement as it bounds the owner's own.
+	/// Copies a guest's placement, colours and hidden parts (<paramref name="from"/>) onto the owner's cosmetic
+	/// <paramref name="to"/>: numbers that aren't finite or are absurd are refused whole (false, nothing changed), parts
+	/// beyond 32 or with long names are dropped. The owner's rack then bounds the placement as it bounds the owner's own.
 	/// </summary>
 	public bool Copy( PicassoCosmetic from, PicassoCosmetic to )
 	{
@@ -119,6 +120,17 @@ public sealed class PicassoDresserCoEditText
 			}
 		}
 		to.Parts = parts;
+		var hidden = new List<string>();
+		if ( from.HiddenParts is not null )
+		{
+			foreach ( var name in from.HiddenParts )
+			{
+				if ( string.IsNullOrEmpty( name ) || name.Length > PicassoCosmetic.MostPartName || hidden.Contains( name ) ) continue;
+				hidden.Add( name );
+				if ( hidden.Count >= PicassoCosmetic.MostHidden ) break;
+			}
+		}
+		to.HiddenParts = hidden;
 		return true;
 	}
 

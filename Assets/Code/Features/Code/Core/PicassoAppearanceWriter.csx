@@ -160,7 +160,7 @@ public sealed class PicassoAppearanceWriter
 	{
 		if ( cosmetics.Count == 0 && removed.Count == 0 ) return;
 
-		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured, painted (part, brush, colour, softness, seed, points); .Avatar() marks your avatar's own, .Free() one placed freely (no auto-fit)" );
+		Section( "Cosmetics, in the order worn: moved (forward, left, up inches), turned (pitch, yaw, roll degrees), sized, coloured, parts shown or hidden (.Shown( part, false ) hides one, true shows it again), painted (part, brush, colour, softness, seed, points); .Avatar() marks your avatar's own, .Free() one placed freely (no auto-fit)" );
 		var names = new List<string>();
 		foreach ( var path in removed ) Line( "Avatar.TakeOff( " + Text( path ?? "" ) + " );" );
 		foreach ( var cosmetic in cosmetics )
@@ -179,6 +179,16 @@ public sealed class PicassoAppearanceWriter
 				Line( name + ".Colour( " + Colour( paint ) + " )" + Motion( paint ) + ";" );
 			if ( cosmetic.Parts is not null )
 				foreach ( var part in cosmetic.Parts ) Line( name + ".Part( " + Text( part.Part ) + ", " + Colour( part ) + " )" + Motion( part ) + ";" );
+			if ( cosmetic.HiddenParts is not null )
+			{
+				var count = Math.Min( cosmetic.HiddenParts.Count, PicassoCosmetic.MostHidden );
+				for ( int i = 0; i < count; i++ )
+				{
+					var hidden = cosmetic.HiddenParts[i] ?? "";
+					if ( hidden == "" || hidden.Length > PicassoCosmetic.MostPartName || cosmetic.HiddenParts.IndexOf( hidden ) != i ) continue;
+					Line( name + ".Shown( " + Text( hidden ) + ", false );" );
+				}
+			}
 			WriteStrokes( name, cosmetic.PaintCode ?? "" );
 		}
 	}
