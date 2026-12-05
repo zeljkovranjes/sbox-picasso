@@ -39,6 +39,7 @@ public sealed class PicassoScenesPalette : Sandbox.UI.Panel
 	Sandbox.UI.Label _previewName;
 	PicassoTurntable _turntable;
 	Sandbox.UI.Label _count;
+	Sandbox.UI.Panel _foot;
 	PicassoPager _pager;
 	PicassoModelsMountLister _lister;
 	PicassoModelsSource _game;
@@ -138,6 +139,7 @@ public sealed class PicassoScenesPalette : Sandbox.UI.Panel
 		PicassoText.Clamp( _previewName, 2, 20f );
 
 		var foot = AddChild<Sandbox.UI.Panel>( "scenes-palette-foot" );
+		_foot = foot;
 		_count = foot.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "scenes-palette-count" );
 		PicassoText.Clip( _count );
@@ -283,6 +285,8 @@ public sealed class PicassoScenesPalette : Sandbox.UI.Panel
 		_titles.Clear();
 		_on = -1;
 		_sources.SetClass( "hidden", _kind != "props" );
+		// The characters fit one page: no count, no pager
+		_foot.SetClass( "hidden", _kind == "characters" );
 		_search.Placeholder = _kind == "characters" ? "Search characters" : "Search props";
 		if ( _kind == "characters" ) Characters();
 		else if ( _source == "workshop" ) Workshop();
