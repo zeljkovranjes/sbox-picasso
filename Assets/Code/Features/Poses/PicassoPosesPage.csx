@@ -16,10 +16,15 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	const string WindowPath = "picasso/poses-window.json";
 	const string TabMemory = "poses/tab";
 	const string PageMemory = "poses/page";
-	const int PerPage = 12;
-	// The narrowest a card may be and the grid's gap (PicassoPoses.scss), px at 1080p
+	// The narrowest a card may be, the grid's gap and its padding top and bottom (PicassoPoses.scss), px at 1080p
 	const float CardLeast = 124f;
 	const float CardGap = 8f;
+	const float GridPadding = 32f;
+	// A card's height until one is laid out and measured, and a picture's least height (the stylesheet's; FitPage makes
+	// pictures taller to fill the grid); at most this many rows a page
+	const float CardHeight = 162f;
+	const float PictureHeight = 112f;
+	const int MostRows = 5;
 
 	Scene _scene;
 	PicassoPoseSystem _poses;
@@ -40,6 +45,14 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	PicassoIconButton _redo;
 	PicassoIconButton _settings;
 	PicassoGridFit _fit = new PicassoGridFit( CardLeast, CardGap );
+	// The cards a page now (as many whole rows as the grid holds, as many a row as the grid fit makes), the first card
+	// shown and its picture (measured for the rows that fit), its height with the picture at the stylesheet's, and the
+	// pictures' height that makes the rows reach the grid's bottom (0 until laid out)
+	int _perPage = 12;
+	Sandbox.UI.Panel _firstCard;
+	Sandbox.UI.Panel _firstPicture;
+	float _cardHeight;
+	float _pictureHeight;
 	PicassoPoseThumbs _thumbs = new PicassoPoseThumbs();
 	PicassoPoseEditor _editor;
 	PicassoPoseEditorPanel _editorPanel;
@@ -235,6 +248,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			return;
 		}
 		_fit.Fit( _grid, "pose-card" );
+		FitPage();
 		FillWaiting();
 		var text = _search.Text ?? "";
 		if ( text != _searchShown )
@@ -357,6 +371,8 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		var animations = Animations;
 		animations?.HoldPictures();
 		_grid.DeleteChildren( true );
+		_firstCard = null;
+		_firstPicture = null;
 		_grid.SetClass( "empty", false );
 		_waiting.Clear();
 		_waitingKeys.Clear();
@@ -385,7 +401,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 			noun = _tab == "poses" ? "poses" : "emotes";
 		}
 		_count.Text = count == 1 ? "1 " + noun.Substring( 0, noun.Length - 1 ) : count + " " + noun;
-		var pages = Math.Max( 1, (count + PerPage - 1) / PerPage );
+		var pages = Math.Max( 1, (count + _perPage - 1) / _perPage );
 		_pager.Set( _page, pages );
 		_pager.SetClass( "hidden", pages <= 1 );
 		animations?.SweepPictures();
@@ -405,10 +421,47 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		}
 	}
 
+	// As many whole rows as the grid's height holds (at least one, at most MostRows) of as many cards as its width takes,
+	// so a page fills the grid and nothing scrolls: the height the rows leave over goes to the pictures, so no empty band
+	// stays under the last row (a window at the most rows keeps its pictures no taller than wide). Sizing the window shows
+	// more or fewer cards a page, the first card shown staying on the page shown.
+	void FitPage()
+	{
+		if ( _fit.Columns <= 0 ) return;
+		var scale = MathF.Max( _grid.ScaleToScreen, 0.01f );
+		var height = _grid.Box.Rect.Height / scale;
+		if ( height <= 0f ) return;
+		// The card's height once measured, as it is with its picture at the stylesheet's height (a card made this frame
+		// isn't laid out yet)
+		var measured = _firstCard is not null && _firstCard.IsValid() ? _firstCard.Box.Rect.Height / scale : 0f;
+		var measuredPicture = _firstPicture is not null && _firstPicture.IsValid() ? _firstPicture.Box.Rect.Height / scale : 0f;
+		if ( measured > 0f && measuredPicture > 0f ) _cardHeight = measured - measuredPicture + PictureHeight;
+		var card = _cardHeight > 0f ? _cardHeight : CardHeight;
+		var rows = Math.Clamp( (int)((height - GridPadding + CardGap) / (card + CardGap)), 1, MostRows );
+		// Less 2 screen pixels (at least 2 units) for the rounding to whole screen pixels
+		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale );
+		var picture = PictureHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
+		if ( rows == MostRows ) picture = MathF.Min( picture, MathF.Max( PictureHeight, _fit.CardWidth ) );
+		if ( MathF.Abs( picture - _pictureHeight ) >= 1f )
+		{
+			_pictureHeight = picture;
+			foreach ( var child in _grid.Children )
+				foreach ( var part in child.Children )
+					if ( part.HasClass( "pose-picture" ) ) part.Style.Height = Sandbox.UI.Length.Pixels( picture );
+		}
+		var perPage = rows * _fit.Columns;
+		if ( perPage == _perPage ) return;
+		var first = _page * _perPage;
+		_perPage = perPage;
+		_page = first / perPage;
+		PicassoUiMemory.SetNumber( PageMemory, _page );
+		_rebuildWanted = true;
+	}
+
 	// The page that holds the last of `count` (kept in range)
 	void ClampPage( int count )
 	{
-		_page = Math.Clamp( _page, 0, Math.Max( 0, (count - 1) / PerPage ) );
+		_page = Math.Clamp( _page, 0, Math.Max( 0, (count - 1) / _perPage ) );
 	}
 
 	int CatalogCards( bool poses )
@@ -421,7 +474,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		foreach ( var emote in all )
 			if ( !_poses.Prefs.IsFavourite( emote.Id ) ) shown.Add( emote );
 		ClampPage( shown.Count );
-		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) EmoteCard( shown[i] );
+		for ( int i = _page * _perPage; i < Math.Min( shown.Count, (_page + 1) * _perPage ); i++ ) EmoteCard( shown[i] );
 		if ( shown.Count == 0 ) NothingMatches();
 		return shown.Count;
 	}
@@ -433,7 +486,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		for ( int i = 0; i < library.Poses.Count; i++ )
 			if ( _query == "" || library.Poses[i].Name.ToLowerInvariant().Contains( _query ) ) shown.Add( i );
 		ClampPage( shown.Count );
-		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) SavedCard( shown[i] );
+		for ( int i = _page * _perPage; i < Math.Min( shown.Count, (_page + 1) * _perPage ); i++ ) SavedCard( shown[i] );
 		if ( library.Poses.Count == 0 )
 		{
 			System.Action create = () => EditPose( null, -1 );
@@ -455,7 +508,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		foreach ( var entry in saved )
 			if ( _query == "" || entry.Name.ToLowerInvariant().Contains( _query ) ) shown.Add( entry );
 		ClampPage( shown.Count );
-		for ( int i = _page * PerPage; i < Math.Min( shown.Count, (_page + 1) * PerPage ); i++ ) AnimationCard( animations, shown[i] );
+		for ( int i = _page * _perPage; i < Math.Min( shown.Count, (_page + 1) * _perPage ); i++ ) AnimationCard( animations, shown[i] );
 		if ( saved.Count == 0 )
 		{
 			System.Action create = () => animations.OpenEditor( "" );
@@ -535,6 +588,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		// Your character posed at its most telling moment (made one at a time: filled in by FillWaiting), the length as
 		// a small caption over it; the length alone when no picture can be made
 		var picture = card.AddChild<Sandbox.UI.Panel>( "pose-picture animation" );
+		SizePicture( card, picture );
 		var length = picture.AddChild( new Sandbox.UI.Label( Length( entry.Seconds ) ) );
 		length.AddClass( "pose-length" );
 		var texture = animations.Picture( id );
@@ -592,6 +646,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	{
 		var card = _grid.AddChild<Sandbox.UI.Panel>( "pose-card" );
 		var picture = card.AddChild<Sandbox.UI.Panel>( "pose-picture" );
+		SizePicture( card, picture );
 		var texture = _thumbs.Get( key, emote, pose );
 		if ( texture is not null ) picture.Style.SetBackgroundImage( texture );
 		else
@@ -606,8 +661,20 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		var label = card.AddChild( new Sandbox.UI.Label( name ) );
 		label.AddClass( "pose-name" );
 		PicassoText.Clip( label );
-		if ( kind != "" ) card.AddChild( new Sandbox.UI.Label( kind ) ).AddClass( "pose-kind" );
+		// Every card has the kind line, empty or not, so all are as tall and FitPage's rows fit whatever a page holds
+		card.AddChild( new Sandbox.UI.Label( kind ) ).AddClass( "pose-kind" );
 		return card;
+	}
+
+	// A new card's picture at the height that fills the grid; the first card is the one measured
+	void SizePicture( Sandbox.UI.Panel card, Sandbox.UI.Panel picture )
+	{
+		if ( _firstCard is null )
+		{
+			_firstCard = card;
+			_firstPicture = picture;
+		}
+		if ( _pictureHeight > 0f ) picture.Style.Height = Sandbox.UI.Length.Pixels( _pictureHeight );
 	}
 
 	// Pictures made since the cards were built

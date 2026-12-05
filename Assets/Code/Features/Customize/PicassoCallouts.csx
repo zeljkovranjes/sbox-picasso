@@ -40,6 +40,9 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	bool _pelvisOnAttachment;
 	string _head = "";
 	bool _headOnAttachment;
+	// The bone each point name is read from, found once per model: a bone's own index, an attachment's bone (the one
+	// carrying it), -1 for none. Points are read through the look's posed bones, so they sit where the body is drawn
+	Dictionary<string, int> _carriers = new Dictionary<string, int>();
 
 	// Each part's label column right now: starts on the part's own, and moves to whichever side of the body its
 	// anchor is on, so leader lines don't cross the body
@@ -279,7 +282,9 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var slot = _slots[index];
 		var bone = _onAttachment[slot] ? (_headOnAttachment ? "" : _head) : _points[slot];
 		if ( bone == "" || body.SceneModel is null ) return 1f;
-		var size = body.SceneModel.GetBoneWorldTransform( bone ).Scale;
+		var carrier = CarrierOf( body, bone );
+		if ( carrier < 0 ) return 1f;
+		var size = _looks.BonePosed( body, carrier ).Scale;
 		var own = body.WorldScale.x > 0.0001f ? body.WorldScale.x : 1f;
 		return Math.Clamp( MathF.Max( size.x, MathF.Max( size.y, size.z ) ) / own, 0.5f, 3f );
 	}
@@ -371,7 +376,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			var pad = camera.WorldRotation.Right * (OutlinePad * _modelScale);
 			for ( int b = 0; b < bones; b++ )
 			{
-				var at = model.GetBoneWorldTransform( b ).Position;
+				var at = _looks.BonePosed( body, b ).Position;
 				var x = camera.PointToScreenPixels( at ).x;
 				var reach = MathF.Abs( camera.PointToScreenPixels( at + pad ).x - x );
 				left = MathF.Min( left, (x - reach - origin.x) * scale );
@@ -394,6 +399,11 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var pelvis = _pelvis != "" ? PointOf( body, _pelvis, _pelvisOnAttachment ) : feet + Vector3.Up * (bounds.Size.z * 0.5f);
 		var head = _head != "" ? PointOf( body, _head, _headOnAttachment ) : feet + Vector3.Up * bounds.Size.z;
 		var margin = _settings.SideSwitchMargin;
+		// Sides are read along the camera's right, not off the screen: with a part open the camera stands to one side by
+		// its panel's width (FocusShift), which moves points nearer the camera further across the screen than the spine
+		// behind them, so a hand in front of the body crossed the spine whenever its panel changed sides, and the panel
+		// and camera swapped sides every few frames at some angles. Along the camera's right that shift changes nothing.
+		var across = camera.WorldRotation.Right;
 
 		for ( int i = 0; i < count; i++ )
 		{
@@ -412,7 +422,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 			{
 				var mirrorWorld = AnchorAt( body, part, facing, i + count );
 				var mirror = camera.PointToScreenPixels( mirrorWorld );
-				var mirrorFaces = _columns[i] > 0 ? mirror.x > anchor.x : mirror.x < anchor.x;
+				var mirrorFaces = _columns[i] > 0 ? Vector3.Dot( across, mirrorWorld - world ) > 0f : Vector3.Dot( across, mirrorWorld - world ) < 0f;
 				if ( Visible( camera, mirrorWorld, SpineAt( pelvis, head, mirrorWorld.z ) ) && (mirrorFaces || !visible) )
 				{
 					slot = i + count;
@@ -436,12 +446,15 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 
 			// The label goes on whichever side of the spine (at the anchor's own height) the anchor is, so its leader
 			// runs away from the body, not across it: a face turned right labels on the right. The margin keeps one
-			// right on the line from flicking between sides.
-			var spine = SpineAt( pelvis, head, world.z );
-			var centre = (camera.PointToScreenPixels( spine ).x - origin.x) * scale;
+			// right on the line from flicking between sides. How far across is measured in this panel's units at the
+			// spine's distance from the camera.
 			if ( part.KeepsColumn ) continue;
-			if ( _columns[i] > 0 && _anchors[i].x < centre - margin ) _columns[i] = -1;
-			else if ( _columns[i] < 0 && _anchors[i].x > centre + margin ) _columns[i] = 1;
+			var spine = SpineAt( pelvis, head, world.z );
+			var spineAt = camera.PointToScreenPixels( spine ).x;
+			var unit = MathF.Abs( camera.PointToScreenPixels( spine + across ).x - spineAt ) * scale;
+			var side = Vector3.Dot( across, world - spine ) * unit;
+			if ( _columns[i] > 0 && side < -margin ) _columns[i] = -1;
+			else if ( _columns[i] < 0 && side > margin ) _columns[i] = 1;
 		}
 
 		var width = Box.Rect.Width * scale;
@@ -629,15 +642,51 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		return new Vector3( point.x, point.y, z );
 	}
 
-	static Vector3 PointOf( SkinnedModelRenderer body, string name, bool onAttachment )
+	// A point where the body is drawn: a bone as posed to the look's proportions, an attachment carried by its posed bone
+	// (its place against its bone as the engine has them both, put on the bone as posed)
+	Vector3 PointOf( SkinnedModelRenderer body, string name, bool onAttachment )
 	{
+		var carrier = CarrierOf( body, name );
 		if ( onAttachment )
 		{
 			var attachment = body.GetAttachment( name );
-			return attachment.HasValue ? attachment.Value.Position : body.WorldPosition;
+			if ( !attachment.HasValue ) return body.WorldPosition;
+			var at = attachment.Value.Position;
+			if ( carrier < 0 ) return at;
+			return _looks.BonePosed( body, carrier ).PointToWorld( body.SceneModel.GetBoneWorldTransform( carrier ).PointToLocal( at ) );
 		}
+		if ( carrier < 0 ) return body.SceneModel.GetBoneWorldTransform( name ).Position;
+		return _looks.BonePosed( body, carrier ).Position;
+	}
 
-		return body.SceneModel.GetBoneWorldTransform( name ).Position;
+	// The bone a point is read from (see _carriers), found the first time it is asked for on this model. An attachment's
+	// is the bone that, as posed now, carries the attachment's own place on it (Model.GetAttachment gives it in its bone's
+	// space) onto where the attachment is now.
+	int CarrierOf( SkinnedModelRenderer body, string name )
+	{
+		if ( _carriers.ContainsKey( name ) ) return _carriers[name];
+		var model = body.Model;
+		var carrier = -1;
+		var posed = body.GetAttachment( name );
+		var local = model.GetAttachment( name );
+		if ( posed.HasValue && local.HasValue )
+		{
+			var miss = float.MaxValue;
+			for ( int b = 0; b < model.BoneCount; b++ )
+			{
+				var off = (body.SceneModel.GetBoneWorldTransform( b ).PointToWorld( local.Value.Position ) - posed.Value.Position).LengthSquared;
+				if ( off >= miss ) continue;
+				miss = off;
+				carrier = b;
+			}
+		}
+		else
+		{
+			for ( int b = 0; b < model.BoneCount; b++ )
+				if ( model.GetBoneName( b ) == name ) carrier = b;
+		}
+		_carriers[name] = carrier;
+		return carrier;
 	}
 
 	// Finds which of each part's names this model has: attachments first, then bones. Scripts can't list a model's
@@ -646,6 +695,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 	{
 		var model = body.Model;
 		_resolvedFor = model.ResourcePath ?? "";
+		_carriers.Clear();
 		_modelScale = model.Bounds.Size.z > 0f ? model.Bounds.Size.z / MeasuredHeight : 1f;
 
 		var bones = new HashSet<string>();

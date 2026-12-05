@@ -186,8 +186,10 @@
 			text-overflow: ellipsis;
 		}
 
+		// Its line keeps its height when empty (a pose without props): every card is as tall
 		.pose-kind
 		{
+			min-height: 15px;
 			padding: 0 $s-2;
 			font-family: $font-ui;
 			font-size: $fs-kbd;

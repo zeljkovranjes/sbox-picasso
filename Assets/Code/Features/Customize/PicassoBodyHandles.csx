@@ -69,7 +69,6 @@ public sealed class PicassoBodyHandles : Sandbox.UI.Panel
 	/// </summary>
 	public void Place( CameraComponent camera, SkinnedModelRenderer body, Vector2 origin, float scale, int column )
 	{
-		var model = body.SceneModel;
 		var size = body.Model.Bounds.Size.z > 0f ? body.Model.Bounds.Size.z / MeasuredHeight : 1f;
 		var right = camera.WorldRotation.Right;
 		var forward = camera.WorldRotation.Forward;
@@ -86,14 +85,15 @@ public sealed class PicassoBodyHandles : Sandbox.UI.Panel
 			if ( top < 0 ) top = other;
 			else if ( other >= 0 && other != top )
 			{
-				var near = Vector3.Dot( forward, model.GetBoneWorldTransform( other ).Position - camera.WorldPosition );
-				if ( near < Vector3.Dot( forward, model.GetBoneWorldTransform( top ).Position - camera.WorldPosition ) ) top = other;
+				var near = Vector3.Dot( forward, _looks.BonePosed( body, other ).Position - camera.WorldPosition );
+				if ( near < Vector3.Dot( forward, _looks.BonePosed( body, top ).Position - camera.WorldPosition ) ) top = other;
 			}
 			if ( top < 0 ) continue;
 			var end = _rig.EndOf( top, dial.Segments );
 
-			var start = model.GetBoneWorldTransform( top ).Position;
-			var finish = model.GetBoneWorldTransform( end ).Position;
+			// The bones as drawn (posed to the proportions), not as the engine has them when the UI ticks
+			var start = _looks.BonePosed( body, top ).Position;
+			var finish = _looks.BonePosed( body, end ).Position;
 			Vector3 from;
 			Vector3 at;
 			if ( dial.Kind == PicassoBodyDialKind.Length )

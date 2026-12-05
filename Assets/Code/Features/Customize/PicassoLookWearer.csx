@@ -80,6 +80,9 @@ public sealed class PicassoLookWearer
 	/// <summary>How much taller the look's proportions make the body (1 as made; see <see cref="PicassoBodyMorpher.Growth"/>).</summary>
 	public float Growth => _morpher.Active ? _morpher.Growth : 1f;
 
+	/// <summary>Bone <paramref name="bone"/> of <paramref name="body"/> as posed to the look's proportions (see <see cref="PicassoBodyMorpher.BonePosed"/>).</summary>
+	public Transform BonePosed( SkinnedModelRenderer body, int bone ) => _morpher.BonePosed( body, bone );
+
 	/// <summary>
 	/// Something else rewrote the body (re-dressed it, put its skin, body groups or materials back): the next
 	/// <see cref="Wear"/> takes what it shows where the look changes nothing as the avatar's, and puts the paints on
