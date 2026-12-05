@@ -53,6 +53,10 @@ public sealed class PicassoCosmeticRack
 	const float HoverWidth = 0.07f;
 	Color _hoverColour = new Color( 1f, 1f, 1f, 0.45f );
 	const string TintAttribute = "g_vColorTint";
+	// The skin parts of clothes (and the body), as the engine flags their materials; a tinted garment's skin is kept as the
+	// body's through it, put on again every KeepSkinSeconds (Customize letting go of a piece clears the same target)
+	const string SkinTarget = "skin";
+	const float KeepSkinSeconds = 1f;
 	// How fast a lit part pulses, and the colour it pulses towards
 	const float LitSpeed = 5f;
 	// The looks of a painted item of several materials kept made (lighting a part and back again goes back and forth)
@@ -295,7 +299,8 @@ public sealed class PicassoCosmeticRack
 
 		if ( on.Skin is null )
 		{
-			// The skin draws from the model as made
+			// The skin draws from the model as made, its skin parts as the body's
+			LetSkinGo( on );
 			on.Renderer.MaterialOverride = null;
 			on.Renderer.Model = on.Model;
 			on.Skin = Player is null ? weapons.NewDresser() : weapons.NewRemoteDresser( Player );
@@ -483,15 +488,59 @@ public sealed class PicassoCosmeticRack
 	// The item's model's path, what is read from it is kept by
 	static string PathOf( PicassoWornCosmetic on ) => on.Model.ResourcePath ?? on.Item.Model;
 
-	// Clothes with several materials bend with the body and can't be put together again: one tint over all of them
+	// Clothes with several materials bend with the body and can't be put together again: one tint over all of them, the
+	// renderer's own (as the game tints clothing). A per-object g_vColorTint attribute changed nothing: clothing materials
+	// keep their own. The skin such clothes bring (a T-shirt's arms, boxers' legs) would take the tint too, so while it
+	// shows its own colour that skin wears the body's skin made brighter by as much as the tint darkens it (see
+	// KeepSkin). Set only when it changes; nothing allocated after the first colour
 	void Tint( PicassoWornCosmetic on, PicassoPaint paint )
 	{
-		var tint = paint.IsSet() ? _colours.Of( null, paint.Hue, paint.Tint ) : on.BaseTint;
-		var showing = paint.IsSet() ? paint.Hue + "/" + paint.Tint : "";
-		if ( showing == on.Showing || on.Renderer.SceneObject is null ) return;
+		var set = paint.IsSet();
+		var tint = set ? _colours.Of( null, paint.Hue, paint.Tint ) : on.BaseTint;
+		var now = on.Renderer.Tint;
+		if ( now.r != tint.r || now.g != tint.g || now.b != tint.b || now.a != tint.a ) on.Renderer.Tint = tint;
+		if ( set && on.CarriesSkin ) KeepSkin( on, tint );
+		else LetSkinGo( on );
+	}
 
-		on.Showing = showing;
-		on.Renderer.SceneObject.Attributes.Set( TintAttribute, tint );
+	// A colour multiplies the whole renderer; the skin shader also multiplies its material's g_vColorTint, which takes
+	// the colour gamma-encoded (checked in play: 1/tint over-brightened, (1/tint)^(1/2.2) gave the body's own skin).
+	// The skin parts are reached through the scene object's attribute override ("skin", 0): it outranks the renderer's
+	// "skin" target (the body's skin, Customize's piece paint) and leaves it in place for when the colour goes. A scene
+	// object made again (the renderer re-enabled) drops it: put on again then
+	void KeepSkin( PicassoWornCosmetic on, Color tint )
+	{
+		var so = on.Renderer.SceneObject;
+		if ( so is null ) return;
+		if ( on.SkinKept is null )
+		{
+			var skin = Wardrobe is not null ? Wardrobe.Skin : null;
+			if ( skin is null ) return;
+			on.SkinKept = skin.CreateCopy();
+			on.SkinKeptFor = new Color( -1f, -1f, -1f );
+		}
+		var was = on.SkinKeptFor;
+		if ( was.r != tint.r || was.g != tint.g || was.b != tint.b )
+		{
+			on.SkinKeptFor = tint;
+			on.SkinKept.Set( TintAttribute, new Color( Undo( tint.r ), Undo( tint.g ), Undo( tint.b ), 1f ) );
+		}
+		if ( on.SkinKeptOn == so && RealTime.Now - on.SkinKeptAt < KeepSkinSeconds ) return;
+		so.SetMaterialOverride( on.SkinKept, SkinTarget, 0 );
+		on.SkinKeptOn = so;
+		on.SkinKeptAt = RealTime.Now;
+	}
+
+	// The material factor that cancels a tint channel (gamma-encoded; a black channel can't be cancelled, only lifted)
+	static float Undo( float channel ) => MathF.Pow( 1f / MathF.Max( channel, 0.02f ), 1f / 2.2f );
+
+	// The skin parts back to what the renderer gives them (the body's skin, or Customize's piece paint)
+	void LetSkinGo( PicassoWornCosmetic on )
+	{
+		if ( on.SkinKeptOn is null ) return;
+		var so = on.Renderer is not null && on.Renderer.IsValid() ? on.Renderer.SceneObject : null;
+		if ( so is not null && so == on.SkinKeptOn ) so.SetMaterialOverride( null, SkinTarget, 0 );
+		on.SkinKeptOn = null;
 	}
 
 	// Part <paramref name="index"/> lit: a copy of its own material, pulsing towards yellow
@@ -832,6 +881,7 @@ public sealed class PicassoCosmeticRack
 			// Skin it brings (underwear's legs) in the body's own skin, as the game dresses it; only on items of several
 			// materials (one material is coloured through MaterialOverride, which a target override would undo)
 			if ( Wardrobe is not null && on.Materials.Count > 1 ) Wardrobe.DressSkin( on.Renderer );
+			on.CarriesSkin = on.Materials.Count > 1 && PicassoPaintOverlay.HasSkin( model );
 			return on;
 		}
 

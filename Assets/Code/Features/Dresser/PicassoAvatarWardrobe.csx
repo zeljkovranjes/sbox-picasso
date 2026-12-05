@@ -160,6 +160,9 @@ public sealed class PicassoAvatarWardrobe
 		return _skin;
 	}
 
+	/// <summary>The body's skin material in the skin it shows (null without a body or a skin material).</summary>
+	public Material Skin => _body is null || !_body.IsValid() ? null : SkinMaterial();
+
 	/// <summary>The avatar's colour for <paramref name="key"/> (the game tints some items as the avatar chose), white when none.</summary>
 	public Color TintOf( string key )
 	{

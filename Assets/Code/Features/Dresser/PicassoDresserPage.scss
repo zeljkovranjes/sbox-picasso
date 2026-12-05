@@ -1,9 +1,9 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
 // The Dresser workspace (PicassoWorkspace's bar and docks): the catalog in the left dock (tabs, search, the parts as
-// words, a grid of cards, the pager), what you wear in the right dock (rows, then the picked item: its name, its
-// numbers folded, its colour and skins), the gizmo's mode and free placement in the bar, and what the gizmo is doing
-// at the top of the 3D view. The gizmo itself is drawn in the world (PicassoTransformGizmo).
+// words, a grid of cards, the pager), what you wear in two glass panels down the right side (Worn: its rows; the picked
+// item: its part and name, then Place, Colour and Skins tabs), the gizmo's mode and free placement in the bar, and what
+// the gizmo is doing at the top of the 3D view. The gizmo itself is drawn in the world (PicassoTransformGizmo).
 
 @mixin picasso-theme
 {
@@ -266,13 +266,45 @@
 			.picasso-icon { width: 12px; height: 12px; background-tint: $text; }
 		}
 
-		// ------------------------------------------------ what you wear (right dock)
+		// ------------------------------------------------ what you wear (right side)
 
-		.workspace-dock.right.dresser-worn
+		// A column of its own beside the stage, the full height: the Worn panel, then the picked item's; the stage shows
+		// (and takes the mouse) between and under them
+		.dresser-side
 		{
+			flex-shrink: 0;
+			flex-direction: column;
+			align-self: stretch;
 			width: 360px;
-			gap: 12px;
+			gap: $s-2;
+			pointer-events: none;
 		}
+
+		// Each a glass panel as the docks are (the glass comes from PicassoMenuMood.scss), fading in from the right edge
+		.dresser-panel
+		{
+			position: relative;
+			flex-direction: column;
+			flex-shrink: 0;
+			min-height: 0;
+			gap: 12px;
+			padding: $s-4;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation-name: picasso-workspace-right;
+			animation-duration: 250ms;
+			animation-timing-function: $ease-out;
+			animation-iteration-count: 1;
+			animation-delay: 100ms;
+			animation-fill-mode: both;
+		}
+
+		// Worn: at most about half the column, its rows scrolling inside
+		.dresser-worn-panel { max-height: 45%; }
+
+		// The picked item: what the column has left, its tab's content scrolling inside
+		.dresser-item-panel { flex-shrink: 1; }
 
 		.dresser-head
 		{
@@ -332,8 +364,10 @@
 
 		.dresser-rows
 		{
-			flex-shrink: 0;
+			flex-shrink: 1;
+			min-height: 0;
 			flex-direction: column;
+			overflow-y: scroll;
 		}
 
 		// A worn row: picture, name, marks, its icons; the picked one full white with a line beside it
@@ -399,29 +433,49 @@
 
 		.dresser-empty { padding: 16px 0; }
 
-		// The picked item: a divider over it, its name and More
-		.dresser-picked
+		.dresser-hint, .dresser-note
 		{
 			flex-shrink: 0;
-			flex-direction: column;
-			gap: 8px;
-			padding-top: 12px;
-			border-top: 1px solid $line;
+			font-family: $font-body;
+			font-size: $fs-body;
+			font-weight: 500;
+			line-height: 18px;
+			color: $text-2;
 		}
 
+		// The picked item's head: its part (grey mono capitals) over its name, then More and close
 		.dresser-picked-head
 		{
+			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
-			gap: 8px;
+			gap: 4px;
 
-			.dresser-picked-more { margin-right: -8px; }
+			.dresser-picked-tool:last-child { margin-right: -8px; }
+		}
+
+		.dresser-picked-words
+		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			flex-direction: column;
+			gap: 2px;
+		}
+
+		.dresser-picked-kind
+		{
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
 		}
 
 		.dresser-picked-name
 		{
-			flex-grow: 1;
-			flex-shrink: 1;
 			min-width: 0;
 			font-family: $font-ui;
 			font-size: $fs-name;
@@ -431,21 +485,56 @@
 			text-transform: uppercase;
 		}
 
-		.dresser-note
+		// Place, Colour, Skins: tabs on the panel's own glass (no lighter layer behind them)
+		.picasso-segmented.dresser-tabs { background-color: transparent; }
+
+		.dresser-tab-body
 		{
-			font-family: $font-body;
-			font-size: $fs-body;
-			font-weight: 500;
-			line-height: 18px;
-			color: $text-2;
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
 		}
 
-		// The picked item's colour, in the dock under its numbers
+		.dresser-tab
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 12px;
+
+			&.off-tab { display: none; }
+
+			// The last section ends at the panel's padding: no divider under it
+			> .picasso-section:last-child
+			{
+				border-bottom-width: 0px;
+				> .section-rows { padding-bottom: 0px; }
+			}
+		}
+
+		// A note with what to do about it (clothes that bend with you; a skin in use), its buttons at its right
+		.dresser-note-block
+		{
+			flex-direction: column;
+			flex-shrink: 0;
+			gap: 12px;
+
+			.dresser-note-action { align-self: flex-end; }
+		}
+
+		.dresser-note-tools
+		{
+			flex-direction: row;
+			justify-content: flex-end;
+			gap: 8px;
+		}
+
+		// The picked item's colour: the Colour tab
 		.cosmetic-paint
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: 6px;
+			gap: 12px;
 		}
 
 		.own-colours, .cosmetic-skins, .skin-look
@@ -484,9 +573,9 @@
 			gap: 8px;
 			border-left: 1px solid transparent;
 			cursor: pointer;
-			transition: background-color $t-fast $ease-out;
+			transition: opacity $t-fast $ease-out;
 
-			&:hover { background-color: $bg-raised; .skin-name { color: $text; } }
+			&:hover .skin-name { color: $text; }
 
 			&.picked
 			{

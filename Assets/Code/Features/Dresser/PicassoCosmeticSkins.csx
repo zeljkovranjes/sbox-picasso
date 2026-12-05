@@ -1,7 +1,7 @@
 /// <summary>
 /// The picked cosmetic's skins, like a weapon's: several per cosmetic, kept by the weapon system's skin library keyed by
 /// the cosmetic's clothing path (so every copy you wear shows the one in use, and other players see it). A list with
-/// "As made" (the cosmetic's own colours, edited below it) and each skin: click one to use it, and per row rename,
+/// "As made" (the cosmetic's own colours, edited on the Colour tab) and each skin: click one to use it, and per row rename,
 /// duplicate and delete (with Undo); a new skin starts as made. While a skin is in use, its look is edited here: the
 /// part (the whole item, or one of a rigid item's parts, also picked on the item in 3D), its finish, its colour (hex
 /// with a live swatch, or the colour picker) and its pattern. Every change shows at once; the weapon system saves.
@@ -179,7 +179,7 @@ public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 
 		var label = row.AddChild( new Sandbox.UI.Label( name ) );
 		label.AddClass( "skin-name" );
-		row.Tooltip = index < 0 ? "Its own colours, set below" : "Use " + name;
+		row.Tooltip = index < 0 ? "Its own colours, set on the Colour tab" : "Use " + name;
 		row.TooltipClass = "picasso-tooltip";
 		row.AddEventListener( "onclick", use );
 		if ( index < 0 ) return;
@@ -196,6 +196,12 @@ public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 		System.Action delete = () => Delete( skin );
 		tools.AddChild( new PicassoIconButton( "delete", "Delete", "", delete ) );
 	}
+
+	/// <summary>Takes the skin in use off: the cosmetic shows its own colours again.</summary>
+	public void UseOwnColours() => Use( -1 );
+
+	/// <summary>Whether its tab shows: the part under the mouse is outlined and a click on the item picks a part only then.</summary>
+	public bool Active { get; set; } = true;
 
 	void Use( int index )
 	{
@@ -392,6 +398,11 @@ public sealed class PicassoCosmeticSkins : Sandbox.UI.Panel
 	{
 		base.Tick();
 		if ( HasClass( "hidden" ) || _key == "" ) return;
+		if ( !Active )
+		{
+			Outline( -1 );
+			return;
+		}
 		Refresh();
 		if ( !SkinActive )
 		{

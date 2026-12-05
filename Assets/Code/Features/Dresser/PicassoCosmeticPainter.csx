@@ -1,12 +1,13 @@
 /// <summary>
-/// The picked cosmetic's colour, in the Dresser's right dock under the picked item (shown while one is picked): its skins
-/// (<see cref="PicassoCosmeticSkins"/>), which of its parts show ("Parts": a row a material, its eye hides the part and
-/// shows it again; a rigid item of several materials only, also under a skin), its parts to colour (the whole item,
-/// then each of its materials, as chips), the finishes as swatches, a colour field with its live swatch that opens the
-/// colour picker, and, under "Fine tune", the hue and strength strips Customize paints with. The whole item's colour
-/// shows on every part without its own; a part's own wins. A part is picked from the chips or on the item itself (a
-/// pinned one): the part under the mouse lights up, a click picks it. A picked colour becomes the nearest paint the
-/// finish can show (a hue blended in from the finish's own colour).
+/// The picked cosmetic's colour, the Dresser's Colour tab (shown while one is picked): its parts to colour (the whole
+/// item, then each of its materials, as chips), the finishes as swatches, a colour field with its live swatch that opens
+/// the colour picker, and, under "Fine tune", the hue and strength strips Customize paints with; then which of its parts
+/// show ("Parts": a row a material, its eye hides the part and shows it again; a rigid item of several materials only,
+/// also under a skin). While one of its skins is in use (<see cref="PicassoCosmeticSkins"/>, the Skins tab) its own
+/// colours give way to a note leading there. The whole item's colour shows on every part without its own; a part's own
+/// wins. A part is picked from the chips or on the item itself (a pinned one): the part under the mouse lights up, a
+/// click picks it. A picked colour becomes the nearest paint the finish can show (a hue blended in from the finish's
+/// own colour).
 /// </summary>
 public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 {
@@ -42,8 +43,9 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	Sandbox.UI.Panel _colourSwatch;
 	Sandbox.UI.Label _colourHex;
 	PicassoPropertySection _more;
-	// The cosmetic's own colours (hidden while one of its skins is in use) and its skins
+	// The cosmetic's own colours (hidden while one of its skins is in use, the note shown instead) and its skins
 	Sandbox.UI.Panel _own;
+	Sandbox.UI.Panel _skinNote;
 	PicassoCosmeticSkins _skins;
 	PicassoDropdown _motion;
 	PicassoSlider _speed;
@@ -54,20 +56,36 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	List<string> _eyeNames = new List<string>();
 	float _undoNotedAt = -1f;
 
+	/// <param name="skins">The cosmetic's skins (shown elsewhere: the Skins tab); a skin in use takes the place of the own colours.</param>
 	/// <param name="changed">Told after a colour changes or a part is hidden or shown (to save it).</param>
 	/// <param name="before">Told before a part is hidden or shown (to note the undo).</param>
-	public PicassoCosmeticPainter( PicassoDresserSystem dresser, Scene scene, System.Action changed, System.Action before )
+	public PicassoCosmeticPainter( PicassoDresserSystem dresser, Scene scene, PicassoCosmeticSkins skins, System.Action changed, System.Action before )
 	{
 		_dresser = dresser;
 		_scene = scene;
+		_skins = skins;
 		_changed = changed;
 		_before = before;
 		AddClass( "cosmetic-paint" );
 
-		_skins = AddChild( new PicassoCosmeticSkins( dresser, scene ) );
-		// Which parts show, also under a skin; each part's eye hides it and shows it again
-		_shownParts = AddChild( new PicassoPropertySection( "Parts", true ) );
-		_shownParts.AddClass( "hidden" );
+		// A skin in use: its look is edited under Skins
+		_skinNote = AddChild<Sandbox.UI.Panel>( "dresser-note-block" );
+		_skinNote.AddChild( new Sandbox.UI.Label( "A skin is in use: its colours are edited under Skins." ) ).AddClass( "dresser-note" );
+		var noteTools = _skinNote.AddChild<Sandbox.UI.Panel>( "dresser-note-tools" );
+		System.Action own = () =>
+		{
+			_skins.UseOwnColours();
+			Refresh();
+		};
+		noteTools.AddChild( new PicassoButton( "Its own colours", "ghost", own ) );
+		System.Action edit = () =>
+		{
+			var told = EditSkin;
+			if ( told is not null ) told();
+		};
+		noteTools.AddChild( new PicassoButton( "Edit the skin", "secondary", edit ) );
+		_skinNote.AddClass( "hidden" );
+
 		_own = AddChild<Sandbox.UI.Panel>( "own-colours" );
 		_parts = _own.AddChild<Sandbox.UI.Panel>( "paint-parts" );
 		// Parts are also picked on the item itself: the one under the mouse lights up
@@ -152,8 +170,18 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		System.Action useWhole = UseWhole;
 		_useWhole = _own.AddChild( new PicassoButton( "Use the whole item's colour", "ghost", useWhole ) );
 
+		// Which parts show, also under a skin; each part's eye hides it and shows it again
+		_shownParts = AddChild( new PicassoPropertySection( "Parts", true ) );
+		_shownParts.AddClass( "hidden" );
+
 		SetClass( "hidden", true );
 	}
+
+	/// <summary>Whether its tab shows: the part under the mouse lights up and a click on the item picks a part only then.</summary>
+	public bool Active { get; set; } = true;
+
+	/// <summary>What the note's "Edit the skin" does (shows the Skins tab).</summary>
+	public System.Action EditSkin { get; set; }
 
 	/// <summary>Follows the worn cosmetic at <paramref name="index"/> (shown), or hides with -1.</summary>
 	public void Show( int index )
@@ -174,8 +202,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		Refresh();
 	}
 
-	// Whether one of the item's skins shows in place of its own colours (never while dressing someone else)
-	bool Skinned => !_dresser.Guest && _skins.SkinActive;
+	/// <summary>Whether one of the item's skins shows in place of its own colours (never while dressing someone else).</summary>
+	public bool Skinned => !_dresser.Guest && _skins.SkinActive;
 
 	// The paint being changed: the picked part's own (made from the whole item's on its first change), or the whole item's
 	PicassoPaint Paint()
@@ -388,6 +416,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	{
 		if ( _index < 0 || _index >= _dresser.Editing.Count ) return;
 		_own.SetClass( "hidden", Skinned );
+		_skinNote.SetClass( "hidden", !Skinned );
 
 		var on = _dresser.EditingAt( _index );
 		if ( on is not null ) ShowParts( on );
@@ -421,7 +450,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	public bool TakeClick()
 	{
 		if ( _index < 0 || HasClass( "hidden" ) ) return false;
-		if ( Skinned ) return _skins.TakeClick();
+		if ( Skinned ) return _skins.Active && _skins.TakeClick();
+		if ( !Active ) return false;
 		if ( _partNames.Count <= 2 ) return false;
 
 		var part = PartUnderMouse();
@@ -453,7 +483,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		var built = _dresser.EditingAt( _index );
 		if ( _partsFor == "" || (built is not null && built != _partsOn) ) Show( _index );
 		_own.SetClass( "hidden", Skinned );
-		if ( Skinned )
+		_skinNote.SetClass( "hidden", !Skinned );
+		if ( Skinned || !Active )
 		{
 			Light( "" );
 			return;

@@ -110,6 +110,18 @@ public sealed class PicassoWornCosmetic
 	/// <summary>The colour it shows as made: white, or the one the avatar picked for an avatar item (the game tints some).</summary>
 	public Color BaseTint { get; set; } = Color.White;
 
+	/// <summary>
+	/// Whether it brings skin of its own (a T-shirt's arms, boxers' legs: clothes that bend with the body, several
+	/// materials), and, while it shows its own colour over all of them, the body's skin it gives that skin instead (made
+	/// brighter by as much as the colour darkens it), the colour that was for, the scene object it is on (null: not on)
+	/// and when it was put on last.
+	/// </summary>
+	public bool CarriesSkin { get; set; }
+	public Material SkinKept { get; set; }
+	public Color SkinKeptFor { get; set; }
+	public SceneObject SkinKeptOn { get; set; }
+	public float SkinKeptAt { get; set; }
+
 	/// <summary>The part lit up (picked or under the mouse in the colour panel); "" for none.</summary>
 	public string Lit { get; set; } = "";
 	public Material LitMaterial { get; set; }

@@ -6,10 +6,11 @@
 /// - Left dock, the catalog: Stock | Workshop, a search field, the parts (All, Head, Face …) as words, the cards
 ///   (picture and name, a page at a time with a pager). A worn item carries a mark with how many you wear. Click one to
 ///   put it on (two hats are fine): it is picked at once, gizmo and all.
-/// - Right dock, what you wear: your s&box avatar's items (marked with the person icon), then yours, each a row with
-///   its colour and take-off icons ("n / 8" yours; "n off" while avatar items are taken off); under it, the picked
-///   item: its name and More (duplicate, back to original, code), "Exact placement" (folded: move, turn and size as
-///   numbers) and its colour and skins (<see cref="PicassoCosmeticPainter"/>).
+/// - Right side, two glass panels stacked: "Worn" (your s&box avatar's items, marked with the person icon, then yours,
+///   each a row with its colour and take-off icons; "n / 8" yours, "n off" while avatar items are taken off), and, while
+///   one is picked, the item's own panel: its part over its name, More (duplicate, code) and close, then three tabs
+///   (remembered): Place (move, turn and size as numbers, or how to free clothes that bend with you), Colour
+///   (<see cref="PicassoCosmeticPainter"/>) and Skins (<see cref="PicassoCosmeticSkins"/>).
 /// - In 3D: the cosmetic under the mouse is outlined faintly, a click picks it, the gizmo moves, turns and sizes it
 ///   (see <see cref="PicassoCosmeticEditor"/>); while it works, what it is doing shows at the top of the 3D view.
 /// Your character holds the picked pose (the default at first), the weapon put away, until the Dresser closes. Every
@@ -90,17 +91,32 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 	const string StillFolder = "picasso/dresser-stills";
 	const int StillSize = 160;
 
-	// What you wear: the count, the "n off" chip, the rows, and the empty state
+	// What you wear: its panel (the right side's column holds it and the picked item's), the count, the "n off" chip, the
+	// rows, the empty state, and the hint while nothing is picked
+	Sandbox.UI.Panel _side;
 	Sandbox.UI.Label _count;
 	Sandbox.UI.Panel _offChip;
 	Sandbox.UI.Label _offText;
 	Sandbox.UI.Panel _wornList;
 	Sandbox.UI.Panel _wornEmpty;
-	// The picked item: its name, what to do when it can't be moved, its numbers and its colour
+	Sandbox.UI.Label _wornHint;
+	// The picked item's panel: its part and name, its tabs and what each shows; Place: what to do when it bends with you,
+	// its numbers in three sections; Colour: the painter; Skins: its skins
 	Sandbox.UI.Panel _picked;
+	Sandbox.UI.Label _pickedKind;
 	Sandbox.UI.Label _pickedName;
-	Sandbox.UI.Label _pickedNote;
-	PicassoPropertySection _numbers;
+	PicassoSegmented _tabs;
+	Sandbox.UI.Panel _skinsTabCell;
+	string _tab = TabPlace;
+	const string TabPlace = "place";
+	const string TabColour = "colour";
+	const string TabSkins = "skins";
+	Sandbox.UI.Panel _placeTab;
+	Sandbox.UI.Panel _pickedNote;
+	PicassoPropertySection _move;
+	PicassoPropertySection _rotate;
+	PicassoPropertySection _scale;
+	PicassoCosmeticSkins _skins;
 	PicassoSlider _forward;
 	PicassoSlider _left;
 	PicassoSlider _up;
@@ -201,12 +217,14 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		return false;
 	}
 
-	/// <summary>Picks a worn cosmetic for the gizmo (the 3D context menu); <paramref name="colour"/> opens its colour picker too.</summary>
+	/// <summary>Picks a worn cosmetic for the gizmo (the 3D context menu); <paramref name="colour"/> opens its colour picker too (on its Colour tab, or its Skins tab while a skin is in use).</summary>
 	public void EditCosmetic( int index, bool colour )
 	{
 		if ( index < 0 || index >= _dresser.Editing.Count ) return;
 		_editor.Pick( index );
-		if ( colour ) _painter.PickColour();
+		if ( !colour ) return;
+		ShowTab( _painter.Skinned ? TabSkins : TabColour );
+		_painter.PickColour();
 	}
 
 	// The picked cosmetic's bounds on screen (screen pixels); empty when nothing is picked
@@ -811,13 +829,16 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		PicassoToasts.Show( this, (back ? "Put back " : "Put on ") + item.Title, "ok", "Undo", undo );
 	}
 
-	// ---------------------------------------------------------------- what you wear (right dock)
+	// ---------------------------------------------------------------- what you wear (right side)
 
-	// The worn list's head (Worn, the count, "n off"), the rows, the empty state, and the picked item under them
+	// The right side: a column of its own in the workspace's row (the right dock stays empty, so unseen), holding two glass
+	// panels with stage between them: Worn (its head with the count and "n off", the rows, the empty state, a hint) and
+	// the picked item's
 	void BuildWorn()
 	{
-		RightDock.AddClass( "dresser-worn" );
-		var head = RightDock.AddChild<Sandbox.UI.Panel>( "dresser-head" );
+		_side = WorkspaceMain.AddChild<Sandbox.UI.Panel>( "dresser-side" );
+		var panel = _side.AddChild<Sandbox.UI.Panel>( "dresser-panel dresser-worn-panel" );
+		var head = panel.AddChild<Sandbox.UI.Panel>( "dresser-head" );
 		head.AddChild( new Sandbox.UI.Label( "Worn" ) ).AddClass( "dresser-heading" );
 		_count = head.AddChild( new Sandbox.UI.Label( "" ) );
 		_count.AddClass( "dresser-count" );
@@ -831,47 +852,97 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 		System.Action off = OffMenu;
 		_offChip.AddEventListener( "onclick", off );
 
-		_wornList = RightDock.AddChild<Sandbox.UI.Panel>( "dresser-rows" );
-		_wornEmpty = RightDock.AddChild<Sandbox.UI.Panel>( "picasso-empty dresser-empty" );
+		_wornList = panel.AddChild<Sandbox.UI.Panel>( "dresser-rows picasso-scroll" );
+		_wornEmpty = panel.AddChild<Sandbox.UI.Panel>( "picasso-empty dresser-empty" );
 		_wornEmpty.AddChild( new Sandbox.UI.Label( "Nothing worn yet" ) ).AddClass( "empty-title" );
 		_wornEmpty.AddChild( new Sandbox.UI.Label( "Click a card in the catalog to put it on." ) ).AddClass( "empty-text" );
+		_wornHint = panel.AddChild( new Sandbox.UI.Label( "Pick something here or on your character to place it, colour it or give it a skin." ) );
+		_wornHint.AddClass( "dresser-hint" );
 
 		BuildPicked();
 	}
 
-	// The picked item: its name and More, a line when it can't be moved yet, its numbers (folded), its colour
+	// The picked item's panel: its part over its name, More and close; the tabs; under them the tab shown (it scrolls)
 	void BuildPicked()
 	{
-		_picked = RightDock.AddChild<Sandbox.UI.Panel>( "dresser-picked" );
+		_picked = _side.AddChild<Sandbox.UI.Panel>( "dresser-panel dresser-item-panel" );
 		var head = _picked.AddChild<Sandbox.UI.Panel>( "dresser-picked-head" );
-		_pickedName = head.AddChild( new Sandbox.UI.Label( "" ) );
+		var words = head.AddChild<Sandbox.UI.Panel>( "dresser-picked-words" );
+		_pickedKind = words.AddChild( new Sandbox.UI.Label( "" ) );
+		_pickedKind.AddClass( "dresser-picked-kind" );
+		PicassoText.Clip( _pickedKind );
+		_pickedName = words.AddChild( new Sandbox.UI.Label( "" ) );
 		_pickedName.AddClass( "dresser-picked-name" );
 		PicassoText.Clip( _pickedName );
 		System.Action more = PickedMenu;
-		head.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "dresser-picked-more" );
-		_pickedNote = _picked.AddChild( new Sandbox.UI.Label( "Bends with your body. Turn on Free placement (F) to move, turn and size it." ) );
-		_pickedNote.AddClass( "dresser-note" );
+		head.AddChild( new PicassoIconButton( "more", "More", "", more ) ).AddClass( "dresser-picked-tool" );
+		System.Action close = () => _editor.Pick( -1 );
+		head.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) ).AddClass( "dresser-picked-tool" );
 
-		_numbers = _picked.AddChild( new PicassoPropertySection( "Exact placement", false ) );
-		_forward = Number( "Forward", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
-		_left = Number( "Left", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
-		_up = Number( "Up", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
-		_pitch = Number( "Pitch", "°", 0, -180f, 180f, 0f );
-		_yaw = Number( "Yaw", "°", 0, -180f, 180f, 0f );
-		_roll = Number( "Roll", "°", 0, -180f, 180f, 0f );
-		_size = Number( "Size", "×", 2, _dresser.Rules.FreeScaleMin, _dresser.Rules.FreeScaleMax, 1f );
+		_tabs = _picked.AddChild( new PicassoSegmented() );
+		_tabs.AddClass( "tabs" );
+		_tabs.AddClass( "dresser-tabs" );
+		_tabs.Add( TabPlace, "Place", "", "Move, turn and size it as numbers (G, R, S on your character)" );
+		_tabs.Add( TabColour, "Colour", "", "Its colour, finish and parts" );
+		_skinsTabCell = _tabs.Add( TabSkins, "Skins", "", "Skins you made for it: use one, or edit the one in use" );
+		System.Action<string> tab = ShowTab;
+		_tabs.Changed = tab;
+		var body = _picked.AddChild<Sandbox.UI.Panel>( "dresser-tab-body picasso-scroll" );
+
+		_placeTab = body.AddChild<Sandbox.UI.Panel>( "dresser-tab" );
+		_pickedNote = _placeTab.AddChild<Sandbox.UI.Panel>( "dresser-note-block" );
+		_pickedNote.AddChild( new Sandbox.UI.Label( "Bends with your body. Turn on Free placement (F) to move, turn and size it: it then rides one bone and keeps its shape." ) ).AddClass( "dresser-note" );
+		System.Action free = () =>
+		{
+			if ( _editor.SetFree( true ) ) ShowWorn();
+		};
+		_pickedNote.AddChild( new PicassoButton( "Free placement", "secondary", free ) ).AddClass( "dresser-note-action" );
+		_move = _placeTab.AddChild( new PicassoPropertySection( "Move", true ) );
+		_forward = Number( _move, "Forward", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
+		_left = Number( _move, "Left", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
+		_up = Number( _move, "Up", "in", 1, -_dresser.Rules.FreeReachInches, _dresser.Rules.FreeReachInches, 0f );
+		_rotate = _placeTab.AddChild( new PicassoPropertySection( "Rotate", true ) );
+		_pitch = Number( _rotate, "Pitch", "°", 0, -180f, 180f, 0f );
+		_yaw = Number( _rotate, "Yaw", "°", 0, -180f, 180f, 0f );
+		_roll = Number( _rotate, "Roll", "°", 0, -180f, 180f, 0f );
+		_scale = _placeTab.AddChild( new PicassoPropertySection( "Scale", true ) );
+		_size = Number( _scale, "Size", "×", 2, _dresser.Rules.FreeScaleMin, _dresser.Rules.FreeScaleMax, 1f );
 
 		System.Action changed = Changed;
 		// Hiding or showing a part notes an undo step first
 		System.Action before = () => _editor.BeforeChange();
-		_painter = _picked.AddChild( new PicassoCosmeticPainter( _dresser, _scene, changed, before ) );
+		_skins = new PicassoCosmeticSkins( _dresser, _scene );
+		_painter = body.AddChild( new PicassoCosmeticPainter( _dresser, _scene, _skins, changed, before ) );
+		_painter.AddClass( "dresser-tab" );
+		System.Action editSkin = () => _tabs.Set( TabSkins, true );
+		_painter.EditSkin = editSkin;
+		body.AddChild( _skins );
+		_skins.AddClass( "dresser-tab" );
 		_editor.Painter = _painter;
+
+		var kept = PicassoUiMemory.Get( "dresser/tab", TabPlace );
+		ShowTab( kept == TabColour || kept == TabSkins ? kept : TabPlace );
 	}
 
-	// One number of the picked item's placement: a slider row that writes it as you drag (one undo step a burst)
-	PicassoSlider Number( string title, string unit, int decimals, float min, float max, float fallback )
+	// Shows one tab of the picked item's panel (remembered); the painter and the skins light parts on the item and take
+	// clicks on it only while theirs shows
+	void ShowTab( string tab )
 	{
-		var row = _numbers.Add( new PicassoPropertyRow( title, title.ToLowerInvariant() ) );
+		_tab = tab;
+		if ( _tabs.Value != tab ) _tabs.Set( tab, false );
+		_placeTab.SetClass( "off-tab", tab != TabPlace );
+		_painter.SetClass( "off-tab", tab != TabColour );
+		_skins.SetClass( "off-tab", tab != TabSkins );
+		_painter.Active = tab == TabColour;
+		_skins.Active = tab == TabSkins;
+		PicassoUiMemory.Set( "dresser/tab", tab );
+	}
+
+	// One number of the picked item's placement in <paramref name="section"/>: a slider row that writes it as you drag
+	// (one undo step a burst)
+	PicassoSlider Number( PicassoPropertySection section, string title, string unit, int decimals, float min, float max, float fallback )
+	{
+		var row = section.Add( new PicassoPropertyRow( title, title.ToLowerInvariant() ) );
 		var slider = row.AddSlider();
 		slider.Min = min;
 		slider.Max = max;
@@ -1060,7 +1131,13 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 
 		var hasPicked = picked >= 0 && picked < worn.Count;
 		_picked.SetClass( "hidden", !hasPicked );
+		_wornHint.SetClass( "hidden", hasPicked || worn.Count == 0 );
 		_pickedName.Text = hasPicked ? TitleOf( picked ) : "";
+		var item = hasPicked ? _dresser.Catalog.Resolve( worn[picked].Item ) : null;
+		_pickedKind.Text = item is null ? "" : worn[picked].Avatar ? item.Shelf + ", your avatar's" : item.Shelf;
+		// Skins are kept per player: dressing someone else, only the item's own colours are edited
+		_skinsTabCell.SetClass( "hidden", _dresser.Guest );
+		if ( _dresser.Guest && _tab == TabSkins ) ShowTab( TabColour );
 		_painter.Show( hasPicked ? picked : -1 );
 		ShowFree();
 		MarkCards();
@@ -1216,7 +1293,9 @@ public sealed class PicassoDresserPage : PicassoWorkspace
 			var on = _dresser.EditingAt( picked );
 			// Clothes bending with the body say how to move them; an item still being fitted shows nothing yet
 			_pickedNote.SetClass( "hidden", movable || on is null || on.Pinned );
-			_numbers.SetClass( "hidden", !movable );
+			_move.SetClass( "hidden", !movable );
+			_rotate.SetClass( "hidden", !movable );
+			_scale.SetClass( "hidden", !movable );
 			if ( movable ) ShowNumbers( worn[picked] );
 		}
 
