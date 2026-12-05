@@ -21,6 +21,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	// The eye materials every wearer shares (Picasso's eye shader, one per head's eye material)
 	PicassoEyeMaterials _eyeMaterials = new PicassoEyeMaterials();
 	PicassoEyeStills _eyeStills;
+	PicassoChoiceStills _choiceStills;
 	// Animations' per-field drives, one per body driven by name (DriveEyeField)
 	Dictionary<SkinnedModelRenderer, PicassoEyeDrive> _fieldDrives = new Dictionary<SkinnedModelRenderer, PicassoEyeDrive>();
 	// The eyes view keeping your body to its eyes (Customize's and Paint's Eyes only), and when it last said so: one
@@ -238,6 +239,16 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		if ( _eyeStills is not null ) _eyeStills.Sweep();
 	}
 
+	/// <summary>Pictures of body group choices and skins (Style tiles, skin tones), made on demand and stepped here.</summary>
+	public PicassoChoiceStills ChoiceStills
+	{
+		get
+		{
+			if ( _choiceStills is null ) _choiceStills = new PicassoChoiceStills( Dials );
+			return _choiceStills;
+		}
+	}
+
 	/// <summary>Your look's eyes as JSON (a Workshop "eyes" share), or "" when they are your avatar's.</summary>
 	public string ExportEyes()
 	{
@@ -358,6 +369,7 @@ public sealed class PicassoLookSystem : GameObjectSystem
 		// Every scene gets this system: only the game's scene has your character
 		if ( !PicassoGameScene.Is( Scene ) ) return;
 		if ( _eyeStills is not null ) _eyeStills.Step();
+		if ( _choiceStills is not null ) _choiceStills.Step();
 		_eyeMaterials.Paths.Step();
 		if ( _saveAt > 0f && RealTime.Now >= _saveAt )
 		{

@@ -1,12 +1,12 @@
 /// <summary>
 /// Customize as a workspace (the section rail hidden): your character in the middle with its callouts
-/// (<see cref="PicassoCallouts"/>: the hover data labels on every part), the Body dock at the right edge
-/// (<see cref="PicassoBodyDock"/>: presets, height, every proportion), and in the bar the look as code and "Reset to
-/// original". Picking a callout flies the camera to the part, folds the dock away and opens the part's small panel
-/// beside it (<see cref="PicassoPartPanel"/>), with handles on the body for its proportions; Escape or its close icon
-/// goes back to the callouts, Escape again leaves. A body made taller than its model (the morpher) is framed whole:
-/// the camera stands back until its head is in view (<see cref="PicassoLookSystem.Growth"/>), and flies home when the
-/// page closes.
+/// (<see cref="PicassoCallouts"/>: the hover data labels on every part), the Body side at the right edge
+/// (<see cref="PicassoBodyDock"/>: three panels, Body, Proportions and Skin), and in the bar Customise eyes, the look as
+/// code and customising together. Picking a callout flies the camera to the part, folds the Body side away and opens
+/// the part's cards beside it (<see cref="PicassoPartPanel"/>), with handles on the body for its proportions; Escape
+/// or its close icon goes back to the callouts (from Customise eyes, back to the eye presets first), Escape again
+/// leaves. A body made taller than its model (the morpher) is framed whole: the camera stands back until its head is
+/// in view (<see cref="PicassoLookSystem.Growth"/>), and flies home when the page closes.
 /// </summary>
 public sealed class PicassoCustomizePage : PicassoWorkspace
 {
@@ -17,6 +17,10 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 	PicassoCallouts _callouts;
 	PicassoBodyDock _dock;
 	bool _dockHidden;
+	// Customise eyes in the bar (shown while your model has eyes), and an editor asked for before the Eyes part opened
+	PicassoIconButton _eyeTool;
+	SkinnedModelRenderer _eyesBody;
+	bool _eyeEditorAsked;
 	System.Action<PicassoCalloutFocus> _focusCamera;
 	System.Action _unfocusCamera;
 	// The growth the camera was last framed for (1: home, as the menu framed your model), and when the growth last
@@ -49,6 +53,9 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 		parts.AddEyes();
 		_callouts = Stage.AddChild( new PicassoCallouts( scene, settings, looks, parts, null, focusCamera, back, hideCosmetics ) );
 
+		System.Action eyes = OpenEyeEditor;
+		_eyeTool = BarTools.AddChild( new PicassoIconButton( "eye", "Customise your eyes: colour, iris, trace, draw, save and publish", "", eyes ) );
+		_eyeTool.AddClass( "hidden" );
 		System.Action code = () => Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
 		BarTools.AddChild( new PicassoIconButton( "code", "Edit your look as code", "", code ) );
 		// Customise together (co-editing): invite a player near you, or see whose character you customise
@@ -70,6 +77,18 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 	/// <summary>The open part's panel, or null.</summary>
 	public Sandbox.UI.Panel OpenPanel => _callouts.OpenPanel;
 
+	/// <summary>Opens the Eyes part on Customise eyes (once the eyes are on screen when no part is open).</summary>
+	public void OpenEyeEditor()
+	{
+		if ( _callouts.OpenPanel is PicassoPartPanel panel && panel.EditsEyes )
+		{
+			panel.ShowEyeEditor();
+			return;
+		}
+		_eyeEditorAsked = true;
+		_callouts.OpenPartNamed( "Eyes" );
+	}
+
 	/// <summary>
 	/// How far right of the screen's middle your character should stand, in screen pixels: with a part open, the part
 	/// and its panel together in the middle; else your character in the middle of the room left of the Body dock.
@@ -80,16 +99,17 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 		{
 			if ( _callouts.HasOpenPart ) return _callouts.FocusShift;
 			if ( _dock is null || _dockHidden ) return 0f;
-			var dockLeft = RightDock.Box.Rect.Left;
+			var dockLeft = _dock.Box.Rect.Left;
 			if ( dockLeft <= 0f ) return 0f;
 			return -(Box.Rect.Right - dockLeft) * 0.5f;
 		}
 	}
 
-	/// <summary>Escape: closes the open part first (true); false lets the menu fold the section.</summary>
+	/// <summary>Escape: from Customise eyes back to the eye presets, else closes the open part (true); false lets the menu fold the section.</summary>
 	public bool Back()
 	{
 		if ( !_callouts.HasOpenPart ) return false;
+		if ( _callouts.OpenPanel is PicassoPartPanel panel && panel.Back() ) return true;
 		_callouts.ClosePart();
 		return true;
 	}
@@ -97,20 +117,30 @@ public sealed class PicassoCustomizePage : PicassoWorkspace
 	public override void Tick()
 	{
 		base.Tick();
-		// The Body dock, once there is a body to read (the menu builds the page again for another character)
-		if ( _dock is null )
+		// The Body side, once there is a body to read (the menu builds the page again for another character)
+		var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
+		if ( _dock is null && body.IsValid() && body.Model is not null )
+			_dock = WorkspaceMain.AddChild( new PicassoBodyDock( _looks, _looks.RigOf( body.Model ), body ) );
+		// Customise eyes in the bar only for a model with eyes
+		if ( body != _eyesBody )
 		{
-			var body = _scene.GetSystem<PicassoCharacterWatch>().Body;
-			if ( body.IsValid() && body.Model is not null ) _dock = RightDock.AddChild( new PicassoBodyDock( _looks, _looks.RigOf( body.Model ) ) );
+			_eyesBody = body;
+			_eyeTool.SetClass( "hidden", !(body.IsValid() && PicassoEyesView.Supports( body )) );
+		}
+		// The Eyes part asked for from the bar opens on its editor
+		if ( _eyeEditorAsked && _callouts.HasOpenPart )
+		{
+			_eyeEditorAsked = false;
+			if ( _callouts.OpenPanel is PicassoPartPanel opened && opened.EditsEyes ) opened.ShowEyeEditor();
 		}
 
 		FollowGrowth();
 
 		// A part open has the screen to itself
 		var hide = _callouts.HasOpenPart;
-		if ( hide == _dockHidden ) return;
+		if ( hide == _dockHidden || _dock is null ) return;
 		_dockHidden = hide;
-		RightDock.SetClass( "hidden", hide );
+		_dock.SetClass( "hidden", hide );
 	}
 
 	// With no part open: once the body's growth settles somewhere new, the camera frames it again

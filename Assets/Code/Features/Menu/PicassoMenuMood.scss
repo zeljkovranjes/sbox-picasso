@@ -12,11 +12,11 @@
 //   owner's rule allows only $red and $creator gold as hues on controls; the mood shows in the glass and in motion.
 // The menu root carries `.theme-dark`/`.theme-light`, `.mood-<name>` and `.key-left`/`.key-right`.
 
-// Every glass surface: pages, windows, Customize's part panel, Paint's dock and bar, workspaces' bars and docks, the
+// Every glass surface: pages, windows, Customize's panels and part cards, Paint's dock and bar, workspaces' bars and docks, the
 // Dresser's right-side panels, the Server page, popups. The code editor keeps its own solid frame.
 @mixin picasso-glass-surfaces( $glass, $alpha, $accent, $tint, $edge, $lit, $lit-side )
 {
-	.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 	.picasso-dresser .dresser-panel, .picasso-popover,
 	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 	{
@@ -27,7 +27,7 @@
 
 	&.key-left
 	{
-		.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+		.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 		.picasso-dresser .dresser-panel, .picasso-popover,
 		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
@@ -38,7 +38,7 @@
 
 	&.key-right
 	{
-		.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+		.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 		.picasso-dresser .dresser-panel, .picasso-popover,
 		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
@@ -66,7 +66,7 @@
 .theme-dark
 {
 	// Glass blurs and dims what is behind it; a faint grain keeps its gradient from banding
-	.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 	.picasso-dresser .dresser-panel, .picasso-popover,
 	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
 	{
@@ -115,7 +115,7 @@
 .theme-light
 {
 	// Frosted: blurs and brightens what is behind; the grain turns to dark specks
-	.picasso-page, .picasso-window, .picasso-part-panel, .picasso-paint .dock, .picasso-paint .target-bar,
+	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .dock, .picasso-paint .target-bar,
 	.picasso-dresser .dresser-panel, .picasso-popover,
 	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
 	{

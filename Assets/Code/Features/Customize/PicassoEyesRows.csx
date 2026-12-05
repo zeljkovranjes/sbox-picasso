@@ -1,15 +1,18 @@
 /// <summary>
-/// What the Eyes part's panel holds (see <see cref="PicassoEyes"/>), in folding sections: Designs (built-in eye designs
-/// and your own presets, see <see cref="PicassoEyeDesignGrid"/>, "Trace from picture" and "Draw"), Colour (the iris: your
-/// avatar's, seven natural colours as s&amp;box's own avatar editor offers them, six bright ones, any colour), Size (iris
-/// and pupil in percent), White (the sclera's colour), Glow (its colour and strength) and Pattern (the iris's fibres:
-/// the eye's own at 0, another at each step). Every change shows at once and saves once it settles; the panel's undo
-/// puts the eyes back as they were when it opened. Your look is asked for its eyes each time (an undo or an outfit
-/// puts in new ones), and the sliders follow it.
+/// Customise eyes (the Eyes part's second view, see <see cref="PicassoPartPanel"/>), a card each (see
+/// <see cref="PicassoPartPanel.Card"/>): Colour (the iris: your avatar's, seven natural colours as s&amp;box's own avatar
+/// editor offers them, six bright ones, any colour; each eye its own), Iris (iris and pupil size in percent, and the
+/// pattern: the iris's fibres, the eye's own at 0, another at each step), White and glow (the sclera's colour, the
+/// glow's colour and strength) and Make your own ("Trace from picture" and "Draw"). Every change shows at once and
+/// saves once it settles; the panel's undo puts the eyes back as they were when it opened. Your look is asked for its
+/// eyes each time (an undo or an outfit puts in new ones), and the sliders follow it. <see cref="SaveMine"/> keeps your
+/// eyes as a preset of your own.
 /// </summary>
 public sealed class PicassoEyesRows
 {
 	PicassoLookSystem _looks;
+	Sandbox.UI.Panel _anchor;
+	PicassoEyePresetStore _store = new PicassoEyePresetStore();
 	PicassoSlider _iris;
 	PicassoSlider _pupil;
 	PicassoSlider _strength;
@@ -29,26 +32,13 @@ public sealed class PicassoEyesRows
 	PicassoButton _trace;
 	PicassoButton _draw;
 
-	/// <summary>The Designs grid (built-in designs and your presets).</summary>
-	public PicassoEyeDesignGrid Designs { get; private set; }
-
+	/// <param name="rows">Where the cards go (the panel's scrolling column).</param>
 	public PicassoEyesRows( PicassoLookSystem looks, Sandbox.UI.Panel rows )
 	{
 		_looks = looks;
+		_anchor = rows;
 
-		var designs = rows.AddChild( new PicassoPropertySection( "Designs", true ) );
-		Designs = designs.Content.AddChild( new PicassoEyeDesignGrid( looks ) );
-		var hint = designs.Content.AddChild( new Sandbox.UI.Label( "Shapes, rings and motion: edit your eyes as code" ) );
-		hint.AddClass( "hint" );
-		System.Action trace = () => Trace();
-		_trace = designs.Content.AddChild( new PicassoButton( "Trace from picture", "ghost", trace ) );
-		_trace.Tooltip = "Copy an eye from a picture: its colours, rings and shapes become a design you can edit as code";
-		// Draw an eye by hand (PicassoEyeDrawPad, EyeDraw's): it applies with its own Undo and opens the look as code
-		System.Action draw = () => PicassoEyeDrawPad.Open( Game.ActiveScene );
-		_draw = designs.Content.AddChild( new PicassoButton( "Draw", "ghost", draw ) );
-		_draw.Tooltip = "Draw an eye by hand: strokes, shapes and symmetry become a design you can edit as code";
-
-		var colour = rows.AddChild( new PicassoPropertySection( "Colour", true ) );
+		var colour = PicassoPartPanel.Card( rows, "Colour", true );
 		_leftTitle = Title( colour.Content, "Left eye" );
 		System.Func<string> getColour = () => Eyes().Colour ?? "";
 		System.Action<string> setColour = value => Eyes().Colour = value;
@@ -75,42 +65,22 @@ public sealed class PicassoEyesRows
 		_apart.Set( _apartOn, false );
 		ShowApart();
 
-		var size = rows.AddChild( new PicassoPropertySection( "Size", true ) );
-		_iris = Percent( size, "Iris", PicassoEyes.LeastIris, PicassoEyes.MostIris, "How wide the coloured ring is" );
+		var iris = PicassoPartPanel.Card( rows, "Iris", true );
+		_iris = Percent( iris, "Iris", PicassoEyes.LeastIris, PicassoEyes.MostIris, "How wide the coloured ring is" );
 		System.Action<float> setIris = value =>
 		{
 			Eyes().IrisSize = value / 100f;
 			_looks.SaveSoon();
 		};
 		_iris.Changed = setIris;
-		_pupil = Percent( size, "Pupil", PicassoEyes.LeastPupil, PicassoEyes.MostPupil, "How wide the black middle is" );
+		_pupil = Percent( iris, "Pupil", PicassoEyes.LeastPupil, PicassoEyes.MostPupil, "How wide the black middle is" );
 		System.Action<float> setPupil = value =>
 		{
 			Eyes().PupilSize = value / 100f;
 			_looks.SaveSoon();
 		};
 		_pupil.Changed = setPupil;
-
-		var white = rows.AddChild( new PicassoPropertySection( "White", false ) );
-		System.Func<string> getWhite = () => Eyes().Sclera ?? "";
-		System.Action<string> setWhite = value => Eyes().Sclera = value;
-		white.Content.AddChild( new PicassoEyeSwatches( looks, "The eye's own", _whiteColours, _whiteNames, getWhite, setWhite ) );
-
-		var glow = rows.AddChild( new PicassoPropertySection( "Glow", false ) );
-		System.Func<string> getGlow = () => Eyes().Glow ?? "";
-		System.Action<string> setGlow = value => Eyes().Glow = value;
-		glow.Content.AddChild( new PicassoEyeSwatches( looks, "No glow", _glowColours, _glowNames, getGlow, setGlow ) );
-		_strength = Percent( glow, "Strength", 0f, 1f, "How brightly the iris glows" );
-		_strength.Default = 50f;
-		System.Action<float> setStrength = value =>
-		{
-			Eyes().GlowStrength = value / 100f;
-			_looks.SaveSoon();
-		};
-		_strength.Changed = setStrength;
-
-		var pattern = rows.AddChild( new PicassoPropertySection( "Pattern", false ) );
-		var row = pattern.Add( new PicassoPropertyRow( "Pattern", "eyes" ) );
+		var row = iris.Add( new PicassoPropertyRow( "Pattern", "eyes" ) );
 		row.SetTip( "The iris's fibres and flecks: 0 keeps the eye's own, each other step is another" );
 		_pattern = row.AddSlider();
 		_pattern.Min = 0f;
@@ -125,10 +95,56 @@ public sealed class PicassoEyesRows
 		};
 		_pattern.Changed = setPattern;
 
+		var white = PicassoPartPanel.Card( rows, "White and glow", false );
+		Title( white.Content, "White" );
+		System.Func<string> getWhite = () => Eyes().Sclera ?? "";
+		System.Action<string> setWhite = value => Eyes().Sclera = value;
+		white.Content.AddChild( new PicassoEyeSwatches( looks, "The eye's own", _whiteColours, _whiteNames, getWhite, setWhite ) );
+		Title( white.Content, "Glow" );
+		System.Func<string> getGlow = () => Eyes().Glow ?? "";
+		System.Action<string> setGlow = value => Eyes().Glow = value;
+		white.Content.AddChild( new PicassoEyeSwatches( looks, "No glow", _glowColours, _glowNames, getGlow, setGlow ) );
+		_strength = Percent( white, "Strength", 0f, 1f, "How brightly the iris glows" );
+		_strength.Default = 50f;
+		System.Action<float> setStrength = value =>
+		{
+			Eyes().GlowStrength = value / 100f;
+			_looks.SaveSoon();
+		};
+		_strength.Changed = setStrength;
+
+		var make = PicassoPartPanel.Card( rows, "Make your own", true );
+		var hint = make.Content.AddChild( new Sandbox.UI.Label( "Copy an eye from a picture, or draw one by hand. Either becomes a design you can edit as code." ) );
+		hint.AddClass( "hint" );
+		var actions = make.Content.AddChild<Sandbox.UI.Panel>( "eye-make" );
+		System.Action trace = () => Trace();
+		_trace = actions.AddChild( new PicassoButton( "Trace from picture", "secondary", trace ) );
+		_trace.Tooltip = "Copy an eye from a picture: its colours, rings and shapes become a design you can edit as code";
+		// Draw an eye by hand (PicassoEyeDrawPad, EyeDraw's): it applies with its own Undo and opens the look as code
+		System.Action draw = () => PicassoEyeDrawPad.Open( Game.ActiveScene );
+		_draw = actions.AddChild( new PicassoButton( "Draw", "secondary", draw ) );
+		_draw.Tooltip = "Draw an eye by hand: strokes, shapes and symmetry become a design you can edit as code";
+
 		Sync();
 	}
 
 	PicassoEyes Eyes() => _looks.Look.EyesOrNew();
+
+	/// <summary>Keeps your eyes now as a preset of your own, with Undo; a toast says when there is no room.</summary>
+	public void SaveMine()
+	{
+		var eyes = _looks.Look.Eyes;
+		if ( eyes is null || !eyes.IsSet() ) return;
+		var entry = _store.Add( PicassoEyeDesigns.CodeOf( eyes ) );
+		if ( entry is null )
+		{
+			PicassoToasts.Show( _anchor, $"You have {PicassoEyePresetStore.Most} eye presets: remove one first", "error", "", null );
+			return;
+		}
+		var name = entry.Name;
+		System.Action undo = () => _store.Remove( name );
+		PicassoToasts.Show( _anchor, "Saved as " + name + " in your presets", "ok", "Undo", undo );
+	}
 
 	// A picture of an eye (PicassoEyeTraceSource, EyeTrace's), traced into Look.Eye lines: your eyes become it with Undo,
 	// and the code opens so the traced design can be touched up
@@ -139,10 +155,10 @@ public sealed class PicassoEyesRows
 			var eyes = PicassoEyeDesigns.FromCode( code );
 			if ( eyes is null )
 			{
-				PicassoToasts.Show( Designs, "The traced eye did not read: " + PicassoEyeDesigns.Mistake( code ), "error", "", null );
+				PicassoToasts.Show( _anchor, "The traced eye did not read: " + PicassoEyeDesigns.Mistake( code ), "error", "", null );
 				return;
 			}
-			Designs.Apply( "Traced from a picture", eyes );
+			PicassoEyeDesignGrid.Put( _looks, _anchor, "Traced from a picture", eyes );
 			Game.ActiveScene.GetSystem<PicassoAppearanceCodeSystem>().Open( "look" );
 		};
 		PicassoEyeTraceSource.Open( _trace, done );

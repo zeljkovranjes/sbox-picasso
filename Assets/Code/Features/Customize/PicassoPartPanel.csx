@@ -1,16 +1,21 @@
 /// <summary>
-/// The small panel a callout opens beside its part (every part but the Face, which is shaped on the face itself), read
-/// from the worn model so it fits any player model (see <see cref="PicassoPartOptions"/>):
-/// - header: the part's name, an undo icon once anything changed (back to how the part was when the panel opened),
-///   the close icon (Esc);
+/// What a callout opens beside its part (every part but the Face, which is shaped on the face itself), read from the
+/// worn model so it fits any player model (see <see cref="PicassoPartOptions"/>): a column of glass cards, each its own
+/// panel with stage between them:
+/// - the head card: the part's name, an undo icon once anything changed (back to how the part was when it opened), the
+///   close icon (Esc);
 /// - "Proportions": the part's body dials as sliders in percent (see <see cref="PicassoBodyDialRows"/>); the same dials
 ///   have handles on the body to drag (see <see cref="PicassoBodyHandles"/>);
-/// - "Style": each body group the part owns, and the skin tone on the Torso, as tiles (rest on one to see it on your
-///   character, click to keep it; see <see cref="PicassoChoiceTiles"/>);
+/// - "Style": each body group the part owns as picture tiles (rest on one to see it on your character, click to keep
+///   it; see <see cref="PicassoChoiceTiles"/>, pictures from <see cref="PicassoChoiceStills"/>);
 /// - the face shapes by region, for a model whose face can't be shaped on the face itself;
-/// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>);
-/// - the Eyes part's side tools (<see cref="SideTools"/>, outside the panel): Eyes only, how you see them while you work.
-/// Each section folds, remembered by its title. Every change shows at once and is saved once it settles.
+/// - "Paint": the part's finish and colour, and matching another part's (see <see cref="PicassoPartPaint"/>).
+/// The Eyes part has two views: its presets (a gallery, see <see cref="PicassoEyeDesignGrid"/>, with "Customise eyes"
+/// under it) and Customise eyes (<see cref="PicassoEyesRows"/>: colour, iris, white and glow, trace and draw, then
+/// "Save as preset" and "Publish eyes"), back to the presets with the back arrow or Escape; and its side tool outside
+/// the column (<see cref="SideTools"/>): Eyes only, how you see them while you work.
+/// Each card's section folds, remembered by its title. Every change shows at once and is saved once it settles. The
+/// skin tone is the Body's (see <see cref="PicassoBodyDock"/>).
 /// </summary>
 public sealed class PicassoPartPanel : Sandbox.UI.Panel
 {
@@ -20,12 +25,20 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 
 	PicassoLookSystem _looks;
 	PicassoBodyDialRows _rows;
+	string _partName;
 	// Your look as the panel opened, for its undo; the save count then, to know when something changed
 	string _opened;
 	int _changesAtOpen;
+	Sandbox.UI.Label _title;
+	PicassoIconButton _back;
 	PicassoIconButton _revert;
 	bool _revertShown;
-	// The Eyes part: its rows, and the view it keeps (Eyes only or Eyes and body) with its side tool
+	// The column of cards (it scrolls) and the bottom card with the panel's actions
+	Sandbox.UI.Panel _cards;
+	Sandbox.UI.Panel _footer;
+	// The Eyes part: which view, its editor, and the view it keeps (Eyes only or Eyes and body) with its side tool
+	bool _eyes;
+	bool _eyeEditor;
 	PicassoEyesRows _eyesRows;
 	PicassoEyesView _view;
 	bool _eyesOnly;
@@ -47,79 +60,150 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 	public PicassoPartPanel( PicassoCalloutPart part, PicassoPartOptions options, PicassoLookSystem looks, SkinnedModelRenderer body, PicassoCalloutParts parts )
 	{
 		_looks = looks;
+		_partName = part.Name;
 		_rows = new PicassoBodyDialRows( looks );
 		_opened = Json.Serialize( looks.Look );
 		_changesAtOpen = looks.Changes;
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-part-panel" );
 
-		var header = AddChild<Sandbox.UI.Panel>( "part-header" );
-		PicassoText.Clip( header.AddChild( new Sandbox.UI.Label( part.Name ) ) ).AddClass( "part-title" );
+		var head = AddChild<Sandbox.UI.Panel>( "customize-panel part-head" );
+		var header = head.AddChild<Sandbox.UI.Panel>( "part-header" );
+		System.Action back = ShowEyePresets;
+		_back = header.AddChild( new PicassoIconButton( "arrow-left", "Back to the presets", "Esc", back ) );
+		_back.AddClass( "part-back" );
+		_title = header.AddChild( new Sandbox.UI.Label( part.Name ) );
+		_title.AddClass( "part-title" );
+		PicassoText.Clip( _title );
 		System.Action revert = Revert;
 		_revert = header.AddChild( new PicassoIconButton( "undo", "Undo changes to the " + part.Name.ToLowerInvariant(), "", revert ) );
 		_revert.AddClass( "part-revert" );
 		System.Action close = () => { if ( Closed is not null ) Closed(); };
 		header.AddChild( new PicassoIconButton( "close", "Close", "Esc", close ) );
 
-		// The Eyes part: how you see them while you work, a side tool outside the panel
-		var eyes = part.EditsEyes && PicassoEyesView.Supports( body );
-		if ( eyes ) ViewSwitch();
+		_cards = AddChild<Sandbox.UI.Panel>( "part-rows picasso-scroll" );
+		_footer = AddChild<Sandbox.UI.Panel>( "customize-panel part-footer" );
 
-		var rows = AddChild<Sandbox.UI.Panel>( "part-rows picasso-scroll" );
+		// The Eyes part: its presets first; how you see them while you work, a side tool outside the column
+		_eyes = part.EditsEyes && PicassoEyesView.Supports( body );
+		if ( _eyes )
+		{
+			ViewSwitch();
+			ShowEyePresets();
+			return;
+		}
+
+		_back.AddClass( "hidden" );
+		_footer.AddClass( "hidden" );
 		var model = body.Model;
-		if ( eyes ) _eyesRows = new PicassoEyesRows( looks, rows );
-
 		var rig = looks.RigOf( model );
 		if ( rig is not null )
 			foreach ( var dial in looks.Dials.For( part.Name ) )
 				if ( rig.TopOf( dial.Segments, 0 ) >= 0 ) Dials.Add( dial );
 		if ( Dials.Count > 0 )
 		{
-			var shape = rows.AddChild( new PicassoPropertySection( "Proportions", true ) );
+			var shape = Card( _cards, "Proportions", true );
 			foreach ( var dial in Dials ) _rows.Add( shape, dial ).SetTip( "Or drag its handle on the body" );
 		}
 
 		var groups = options.BodyGroups( part, model );
-		var skin = options.HasSkin( part, model );
-		if ( groups.Count > 0 || skin )
+		if ( groups.Count > 0 )
 		{
-			var style = rows.AddChild( new PicassoPropertySection( "Style", true ) );
-			foreach ( var group in groups ) Group( style.Content, options, model, group, part.Name );
-			if ( skin ) Skins( style.Content, model );
+			var style = Card( _cards, "Style", true );
+			foreach ( var group in groups ) Group( style.Content, options, body, group, part.Name, groups.Count > 1 );
 		}
 
-		Face( rows, options.Face( part, body ) );
+		Face( _cards, options.Face( part, body ) );
 
 		if ( part.Paint != "" )
 		{
-			var paint = rows.AddChild( new PicassoPropertySection( "Paint", true ) );
+			var paint = Card( _cards, "Paint", true );
 			paint.Content.AddChild( new PicassoPartPaint( part, looks, parts ) );
 		}
 
-		// The Eyes part's one action: your eyes as a Workshop preset
-		if ( eyes )
+		if ( !_cards.HasChildren )
 		{
-			var footer = AddChild<Sandbox.UI.Panel>( "part-footer" );
-			System.Action publish = () =>
-			{
-				var menu = Game.ActiveScene.GetAllComponents<PicassoMenu>().FirstOrDefault();
-				if ( menu is not null ) menu.OpenPublish( "eyes", "yours" );
-			};
-			System.Action save = () =>
-			{
-				if ( _eyesRows is not null ) _eyesRows.Designs.SaveMine();
-			};
-			_save = footer.AddChild( new PicassoButton( "Save as preset", "secondary", save ) );
-			_publish = footer.AddChild( new PicassoButton( "Publish eyes", "primary", publish ) );
-		}
-
-		if ( !rows.HasChildren )
-		{
-			var empty = rows.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
+			var card = _cards.AddChild<Sandbox.UI.Panel>( "customize-panel part-card" );
+			var empty = card.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
 			empty.AddChild( new Sandbox.UI.Label( "Nothing to change here" ) ).AddClass( "empty-title" );
 			empty.AddChild( new Sandbox.UI.Label( "This model has no looks or proportions for this part." ) ).AddClass( "empty-text" );
 		}
-		PicassoMotion.Stagger( rows );
+		PicassoMotion.Stagger( _cards );
+	}
+
+	/// <summary>
+	/// A card of its own (a glass panel) at the end of <paramref name="into"/>, holding one folding section titled
+	/// <paramref name="title"/> (open the first time when <paramref name="open"/>; remembered after).
+	/// </summary>
+	public static PicassoPropertySection Card( Sandbox.UI.Panel into, string title, bool open )
+	{
+		var card = into.AddChild<Sandbox.UI.Panel>( "customize-panel part-card" );
+		return card.AddChild( new PicassoPropertySection( title, open ) );
+	}
+
+	/// <summary>Whether this is the Eyes part's panel.</summary>
+	public bool EditsEyes => _eyes;
+
+	/// <summary>Whether the Eyes part shows Customise eyes now (else its presets).</summary>
+	public bool EyeEditor => _eyeEditor;
+
+	/// <summary>The Eyes part's presets: a gallery, "Customise eyes" under it.</summary>
+	public void ShowEyePresets()
+	{
+		if ( !_eyes ) return;
+		_eyeEditor = false;
+		_eyesRows = null;
+		_publish = null;
+		_save = null;
+		_cards.DeleteChildren( true );
+		_footer.DeleteChildren( true );
+		_title.Text = _partName;
+		_back.SetClass( "hidden", true );
+
+		var card = _cards.AddChild<Sandbox.UI.Panel>( "customize-panel part-card eye-presets" );
+		card.AddChild( new PicassoEyeDesignGrid( _looks ) );
+
+		System.Action edit = ShowEyeEditor;
+		var customise = _footer.AddChild( new PicassoButton( "Customise eyes", "primary", edit ) );
+		customise.Tooltip = "Colour, iris, white and glow; trace an eye from a picture or draw one; save it as a preset or publish it";
+		PicassoMotion.Stagger( _cards );
+	}
+
+	/// <summary>Customise eyes: the editor's cards, "Save as preset" and "Publish eyes".</summary>
+	public void ShowEyeEditor()
+	{
+		if ( !_eyes ) return;
+		_eyeEditor = true;
+		_cards.DeleteChildren( true );
+		_footer.DeleteChildren( true );
+		_title.Text = "Customise eyes";
+		_back.SetClass( "hidden", false );
+		_eyesRows = new PicassoEyesRows( _looks, _cards );
+
+		System.Action publish = () =>
+		{
+			var menu = Game.ActiveScene.GetAllComponents<PicassoMenu>().FirstOrDefault();
+			if ( menu is not null ) menu.OpenPublish( "eyes", "yours" );
+		};
+		System.Action save = () =>
+		{
+			if ( _eyesRows is not null ) _eyesRows.SaveMine();
+		};
+		_save = _footer.AddChild( new PicassoButton( "Save as preset", "secondary", save ) );
+		_save.Tooltip = "Keep these eyes in your presets (Yours, in the Eyes gallery)";
+		_publish = _footer.AddChild( new PicassoButton( "Publish eyes", "primary", publish ) );
+		_publish.Tooltip = "Share these eyes in the Workshop";
+		// The buttons start enabled: the next tick sets them for your eyes
+		_publishable = true;
+		PicassoMotion.Stagger( _cards );
+	}
+
+	/// <summary>Escape inside the panel: from Customise eyes back to the presets (true); false lets the part close.</summary>
+	public bool Back()
+	{
+		if ( !_eyeEditor ) return false;
+		ShowEyePresets();
+		return true;
 	}
 
 	// "Eyes only" as a side tool (on: only the eyes; off: your whole character), remembered
@@ -147,14 +231,20 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		if ( _eyesOnlyTool is not null ) _eyesOnlyTool.Active = eyesOnly;
 	}
 
-	// A body group's looks as tiles under its name (a group named as the part itself, the citizen's Head, is its "Look")
-	void Group( Sandbox.UI.Panel into, PicassoPartOptions options, Model model, string group, string partName )
+	// A body group's looks as picture tiles (titled with the group's name when the part has more than one; a group named
+	// as the part itself, the citizen's Head, is its "Look")
+	void Group( Sandbox.UI.Panel into, PicassoPartOptions options, SkinnedModelRenderer body, string group, string partName, bool titled )
 	{
-		var title = group.ToLowerInvariant() == partName.ToLowerInvariant() ? "Look" : PicassoLabel.Words( group );
+		var model = body.Model;
+		var path = model.ResourcePath ?? "";
 		var values = new List<string>();
 		var labels = new List<string>();
+		var icons = new List<string>();
+		// Each choice's value by its index, so the tiles ask for the picked one without making a string a frame
+		var byChoice = new List<string>();
 		values.Add( "" );
 		labels.Add( AvatarChoice );
+		icons.Add( "person" );
 		foreach ( var bodyPart in model.BodyParts )
 		{
 			if ( bodyPart.Name != group ) continue;
@@ -162,10 +252,13 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			var none = -1;
 			foreach ( var choice in bodyPart.Choices )
 			{
+				var value = index.ToString();
+				byChoice.Add( value );
 				if ( options.Choices.Shows( choice.Name ) )
 				{
-					values.Add( index.ToString() );
+					values.Add( value );
 					labels.Add( PicassoLabel.WordsWithout( choice.Name, group ) );
+					icons.Add( "" );
 				}
 				else if ( none < 0 ) none = index;
 				index++;
@@ -173,42 +266,37 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 			// The group off the character, last
 			if ( none >= 0 )
 			{
-				values.Add( none.ToString() );
+				values.Add( byChoice[none] );
 				labels.Add( NoneChoice );
+				icons.Add( "ban" );
 			}
 		}
 
 		System.Func<string> get = () =>
 		{
 			var picked = _looks.Look.BodyGroup( group );
-			return picked < 0 ? "" : picked.ToString();
+			if ( picked < 0 ) return "";
+			return picked < byChoice.Count ? byChoice[picked] : picked.ToString();
 		};
 		System.Action<string> set = value => _looks.Look.SetBodyGroup( group, value == "" ? -1 : int.Parse( value ) );
-		Titled( into, title, new PicassoChoiceTiles( _looks, values, labels, get, set ) );
-	}
-
-	// The model's skins as tiles
-	void Skins( Sandbox.UI.Panel into, Model model )
-	{
-		var values = new List<string>();
-		var labels = new List<string>();
-		values.Add( "" );
-		labels.Add( AvatarChoice );
-		for ( int i = 0; i < model.MaterialGroupCount; i++ )
+		// Each look alone, in the skin you wear now
+		var stills = _looks.ChoiceStills;
+		var skin = body.MaterialGroup ?? "";
+		System.Func<string, Texture> still = value => value == "" ? null : stills.Still( path, group, int.Parse( value ), skin );
+		System.Func<string, bool> failed = value => value != "" && stills.Failed( path, group, int.Parse( value ), skin );
+		var tiles = new PicassoChoiceTiles( _looks, values, labels, icons, still, failed, get, set );
+		if ( !titled )
 		{
-			var name = model.GetMaterialGroupName( i );
-			values.Add( name );
-			labels.Add( PicassoLabel.WordsWithout( name, "skin" ) );
+			into.AddChild( tiles );
+			return;
 		}
-
-		System.Func<string> get = () => _looks.Look.Skin;
-		System.Action<string> set = value => _looks.Look.Skin = value;
-		Titled( into, "Skin tone", new PicassoChoiceTiles( _looks, values, labels, get, set ) );
+		var title = group.ToLowerInvariant() == partName.ToLowerInvariant() ? "Look" : PicassoLabel.Words( group );
+		Titled( into, title, tiles );
 	}
 
-	// The face shapes (a model whose face can't be shaped on the face itself), one folding section per region, the
-	// first open; sliders in percent
-	void Face( Sandbox.UI.Panel rows, List<PicassoFaceSlider> sliders )
+	// The face shapes (a model whose face can't be shaped on the face itself), a card per region, the first open;
+	// sliders in percent
+	void Face( Sandbox.UI.Panel cards, List<PicassoFaceSlider> sliders )
 	{
 		string region = null;
 		PicassoPropertySection section = null;
@@ -216,7 +304,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		{
 			if ( slider.Region != region )
 			{
-				section = rows.AddChild( new PicassoPropertySection( slider.Region, region is null ) );
+				section = Card( cards, slider.Region, region is null );
 				region = slider.Region;
 			}
 
@@ -255,7 +343,7 @@ public sealed class PicassoPartPanel : Sandbox.UI.Panel
 		_rows.Sync();
 		if ( _eyesRows is not null ) _eyesRows.Sync();
 		if ( _view is not null ) _view.Show( Game.ActiveScene.GetSystem<PicassoCharacterWatch>().Body, _eyesOnly );
-		// Nothing to publish while the eyes are your avatar's
+		// Nothing to save or publish while the eyes are your avatar's
 		if ( _publish is not null )
 		{
 			var eyesSet = _looks.Look.Eyes is not null && _looks.Look.Eyes.IsSet();

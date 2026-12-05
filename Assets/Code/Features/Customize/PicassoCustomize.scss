@@ -1,25 +1,81 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// Customize: the workspace's Body dock, a part's small panel beside it (proportions, style tiles, paint) and the
-// handles on the body. The shared controls (sections, rows, sliders, icon buttons) come from PicassoControls.scss; this
-// sheet only lays Customize's own pieces out, on the 4/8/12/16/24 scale.
+// Customize: the workspace's Body side (three glass panels down the right edge), a part's cards beside it (proportions,
+// style tiles with pictures, paint; the Eyes part's preset gallery or Customise eyes) and the handles on the body. The
+// shared controls (sections, rows, sliders, icon buttons) come from PicassoControls.scss; this sheet only lays
+// Customize's own pieces out, on the 4/8/12/16/24 scale. The glass of every `.customize-panel` comes from
+// PicassoMenuMood.scss.
 
 @mixin picasso-theme
 {
-	// The Body dock (in the workspace's right dock: 16px inside it already)
+	// Every panel of Customize's own: the glass surface (its tint and blur from the mood), a hairline frame
+	.picasso-customize .customize-panel
+	{
+		position: relative;
+		flex-direction: column;
+		flex-shrink: 0;
+		background-color: $bg-panel;
+		border: 1px solid $frame;
+		color: $text;
+		pointer-events: all;
+
+		// One section a card: it ends at the card's padding
+		> .picasso-section:last-child
+		{
+			border-bottom-width: 0px;
+			> .section-rows { padding-bottom: 0px; }
+		}
+	}
+
+	// The bar's Customise eyes, hidden for a model without eyes
+	.picasso-customize .workspace-tools > .picasso-icon-button.hidden { display: none; }
+
+	// The Body side: a column of its own at the right edge, the full height; its panels stack from the top and the stage
+	// shows (and takes the mouse) between and under them
 	.picasso-body-dock
 	{
+		flex-shrink: 0;
 		flex-direction: column;
-		gap: 12px;
-		color: $text;
+		align-self: stretch;
+		width: $dock-w;
+		gap: $s-2;
+		pointer-events: none;
+
+		&.hidden { display: none; }
+
+		.body-panel
+		{
+			min-height: 0;
+			gap: 12px;
+			padding: $s-4;
+			animation-name: picasso-workspace-right;
+			animation-duration: 250ms;
+			animation-timing-function: $ease-out;
+			animation-iteration-count: 1;
+			animation-delay: 100ms;
+			animation-fill-mode: both;
+		}
+
+		.body-proportions { animation-delay: 150ms; flex-shrink: 1; }
+		.body-skin { animation-delay: 200ms; }
+
+		// Proportions scroll inside their panel when the screen is short
+		.body-panel-scroll
+		{
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
+		}
 
 		.dock-header
 		{
+			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
 			justify-content: space-between;
 			height: $hit;
-			margin: -8px -8px 0 0;
+			margin: -8px -8px -4px 0;
 		}
 
 		.dock-title
@@ -34,9 +90,9 @@
 		// Presets: mono capitals at half strength; the worn one full with a 1px line exactly under its word
 		.body-presets
 		{
+			flex-shrink: 0;
 			flex-direction: column;
 			gap: 0;
-			margin-bottom: 12px;
 		}
 
 		.preset-row
@@ -76,20 +132,29 @@
 				.preset-name { border-bottom: 1px solid $accent; }
 			}
 		}
+
+		// Size is the panel's last section, Head and torso / Arms and legs the scroll's
+		.body-shape > .picasso-section:last-child, .body-panel-scroll > .picasso-section:last-child
+		{
+			border-bottom-width: 0px;
+			> .section-rows { padding-bottom: 0px; }
+		}
 	}
 
-	// A part's panel beside it: the panel surface, a header with the part's name, undo and close; then its sections
+	// A part's cards beside it: a column of glass panels (the head card with the part's name, undo and close; a card per
+	// section, scrolling together; the actions' card at the bottom); the column itself draws nothing
 	.picasso-part-panel
 	{
 		position: absolute;
 		width: $dock-w;
-		max-height: 600px;
+		max-height: 680px;
 		flex-direction: column;
-		background-color: $bg-panel;
-		border: 1px solid $frame;
+		gap: $s-2;
 		color: $text;
-		pointer-events: all;
+		pointer-events: none;
 		animation: picasso-part-in 700ms $ease-out 1;
+
+		.part-head { flex-shrink: 0; }
 
 		.part-header
 		{
@@ -99,7 +164,13 @@
 			gap: 0;
 			height: $bar-h;
 			padding: 0 4px 0 16px;
-			border-bottom: 1px solid $line;
+		}
+
+		// Back to the eye presets: at the far left, its icon on the text's edge, 8px before the title
+		.part-back
+		{
+			margin-left: -8px;
+			&.hidden { display: none; }
 		}
 
 		.part-title
@@ -123,21 +194,25 @@
 		{
 			flex-direction: column;
 			flex-shrink: 1;
-			gap: 0;
-			padding: 8px 16px 16px 16px;
+			min-height: 0;
+			gap: $s-2;
+			pointer-events: all;
 		}
 
-		// The panel's primary action, bottom right
+		.part-card { padding: 4px 16px 12px 16px; }
+
+		// The panel's actions, bottom right
 		.part-footer
 		{
-			flex-shrink: 0;
 			flex-direction: row;
 			justify-content: flex-end;
-			padding: 12px 16px 16px 16px;
-			border-top: 1px solid $line;
+			gap: $s-2;
+			padding: 12px 16px;
+
+			&.hidden { display: none; }
 		}
 
-		// A body group's looks under its name
+		// A body group's looks under its name (a part with more than one group)
 		.style-block
 		{
 			flex-direction: column;
@@ -155,12 +230,14 @@
 		}
 	}
 
-	// Looks as tiles: three a row, the name over a faint line; picked full white with its line full
+	// Looks as tiles. Names only: three a row, the name over a faint line. With pictures: four a row, a still (or an icon)
+	// over the name. Picked full strength with its line full under it, the rest dimmer
 	.picasso-choice-tiles
 	{
 		flex-direction: row;
 		flex-wrap: wrap;
 		gap: 8px;
+		padding: 4px 0 0 0;
 
 		.choice
 		{
@@ -194,6 +271,65 @@
 			font-size: $fs-body;
 			color: $text;
 			pointer-events: none;
+		}
+
+		&.pictures
+		{
+			.choice
+			{
+				width: 66px;
+				height: auto;
+				flex-direction: column;
+				align-items: stretch;
+				gap: 4px;
+				padding: 0 0 4px 0;
+				border-bottom: 1px solid transparent;
+
+				&.picked { border-bottom: 1px solid $accent; }
+				&:hover .choice-picture { transform: scale( 1.04 ); }
+			}
+
+			.choice-picture
+			{
+				width: 66px;
+				height: 66px;
+				align-items: center;
+				justify-content: center;
+				background-size: contain;
+				background-position: center;
+				background-repeat: no-repeat;
+				pointer-events: none;
+				transition: transform $t-fast $ease-out;
+			}
+
+			// Your avatar's and None: line art in the middle
+			.choice-icon
+			{
+				width: 24px;
+				height: 24px;
+				background-size: 100%;
+				background-repeat: no-repeat;
+				background-tint: $icon-tint;
+			}
+
+			// Waiting for its still: a 4px square
+			.choice-wait
+			{
+				width: 4px;
+				height: 4px;
+				background-color: $line-strong;
+			}
+
+			.stilled .choice-wait, .failed .choice-wait { display: none; }
+
+			.choice-name
+			{
+				flex-grow: 0;
+				font-size: $fs-body;
+				color: $text-2;
+			}
+
+			.picked .choice-name { color: $text; }
 		}
 	}
 
@@ -265,36 +401,58 @@
 
 	.picasso-part-panel .eye-right { flex-direction: column; }
 
-	// An eye colour row: hollow "own" first, colours, then the any-colour square; picked ringed in the accent
-	// The Eyes panel's Designs: a still of one eyeball per design, its name under it
+	// The Eyes part's preset gallery: Designs or Yours, then a page of stills of one eyeball each over its name (four a
+	// row, three rows), then the pager; the eyes you wear picked
 	.picasso-eye-designs
 	{
-		flex-direction: row;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding: 4px 0 8px 0;
+		flex-direction: column;
+		gap: 12px;
+		padding: 12px 0 0 0;
+
+		.picasso-segmented.design-kinds { flex-shrink: 0; }
+
+		.design-grid
+		{
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-content: flex-start;
+			gap: 8px;
+
+			// Three rows of 66 + 4 + 18 + 4
+			&.full { min-height: 292px; }
+		}
 
 		.design
 		{
-			width: 88px;
+			width: 66px;
 			flex-direction: column;
-			align-items: center;
+			align-items: stretch;
 			gap: 4px;
+			padding-bottom: 4px;
+			border-bottom: 1px solid transparent;
 			cursor: pointer;
 			opacity: 0.6;
-			transition: opacity $t-fast $ease-out;
+			transition: opacity $t-fast $ease-out, border-color $t-base $ease-out;
 
 			&:hover { opacity: 1; }
 
+			&.picked
+			{
+				opacity: 1;
+				border-bottom: 1px solid $accent;
+				.name { color: $text; }
+			}
+
 			.picture
 			{
-				width: 64px;
-				height: 64px;
+				width: 66px;
+				height: 66px;
 				align-items: center;
 				justify-content: center;
 				background-size: contain;
 				background-position: center;
 				background-repeat: no-repeat;
+				pointer-events: none;
 
 				.placeholder
 				{
@@ -309,22 +467,45 @@
 
 			.name
 			{
-				max-width: 88px;
+				min-width: 0;
 				font-family: $font-body;
 				font-size: $fs-body;
 				color: $text-2;
+				pointer-events: none;
 			}
 		}
+
+		.design-empty
+		{
+			padding: 16px 0;
+			&.hidden { display: none; }
+		}
+
+		.design-pager
+		{
+			flex-shrink: 0;
+			align-self: center;
+			&.hidden { display: none; }
+		}
+	}
+
+	// Make your own: a line of help, then Trace from picture and Draw side by side
+	.picasso-part-panel .eye-make
+	{
+		flex-direction: row;
+		gap: 8px;
 	}
 
 	.picasso-part-panel .hint
 	{
 		font-family: $font-body;
 		font-size: $fs-body;
+		line-height: 18px;
 		color: $text-2;
-		padding: 0 0 8px 0;
+		padding: 0 0 12px 0;
 	}
 
+	// An eye colour row: hollow "own" first, colours, then the any-colour square; picked ringed in the accent
 	.picasso-eye-swatches
 	{
 		flex-direction: row;
