@@ -36,7 +36,7 @@ public sealed class PicassoPaintFocus
 	List<ModelRenderer> _shadeDrawn = new List<ModelRenderer>();
 	List<int> _shadeLevels = new List<int>();
 	string _shadeKey = "";
-	SkinnedModelRenderer _shadeWeapon;
+	ModelRenderer _shadeWeapon;
 	int _shadeWorn = -1;
 	PicassoPaintOverlay _bodyShade = new PicassoPaintOverlay();
 	List<ModelRenderer> _dimmed = new List<ModelRenderer>();
@@ -300,11 +300,12 @@ public sealed class PicassoPaintFocus
 
 	// A copy of the whole item in the shade (rigid: a plain model renderer per part, so each lies where that part's
 	// paint does, else of the whole model; animated: bone-merged)
-	void ShadeWhole( SkinnedModelRenderer renderer, bool rigid )
+	void ShadeWhole( ModelRenderer renderer, bool rigid )
 	{
-		if ( rigid && renderer.Model.BoneCount == 0 && Weapons is not null && ShadeOtherParts( renderer, Weapons.Shapes.Of( renderer.Model ), "" ) > 0 ) return;
+		var still = Still( renderer, rigid );
+		if ( still && Weapons is not null && ShadeOtherParts( renderer, Weapons.Shapes.Of( renderer.Model ), "" ) > 0 ) return;
 		var holder = Ghost( renderer.GameObject );
-		if ( rigid && renderer.Model.BoneCount == 0 )
+		if ( still )
 		{
 			var drawn = holder.Components.Create<ModelRenderer>( false );
 			drawn.Model = renderer.Model;
@@ -320,7 +321,7 @@ public sealed class PicassoPaintFocus
 			copy.UseAnimGraph = false;
 			copy.MaterialOverride = Shade();
 			Dress( copy, renderer );
-			copy.BoneMergeTarget = renderer;
+			copy.BoneMergeTarget = renderer as SkinnedModelRenderer;
 			copy.BodyGroups = renderer.BodyGroups;
 			copy.Enabled = true;
 			Shaded( copy );
@@ -329,7 +330,7 @@ public sealed class PicassoPaintFocus
 	}
 
 	// Every part of a rigid item but the one named, in the shade; how many parts that is
-	int ShadeOtherParts( SkinnedModelRenderer renderer, PicassoItemShape shape, string keep )
+	int ShadeOtherParts( ModelRenderer renderer, PicassoItemShape shape, string keep )
 	{
 		if ( shape is null || !shape.Ready ) return 0;
 		GameObject holder = null;
@@ -372,7 +373,7 @@ public sealed class PicassoPaintFocus
 	// An outline round target: a clear copy of the part (rigid items) or of the whole thing, outlined
 	GameObject Outline( PicassoPaintTarget target, float width, Color colour )
 	{
-		SkinnedModelRenderer renderer = null;
+		ModelRenderer renderer = null;
 		Model model = null;
 		var rigid = false;
 		if ( target.Kind == PicassoPaintTarget.Weapon )
@@ -407,7 +408,7 @@ public sealed class PicassoPaintFocus
 			drawn = holder.Components.Create<ModelRenderer>( false );
 			drawn.Model = shape.Parts[index].Model;
 		}
-		else if ( rigid && model.BoneCount == 0 )
+		else if ( Still( renderer, rigid ) )
 		{
 			drawn = holder.Components.Create<ModelRenderer>( false );
 			drawn.Model = model;
@@ -417,7 +418,7 @@ public sealed class PicassoPaintFocus
 			var copy = holder.Components.Create<SkinnedModelRenderer>( false );
 			copy.Model = renderer.Model;
 			copy.UseAnimGraph = false;
-			copy.BoneMergeTarget = renderer;
+			copy.BoneMergeTarget = renderer as SkinnedModelRenderer;
 			copy.BodyGroups = renderer.BodyGroups;
 			drawn = copy;
 		}
@@ -441,7 +442,14 @@ public sealed class PicassoPaintFocus
 		return ghost;
 	}
 
-	static void Dress( ModelRenderer drawn, SkinnedModelRenderer renderer )
+	// Whether an item is drawn as made, in its model's own pose: rigid and boneless, or drawn by a plain renderer (the
+	// toolgun's world model), which nothing can be bone-merged onto
+	static bool Still( ModelRenderer renderer, bool rigid )
+	{
+		return rigid && (renderer.Model.BoneCount == 0 || !(renderer is SkinnedModelRenderer));
+	}
+
+	static void Dress( ModelRenderer drawn, ModelRenderer renderer )
 	{
 		drawn.RenderType = ModelRenderer.ShadowRenderType.Off;
 		drawn.RenderOptions.Game = renderer.RenderOptions.Game;

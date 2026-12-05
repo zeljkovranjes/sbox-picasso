@@ -4,6 +4,7 @@
 ### Added
 Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
 ### Changed
+Weapons - While the window works on the weapon in your hands only the weapon shows, framed close as the View model section frames your view model: your character, hands and clothes come back when you leave the window or pick a cosmetic
 Customize - Eyes are tidier: picking the Eyes shows only a gallery of presets (Designs or Yours, a page of eye pictures at a time, the page remembered, the eyes you wear marked), and Customise eyes (under the gallery, or the eye icon in the bar) is a page of its own with Colour, Iris, White and glow, and Make your own (Trace from picture, Draw), then Save as preset and Publish eyes; the back arrow or Escape returns to the presets
 Customize - Style shows a picture of each look (heads, bodies, hands, feet, each alone in your skin) over its name instead of a list of names; your avatar's look and None have icons, and the picked one is marked
 Customize - The Body side is three panels: Body (presets and size), Proportions (Head and torso, Arms and legs) and Skin (skin tones as pictures, moved here from the Torso), and a part's settings open as separate cards (its name, then Proportions, Style and Paint each in a panel of its own)
@@ -16,6 +17,7 @@ Menu - Switches show on and off at a glance: on is a solid white track (black in
 Loadouts - Each loadout card shows only its picture and name: the row of part icons and the small arrow under it are gone (double-click or the right-click menu still opens a loadout)
 History - The window is two panels: Areas on the left lists each part with changes and how many, and the area you pick shows its changes on the right, each with its Reset; the picked area is remembered
 ### Fixed
+Weapon skins - Every weapon you hold takes skins, paint, props and stickers: the toolgun (whose world model the game draws without bones) and weapons from mounted games too, in your hands and in first person, and other players see them
 View model - The settings panel has one line between Advanced and Reset and Save as skin instead of two
 Dresser - The item grid settles at every game view size: at some (1280x720) its cards kept jumping between two widths every frame, so nothing could be picked; the Models, Loadouts and Poses grids are sized the same way and settle too
 Customize - An open part's panel (hands and arms most of all) stays on its side of your character instead of jumping from side to side at some camera angles

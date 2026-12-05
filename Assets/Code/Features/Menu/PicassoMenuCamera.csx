@@ -351,6 +351,23 @@ public sealed class PicassoMenuCamera
 		FocusOn( target, distance, float.NaN, float.NaN, seconds );
 	}
 
+	/// <summary>
+	/// Flies to frame one item <paramref name="box"/> (the weapon in your hands, shown alone) as the View model section
+	/// frames your view model: looking at its middle from <paramref name="yaw"/> degrees off where your character looks
+	/// and <paramref name="pitch"/> up, near enough that it fills 1/<paramref name="fit"/> of the view's height, and far
+	/// enough to fit the free strip <paramref name="roomPixels"/> wide with
+	/// <see cref="PicassoMenuCameraSettings.WindowMargin"/> round it. A focus: <see cref="ClearFocus"/> flies back.
+	/// </summary>
+	public void FrameItem( BBox box, float yaw, float pitch, float fit, float roomPixels, PicassoMenuCameraSettings settings, float seconds )
+	{
+		if ( !IsHeld || !_camera.IsValid() || !_player.IsValid() || Screen.Height <= 0f ) return;
+		var radius = MathF.Max( box.Size.Length * 0.5f, 1f );
+		var distance = HandsDistance( radius, fit );
+		var margin = 1f + Math.Clamp( settings.WindowMargin, 0f, 1f );
+		if ( roomPixels > 1f ) distance = MathF.Max( distance, radius * margin * Screen.Height / (MathF.Tan( HalfVerticalFov() ) * roomPixels) );
+		FocusOn( box.Center, distance, _player.EyeAngles.yaw + yaw, pitch, seconds );
+	}
+
 	// A flight: the camera gliding from where it is to a part and back, over a set time on an ease-in-out curve so it
 	// sets off and arrives gently. Home is where it was before the first focus.
 	bool _flying;

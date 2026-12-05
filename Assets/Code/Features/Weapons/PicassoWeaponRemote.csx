@@ -9,7 +9,7 @@ public sealed class PicassoWeaponRemote
 	public PlayerInventory Inventory { get; set; }
 	/// <summary>The world model of the weapon in their hands, and its renderer, as last looked up.</summary>
 	public GameObject World { get; set; }
-	public SkinnedModelRenderer Renderer { get; set; }
+	public ModelRenderer Renderer { get; set; }
 
 	/// <summary>The skin code per item key as sent.</summary>
 	public Dictionary<string, string> Sent { get; set; } = new Dictionary<string, string>();

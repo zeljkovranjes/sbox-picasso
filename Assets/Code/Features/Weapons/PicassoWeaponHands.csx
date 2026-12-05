@@ -24,7 +24,7 @@ public sealed class PicassoWeaponHands
 	PlayerInventory _inventory;
 	GameObject _inventoryOwner;
 	GameObject _worldObject;
-	SkinnedModelRenderer _worldRenderer;
+	ModelRenderer _worldRenderer;
 	GameObject _viewObject;
 	SkinnedModelRenderer _viewRenderer;
 
@@ -44,8 +44,33 @@ public sealed class PicassoWeaponHands
 	/// <summary>The held weapon's key (its world model's path), "" when you hold none.</summary>
 	public string Held { get; private set; } = "";
 
-	public SkinnedModelRenderer WorldRenderer => _worldRenderer;
+	/// <summary>The held weapon's world model object (what the game hangs on your hand), or null.</summary>
+	public GameObject WorldObject => _worldObject;
+
+	/// <summary>The held weapon's world model renderer: skinned, or a plain one (the toolgun's), or null.</summary>
+	public ModelRenderer WorldRenderer => _worldRenderer;
 	public SkinnedModelRenderer ViewRenderer => _viewRenderer;
+
+	/// <summary>
+	/// The renderer that draws a weapon's world model <paramref name="world"/>: the first renderer of it, skinned or not
+	/// (the Sandbox toolgun's is a plain <c>ModelRenderer</c>, mounted games' weapons may be either), never one of
+	/// Picasso's own (its skin parts, paint, props and outlines hang under the item, named "Picasso …"); null for none.
+	/// </summary>
+	public static ModelRenderer RendererOf( GameObject world )
+	{
+		if ( world is null || !world.IsValid() ) return null;
+		foreach ( var renderer in world.Components.GetAll<ModelRenderer>( FindMode.EverythingInSelfAndDescendants ) )
+			if ( renderer.IsValid() && renderer.Model is not null && !Picasso( renderer.GameObject, world ) ) return renderer;
+		return null;
+	}
+
+	// Whether an object (or one above it, up to the world model) is one of Picasso's
+	static bool Picasso( GameObject at, GameObject world )
+	{
+		for ( var o = at; o is not null && o.IsValid() && o != world; o = o.Parent )
+			if ( o.Name.StartsWith( "Picasso" ) ) return true;
+		return false;
+	}
 
 	public PlayerController LocalPlayer
 	{
@@ -91,7 +116,7 @@ public sealed class PicassoWeaponHands
 		if ( world != _worldObject || (_worldRenderer is not null && !_worldRenderer.IsValid()) )
 		{
 			_worldObject = world;
-			_worldRenderer = world.IsValid() ? world.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants ) : null;
+			_worldRenderer = RendererOf( world );
 			if ( _worldRenderer is not null && _worldRenderer.Model is not null ) Learn( _worldRenderer.Model.ResourcePath ?? "", weapon.DisplayName );
 		}
 
@@ -106,9 +131,12 @@ public sealed class PicassoWeaponHands
 		Held = _worldRenderer is not null && _worldRenderer.IsValid() && _worldRenderer.Model is not null ? _worldRenderer.Model.ResourcePath ?? "" : "";
 	}
 
+	// The held weapon's name, kept for its key; its skins' set takes it too (that is how a weapon outside weapons/, a
+	// mounted game's, is known as one when it isn't in your hands)
 	void Learn( string key, string token )
 	{
 		var name = Readable( token );
+		if ( name == "" ) name = FileName( key );
 		if ( key == "" || name == "" ) return;
 		_names[key] = name;
 		var set = _store.Library.Find( key );
@@ -136,15 +164,21 @@ public sealed class PicassoWeaponHands
 		if ( _names.ContainsKey( key ) ) return _names[key];
 		var set = _store.Library.Find( key );
 		if ( set is not null && set.Name != "" ) return set.Name;
+		var file = FileName( key );
+		return file == "" ? key : file;
+	}
 
-		var file = key;
+	// A model path's file name as people read it ("weapons/m4a1/w_m4a1.vmdl" gives "M4a1"), "" for none
+	static string FileName( string key )
+	{
+		var file = key ?? "";
 		var slash = file.LastIndexOf( '/' );
 		if ( slash >= 0 ) file = file.Substring( slash + 1 );
 		var dot = file.LastIndexOf( '.' );
 		if ( dot > 0 ) file = file.Substring( 0, dot );
 		if ( file.StartsWith( "w_" ) || file.StartsWith( "v_" ) ) file = file.Substring( 2 );
 		file = file.Replace( '_', ' ' );
-		return file == "" ? key : char.ToUpperInvariant( file[0] ) + file.Substring( 1 );
+		return file == "" ? "" : char.ToUpperInvariant( file[0] ) + file.Substring( 1 );
 	}
 
 	public List<string> KnownWeapons()
@@ -160,8 +194,24 @@ public sealed class PicassoWeaponHands
 			}
 		}
 		foreach ( var set in _store.Library.Items )
-			if ( set.Skins.Count > 0 && !keys.Contains( set.Item ) && set.Item.StartsWith( "weapons/" ) ) keys.Add( set.Item );
+		{
+			// A set made after its weapon was last picked up takes the weapon's name now
+			if ( set.Name == "" && _names.ContainsKey( set.Item ) )
+			{
+				set.Name = _names[set.Item];
+				_store.SaveSoon();
+			}
+			if ( set.Skins.Count > 0 && !keys.Contains( set.Item ) && IsWeapon( set ) ) keys.Add( set.Item );
+		}
 		return keys;
+	}
+
+	// Whether a library item is a weapon's: the game's own (under weapons/) or one held before, mounted games' too
+	// (a held weapon's set is named after it; a cosmetic's key is its .clothing path and its set has no name)
+	static bool IsWeapon( PicassoItemSkinSet set )
+	{
+		var key = set.Item ?? "";
+		return key.StartsWith( "weapons/" ) || (set.Name != "" && !key.EndsWith( ".clothing" ));
 	}
 
 	// A weapon's key: its world model's path (from the prefab when it isn't in your hands)
@@ -169,9 +219,8 @@ public sealed class PicassoWeaponHands
 	{
 		if ( !weapon.IsValid() ) return "";
 		var world = weapon.WorldModel.IsValid() ? weapon.WorldModel : weapon.WorldModelPrefab;
-		if ( world is null ) return "";
-		var renderer = world.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
-		var key = renderer is not null && renderer.Model is not null ? renderer.Model.ResourcePath ?? "" : "";
+		var renderer = RendererOf( world );
+		var key = renderer is not null ? renderer.Model.ResourcePath ?? "" : "";
 		if ( key != "" && !_names.ContainsKey( key ) && Readable( weapon.DisplayName ) != "" ) _names[key] = Readable( weapon.DisplayName );
 		return key;
 	}
@@ -241,7 +290,7 @@ public sealed class PicassoWeaponHands
 
 	public bool HitsHeld( Ray ray )
 	{
-		var renderer = World.Renderer;
+		var renderer = World.Drawn;
 		if ( renderer is null || !renderer.Enabled ) return false;
 		var bounds = renderer.Bounds;
 		if ( PicassoItemShape.Enters( ray.Position, ray.Forward, bounds.Mins, bounds.Maxs ) < 0f ) return false;
@@ -258,7 +307,7 @@ public sealed class PicassoWeaponHands
 
 	int HeldPartIndex( Ray ray )
 	{
-		var renderer = World.Renderer;
+		var renderer = World.Drawn;
 		var shape = World.Shape;
 		if ( renderer is null || shape is null || !shape.Ready ) return -1;
 		var at = renderer.WorldTransform;

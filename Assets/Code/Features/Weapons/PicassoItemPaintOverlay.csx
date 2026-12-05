@@ -2,8 +2,9 @@
 /// Shows an item's brush strokes (the painted parts of a <see cref="PicassoItemLook"/>) on one rendered item, over
 /// whatever its skin or own colours show: each painted part's canvas (<see cref="PicassoItemCanvas"/>, shared by
 /// content) on a copy of just that part, drawn in a lit translucent material.
-/// - Rigid items (boneless world models, pinned cosmetics): a <c>ModelRenderer</c> per painted part, the part's own
-///   model (<see cref="PicassoItemShape"/>), under the item.
+/// - Rigid items (boneless world models, pinned cosmetics, anything drawn by a plain <c>ModelRenderer</c> such as the
+///   toolgun's world model): a <c>ModelRenderer</c> per painted part, the part's own model
+///   (<see cref="PicassoItemShape"/>), under the item.
 /// - Animated items with several meshes (a first-person M4, clothing): a bone-merged copy of the model per painted
 ///   part, showing only that part's meshes (body groups), so it bends with every bone.
 /// - Animated one-piece first-person models: the pieces named after the world model's parts
@@ -21,7 +22,7 @@ public sealed class PicassoItemPaintOverlay
 	PicassoItemShapes _shapes;
 	PicassoItemCanvases _canvases;
 
-	SkinnedModelRenderer _renderer;
+	ModelRenderer _renderer;
 	string _modelShown = "";
 	string _codeShown;
 	string _stateShown = "";
@@ -53,10 +54,10 @@ public sealed class PicassoItemPaintOverlay
 	/// Shows <paramref name="paint"/>'s strokes (null: none) on <paramref name="renderer"/> (null: takes them off).
 	/// <paramref name="model"/> is the item's model as made (what the renderer draws, unless it draws a recoloured
 	/// copy); <paramref name="code"/> is the text the paint was read from (it is shown again only when that changes);
-	/// <paramref name="rigid"/> says the item is drawn in its model's own pose; <paramref name="paintShape"/> is the
-	/// shape the strokes' parts are named on (null: the model's own).
+	/// <paramref name="rigid"/> says the item is drawn in its model's own pose (a plain renderer always is);
+	/// <paramref name="paintShape"/> is the shape the strokes' parts are named on (null: the model's own).
 	/// </summary>
-	public void Show( SkinnedModelRenderer renderer, Model model, PicassoItemLook paint, string code, bool rigid, PicassoItemShape paintShape )
+	public void Show( ModelRenderer renderer, Model model, PicassoItemLook paint, string code, bool rigid, PicassoItemShape paintShape )
 	{
 		if ( renderer is null || !renderer.IsValid() || model is null )
 		{
@@ -83,15 +84,16 @@ public sealed class PicassoItemPaintOverlay
 			_modelShown = path;
 		}
 
-		rigid = rigid || model.BoneCount == 0;
+		var skinned = renderer as SkinnedModelRenderer;
+		rigid = rigid || model.BoneCount == 0 || skinned is null;
 		var own = _shapes.Of( model );
 		var named = rigid || paintShape is null ? own : paintShape;
-		var state = State( renderer, model, rigid, own, named );
+		var state = State( skinned, model, rigid, own, named );
 		if ( code != _codeShown || state != _stateShown || (_holder is not null && !_holder.IsValid()) )
 		{
 			_codeShown = code;
 			_stateShown = state;
-			Apply( renderer, model, paint, rigid, own, named );
+			Apply( renderer, skinned, model, paint, rigid, own, named );
 		}
 		Keep();
 	}
@@ -132,7 +134,7 @@ public sealed class PicassoItemPaintOverlay
 
 	// ---- Showing
 
-	void Apply( SkinnedModelRenderer renderer, Model model, PicassoItemLook paint, bool rigid, PicassoItemShape own, PicassoItemShape named )
+	void Apply( ModelRenderer renderer, SkinnedModelRenderer skinned, Model model, PicassoItemLook paint, bool rigid, PicassoItemShape own, PicassoItemShape named )
 	{
 		var was = new List<PicassoItemCanvas>( _used );
 		_used.Clear();
@@ -144,14 +146,14 @@ public sealed class PicassoItemPaintOverlay
 		}
 
 		if ( rigid ) ShowRigid( renderer, paint, named );
-		else if ( MeshParts( model ).Usable ) ShowMeshes( renderer, model, paint, named );
-		else if ( named.Path != own.Path && _stateShown.EndsWith( "p" ) ) ShowPieces( renderer, model, paint, named );
-		else ShowWhole( renderer, model, paint, named );
+		else if ( MeshParts( model ).Usable ) ShowMeshes( skinned, model, paint, named );
+		else if ( named.Path != own.Path && _stateShown.EndsWith( "p" ) ) ShowPieces( skinned, model, paint, named );
+		else ShowWhole( skinned, model, paint, named );
 		ReleaseUsed( was );
 	}
 
 	// A rigid item: a renderer per painted part, its own model, under the item
-	void ShowRigid( SkinnedModelRenderer renderer, PicassoItemLook paint, PicassoItemShape shape )
+	void ShowRigid( ModelRenderer renderer, PicassoItemLook paint, PicassoItemShape shape )
 	{
 		for ( int i = 0; i < shape.Parts.Count; i++ )
 		{
@@ -290,7 +292,7 @@ public sealed class PicassoItemPaintOverlay
 	}
 
 	// Drawn the way the item is (a first-person model's overlay pass), casting no shadow
-	static void Dress( ModelRenderer drawn, SkinnedModelRenderer renderer )
+	static void Dress( ModelRenderer drawn, ModelRenderer renderer )
 	{
 		drawn.RenderType = ModelRenderer.ShadowRenderType.Off;
 		drawn.RenderOptions.Game = renderer.RenderOptions.Game;

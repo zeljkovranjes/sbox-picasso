@@ -36,7 +36,7 @@ public sealed class PicassoFxGearFinder : PicassoFxAnchors
 	// The held weapon, its world model's renderer and shape (ready once worked out), its parts' names, and each part
 	// slot's part (-1 none: the muzzle; NotLooked until matched) and whether a missing one was said
 	BaseCombatWeapon _weapon;
-	SkinnedModelRenderer _renderer;
+	ModelRenderer _renderer;
 	PicassoItemShape _shape;
 	bool _ready;
 	List<string> _names = new List<string>();
@@ -86,7 +86,7 @@ public sealed class PicassoFxGearFinder : PicassoFxAnchors
 		_renderer = null;
 		_shape = null;
 		var world = weapon.IsValid() ? weapon.WorldModel : null;
-		if ( world.IsValid() ) _renderer = world.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
+		_renderer = PicassoWeaponHands.RendererOf( world );
 		if ( _renderer is not null && _renderer.Model is not null && _weapons is not null ) _shape = _weapons.Shapes.Of( _renderer.Model );
 		Forget();
 	}

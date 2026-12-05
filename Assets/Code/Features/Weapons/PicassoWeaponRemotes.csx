@@ -169,7 +169,7 @@ public sealed class PicassoWeaponRemotes
 			if ( world != remote.World || (remote.Renderer is not null && !remote.Renderer.IsValid()) )
 			{
 				remote.World = world;
-				remote.Renderer = world.IsValid() ? world.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants ) : null;
+				remote.Renderer = PicassoWeaponHands.RendererOf( world );
 			}
 
 			var renderer = remote.Renderer;

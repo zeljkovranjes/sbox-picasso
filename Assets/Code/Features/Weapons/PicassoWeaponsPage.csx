@@ -47,6 +47,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	PicassoWindow _window;
 	Sandbox.UI.Panel _root;
 	PicassoWeaponGizmo _gizmo;
+	// Your character hidden round the weapon in your hands while the window works on it
+	PicassoWeaponAlone _alone = new PicassoWeaponAlone();
 
 	string _key = "";
 	bool _followHeld = true;
@@ -223,6 +225,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	/// <summary>How far (pixels) the camera moves your character from the middle of a <paramref name="width"/> screen, to stand beside the window.</summary>
 	public float CharacterShift( float from, float width ) => _window.CharacterShift( from, width );
 
+	/// <summary>The held weapon's renderer while it shows alone (the window is on the weapon in your hands), else null: the menu frames it.</summary>
+	public ModelRenderer Alone => _alone.Weapon;
+
 	/// <summary>Go back one level: a rename, a preset kept on, the skin, a finish or the share text to the catalog; false at the catalog.</summary>
 	public bool Back()
 	{
@@ -276,6 +281,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_system.StopTryOn();
 		_system.OutlineHeld( "" );
 		_gizmo.Clear();
+		_alone.Restore();
 		_liveDresser.Clear();
 		if ( _live is not null && _live.IsValid() ) _live.Delete( true );
 		_live = null;
@@ -1858,6 +1864,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			ShowStickerNumbers();
 		}
 		Hover();
+		// Only the weapon draws while the window is on the one in your hands (a cosmetic or another item, or the window
+		// on its way out: your character)
+		var on = held != "" && held == _key && !HasClass( "page-leaving" );
+		_alone.Show( on ? _system.LocalPlayer : null, _system.HeldObject, _system.HeldRenderer );
 	}
 
 	// The part under the mouse outlined on the weapon (the part being painted while the mouse is over the window)

@@ -152,7 +152,7 @@ public sealed class PicassoItemSkinDresser
 	/// <summary>
 	/// Shows <paramref name="look"/> (null: nothing) on <paramref name="renderer"/> (null: takes everything off), read from
 	/// <paramref name="source"/>, the code it changes with; <paramref name="finishes"/> goes up when any finish is edited.
-	/// A plain <c>ModelRenderer</c> (a scene's prop) is dressed rigid, part by part; its brush strokes aren't drawn.
+	/// A plain <c>ModelRenderer</c> (a scene's prop, the toolgun's world model) is dressed rigid, part by part.
 	/// </summary>
 	public void Show( ModelRenderer renderer, PicassoItemLook look, string source, int finishes )
 	{
@@ -192,7 +192,7 @@ public sealed class PicassoItemSkinDresser
 			Apply( look, partsReady, piecesReady );
 		}
 		Keep();
-		if ( _skinned is not null ) _paint.Show( _skinned, renderer.Model, look, code, Rigid, MatchShape );
+		_paint.Show( renderer, renderer.Model, look, code, Rigid, MatchShape );
 		// Part props: rigid items place them by their own parts, animated ones by the world model's (MatchShape)
 		_props.Show( renderer, look, code, Parted, _shape, MatchShape, _touched ? _ownRenderType : renderer.RenderType, finishes );
 	}
@@ -233,7 +233,7 @@ public sealed class PicassoItemSkinDresser
 	/// <summary>Outlines part <paramref name="index"/> of the item (-1: none): what the mouse is over, or the picked part.</summary>
 	public void Outline( int index )
 	{
-		var renderer = Renderer;
+		var renderer = Drawn;
 		var part = renderer is null || _shape is null || !_shape.Ready || index < 0 || index >= _shape.Parts.Count ? null : _shape.Parts[index];
 		var target = part is null || part.Model is null ? -1 : index;
 		if ( target == _outlined && (target < 0 || (_ghost is not null && _ghost.IsValid())) ) return;

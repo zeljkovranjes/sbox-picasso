@@ -216,11 +216,11 @@ public sealed class PicassoStickerSystem : GameObjectSystem
 		return name != "" && PicassoStickerReactions.Answers( _shown.Set, Designs, name );
 	}
 
-	/// <summary>The world model renderer of a held weapon, or null.</summary>
+	/// <summary>The world model renderer of a held weapon (skinned, or plain as the toolgun's), or null.</summary>
 	public static ModelRenderer WorldModelOf( BaseCombatWeapon weapon )
 	{
-		if ( weapon is null || !weapon.IsValid() || !weapon.WorldModel.IsValid() ) return null;
-		return weapon.WorldModel.Components.Get<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants );
+		if ( weapon is null || !weapon.IsValid() ) return null;
+		return PicassoWeaponHands.RendererOf( weapon.WorldModel );
 	}
 
 	void Bump()

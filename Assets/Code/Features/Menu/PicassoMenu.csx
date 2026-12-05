@@ -105,6 +105,8 @@ public sealed class PicassoMenu : PanelComponent
 	const float ModelsRoomStep = 24f;
 	// The body changes (_bodyChanges) your character was last framed for beside the Models window
 	int _modelsBody;
+	// The weapon last framed alone beside the Weapons window (null: your character was)
+	ModelRenderer _modelsWeapon;
 	PicassoTooltip _tip;
 	// The notice along the bottom while a service the cloud workshop depends on is in trouble
 	PicassoServiceNotice _notice;
@@ -731,7 +733,9 @@ public sealed class PicassoMenu : PanelComponent
 	// Every window section: the body you show (the worn model, or your citizen) whole, head to feet and side to side, in
 	// the free side beside its window (never over the rail) and a little further off than the start; framed again once
 	// the window stops moving or sizing, when it changes size or state, and when you change body; flown back when the
-	// window section closes. The wheel and a middle drag still move the camera as anywhere else.
+	// window section closes. The Weapons window on the weapon in your hands shows it alone: framed as the View model
+	// section frames your view model (its stage's orbit and fit). The wheel and a middle drag still move the camera as
+	// anywhere else.
 	void FrameBesideModels()
 	{
 		var window = CodeOpen ? null : PageWindow();
@@ -739,16 +743,21 @@ public sealed class PicassoMenu : PanelComponent
 		{
 			if ( _modelsRoom <= 0f ) return;
 			_modelsRoom = 0f;
+			_modelsWeapon = null;
 			_camera.ClearFocus( Camera.FlightSeconds );
 			return;
 		}
 		if ( window.Dragging ) return;
 		var room = window.FreeRoom( _toolbar.Box.Rect.Right );
 		if ( room <= 0f ) return;
-		if ( MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody ) return;
+		var weapon = WeaponsOpen ? _weapons.Alone : null;
+		if ( MathF.Abs( room - _modelsRoom ) < ModelsRoomStep && _bodyChanges == _modelsBody && weapon == _modelsWeapon ) return;
 		_modelsRoom = room;
 		_modelsBody = _bodyChanges;
-		_camera.FrameBody( room, Camera, Camera.FlightSeconds );
+		_modelsWeapon = weapon;
+		var stage = weapon is null ? null : Scene.GetSystem<PicassoViewModelSystem>();
+		if ( stage is not null ) _camera.FrameItem( weapon.Bounds, stage.Staging.OrbitYaw, stage.Staging.OrbitPitch, stage.Staging.Fit, room, Camera, Camera.FlightSeconds );
+		else _camera.FrameBody( room, Camera, Camera.FlightSeconds );
 	}
 
 	// Whether the host set your character (the menu is disabled while it is)

@@ -111,8 +111,11 @@ public sealed class PicassoWeaponSystem : GameObjectSystem
 	/// <summary>Every item paint canvas in use (shared: the Paint section paints on them).</summary>
 	public PicassoItemCanvases Canvases { get { Make(); return _canvases; } }
 
-	/// <summary>The renderer of the weapon in your hands' world model, or null.</summary>
-	public SkinnedModelRenderer HeldRenderer => Hands.WorldRenderer is not null && Hands.WorldRenderer.IsValid() ? Hands.WorldRenderer : null;
+	/// <summary>The renderer of the weapon in your hands' world model (skinned, or plain as the toolgun's), or null.</summary>
+	public ModelRenderer HeldRenderer => Hands.WorldRenderer is not null && Hands.WorldRenderer.IsValid() ? Hands.WorldRenderer : null;
+
+	/// <summary>The world model object of the weapon in your hands (what the game hangs on your hand), or null.</summary>
+	public GameObject HeldObject => Hands.WorldObject is not null && Hands.WorldObject.IsValid() ? Hands.WorldObject : null;
 
 	/// <summary>The shared surfaces (for checks: how many are in use and animated).</summary>
 	public PicassoItemSurfaces Surfaces { get { Make(); return _surfaces; } }
