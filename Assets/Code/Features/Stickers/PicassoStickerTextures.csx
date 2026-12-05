@@ -12,8 +12,8 @@ public sealed class PicassoStickerTextures
 	public const int Size = 256;
 	public const int ThumbSize = 128;
 	public const int Kept = 64;
-	/// <summary>How long a frame draws pictures (ticks of 100 ns): 3 ms, the work checked every <see cref="ChunkPixels"/>.</summary>
-	public const long BudgetTicks = 30000;
+	/// <summary>How long a frame draws pictures (ticks of 100 ns): 4 ms, the work checked every <see cref="ChunkPixels"/>.</summary>
+	public const long BudgetTicks = 40000;
 	const int ChunkPixels = 1000;
 	// A picture let go this recently keeps its textures a moment: copies taken away this frame may still draw it
 	const float ReleaseGraceSeconds = 1f;
