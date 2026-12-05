@@ -9,13 +9,17 @@
 ///   of its renderers gets two copies that wear a layer as their whole material: one showing every body group but the
 ///   head (the skin's paint), one showing only the head (the face's). A body with no Head group (an animal, most
 ///   workshop and mounted characters) gets the first only, over all of it, wearing the skin's paint (or the face's).
-/// - Clothing that brings skin: one copy, its "skin" and "face" materials overridden by tag (its cloth stays clear).
+/// - Clothing that brings skin: one copy, its "skin" and "face" materials overridden by tag. Its cloth still draws
+///   (an override can't clear one material while another wears paint), so the copy follows the garment's model,
+///   override and tint every frame and draws the cloth exactly as the garment does.
 /// </summary>
 public sealed class PicassoPaintOverlay
 {
 	/// <summary>The copies' object name (every name starting "Picasso paint" is never copied itself).</summary>
 	public string CopyName { get; set; } = "Picasso paint layer";
 	const string ClothingTag = "clothing";
+	// Item paint's copies of a garment (PicassoItemPaintOverlay): its canvases, not skin
+	const string ItemPaintName = "Picasso item paint";
 	const string SkinTarget = "skin";
 	const string FaceTarget = "face";
 	const string HeadGroup = "head";
@@ -95,16 +99,17 @@ public sealed class PicassoPaintOverlay
 				continue;
 			}
 
-			if ( _skinShown[i] != skinKey )
-			{
-				_skinShown[i] = skinKey;
-				copy.SetMaterialOverride( skinLook is null ? Clear() : skinLook, SkinTarget );
-			}
-			if ( _faceShown[i] != faceKey )
-			{
-				_faceShown[i] = faceKey;
-				copy.SetMaterialOverride( faceLook is null ? Clear() : faceLook, FaceTarget );
-			}
+			// A garment's copy draws its cloth too, at the very depth of the garment's own (an override can't clear one
+			// material while another wears paint): it draws it exactly as the garment does now (a recolour's tint, a
+			// finish's override, a model swapped), or the two would fight pixel by pixel
+			if ( copy.Model != target.Model ) copy.Model = target.Model;
+			if ( copy.MaterialOverride != target.MaterialOverride ) copy.MaterialOverride = target.MaterialOverride;
+			if ( copy.Tint != target.Tint ) copy.Tint = target.Tint;
+			if ( _skinShown[i] == skinKey && _faceShown[i] == faceKey ) continue;
+			_skinShown[i] = skinKey;
+			_faceShown[i] = faceKey;
+			copy.SetMaterialOverride( skinLook ?? Clear(), SkinTarget );
+			copy.SetMaterialOverride( faceLook ?? Clear(), FaceTarget );
 		}
 	}
 
@@ -190,10 +195,10 @@ public sealed class PicassoPaintOverlay
 		var path = body.Model?.ResourcePath ?? "";
 		foreach ( var renderer in body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( true ) )
 		{
-			// Its own copies, the Paint section's outlines and shades ("Picasso paint focus") and the switch's glitch
-			// copies (the body's own model, gone in under a second) aren't skin to copy
+			// Its own copies, the Paint section's outlines and shades ("Picasso paint focus"), item paint's copies of a
+			// garment and the switch's glitch copies (the body's own model, gone in under a second) aren't skin to copy
 			var name = renderer.GameObject.Name;
-			if ( name.StartsWith( "Picasso paint" ) || name == PicassoGlitchSwap.CopyName || _targets.Contains( renderer ) ) continue;
+			if ( name.StartsWith( "Picasso paint" ) || name == ItemPaintName || name == PicassoGlitchSwap.CopyName || _targets.Contains( renderer ) ) continue;
 
 			if ( (renderer.Model?.ResourcePath ?? "") == path )
 			{
@@ -232,16 +237,21 @@ public sealed class PicassoPaintOverlay
 		foreach ( var name in body.Morphs.Names ) copy.Morphs.Set( name, body.Morphs.Get( name ) );
 	}
 
-	/// <summary>Whether a model brings body skin: one of its materials is a body's (as Customize tells it).</summary>
+	/// <summary>Whether a model brings body skin: one of its materials is a body's (<see cref="IsSkin"/>).</summary>
 	public static bool HasSkin( Model model )
 	{
 		if ( model is null ) return false;
 		foreach ( var material in model.Materials )
-		{
-			var name = material.Name.ToLowerInvariant();
-			if ( name.Contains( "/bodies/" ) || name.Contains( "skin" ) ) return true;
-		}
+			if ( IsSkin( material ) ) return true;
 		return false;
+	}
+
+	/// <summary>Whether a material is body skin, as Customize tells it: under a bodies folder, or named for skin.</summary>
+	public static bool IsSkin( Material material )
+	{
+		if ( material is null ) return false;
+		var name = (material.Name ?? "").ToLowerInvariant();
+		return name.Contains( "/bodies/" ) || name.Contains( "skin" );
 	}
 
 	// What a copy wears where nothing is painted: fully transparent, so the skin under it shows as it is

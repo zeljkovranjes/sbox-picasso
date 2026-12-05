@@ -208,7 +208,7 @@ public sealed class PicassoItemPainter
 			}
 			var mesh = _meshes[path];
 			if ( !mesh.Usable ) continue;
-			if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame )
+			if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame || mesh.Posing != cover )
 			{
 				_meshFrames[path] = _frame;
 				mesh.NewFrame( cover );
@@ -282,7 +282,8 @@ public sealed class PicassoItemPainter
 		for ( int i = 0; i < worn; i++ )
 		{
 			var on = dresser.WornAt( i );
-			if ( on is null || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() || on.Object is null || !on.Object.Active ) continue;
+			// Switched off (worn under another garment, or still being fitted): not drawn, so not hit
+			if ( on is null || on.Model is null || on.Renderer is null || !on.Renderer.IsValid() || !on.Renderer.Enabled || on.Object is null || !on.Object.Active ) continue;
 			if ( on.Pinned && !on.Fitted ) continue;
 			var title = on.Item is null ? "Cosmetic" : on.Item.Title;
 			var key = on.Cosmetic.Item ?? "";
@@ -445,7 +446,8 @@ public sealed class PicassoItemPainter
 		}
 		var mesh = _meshes[path];
 		if ( !mesh.Usable ) return null;
-		if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame )
+		// Posed again for another renderer drawing the same model (two of one garment, a cover and a cosmetic)
+		if ( !_meshFrames.ContainsKey( path ) || _meshFrames[path] != _frame || mesh.Posing != renderer )
 		{
 			_meshFrames[path] = _frame;
 			mesh.NewFrame( renderer );
@@ -456,6 +458,13 @@ public sealed class PicassoItemPainter
 		{
 			if ( !MeshReady( model ) ) Pend( enter );
 			return null;
+		}
+		// The garment's bare skin (a shirt's arms): the body's paint shows there (PicassoPaintOverlay), so the body takes the
+		// stroke (the caller picks the layer); the garment's own paint would lie over it at the same depth
+		if ( hit.SkinTarget != "" )
+		{
+			hit.Kind = PicassoPaintTarget.Body;
+			return hit;
 		}
 		var part = shape.PartOf( hit.Triangle );
 		if ( part < 0 ) return null;

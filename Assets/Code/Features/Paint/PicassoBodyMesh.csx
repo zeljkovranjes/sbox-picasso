@@ -175,6 +175,9 @@ public sealed class PicassoBodyMesh
 		_frame++;
 	}
 
+	/// <summary>The renderer the last <see cref="NewFrame"/> posed the mesh as (null before the first).</summary>
+	public SkinnedModelRenderer Posing => _body;
+
 	/// <summary>
 	/// Binds a few hundred more vertices of the pieces a renderer showing <paramref name="mask"/> draws, and of the
 	/// other pieces on their layers (a layer's mask needs all of its triangles). True once all of them are ready.
@@ -244,7 +247,9 @@ public sealed class PicassoBodyMesh
 	/// </summary>
 	public PicassoPaintHit Hit( Ray ray, ulong mask )
 	{
-		if ( !_usable || _body is null || !_body.IsValid() ) return null;
+		// A renderer that isn't drawn (switched off: a garment worn under another, one still being fitted) has no scene
+		// model to pose its bones from, and nothing of it can be seen to paint
+		if ( !_usable || _body is null || !_body.IsValid() || _body.SceneModel is null ) return null;
 
 		var origin = ray.Position;
 		var direction = ray.Forward;
@@ -469,6 +474,7 @@ public sealed class PicassoBodyMesh
 				{
 					piece.Layer = name;
 					piece.Target = name.Contains( "head" ) || name.Contains( "face" ) ? FaceTarget : SkinTarget;
+					piece.Skin = PicassoPaintOverlay.IsSkin( call.Material );
 				}
 				_pieces.Add( piece );
 				meshIndices += call.Indices;
@@ -727,6 +733,7 @@ public sealed class PicassoBodyMesh
 
 		var hit = new PicassoPaintHit();
 		hit.Layer = piece.Layer;
+		hit.SkinTarget = piece.Skin ? piece.Target : "";
 		hit.Part = _trianglePart[k / 3];
 		hit.Triangle = k / 3;
 		hit.Uv = uv0 * (1f - u - w) + uv1 * u + uv2 * w;

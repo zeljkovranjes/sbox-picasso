@@ -17,6 +17,9 @@ public sealed class PicassoBodyMeshPiece
 	/// <summary>The material target its layer's paint is put on: "skin" or "face".</summary>
 	public string Target { get; set; } = "";
 
+	/// <summary>Whether its material is body skin (<see cref="PicassoPaintOverlay.IsSkin"/>): on clothing, the bare skin it brings (a shirt's arms).</summary>
+	public bool Skin { get; set; }
+
 	public int IndexStart { get; set; }
 	public int IndexCount { get; set; }
 	public int VertexStart { get; set; }

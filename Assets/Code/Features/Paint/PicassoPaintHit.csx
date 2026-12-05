@@ -12,6 +12,12 @@ public sealed class PicassoPaintHit
 	/// <summary>The body's paint layer hit (its skin material's key); "" for an item, or a body part that takes no paint.</summary>
 	public string Layer { get; set; } = "";
 
+	/// <summary>
+	/// Where the surface hit is body skin, the material target that shows the body's paint on it ("skin" or "face"), else
+	/// "": a worn garment's bare skin (a shirt's arms) takes the body's paint, not the garment's.
+	/// </summary>
+	public string SkinTarget { get; set; } = "";
+
 	/// <summary>The body part (<see cref="PicassoPaintParts"/>), or the item's part (an index into its shape's parts).</summary>
 	public int Part { get; set; }
 

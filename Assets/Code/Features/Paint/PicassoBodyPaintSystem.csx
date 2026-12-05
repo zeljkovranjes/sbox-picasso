@@ -867,11 +867,16 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			CoverNote = "";
 			return body;
 		}
-		var item = _items.Hit( ray );
-		var best = body is null ? item : item is null ? body : item.Distance < body.Distance ? item : body;
-		// The game's garments that aren't cosmetics hide what is under them and take no paint; and a worn thing still
-		// being read would hide it too: nothing is painted through them
+		var item = OnSkin( _items.Hit( ray ) );
+		var best = Nearer( body, item );
+		// The game's garments that aren't cosmetics hide what is under them and take no paint (their bare skin takes the
+		// body's); and a worn thing still being read would hide it too: nothing is painted through them
 		var cover = _items.Cover( ray, Body );
+		if ( cover is not null && cover.SkinTarget != "" )
+		{
+			best = Nearer( best, OnSkin( cover ) );
+			cover = null;
+		}
 		if ( cover is not null && (best is null || cover.Distance < best.Distance) )
 		{
 			CoverNote = cover.Title + " is the game's clothing: Paint can't paint it";
@@ -884,6 +889,32 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		}
 		CoverNote = "";
 		return best;
+	}
+
+	static PicassoPaintHit Nearer( PicassoPaintHit a, PicassoPaintHit b )
+	{
+		if ( b is null ) return a;
+		if ( a is null ) return b;
+		return b.Distance < a.Distance ? b : a;
+	}
+
+	// A hit on a garment's bare skin (SkinTarget set) as a hit on the body's layer that shows there (PicassoPaintOverlay
+	// puts the body's skin and face layers on a garment's skin), its part and texture coordinate kept (a garment's skin
+	// has the body's texture layout); null while the body's layers aren't ready or it shows none there. Any other hit
+	// comes back as it is
+	PicassoPaintHit OnSkin( PicassoPaintHit hit )
+	{
+		if ( hit is null || hit.SkinTarget == "" ) return hit;
+		var layer = _ready ? _mesh.LayerShown( hit.SkinTarget == FaceTarget ? FaceTarget : SkinTarget, _shown ) : "";
+		if ( layer == "" ) return null;
+		hit.Kind = PicassoPaintTarget.Body;
+		hit.Layer = layer;
+		hit.Item = "";
+		hit.Index = -1;
+		hit.Title = "";
+		hit.PartName = "";
+		hit.Triangle = -1;
+		return hit;
 	}
 
 	/// <summary>Why the last ray painted nothing although something was under it (clothing that takes no paint, clothes still being read); "" otherwise.</summary>

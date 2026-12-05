@@ -8,6 +8,10 @@ Effects - Ember sprites (Picture.Ember, and the presets and Ember hands that use
 Effects - Trails (Trail() without a shader) on effects you already wear show in the menu's studio instead of disappearing when the menu opens
 Scenes - Paint it on a prop shows the prop in Paint where it stands (no studio stage), lit by the studio light and with the camera on it, instead of an empty stage round your character
 Scenes - The right side shows only the picked thing's settings; with nothing picked it is gone (no Nothing picked note, no Add a prop button)
+Paint - Painting near clothing you wear under another garment (boxers under a shirt, a second pair of shoes) works again instead of failing with an error on every stroke and hover there
+Paint - Paint on clothes and on skin no longer flickers or fights the skin and clothes under it, and it stays when you zoom the camera in and out
+Paint - Paint you lay on clothes shows on them instead of being hidden under a second copy of the garment
+Paint - Bare skin that a garment brings (a short-sleeved shirt's arms) takes your body paint, like the rest of your skin, instead of painting the garment
 
 ## 2026-12-03
 ### Added

@@ -6,6 +6,9 @@
 // Level of detail (D_PICASSO_LOD, set by PicassoShaderLodSystem on each renderer that wears paint): 0 full; 1 drops
 // the metalness map (metal strokes draw as glossy paint); 2 is flat: colour and glow on a matte surface, no gloss or
 // metal maps read.
+// Depth: the paint lies exactly on what it copies, so it is drawn a hair nearer the camera along its own view ray (the
+// same pixel, a nearer depth): otherwise the copy and the surface under it tie in depth, and which one wins changes
+// from pixel to pixel and with the camera's distance (the paint flickers, fights the skin and goes as you zoom).
 HEADER
 {
 	Description = "Picasso paint: translucent lit canvas with gloss, metal and glow finishes";
@@ -41,9 +44,17 @@ VS
 {
 	#include "common/vertex.hlsl"
 
+	// How far the paint is lifted toward the camera: this share of its distance from the camera, plus a floor (inches).
+	// Enough to win every tie with what it lies on, too little to show through clothes worn close over it
+	static const float PaintLiftPerInch = 0.0002;
+	static const float PaintLiftLeast = 0.002;
+
 	PixelInput MainVs( VertexInput i )
 	{
 		PixelInput o = ProcessVertex( i );
+		float3 toCamera = g_vCameraPositionWs.xyz - o.vPositionWs.xyz;
+		float distance = max( length( toCamera ), 0.001 );
+		o.vPositionPs = Position3WsToPs( o.vPositionWs.xyz + toCamera * ( PaintLiftPerInch + PaintLiftLeast / distance ) );
 		return FinalizeVertex( o );
 	}
 }
