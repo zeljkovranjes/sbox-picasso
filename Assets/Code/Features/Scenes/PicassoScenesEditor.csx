@@ -933,11 +933,24 @@ public sealed class PicassoScenesEditor
 	void PlaceHere( bool more )
 	{
 		if ( Placing is null || !HasHit ) return;
+		SpawnAt( Placing, HitPosition, !more );
+		if ( !more ) SetMode( Select );
+	}
+
+	/// <summary>Places <paramref name="item"/> at <paramref name="at"/> at once, facing you, and picks it (the add palette opened at the mouse).</summary>
+	public void PlaceAt( PicassoSceneItem item, Vector3 at )
+	{
+		SetMode( Select );
+		SpawnAt( item, at, true );
+	}
+
+	void SpawnAt( PicassoSceneItem placing, Vector3 at, bool pick )
+	{
 		var camera = _scene.Camera;
-		var item = Placing.Copy();
-		item.X = HitPosition.x;
-		item.Y = HitPosition.y;
-		item.Z = HitPosition.z;
+		var item = placing.Copy();
+		item.X = at.x;
+		item.Y = at.y;
+		item.Z = at.z;
 		item.Yaw = camera is null ? 0f : camera.WorldRotation.Angles().yaw + 180f;
 		if ( Snap )
 		{
@@ -945,8 +958,7 @@ public sealed class PicassoScenesEditor
 			item.Y = Round( item.Y );
 			item.Yaw = MathF.Round( item.Yaw / 15f ) * 15f;
 		}
-		Spawn( item, true, "", !more );
-		if ( !more ) SetMode( Select );
+		Spawn( item, true, "", pick );
 	}
 
 	/// <summary>Asks the host to spawn <paramref name="item"/> (world place) into the scene you work in; picks it when <paramref name="pick"/>.</summary>
@@ -1338,6 +1350,7 @@ public sealed class PicassoScenesEditor
 		if ( Picked.Count == 0 && Hover == "" )
 		{
 			if ( !HasHit ) return;
+			MenuAt = HitPosition;
 			menu.AddHeading( "Here" );
 			System.Action prop = () => { Ask( "prop" ); };
 			System.Action character = () => { Ask( "character" ); };
@@ -1367,8 +1380,11 @@ public sealed class PicassoScenesEditor
 	/// <summary>The page's own rows for the picked objects (lock, freeze, animation, weapon) in the 3D context menu.</summary>
 	public System.Action<PicassoContextMenu> AskMenu { get; set; }
 
-	/// <summary>The page opens its Add list (a "prop", "character" or "light") for the spot under the mouse.</summary>
+	/// <summary>The page opens its add palette (a "prop" or "character") or places a "light" at <see cref="MenuAt"/>.</summary>
 	public System.Action<string> AddAt { get; set; }
+
+	/// <summary>The spot under the mouse when the 3D view's menu opened on nothing (where its Add rows place).</summary>
+	public Vector3 MenuAt { get; private set; }
 
 	void Ask( string what )
 	{

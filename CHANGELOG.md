@@ -4,6 +4,7 @@
 ### Added
 Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
 ### Changed
+Scenes - Adding things has its own place bar at the bottom of the view: Prop and Character open a search with a turning preview (the game's props, sbox.game and each mounted game in one list, then characters and NPCs), Light places a light, and the last things you placed come back with one click. Shift+A, or Add in the right-click menu, puts what you pick right where the mouse is. The left side lists only the scene's objects (it is gone while the scene is empty), the hints at the top left use key chips, and the separate Add a prop window is gone
 Weapons - The skin cards fill the window down to its bottom edge instead of leaving an empty band under the last row, and they drop the small line under each name (In use, As it comes, Yours, Yours, scripted, Your finish, Preset): the picked mark shows what you use, and a code mark shows a scripted skin of yours as it does a preset
 Menu - Pointless sub text is gone: poses no longer say Pose under each card, the Workshop's Your items list drops its repeated heading, and the server's player list leaves out "Wears their own character" and "Nothing held back"
 ### Fixed

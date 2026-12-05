@@ -1,9 +1,10 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Scenes workspace (PicassoWorkspace's bar and docks): the scene picker, modes and tools in the bar; Add and the
-// scene's objects in the left dock; the picked objects' properties (or the brush) in the right dock; the gizmo's words,
-// the keys and the caps along the bottom; other editors' names beside their cursors on the stage. Also the
-// "Modify with Picasso" prompt in play (its own screen, outside the menu).
+// The Scenes workspace (PicassoWorkspace's bar and docks): the scene picker, modes and tools in the bar; the scene's
+// objects (the outliner) in the left dock; the picked objects' properties (or the brush) in the right dock; the place
+// bar at the bottom middle of the stage and the hint (the gizmo's words, the keys) at its top left; other editors'
+// names beside their cursors. The add palette (a popover on the menu's top layer, outside the page). Also the "Modify
+// with Picasso" prompt in play (its own screen, outside the menu).
 
 @mixin picasso-theme
 {
@@ -21,8 +22,36 @@
 			.cells { width: 120px; }
 		}
 
-		// ---- Left dock (280 wide): Add's three tools, then the objects with a search once long and a footer
+		// ---- Left dock (280 wide): the outliner, there only while the scene has objects
 		&.picasso-workspace .workspace-dock.left { width: 280px; }
+
+		.scenes-outliner
+		{
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			gap: $s-2;
+		}
+
+		.scenes-outliner-head
+		{
+			flex-direction: row;
+			align-items: center;
+			flex-shrink: 0;
+			gap: $s-2;
+			height: $row;
+			.scenes-caption { flex-grow: 1; }
+		}
+
+		.scenes-count
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			color: $text-2;
+			text-align: right;
+		}
 
 		.scenes-caption
 		{
@@ -32,47 +61,6 @@
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
-		}
-
-		.scenes-tiles
-		{
-			flex-direction: row;
-			flex-shrink: 0;
-			gap: $s-2;
-			margin-bottom: $s-3;
-		}
-
-		.scenes-tile
-		{
-			flex-direction: column;
-			align-items: center;
-			flex-grow: 1;
-			flex-basis: 0;
-			gap: $s-1;
-			cursor: pointer;
-			opacity: 0.6;
-			transition: opacity $t-fast $ease-out;
-
-			.scenes-tile-icon
-			{
-				width: $hit;
-				height: $hit;
-				align-items: center;
-				justify-content: center;
-				border-bottom: 1px solid transparent;
-				transition: border-color $t-fast $ease-out;
-			}
-			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint; }
-			&:hover { opacity: 1; .scenes-tile-icon { border-color: $line; } }
-		}
-
-		.scenes-tile-label
-		{
-			white-space: nowrap;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
 		}
 
 		.scenes-search { flex-shrink: 0; height: $row; }
@@ -127,49 +115,31 @@
 			color: $text-2;
 		}
 
-		.scenes-list-foot
+		// Your caps against the scene owner's: "12 of 60 props", a drawn mark, "2 of 8 characters"; only while you have caps
+		.scenes-caps
 		{
 			flex-direction: row;
 			align-items: center;
 			flex-shrink: 0;
-			gap: $s-2;
 			height: $row;
 			border-top: 1px solid $line;
-		}
-
-		.scenes-list-note
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-width: 0;
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
-		}
-
-		.scenes-caps
-		{
-			flex-shrink: 0;
 			font-family: $font-ui;
 			font-size: $fs-kbd;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
-			text-align: right;
+			white-space: nowrap;
 		}
 
 		.scenes-edge { margin-right: -8px; }
 		.scenes-edge-right { margin-left: auto; margin-right: -8px; }
 
-		// ---- Stage: the hint at its bottom left (a sentence, or key chips with their words), only while it says something
+		// ---- Stage: the hint at its top left (a sentence, or key chips with their words), only while it says something
 		.scenes-hint
 		{
 			position: absolute;
 			left: $s-4;
-			bottom: $s-4;
+			top: $s-4;
 			flex-direction: row;
 			align-items: center;
 			gap: $s-2;
@@ -179,17 +149,6 @@
 			opacity: 0;
 			transition: opacity $t-base $ease-out;
 			&.shown { opacity: 1; }
-		}
-
-		.scenes-kbd
-		{
-			height: 18px;
-			padding: 0 4px;
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			color: $text;
-			border: 1px solid $line;
-			white-space: nowrap;
 		}
 
 		.scenes-hint-text
@@ -203,74 +162,91 @@
 			margin-right: $s-2;
 		}
 
-		// ---- Add a prop: the catalog window over the stage
-		.scenes-prop-picker { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
-		.scenes-prop-picker .picasso-window { pointer-events: all; }
+		// ---- Stage: the place bar at its bottom middle (Prop, Character, Light, a hairline, the last things placed)
+		.scenes-shelf
+		{
+			position: absolute;
+			left: 50%;
+			bottom: $s-4;
+			transform: translateX( -50% );
+			flex-direction: row;
+			align-items: center;
+			gap: $s-1;
+			height: 48px;
+			padding: 0 $s-2;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation: picasso-fade-in $t-enter $ease-out 1;
+		}
 
-		.scenes-picker-top
+		.scenes-shelf-kind
 		{
 			flex-direction: row;
 			align-items: center;
-			flex-shrink: 0;
-			gap: $s-3;
-			.picasso-field { flex-grow: 1; }
-		}
-
-		.scenes-picker-chips
-		{
-			flex-direction: row;
-			flex-wrap: wrap;
-			flex-shrink: 0;
 			gap: $s-2;
-		}
-
-		.scenes-picker-games { width: 260px; }
-
-		.scenes-picker-grid
-		{
-			flex-grow: 1;
-			flex-shrink: 1;
-			min-height: 0;
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-content: flex-start;
-			gap: $s-2;
-			overflow-y: scroll;
-		}
-
-		.scenes-picker-card
-		{
-			width: 104px;
-			flex-direction: column;
-			flex-shrink: 0;
-			gap: $s-1;
+			height: $hit;
+			padding: 0 $s-2;
+			border-bottom: 1px solid transparent;
 			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
 
-			&:hover .scenes-picker-picture { border-color: $line-strong; }
-			&:hover .scenes-picker-title { color: $text; }
+			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint; flex-shrink: 0; }
+			&:hover { opacity: 1; border-color: $line; }
+			&:active { transform: translateY( 1px ); }
 		}
 
-		.scenes-picker-picture
+		.scenes-shelf-label
 		{
-			width: 104px;
-			height: 104px;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text;
+			white-space: nowrap;
+		}
+
+		.scenes-shelf-line
+		{
+			width: 1px;
+			height: 24px;
+			margin: 0 $s-2;
+			background-color: $line;
+			flex-shrink: 0;
+		}
+
+		.scenes-shelf-recent
+		{
+			flex-direction: row;
+			align-items: center;
+			gap: $s-1;
+		}
+
+		.scenes-shelf-tile
+		{
+			width: $hit;
+			height: $hit;
 			align-items: center;
 			justify-content: center;
-			border: 1px solid $line;
-			background-size: cover;
-			background-position: center;
+			border-bottom: 1px solid transparent;
+			cursor: pointer;
+			opacity: 0.6;
+			transition: opacity $t-fast $ease-out, border-color $t-fast $ease-out;
 
-			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint-2; }
+			&:hover { opacity: 1; border-color: $line; }
 		}
 
-		.scenes-picker-title
+		.scenes-shelf-picture
 		{
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-			white-space: nowrap;
-			overflow: hidden;
-			text-overflow: ellipsis;
+			width: 32px;
+			height: 32px;
+			align-items: center;
+			justify-content: center;
+			background-size: contain;
+			background-position: center;
+			background-repeat: no-repeat;
+			.picasso-icon { width: $icon; height: $icon; background-tint: $icon-tint-2; }
 		}
 
 		// ---- Right dock: the inspector, the brush
@@ -401,6 +377,155 @@
 
 		.scenes-closed-title { font-family: $font-ui; font-size: $fs-name; color: $text; }
 		.scenes-closed-text { font-family: $font-body; font-size: $fs-body; color: $text-2; }
+	}
+
+	// ---- The add palette (a popover over the place bar, or at the mouse): Props | Characters, the search and where
+	// props come from, the list beside one preview, the count and the pager
+	.scenes-palette
+	{
+		flex-direction: column;
+		gap: $s-2;
+		width: 520px;
+
+		.hidden { display: none; }
+		> .picasso-segmented { flex-shrink: 0; }
+	}
+
+	.scenes-palette-top
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $s-3;
+		.picasso-search-field { flex-grow: 1; }
+	}
+
+	.scenes-palette-source { width: 168px; flex-shrink: 0; }
+
+	.scenes-palette-middle
+	{
+		flex-direction: row;
+		flex-shrink: 0;
+		gap: $s-4;
+		height: 320px;
+	}
+
+	.scenes-palette-list
+	{
+		flex-direction: column;
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		overflow-y: scroll;
+	}
+
+	// A row: the picture and the name at half strength; the one under the mouse or the keys full, with a 1px line on its left
+	.scenes-palette-row
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $s-3;
+		height: $row;
+		padding: 0 $s-2 0 7px;
+		border-left: 1px solid transparent;
+		cursor: pointer;
+		transition: border-color $t-fast $ease-out;
+
+		.scenes-palette-name { color: $text-2; }
+
+		&.on
+		{
+			border-left-color: $accent;
+			.scenes-palette-name { color: $text; }
+			.scenes-palette-picture .picasso-icon { background-tint: $icon-tint; }
+		}
+	}
+
+	.scenes-palette-picture
+	{
+		width: 24px;
+		height: 24px;
+		flex-shrink: 0;
+		align-items: center;
+		justify-content: center;
+		background-size: contain;
+		background-position: center;
+		background-repeat: no-repeat;
+		.picasso-icon { width: 16px; height: 16px; background-tint: $icon-tint-2; }
+	}
+
+	.scenes-palette-name
+	{
+		flex-grow: 1;
+		flex-shrink: 1;
+		min-width: 0;
+		font-family: $font-body;
+		font-size: $fs-body;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		transition: color $t-fast $ease-out;
+	}
+
+	.scenes-palette-empty
+	{
+		padding: $s-3 $s-2;
+		font-family: $font-body;
+		font-size: $fs-body;
+		color: $text-2;
+	}
+
+	// The preview: the row's model turning (PicassoTurntable fills the stage), its sbox.game picture, or its icon
+	.scenes-palette-preview
+	{
+		flex-direction: column;
+		flex-shrink: 0;
+		gap: $s-2;
+		width: 176px;
+	}
+
+	.scenes-palette-stage
+	{
+		position: relative;
+		flex-shrink: 0;
+		width: 176px;
+		height: 176px;
+		align-items: center;
+		justify-content: center;
+		border-bottom: 1px solid $line;
+		background-size: contain;
+		background-position: center;
+		background-repeat: no-repeat;
+		.picasso-icon { width: 48px; height: 48px; background-tint: $icon-tint-2; }
+	}
+
+	.scenes-palette-preview-name
+	{
+		font-family: $font-body;
+		font-size: $fs-name;
+		color: $text;
+	}
+
+	.scenes-palette-foot
+	{
+		flex-direction: row;
+		align-items: center;
+		flex-shrink: 0;
+		gap: $s-3;
+		height: $row;
+		padding-top: $s-2;
+		border-top: 1px solid $line;
+	}
+
+	.scenes-palette-count
+	{
+		flex-grow: 1;
+		font-family: $font-ui;
+		font-size: $fs-label;
+		letter-spacing: $track;
+		text-transform: uppercase;
+		color: $text-2;
 	}
 
 	// ---- Popovers and the files modal (they stand on the menu's top layer, outside the page)
