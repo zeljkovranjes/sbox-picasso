@@ -1044,7 +1044,6 @@ public sealed class PicassoWorkshopPage : Sandbox.UI.Panel
 		var published = MyShares();
 		var favourites = Shelved( _workshop.Shelf.Favourites );
 		var used = Shelved( _workshop.Shelf.Used );
-		_side.AddChild( new Sandbox.UI.Label( "Your items" ) ).AddClass( "side-heading" );
 		System.Action showPublished = () => ShowList( PublishedList );
 		SideRow( "Published", published.Count.ToString(), "What you published, in review and unpublished ones too", _list == PublishedList, showPublished );
 		System.Action showFavourites = () => ShowList( FavouritesList );

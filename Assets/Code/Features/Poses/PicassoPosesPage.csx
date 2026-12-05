@@ -485,7 +485,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	{
 		var id = emote.Id;
 		var why = _poses.WhyNot( emote );
-		var card = Card( "e:" + id, emote, null, emote.Name, emote.IsPose ? "Pose" : emote.Kind == PicassoEmoteKind.Loop ? "Loops" : "Once" );
+		var card = Card( "e:" + id, emote, null, emote.Name, emote.IsPose ? "" : emote.Kind == PicassoEmoteKind.Loop ? "Loops" : "Once" );
 		card.SetClass( "playing", _poses.State.Emote == id );
 		card.SetClass( "unavailable", why != "" );
 		if ( why != "" ) card.Tooltip = why;
@@ -505,7 +505,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 	void SavedCard( int index )
 	{
 		var pose = _poses.Library.Poses[index];
-		var card = Card( "m:" + index + ":" + PicassoPoseStore.Print( pose ), null, pose, pose.Name, pose.Props.Count > 0 ? pose.Props.Count + " props" : "Pose" );
+		var card = Card( "m:" + index + ":" + PicassoPoseStore.Print( pose ), null, pose, pose.Name, pose.Props.Count > 0 ? pose.Props.Count + " props" : "" );
 		card.SetClass( "playing", _poses.State.Pose is not null && _poses.State.Pose.Name == pose.Name );
 		var missing = _poses.MissingMounts( Json.Serialize( pose ) );
 		var why = missing.Count > 0 ? "You need these games mounted to use this pose: " + MountTitles( missing ) : "";
@@ -606,7 +606,7 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		var label = card.AddChild( new Sandbox.UI.Label( name ) );
 		label.AddClass( "pose-name" );
 		PicassoText.Clip( label );
-		card.AddChild( new Sandbox.UI.Label( kind ) ).AddClass( "pose-kind" );
+		if ( kind != "" ) card.AddChild( new Sandbox.UI.Label( kind ) ).AddClass( "pose-kind" );
 		return card;
 	}
 

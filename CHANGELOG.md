@@ -3,6 +3,9 @@
 ## 2026-12-04
 ### Added
 Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
+### Changed
+Weapons - The skin cards fill the window down to its bottom edge instead of leaving an empty band under the last row, and they drop the small line under each name (In use, As it comes, Yours, Yours, scripted, Your finish, Preset): the picked mark shows what you use, and a code mark shows a scripted skin of yours as it does a preset
+Menu - Pointless sub text is gone: poses no longer say Pose under each card, the Workshop's Your items list drops its repeated heading, and the server's player list leaves out "Wears their own character" and "Nothing held back"
 ### Fixed
 Dresser - The code icon (beside a cosmetic's skins, and in the Dresser's menu) opens your appearance code again when you wear painted clothes, instead of failing with an error; the code also opens and saves faster
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right

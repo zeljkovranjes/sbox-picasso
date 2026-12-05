@@ -137,7 +137,9 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 	{
 		var player = PicassoServerRulesSystem.SteamOf( connection );
 		var name = connection.DisplayName ?? "";
-		var row = _list.AddChild( new PicassoAdminListRow( player, "", name, Wears( connection ) + ". " + Summary( player ) ) );
+		var wears = Wears( connection );
+		var held = Summary( player );
+		var row = _list.AddChild( new PicassoAdminListRow( player, "", name, wears == "" ? held : held == "" ? wears : wears + ". " + held ) );
 		System.Action open = () =>
 		{
 			Owner.Pick( player, name );
@@ -222,22 +224,23 @@ public sealed class PicassoAdminPlayers : PicassoAdminScreen
 		return pick is null || pick.Source == PicassoAdminModelRules.SourceDefault || pick.Source == "" ? null : pick;
 	}
 
-	// "Set: Model Male 07, paint" when you set their character, else "Wears Male 07" (what the model selector knows)
+	// "Set: Model Male 07, paint" when you set their character, "Wears Male 07" (what the model selector knows), or ""
+	// while they wear their own
 	string Wears( Connection connection )
 	{
 		var force = Server.ForceOn( connection );
 		if ( force is not null ) return "Set: " + force.Summary();
 		var of = Server.ModelOf;
 		var pick = of is null ? null : of( connection );
-		return pick is null ? "Wears their own character" : "Wears " + pick.Name;
+		return pick is null ? "" : "Wears " + pick.Name;
 	}
 
-	// "Effects, paint off (9 min left)" or "Nothing held back"
+	// "Effects, paint off (9 min left)", or "" with nothing held back
 	string Summary( string player )
 	{
 		var now = Server.Now;
 		var held = Server.Rules.RestrictionsOf( player, now );
-		if ( held.Count == 0 ) return Server.Rules.AuthorOf( player, now ) is not null ? "Their workshop shares are hidden" : "Nothing held back";
+		if ( held.Count == 0 ) return Server.Rules.AuthorOf( player, now ) is not null ? "Their workshop shares are hidden" : "";
 		var words = "";
 		var soonest = held[0].Until;
 		foreach ( var restriction in held )

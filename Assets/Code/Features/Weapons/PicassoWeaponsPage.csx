@@ -27,8 +27,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	const float HoverSeconds = 0.06f;
 	// Cards a row; the rows a page are as many as the grid shows whole (FitPage)
 	const int Columns = 3;
-	// A card's height and the gap between rows (UI units) until a card is laid out and measured
-	const float CardHeight = 196f;
+	// A card's height and the gap between rows (UI units) until a card is laid out and measured, and a preview's least
+	// height (the stylesheet's; FitPage makes previews taller to fill the grid)
+	const float CardHeight = 176f;
+	const float PreviewHeight = 136f;
 	const float CardGap = 12f;
 	const float GridPadding = 32f;
 	// At most this many rows a page, so a maximised window keeps at most 12 previews (each is a scene of its own)
@@ -497,6 +499,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_stills.Hold();
 		_grid.DeleteChildren( true );
 		_firstCard = null;
+		_firstPreview = null;
 
 		if ( _key == "" )
 		{
@@ -522,14 +525,18 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_stills.Sweep();
 	}
 
-	// The cards a page now, the first card shown (measured for the rows that fit) and the width that makes three a row
-	// fill it exactly (UI units; 0 until the grid is laid out)
+	// The cards a page now, the first card shown and its preview (measured for the rows that fit), the width that makes
+	// three a row fill it exactly and the previews' height that makes the rows fill it to its bottom (UI units; 0 until
+	// the grid is laid out)
 	int _perPage = Columns * 2;
 	Sandbox.UI.Panel _firstCard;
+	Sandbox.UI.Panel _firstPreview;
 	float _cardWidth;
+	float _previewHeight;
 
 	// As many whole rows as the grid's height holds (at least one): the window sized or maximised shows more or fewer
-	// cards a page, the first card shown staying on the page shown; and each card a third of the row less the gaps
+	// cards a page, the first card shown staying on the page shown; each card a third of the row less the gaps, and the
+	// height the rows leave over shared out to the previews (never taller than wide), so no empty band stays under them
 	void FitPage()
 	{
 		if ( _grid is null || !_grid.IsValid() ) return;
@@ -545,12 +552,25 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			foreach ( var child in _grid.Children )
 				if ( child.HasClass( "wp-card" ) ) child.Style.Width = Sandbox.UI.Length.Pixels( width );
 		}
-		// The card's height once measured (a card made this frame isn't laid out yet: falling back to the default then made
-		// the rows a page flip every frame, rebuilding the grid and its previews each time)
+		// The card's height once measured, as it is with its preview at the stylesheet's height (a card made this frame
+		// isn't laid out yet: falling back to the default then made the rows a page flip every frame, rebuilding the grid
+		// and its previews each time)
 		var measured = _firstCard is not null && _firstCard.IsValid() ? _firstCard.Box.Rect.Height / scale : 0f;
-		if ( measured > 0f ) _cardHeight = measured;
+		var measuredPreview = _firstPreview is not null && _firstPreview.IsValid() ? _firstPreview.Box.Rect.Height / scale : 0f;
+		if ( measured > 0f && measuredPreview > 0f ) _cardHeight = measured - measuredPreview + PreviewHeight;
 		var card = _cardHeight > 0f ? _cardHeight : CardHeight;
 		var rows = Math.Clamp( (int)((height - GridPadding + CardGap) / (card + CardGap)), 1, MostRows );
+		// Less 2 units for the grid's line and the rounding to whole screen pixels, as for the width
+		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - 2f;
+		var preview = PreviewHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
+		if ( _cardWidth > 0f ) preview = MathF.Min( preview, MathF.Max( PreviewHeight, _cardWidth ) );
+		if ( MathF.Abs( preview - _previewHeight ) >= 1f )
+		{
+			_previewHeight = preview;
+			foreach ( var child in _grid.Children )
+				foreach ( var part in child.Children )
+					if ( part.HasClass( "wp-preview" ) ) part.Style.Height = Sandbox.UI.Length.Pixels( preview );
+		}
 		var perPage = rows * Columns;
 		if ( perPage == _perPage ) return;
 		var first = _page * _perPage;
@@ -569,7 +589,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_primary.SetEnabled( _key != "", "Pick a weapon first" );
 	}
 
-	// One card: the item turning in that look, a strip of its colours, its name and what it is
+	// One card: the item turning in that look, a strip of its colours and its name (a code mark on a scripted one)
 	void Card( string id )
 	{
 		var active = _system.ActiveSkin( _key );
@@ -577,10 +597,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _firstCard is null ) _firstCard = card;
 		if ( _cardWidth > 0f ) card.Style.Width = Sandbox.UI.Length.Pixels( _cardWidth );
 		var preview = card.AddChild<Sandbox.UI.Panel>( "wp-preview" );
+		if ( _firstCard == card ) _firstPreview = preview;
+		if ( _previewHeight > 0f ) preview.Style.Height = Sandbox.UI.Length.Pixels( _previewHeight );
 		var strip = card.AddChild<Sandbox.UI.Panel>( "wp-strip" );
 		var text = card.AddChild<Sandbox.UI.Panel>( "wp-card-text" );
 		var name = "";
-		var meta = "";
 		var colour = "";
 		// The look's code: what the still shows (the original: none)
 		var source = "";
@@ -589,7 +610,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( id == "original" )
 		{
 			name = "Original";
-			meta = active == -1 ? "In use" : "As it comes";
 			card.SetClass( "on", active == -1 );
 			card.Tooltip = (Cosmetic ? "The item" : "The weapon") + " as it comes: no skin, effects or paint. Click to wear it.";
 			System.Action use = () =>
@@ -608,9 +628,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			look = _system.SkinLook( _key, index );
 			source = _system.SkinSource( _key, index );
 			colour = MainColour( look );
-			meta = active == index ? "In use" : look.HasScript ? "Yours, scripted" : "Yours";
 			card.SetClass( "on", active == index );
-			card.Tooltip = "Click to wear it, double-click to edit it";
+			card.Tooltip = "Click to wear it, double-click to edit it" + (look.HasScript ? ". Its code runs while the item is held." : "");
+			if ( look.HasScript ) PicassoIcons.Add( card, "code" ).AddClass( "wp-script-mark" );
 			if ( index == _renaming )
 			{
 				Rename( card, index, name );
@@ -642,7 +662,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			name = finish.Name;
 			colour = finish.Colour;
 			source = "Skin.Finish = \"" + finish.Name.Replace( "\\", "\\\\" ).Replace( "\"", "\\\"" ) + "\";";
-			meta = "Your finish";
 			card.Tooltip = "Click to edit your finish: every skin using it changes with it";
 			System.Action open = () => OpenFinishIndex( index );
 			card.AddEventListener( "onclick", open );
@@ -659,7 +678,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			look = _system.LookFor( source );
 			colour = MainColour( look );
 			var scripted = preset.Category == PicassoItemPreset.ScriptCategory;
-			meta = scripted ? "Preset, scripted" : "Preset";
 			card.SetClass( "on", _picked == presetName );
 			card.Tooltip = preset.About + (scripted ? " Its code runs while the item is held." : "") + " Hover to try it on, click to keep it on, double-click to use it.";
 			if ( scripted ) PicassoIcons.Add( card, "code" ).AddClass( "wp-script-mark" );
@@ -688,7 +706,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 		Strip( strip, look, colour );
 		if ( name != "" ) PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( name ) ) ).AddClass( "wp-card-name" );
-		text.AddChild( new Sandbox.UI.Label( meta ) ).AddClass( "wp-card-meta" );
 
 		// A still of the item wearing the look, rendered once (its plain picture until it is ready); the card under the
 		// mouse turns it live over the still instead (one preview scene for the whole window, see ShowLive)

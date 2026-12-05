@@ -175,7 +175,6 @@
 		{
 			flex-direction: column;
 			flex-shrink: 0;
-			gap: $s-1;
 			padding: $s-2 0;
 			min-width: 0;
 		}
@@ -189,15 +188,6 @@
 			color: $text-2;
 			min-width: 0;
 			transition: color $t-fast $ease-out;
-		}
-
-		.wp-card-meta
-		{
-			font-family: $font-ui;
-			font-size: $fs-kbd;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
 		}
 
 		.wp-card-more
