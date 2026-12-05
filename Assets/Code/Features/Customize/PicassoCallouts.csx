@@ -291,7 +291,7 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var bones = new HashSet<string>();
 		for ( int b = 0; b < body.Model.BoneCount; b++ ) bones.Add( body.Model.GetBoneName( b ) );
 		_focusPoint = Find( body, part.FocusPoints, bones );
-		_focusOnAttachment = OnAttachment( body, _focusPoint );
+		_focusOnAttachment = IsAttachment( body, _focusPoint, bones );
 		shot.Target = PartCentre( body, _focused );
 
 		var front = _focusOnAttachment ? body.GetAttachment( _focusPoint ).Value.Rotation.Forward : body.WorldRotation.Forward;
@@ -502,9 +502,10 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		var eyes = body.GetAttachment( FaceOrigin );
 		if ( !eyes.HasValue ) return;
 
-		var origin = eyes.Value.Position;
+		// The attachment as the proportions draw the face: moved with the head and its offsets grown with it
+		var origin = _looks.Posed( body, eyes.Value.Position );
 		var turn = eyes.Value.Rotation;
-		var size = _modelScale;
+		var size = _modelScale * _looks.GrowthAt( body, eyes.Value.Position );
 		var middle = camera.PointToScreenPixels( origin );
 		var left = (camera.PointToScreenPixels( origin + turn.Left * size ) - middle) * scale;
 		var up = (camera.PointToScreenPixels( origin + turn.Up * size ) - middle) * scale;
@@ -638,19 +639,21 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		return new Vector3( point.x, point.y, z );
 	}
 
-	static Vector3 PointOf( SkinnedModelRenderer body, string name, bool onAttachment )
+	// A point of the body: a bone as drawn, or an attachment carried onto the body as its proportions draw it (the
+	// engine works attachments out from the animated pose, before the proportions)
+	Vector3 PointOf( SkinnedModelRenderer body, string name, bool onAttachment )
 	{
 		if ( onAttachment )
 		{
 			var attachment = body.GetAttachment( name );
-			return attachment.HasValue ? attachment.Value.Position : body.WorldPosition;
+			return attachment.HasValue ? _looks.Posed( body, attachment.Value.Position ) : body.WorldPosition;
 		}
 
 		return body.SceneModel.GetBoneWorldTransform( name ).Position;
 	}
 
-	// Finds which of each part's names this model has: attachments first, then bones. Scripts can't list a model's
-	// attachments (ModelAttachments.All is unavailable), so each name is asked of the renderer.
+	// Finds which of each part's names this model has: bones first (exact on the drawn body), then attachments. Scripts
+	// can't list a model's attachments (ModelAttachments.All is unavailable), so each name is asked of the renderer.
 	void Resolve( SkinnedModelRenderer body )
 	{
 		var model = body.Model;
@@ -664,16 +667,16 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		for ( int i = 0; i < count; i++ )
 		{
 			_points[i] = Find( body, _parts[i].Points, bones );
-			_onAttachment[i] = OnAttachment( body, _points[i] );
+			_onAttachment[i] = IsAttachment( body, _points[i], bones );
 			_points[i + count] = Find( body, _parts[i].MirrorPoints, bones );
-			_onAttachment[i + count] = OnAttachment( body, _points[i + count] );
+			_onAttachment[i + count] = IsAttachment( body, _points[i + count], bones );
 		}
 
 		var spine = new PicassoCalloutParts();
 		_pelvis = Find( body, spine.PelvisPoints, bones );
-		_pelvisOnAttachment = OnAttachment( body, _pelvis );
+		_pelvisOnAttachment = IsAttachment( body, _pelvis, bones );
 		_head = Find( body, spine.HeadPoints, bones );
-		_headOnAttachment = OnAttachment( body, _head );
+		_headOnAttachment = IsAttachment( body, _head, bones );
 
 		// A part this model gives nothing to adjust is dimmed and doesn't open; picking (the Dresser's shelves) has
 		// something on every shelf
@@ -704,13 +707,15 @@ public sealed class PicassoCallouts : Sandbox.UI.Panel
 		return false;
 	}
 
-	// The first of the names the model has as an attachment or a bone; "" for none
+	// The first of the names the model has as a bone or an attachment; "" for none
 	static string Find( SkinnedModelRenderer body, List<string> names, HashSet<string> bones )
 	{
 		foreach ( var name in names )
-			if ( OnAttachment( body, name ) || bones.Contains( name ) ) return name;
+			if ( bones.Contains( name ) || body.GetAttachment( name ).HasValue ) return name;
 		return "";
 	}
 
-	static bool OnAttachment( SkinnedModelRenderer body, string name ) => name != "" && body.GetAttachment( name ).HasValue;
+	// Whether a found name is read as an attachment: only when the model has no bone by that name (the citizen's
+	// hand_R is both; its attachment stands where the body would without its proportions)
+	static bool IsAttachment( SkinnedModelRenderer body, string name, HashSet<string> bones ) => name != "" && !bones.Contains( name ) && body.GetAttachment( name ).HasValue;
 }

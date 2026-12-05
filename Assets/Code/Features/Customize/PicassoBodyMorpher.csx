@@ -32,6 +32,8 @@ public sealed class PicassoBodyMorpher
 	bool[] _posed;
 	bool[] _read;
 	float _lift;
+	// This frame's lift in the world (what Pose added to every posed bone)
+	Vector3 _liftNow;
 
 	// This frame's bones: as animated, and where they go
 	Vector3[] _at;
@@ -242,6 +244,7 @@ public sealed class PicassoBodyMorpher
 		var count = rig.Count;
 		var origin = body.WorldPosition;
 		var lift = body.WorldRotation.Up * (_lift * body.WorldScale.z);
+		_liftNow = lift;
 
 		for ( int i = 0; i < count; i++ )
 		{
@@ -302,6 +305,56 @@ public sealed class PicassoBodyMorpher
 			var bone = body.GetBoneObject( i );
 			if ( bone.IsValid() ) bone.WorldPosition = _to[i] + lift;
 		}
+	}
+
+	/// <summary>
+	/// Where a point of <paramref name="body"/>'s animated pose is on the body as posed here: the engine works a
+	/// model's attachments out from the animated pose, before the proportions, so an attachment read from the
+	/// renderer stands where the unshaped body would (the citizen's hand_R attachment rode 6 inches above the drawn
+	/// hand with Leg length 82%). The point goes with the bone it is nearest as animated, moved, turned and sized as
+	/// that bone was. Unchanged when nothing is posed.
+	/// </summary>
+	public Vector3 PosedPoint( SkinnedModelRenderer body, Vector3 animated )
+	{
+		var bone = CarrierOf( body, animated );
+		if ( bone < 0 ) return animated;
+		var turn = _turn[bone];
+		var local = turn.Inverse * (animated - _at[bone]);
+		var axis = _rig.Axes[bone];
+		var along = _length[bone];
+		var across = _girth[bone];
+		var grown = _grown[bone];
+		local = new Vector3(
+			local.x * grown * (axis == 0 ? along : across),
+			local.y * grown * (axis == 1 ? along : across),
+			local.z * grown * (axis == 2 ? along : across) );
+		return _to[bone] + _liftNow + turn * local;
+	}
+
+	/// <summary>How much the bone carrying a point of the animated pose is grown (1 when nothing is posed): a head grown by its dial and what is above it.</summary>
+	public float GrowthAt( SkinnedModelRenderer body, Vector3 animated )
+	{
+		var bone = CarrierOf( body, animated );
+		return bone < 0 ? 1f : _grown[bone];
+	}
+
+	// The posed bone nearest a point of this frame's animated pose; -1 when this body isn't posed or the nearest bone
+	// isn't (it stands as animated). Bones not read here are as the animation left them.
+	int CarrierOf( SkinnedModelRenderer body, Vector3 animated )
+	{
+		if ( !_active || _rig is null || body is null || body != _body || body.SceneModel is null ) return -1;
+		var model = body.SceneModel;
+		var best = -1;
+		var nearest = float.MaxValue;
+		for ( int i = 0; i < _rig.Count; i++ )
+		{
+			var at = _read[i] ? _at[i] : model.GetBoneWorldTransform( i ).Position;
+			var distance = (at - animated).LengthSquared;
+			if ( distance >= nearest ) continue;
+			nearest = distance;
+			best = i;
+		}
+		return best >= 0 && _posed[best] ? best : -1;
 	}
 
 	// The renderers merged onto the body (directly, or onto one merged onto it), each after the one it merges onto, and

@@ -46,13 +46,17 @@ public sealed class PicassoFaceHighlight
 		var alpha = age < FadeInSeconds ? age / FadeInSeconds : 1f - (age - FadeInSeconds) / (Seconds - FadeInSeconds);
 		// The eyes attachment turns with the head, which often looks away from where the body faces
 		var head = eyes.Value.Rotation;
-		var centre = eyes.Value.Position + head.Forward * _region.Forward + head.Up * _region.Up;
+		// The attachment is worked out before your proportions: carried onto the head as drawn, the ring grown with it
+		var looks = body.Scene.GetSystem<PicassoLookSystem>();
+		var grown = looks is null ? 1f : looks.GrowthAt( body, eyes.Value.Position );
+		var at = looks is null ? eyes.Value.Position : looks.Posed( body, eyes.Value.Position );
+		var centre = at + (head.Forward * _region.Forward + head.Up * _region.Up) * grown;
 		var right = camera.WorldRotation.Right;
 		var up = camera.WorldRotation.Up;
 
 		// Two outlines a little apart read as one bold line
-		Outline( body.Scene, centre, right, up, 1f, _line.WithAlpha( alpha ) );
-		Outline( body.Scene, centre, right, up, 1.05f, _line.WithAlpha( alpha * 0.5f ) );
+		Outline( body.Scene, centre, right, up, grown, _line.WithAlpha( alpha ) );
+		Outline( body.Scene, centre, right, up, 1.05f * grown, _line.WithAlpha( alpha * 0.5f ) );
 	}
 
 	void Outline( Scene scene, Vector3 centre, Vector3 right, Vector3 up, float scale, Color color )

@@ -304,6 +304,16 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// <summary>How much taller your look's proportions make your body (1 as made): the camera frames by it.</summary>
 	public float Growth => _wearer.Growth;
 
+	/// <summary>
+	/// Where a point of your body's animated pose is on your body as its proportions draw it: what an attachment read
+	/// from the renderer (<c>GetAttachment</c>) has to go through, since the engine works attachments out before the
+	/// proportions. Unchanged for another body or none posed.
+	/// </summary>
+	public Vector3 Posed( SkinnedModelRenderer body, Vector3 animated ) => _wearer.Posed( body, animated );
+
+	/// <summary>How much your proportions grow the bone carrying a point of your body's animated pose (1 as made): an attachment's offsets grow by it.</summary>
+	public float GrowthAt( SkinnedModelRenderer body, Vector3 animated ) => _wearer.GrowthAt( body, animated );
+
 	/// <summary>The body proportions you can change (the morpher's dials and presets).</summary>
 	public PicassoBodyDials Dials { get; private set; } = new PicassoBodyDials();
 
