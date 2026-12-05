@@ -1,11 +1,11 @@
 @import "/Code/Core/Controls/PicassoPalette.scss";
 
-// The Weapons window (PicassoWindow, over the 3D view): the catalog (a bar with the item, the search and more; chips;
-// a grid of large cards, each the item turning in that look; the footer with the count, the pager and the primary
-// bottom right) and, one level down, a skin, a finish or the share text (a back arrow before the title, sections of
-// one-line rows, the footer). Black glass and hairlines; what is in use or picked is full white with a 1px line under
-// it, the rest at half strength. Spacing from the scale only: 16 from the window's edge, 8 between controls, 12 from a
-// label to its group, 24 between sections.
+// The Weapons window (PicassoWindow, over the 3D view): the skins (tabs in the strip, the presets' category at its
+// right; a grid of large cards, each a still of the weapon in that look; the pager under them; Use preset in the
+// footer only while a preset is kept on) and the editor (a back arrow, the skin's name as a field and more in the
+// strip; Paint, Stickers, Effects and Code tabs over the tab's rows; Done bottom right), or a finish. Black glass and
+// hairlines; what is in use or picked is full white with a 1px line under it, the rest at half strength. Spacing from
+// the scale only: 16 from the window's edge, 8 between controls and cards.
 
 .picasso-weapons-host
 {
@@ -47,10 +47,22 @@
 			}
 		}
 
-		// ---- The strip under the title: the item and the search (the search last, pushed right), or one level down the
-		// back arrow 8px before the title and more at the right
-		.wp-item { flex-shrink: 0; width: 200px; }
-		.wp-search { flex-grow: 1; flex-shrink: 1; min-width: 120px; max-width: 320px; }
+		// ---- The strip: the skins' tabs (each as wide as its word) and the presets' category at the right, or one level
+		// down the back arrow 8px before the name and more at the right
+		.wp-tabs
+		{
+			flex-grow: 1;
+			flex-shrink: 0;
+			flex-basis: auto;
+			width: auto;
+			border-bottom-width: 0;
+			background-color: transparent;
+
+			.cell { flex-grow: 0; flex-basis: auto; padding: 0 $s-3; }
+			.cell:first-child { padding-left: 0; }
+		}
+
+		.wp-category { flex-grow: 0; flex-shrink: 0; width: 136px; }
 
 		.window-strip
 		{
@@ -58,36 +70,36 @@
 			> .picasso-icon-button:last-child { margin-right: -8px; }
 		}
 
-		// ---- Chips: the picked one full white over a strong line, the rest at half strength
-		.wp-chips
+		.wp-title
 		{
-			flex-shrink: 0;
-			flex-direction: row;
-			flex-wrap: wrap;
-			align-items: center;
-			gap: $s-2;
-			padding: $s-3 $s-4 $s-3 $s-4;
+			min-width: 0;
+			flex-shrink: 1;
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 500;
+			letter-spacing: $track-name;
 		}
 
-		.wp-chip
+		// The skin's name: a value over a line that shows on hover and while typing
+		.wp-name
 		{
-			height: 28px;
-			padding: 0 $s-2;
-			align-items: center;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-			border-bottom: 1px solid transparent;
-			cursor: pointer;
-			transition: color $t-fast $ease-out, border-color $t-fast $ease-out;
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
+			max-width: 280px;
+			padding: 0;
+			background-color: transparent;
+			font-family: $font-body;
+			font-size: $fs-name;
+			font-weight: 500;
+			letter-spacing: $track-name;
+			border-color: transparent;
 
-			&:hover { color: $text; }
-			&.on { color: $text; border-color: $line-strong; }
+			&:hover { border-color: $line; }
+			&:focus { border-color: $line-strong; }
 		}
 
-		// ---- The grid of cards, three a row
+		// ---- The grid of cards, three a row; the pager centred under it
 		.wp-grid
 		{
 			flex-grow: 1;
@@ -95,11 +107,18 @@
 			flex-direction: row;
 			flex-wrap: wrap;
 			align-content: flex-start;
-			gap: $s-3;
+			gap: $s-2;
 			// A page holds only the rows that fit whole (the window works out how many), so nothing scrolls
 			overflow: hidden;
-			padding: $s-4;
-			border-top: 1px solid $line;
+			padding: $s-4 $s-4 $s-2 $s-4;
+		}
+
+		.wp-pages
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			justify-content: center;
+			padding: 0 $s-4 $s-2 $s-4;
 		}
 
 		.wp-card
@@ -114,26 +133,26 @@
 
 			&:hover
 			{
-				.wp-preview { border-color: $line-strong; }
+				.wp-preview { border-color: $line; }
 				.wp-card-name { color: $text; }
-				.wp-card-more { opacity: 1; }
+				.wp-card-tools { opacity: 1; }
 			}
 
 			&:active { transform: translateY( 1px ); }
 
-			// In use, or a preset kept on: full white over a 1px line
+			// In use, or a preset kept on: full white over a 1px line, its tools shown
 			&.on
 			{
 				border-color: $accent;
 				.wp-card-name { color: $text; }
-				.wp-preview { border-color: $line-strong; }
+				.wp-card-tools { opacity: 1; }
 			}
 		}
 
 		.wp-preview
 		{
 			position: relative;
-			height: 136px;
+			height: 104px;
 			flex-shrink: 0;
 			border: 1px solid $frame;
 			transition: border-color $t-fast $ease-out;
@@ -142,60 +161,70 @@
 			&.live .wp-picture { opacity: 0; }
 		}
 
-		// The item's own picture, tinted with the look's main colour
+		// The item's still (its own plain picture while the still is on its way)
 		.wp-picture
 		{
 			position: absolute;
-			left: $s-2;
-			top: $s-2;
-			right: $s-2;
-			bottom: $s-2;
+			left: $s-1;
+			top: $s-1;
+			right: $s-1;
+			bottom: $s-1;
 			background-size: contain;
 			background-position: center;
 			background-repeat: no-repeat;
 			pointer-events: none;
 
-			// Its still on the way: the plain picture, dimmer
 			&.waiting { opacity: 0.4; }
 		}
 
-		// The look's colours under the preview (a moving one shows a gradient)
-		.wp-strip
+		// New skin, New finish: the add mark in the middle of the frame, the words full white
+		.wp-make
 		{
-			height: 4px;
-			flex-shrink: 0;
-			flex-direction: row;
-
-			&.moving { background-image: linear-gradient( to right, #3b528b, #21918c, #5ec962, #fde725 ); }
+			.wp-preview { justify-content: center; align-items: center; }
+			.wp-card-name { color: $text; }
 		}
 
-		.wp-strip-colour { flex-grow: 1; }
+		.wp-make-icon
+		{
+			width: 24px;
+			height: 24px;
+			background-tint: $text;
+			pointer-events: none;
+		}
 
+		// The name, and the card's tools at the row's end (their hit areas pulled into the card's edge)
 		.wp-card-text
 		{
-			flex-direction: column;
+			flex-direction: row;
+			align-items: center;
 			flex-shrink: 0;
-			padding: $s-2 0;
+			height: 28px;
 			min-width: 0;
 		}
 
 		.wp-card-name
 		{
+			flex-grow: 1;
+			flex-shrink: 1;
+			min-width: 0;
 			font-family: $font-body;
 			font-size: $fs-name;
 			font-weight: 500;
 			letter-spacing: $track-name;
 			color: $text-2;
-			min-width: 0;
 			transition: color $t-fast $ease-out;
 		}
 
-		.wp-card-more
+		// Edit and more after the name: shown under the mouse and on the card in use
+		.wp-card-tools
 		{
-			position: absolute;
-			top: 0;
-			right: 0;
-			opacity: 0.6;
+			flex-shrink: 0;
+			flex-direction: row;
+			margin-right: -6px;
+			opacity: 0;
+			transition: opacity $t-fast $ease-out;
+
+			.picasso-icon-button { width: 28px; height: 28px; }
 		}
 
 		.wp-script-mark
@@ -212,37 +241,13 @@
 
 		.wp-rename { flex-shrink: 0; width: 100%; }
 
-		// ---- The footer: the count and the pager at the left, the actions at the right, the primary last
-		.wp-count
+		// ---- The editor: its tabs over the tab's rows
+		.wp-edit-tabs
 		{
 			flex-shrink: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
+			padding: $s-2 $s-4 0 $s-4;
 
-		// What the title belongs to (the weapon, your finish), dimmer after it
-		.wp-head-meta
-		{
-			min-width: 0;
-			flex-shrink: 1;
-			font-family: $font-ui;
-			font-size: $fs-label;
-			letter-spacing: $track;
-			text-transform: uppercase;
-			color: $text-2;
-		}
-
-		.wp-title
-		{
-			min-width: 0;
-			flex-shrink: 1;
-			font-family: $font-body;
-			font-size: $fs-name;
-			font-weight: 500;
-			letter-spacing: $track-name;
+			.picasso-segmented { background-color: transparent; }
 		}
 
 		.wp-body
@@ -250,11 +255,21 @@
 			flex-grow: 1;
 			min-height: 0;
 			flex-direction: column;
-			gap: $s-5;
+			gap: $s-4;
 			padding: $s-4;
 		}
 
 		.section-rows { gap: 0px; }
+
+		// An icon button at a row's end lines its icon up with the text's edge
+		.wp-edge { margin-right: -8px; }
+
+		// Code: the code window's button over the sharing
+		.wp-code-open
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+		}
 
 		// Rows that apply only while a pattern or a motion is in use
 		.picasso-row.off { display: none; }
@@ -266,7 +281,7 @@
 			.number { color: $text-2; }
 		}
 
-		// The prop's gizmo modes and its reset, over its hint
+		// The prop's (or sticker's) gizmo modes and its reset
 		.wp-place-tools
 		{
 			flex-shrink: 0;
@@ -285,7 +300,6 @@
 			align-items: center;
 			height: $row;
 			gap: $s-2;
-			margin-right: -8px;
 
 			.wp-sticker-name
 			{
@@ -311,7 +325,7 @@
 			border-bottom: 1px solid $line-strong;
 		}
 
-		// The window's body is flush: the grid and a skin's sections pad themselves
+		// The window's body is flush: the grid and the editor pad themselves
 		.window-body { overflow: hidden; }
 		.window-body > .picasso-hint.warning { margin: $s-3 $s-4 0 $s-4; }
 
@@ -363,6 +377,13 @@
 			gap: $s-3;
 		}
 
+		// The code view ends the Code tab: its last section ends at the tab's padding, as a tab's own last section does
+		.picasso-scroll > .picasso-weapon-code:last-child > .picasso-section:last-child
+		{
+			border-bottom-width: 0px;
+			> .section-rows { padding-bottom: 0px; }
+		}
+
 		// The whole share text in a box that scrolls
 		.share-text
 		{
@@ -387,7 +408,9 @@
 			.picasso-field { flex-grow: 1; }
 		}
 
-		// ---- Empty states: a heading, a sentence
+		// ---- Empty states: an icon over one line (nothing in hand: in the middle of the window)
+		.window-body > .picasso-empty { flex-grow: 1; justify-content: center; }
+
 		.picasso-empty
 		{
 			width: 100%;
@@ -397,7 +420,6 @@
 			padding: $s-8 $s-5;
 
 			.empty-icon { width: 32px; height: 32px; background-tint: $text-2; }
-			.empty-title { font-family: $font-body; font-size: $fs-name; color: $text; }
 			.empty-text { font-family: $font-body; font-size: $fs-body; color: $text-2; text-align: center; }
 		}
 	}

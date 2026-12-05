@@ -4,8 +4,9 @@
 /// waits its turn. One picture is made at a time, off-screen, far below the world: a stand-in renderer carrying the
 /// model, dressed by the owner (<see cref="Dress"/>, called every frame until it says the look is on, at most
 /// <see cref="WaitSeconds"/>), lit by a key, fill and rim light, framed by its bounds and then by the alpha box of what
-/// was drawn (the Sandbox ThumbnailCamera's way, as Models' stills do), and drawn into a <see cref="Size"/>² bitmap with a
-/// clear background. With a folder, the PNG is kept on disk (<c>FileSystem.Data</c>) and read back the next time, so a
+/// was drawn (the Sandbox ThumbnailCamera's way, as Models' stills do; framed again while a draw comes out cut or off its
+/// middle), and drawn into a <see cref="Size"/> × <see cref="Height"/> bitmap (<see cref="Aspect"/>) with a clear
+/// background. With a folder, the PNG is kept on disk (<c>FileSystem.Data</c>) and read back the next time, so a
 /// picture is rendered once per machine. Pictures are freed by <see cref="Hold"/> / <see cref="Sweep"/> around a
 /// list's build (the ones not asked for again go) and by <see cref="Destroy"/>. One render-to-texture camera and no
 /// scene of its own: preview scenes a card each grew the editor by GBs.
@@ -17,6 +18,12 @@ public sealed class PicassoStillCache
 	const float Fill = 0.9f;
 	const int ScanStep = 4;
 	const int DrawnAlpha = 8;
+	// How many times a picture may be framed again by what it drew (a draw that came out cut off or small: the toolgun's
+	// view model while the stand-in still let go of the model before it, 2026-12-05); how far off a fitted picture may
+	// be (its share of the picture, and its middle in pixels: the scan's step leaves this much slack)
+	const int MostReframes = 6;
+	const float FillSlack = 0.12f;
+	const float MiddleSlack = 10f;
 
 	string _tag;
 	string _folder;
@@ -35,6 +42,8 @@ public sealed class PicassoStillCache
 	string _makingData = "";
 	int _step;
 	float _since;
+	int _reframes;
+	bool _focused;
 	Vector3 _centre;
 	GameObject _holder;
 	SkinnedModelRenderer _stand;
@@ -44,7 +53,7 @@ public sealed class PicassoStillCache
 
 	/// <param name="tag">The render tag only the pictures' objects carry (the stand-in, its lights; the camera draws only it).</param>
 	/// <param name="folder">Where PNGs are kept under <c>FileSystem.Data</c> ("" keeps none).</param>
-	/// <param name="size">The pictures' side in pixels.</param>
+	/// <param name="size">The pictures' width in pixels (their height is it over <see cref="Aspect"/>).</param>
 	public PicassoStillCache( string tag, string folder, int size )
 	{
 		_tag = tag;
@@ -52,8 +61,14 @@ public sealed class PicassoStillCache
 		Size = Math.Clamp( size, 32, 512 );
 	}
 
-	/// <summary>The pictures' side in pixels.</summary>
+	/// <summary>The pictures' width in pixels.</summary>
 	public int Size { get; private set; }
+
+	/// <summary>The pictures' width over their height (1 square, 2 twice as wide): set before the first picture is asked for.</summary>
+	public float Aspect { get; set; } = 1f;
+
+	/// <summary>The pictures' height in pixels.</summary>
+	public int Height => Math.Max( 16, (int)MathF.Round( Size / MathF.Max( Aspect, 0.25f ) ) );
 
 	/// <summary>The most PNGs kept in the folder: past it, the least recently used go first (about 50 KB each).</summary>
 	public int MostFiles { get; set; } = 400;
@@ -208,6 +223,7 @@ public sealed class PicassoStillCache
 		Lamp( 1, new Vector3( size * 1.1f, -size * 0.9f, size * 0.5f ), size );
 		Lamp( 2, new Vector3( -size * 0.9f, 0f, size * 1.2f ), size );
 		_step = 0;
+		_reframes = 0;
 		_since = RealTime.Now;
 	}
 
@@ -223,6 +239,7 @@ public sealed class PicassoStillCache
 			return;
 		}
 		_centre = focus.w > 0f ? new Vector3( focus.x, focus.y, focus.z ) : bounds.Center;
+		_focused = focus.w > 0f;
 		var view = Rotation.From( View );
 		var tan = MathF.Tan( Fov * 0.5f * MathF.PI / 180f );
 		// A focus fits its diameter in the picture (Fill of it); bounds fit their diagonal from further out
@@ -237,27 +254,63 @@ public sealed class PicassoStillCache
 			Fail();
 			return;
 		}
-		if ( focus.w > 0f ) return;
+		if ( _focused ) return;
 		var drawn = Drawn();
 		if ( drawn.Width <= 0f )
 		{
 			Fail();
 			return;
 		}
+		FrameDrawn( drawn );
+	}
+
+	// The camera moved so what was drawn fills the picture (Fill of it) in its middle: a picture cut at an edge steps
+	// well back first (its box is smaller than the model), and is framed again by the next draw
+	void FrameDrawn( Rect drawn )
+	{
+		var view = _camera.WorldRotation;
+		var tan = MathF.Tan( Fov * 0.5f * MathF.PI / 180f );
+		var height = Height;
 		var depth = Vector3.Dot( _centre - _camera.WorldPosition, view.Forward );
-		var perPixel = 2f * depth * tan / Size;
-		var offset = drawn.Center - new Vector2( Size * 0.5f, Size * 0.5f );
-		var scale = MathF.Max( drawn.Width, drawn.Height ) / Size / Fill;
+		var perPixel = 2f * depth * tan / height;
+		var offset = drawn.Center - new Vector2( Size * 0.5f, height * 0.5f );
+		var scale = MathF.Max( drawn.Width / Size, drawn.Height / height ) / Fill;
+		if ( Cut( drawn ) ) scale = MathF.Max( scale, 1.6f );
 		var at = _camera.WorldPosition + view.Right * (offset.x * perPixel) - view.Up * (offset.y * perPixel);
 		_camera.WorldPosition = at + view.Forward * (depth * (1f - scale));
 	}
 
-	// Drawn again in its frame, kept on disk and in memory
+	// Whether what was drawn touches an edge of the picture (part of it lies outside)
+	bool Cut( Rect drawn ) => drawn.Left <= 0f || drawn.Top <= 0f || drawn.Right >= Size || drawn.Bottom >= Height;
+
+	// Whether what was drawn fills the picture as framing meant (not cut, about Fill of it, in its middle)
+	bool Fits( Rect drawn )
+	{
+		if ( Cut( drawn ) ) return false;
+		var fill = MathF.Max( drawn.Width / Size, drawn.Height / Height );
+		if ( MathF.Abs( fill - Fill ) > FillSlack ) return false;
+		var offset = drawn.Center - new Vector2( Size * 0.5f, Height * 0.5f );
+		return MathF.Abs( offset.x ) <= MiddleSlack && MathF.Abs( offset.y ) <= MiddleSlack;
+	}
+
+	// Drawn again in its frame (framed again while what it draws doesn't fit, a few times at most), kept on disk and in memory
 	void Finish()
 	{
-		if ( !Draw() || Drawn().Width <= 0f )
+		if ( !Draw() )
 		{
 			Fail();
+			return;
+		}
+		var drawn = Drawn();
+		if ( drawn.Width <= 0f )
+		{
+			Fail();
+			return;
+		}
+		if ( !_focused && _reframes < MostReframes && !Fits( drawn ) )
+		{
+			_reframes++;
+			FrameDrawn( drawn );
 			return;
 		}
 		if ( _folder != "" )
@@ -289,7 +342,7 @@ public sealed class PicassoStillCache
 	bool Draw()
 	{
 		if ( _camera is null || !_camera.IsValid() ) return false;
-		if ( _bitmap is null ) _bitmap = new Bitmap( Size, Size );
+		if ( _bitmap is null ) _bitmap = new Bitmap( Size, Height );
 		_bitmap.Clear( Color.Transparent );
 		_camera.RenderToBitmap( _bitmap, false );
 		if ( KeepsGlow && Size <= GlowMostSize ) KeepGlow();
@@ -318,11 +371,12 @@ public sealed class PicassoStillCache
 	Rect Drawn()
 	{
 		var pixels = _bitmap.GetPixels32();
+		var height = Height;
 		var minX = Size;
-		var minY = Size;
+		var minY = height;
 		var maxX = -1;
 		var maxY = -1;
-		for ( int y = 0; y < Size; y += ScanStep )
+		for ( int y = 0; y < height; y += ScanStep )
 		{
 			var row = y * Size;
 			for ( int x = 0; x < Size; x += ScanStep )

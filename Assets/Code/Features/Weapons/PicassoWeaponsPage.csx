@@ -1,21 +1,22 @@
 /// <summary>
 /// Weapons: a floating window over the 3D view (<see cref="PicassoWindow"/>, kept in <c>picasso/weapons-window.json</c>)
-/// beside your character, in two levels.
-/// - The catalog: the item (the weapon in your hands first, then your others), a search and the more icon (skin code,
-///   share as text, new finish) on one bar; chips under it (All, Yours, then the preset categories: Finishes, Patterns,
-///   Motion, Scripted); a grid of large cards, each the item itself turning in that look, 12 a page; the footer counts
-///   them, pages them, makes a new skin (a new finish under Finishes) and holds the primary bottom right. Your cards:
-///   Original and your skins (a click wears it; the more icon or right-click: Edit, Rename, Duplicate, Copy and paste
-///   paint, Edit code, Share as text, Publish, Delete with Undo; a double-click edits). Presets: hovering tries one on,
-///   a click keeps it on to look at and the primary becomes Use preset; a double-click uses it. Under Finishes your own
-///   finishes come first and open their editor. The chip, its page and the search are remembered.
-/// - One level deeper, a back arrow before the title: the skin in use, painted on the whole weapon or one part (picked
-///   in the Paint row, or by clicking it on the weapon in 3D): Basic open (a part's prop, colour, finish, pattern,
-///   motion, glow), Advanced folded; a part with a prop shows the gizmo on the weapon (drag it, or G, R, S) and its
-///   numbers in a fold-out. The whole weapon also has its Stickers (add one by name: it goes on the side facing you;
-///   pick one in the list or by clicking it on the weapon, then the gizmo slides it over the surface, turns and sizes
-///   it; its tint, size and turn as rows) and Effects. Footer: Edit code, Reset part, Done.
-/// - A finish (its editor and sharing) and the share text open at that level too.
+/// beside the weapon in your hands (shown alone in the studio), in two places: the skins to pick from, and the editor.
+/// The window always works on the weapon in your hands (its name is the title's chip); with nothing in hand it says to
+/// hold one. A Workshop fork opens it on the forked item until you switch weapons.
+/// - The skins: tabs Yours, Presets (a category dropdown at the strip's right: All, Patterns, Motion, Scripted) and
+///   Finishes; a grid of large cards, each a still of the weapon in that look (the hovered one turning live), as many
+///   rows a page as fit, the pager under them. Yours starts with a New skin card (it makes a skin, wears it and opens
+///   the editor), then Original and your skins: a click wears one (in use: full white over a 1px line); its edit icon
+///   or a double-click opens the editor; the more icon or right-click has Rename, Duplicate, Copy and paste paint,
+///   Edit code, Share as text, Publish, Delete with Undo. Presets: hovering tries one on, a click keeps it on and shows
+///   Use preset bottom right, a double-click uses it. Finishes starts with New finish, then yours (a click opens its
+///   editor) and the preset finishes. The tab, the category and each list's page are remembered.
+/// - The editor (a back arrow, the skin's name as a field to rename it, the more icon): tabs Paint (the whole weapon
+///   or one part, picked in the Part row or by clicking it on the weapon; Basic open, a part's prop place and
+///   numbers, Advanced folded), Stickers (add one by name: it goes on the side facing you; pick one in the list or on
+///   the weapon, then the gizmo slides, turns and sizes it), Effects and Code (the skin code window, sharing as text).
+///   The tab is remembered. Done bottom right.
+/// - A finish (its editor and sharing) opens at that level too.
 /// In 3D: the part under the mouse is outlined; a click opens it; the 3D right-click menu gets its actions. Every
 /// change shows at once and is kept as the skin's code (and reaches other players with it).
 /// </summary>
@@ -27,20 +28,37 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	const float HoverSeconds = 0.06f;
 	// Cards a row; the rows a page are as many as the grid shows whole (FitPage)
 	const int Columns = 3;
-	// A card's height and the gap between rows (UI units) until a card is laid out and measured, and a preview's least
-	// height (the stylesheet's; FitPage makes previews taller to fill the grid)
-	const float CardHeight = 176f;
-	const float PreviewHeight = 136f;
-	const float CardGap = 12f;
-	const float GridPadding = 32f;
+	// The cards' stills: width in pixels and width over height (weapons are long: a wide picture lets them fill the card)
+	const int StillWidth = 256;
+	const float StillAspect = 1.6f;
+	// Before the look's fingerprint in a still's key: a new mark makes every still again (wide and reframed, 2026-12-05)
+	const string StillMark = "w2-";
+	// A card's height and its preview's (UI units) until a card is laid out and measured; FitPage makes previews the
+	// still's shape at the card's width, and taller (at most this much) to fill the grid
+	const float CardHeight = 136f;
+	const float PreviewHeight = 104f;
+	const float PreviewStretch = 1.35f;
+	const float CardGap = 8f;
+	// The grid's padding across (both sides) and down (top and bottom)
+	const float GridPaddingX = 32f;
+	const float GridPaddingY = 24f;
 	// At most this many rows a page, so a maximised window keeps at most 12 previews (each is a scene of its own)
 	const int MostRows = 4;
-	const string AllKind = "all";
-	const string YoursKind = "yours";
+	// The skins' tabs (the finishes' is the preset category's own name) and the presets' categories' "all"
+	const string YoursTab = "yours";
+	const string PresetsTab = "presets";
+	const string AllCategory = "all";
+	// The cards that make something, first in their list
+	const string NewSkinCard = "new-skin";
+	const string NewFinishCard = "new-finish";
 	const string CatalogView = "catalog";
 	const string SkinView = "skin";
 	const string FinishView = "finish";
-	const string ShareView = "share";
+	// The editor's tabs
+	const string PaintTab = "paint";
+	const string StickersTab = "stickers";
+	const string EffectsTab = "effects";
+	const string CodeTab = "code";
 
 	Scene _scene;
 	PicassoWeaponSystem _system;
@@ -51,11 +69,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	PicassoWeaponAlone _alone = new PicassoWeaponAlone();
 
 	string _key = "";
-	bool _followHeld = true;
+	// The weapon in your hands as last seen: the window follows it whenever it changes
+	string _heldShown = "";
 	string _view = CatalogView;
-	string _kind = AllKind;
+	string _tab = YoursTab;
+	string _category = AllCategory;
+	string _editTab = PaintTab;
 	int _page;
-	string _query = "";
 	string _target = "";
 	int _finishPick = -1;
 	int _renaming = -1;
@@ -67,26 +87,27 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	int _partsShown = -1;
 	float _hoveredAt;
 	string _hovered = "";
+	// The next editor focuses the skin's name (a skin just made: type its name)
+	bool _focusName;
 
-	// The catalog's pieces
-	Sandbox.UI.TextEntry _search;
-	Sandbox.UI.Panel _chips;
+	// The skins' pieces
+	PicassoSegmented _tabs;
+	PicassoDropdown _categories;
 	Sandbox.UI.Panel _grid;
-	Sandbox.UI.Label _count;
 	PicassoPager _pager;
-	PicassoButton _make;
 	PicassoButton _primary;
-	List<Sandbox.UI.Label> _chipLabels = new List<Sandbox.UI.Label>();
-	List<string> _chipKinds = new List<string>();
+	PicassoSegmented _editTabs;
 
-	// The skin's pieces
+	// The editor's pieces: the skin's name (null for the original), the tab's body
+	Sandbox.UI.TextEntry _name;
+	Sandbox.UI.Panel _editBody;
 	PicassoWeaponPaintEditor _editor;
 	PicassoDropdown _openDropdown;
 	PicassoPropertySection _numbers;
 	List<PicassoSlider> _numberSliders = new List<PicassoSlider>();
 	// The part whose prop the numbers place (the gizmo's too while the weapon is held)
 	PicassoItemPaint _numberPaint;
-	// The skin's sticker picked in the Stickers section (-1 none), and its size and turn rows
+	// The skin's sticker picked in the Stickers tab (-1 none), and its size and turn rows
 	int _stickerPick = -1;
 	PicassoSlider _stickerSize;
 	PicassoSlider _stickerTurn;
@@ -99,11 +120,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		StyleSheet.Load( StyleSheetPath );
 		AddClass( "picasso-weapons-host" );
 
-		_window = AddChild( new PicassoWindow( "Weapons", WindowPath, 560f, 480f, 720f, 680f, true ) );
+		_window = AddChild( new PicassoWindow( "Weapons", WindowPath, 480f, 400f, 600f, 600f, true ) );
 		System.Action fold = () => PicassoMenuSection.Fold( this );
 		_window.AddClose( fold );
 		_window.AddClass( "picasso-weapons-window" );
-		// The catalog's grid and a skin's sections scroll edge to edge with their own padding
+		// The skins' grid and the editor's tabs pad themselves, edge to edge
 		_root = _window.Body;
 		_root.AddClass( "flush" );
 
@@ -111,7 +132,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_gizmo = new PicassoWeaponGizmo( scene, committed );
 
 		// The cards' stills: the world model wearing each look, rendered once (kept on disk) by one off-screen camera
-		_stills = new PicassoStillCache( "picasso-weapon-still", "picasso/weapon-stills", 192 );
+		_stills = new PicassoStillCache( "picasso-weapon-still", "picasso/weapon-stills", StillWidth );
+		_stills.Aspect = StillAspect;
 		_stills.View = new Angles( 10f, 115f, 0f );
 		_stillDresser = _system.NewDresser();
 		System.Func<SkinnedModelRenderer, bool> dress = DressStill;
@@ -133,8 +155,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		World.Busy = busy;
 
 		_key = _system.Held;
-		var keptKind = PicassoUiMemory.Get( "weapons/kind", AllKind );
-		_kind = keptKind == YoursKind || _system.Presets.Categories.Contains( keptKind ) ? keptKind : AllKind;
+		_heldShown = _key;
+		var keptTab = PicassoUiMemory.Get( "weapons/tab", YoursTab );
+		_tab = keptTab == PresetsTab || keptTab == PicassoItemPreset.FinishCategory ? keptTab : YoursTab;
+		var keptCategory = PicassoUiMemory.Get( "weapons/category", AllCategory );
+		_category = keptCategory != PicassoItemPreset.FinishCategory && _system.Presets.Categories.Contains( keptCategory ) ? keptCategory : AllCategory;
+		var keptEdit = PicassoUiMemory.Get( "weapons/edit-tab", PaintTab );
+		_editTab = keptEdit == StickersTab || keptEdit == EffectsTab || keptEdit == CodeTab ? keptEdit : PaintTab;
 		_page = KeptPage();
 		_view = PicassoUiMemory.Get( "weapons/view", CatalogView ) == SkinView ? SkinView : CatalogView;
 		Rebuild();
@@ -146,48 +173,68 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	/// <summary>The floating window.</summary>
 	public PicassoWindow Window => _window;
 
-	/// <summary>The view shown: "catalog", "skin", "finish" or "share" (for checks).</summary>
+	/// <summary>The view shown: "catalog" (the skins), "skin" (the editor) or "finish" (for checks).</summary>
 	public string View => _view;
 
-	/// <summary>The catalog's chip: "all", "yours" or a preset category (for checks).</summary>
-	public string Kind => _kind;
+	/// <summary>The list shown: "yours", "finish", or the presets' category ("all", "pattern", "motion", "script").</summary>
+	public string Kind => ListKey();
 
-	/// <summary>The catalog's page, and how many cards a page holds (the rows that fit, three a row).</summary>
+	/// <summary>The skins' tab: "yours", "presets" or "finish" (for checks).</summary>
+	public string Tab => _tab;
+
+	/// <summary>The editor's tab: "paint", "stickers", "effects" or "code" (for checks).</summary>
+	public string EditTab => _editTab;
+
+	/// <summary>The skins' page, and how many cards a page holds (the rows that fit, three a row).</summary>
 	public int Page => _page;
 	public int PerPage => _perPage;
 
-	/// <summary>The part being painted in the skin view ("" for the whole item).</summary>
+	/// <summary>The part being painted in the editor ("" for the whole item).</summary>
 	public string Target => _target;
 
 	/// <summary>The gizmo on a part's prop or a sticker (checks drive it as G, R, S would).</summary>
 	public PicassoWeaponGizmo Gizmo => _gizmo;
 
-	/// <summary>The skin's sticker picked in the Stickers section (-1 none).</summary>
+	/// <summary>The skin's sticker picked in the Stickers tab (-1 none).</summary>
 	public int StickerPick => _stickerPick;
 
-	/// <summary>Picks the skin's sticker <paramref name="index"/> as a click on it does (-1 none).</summary>
+	/// <summary>Picks the skin's sticker <paramref name="index"/> as a click on it does (-1 none); the editor shows its Stickers tab.</summary>
 	public void PickSticker( int index )
 	{
 		_stickerPick = index;
-		Rebuild();
+		if ( index >= 0 ) SetEditTab( StickersTab );
+		if ( _view != SkinView ) return;
+		_editTabs?.Set( _editTab, false );
+		ShowEditBody();
 	}
 
-	/// <summary>Picks a chip as a click on it does.</summary>
+	/// <summary>
+	/// Shows a list as its tab (and the presets' category) does: "yours", "finish", or a presets' category ("all",
+	/// "pattern", "motion", "script").
+	/// </summary>
 	public void ShowKind( string kind )
 	{
-		if ( kind == _kind ) return;
-		SetKind( kind );
-		ShowChips();
-		ShowGrid();
+		if ( kind == ListKey() ) return;
+		if ( kind == YoursTab || kind == PicassoItemPreset.FinishCategory ) SetTab( kind );
+		else
+		{
+			_category = _system.Presets.Categories.Contains( kind ) ? kind : AllCategory;
+			PicassoUiMemory.Set( "weapons/category", _category );
+			SetTab( PresetsTab );
+		}
+		if ( _view == CatalogView ) Rebuild();
 	}
 
-	/// <summary>Types <paramref name="text"/> into the catalog's search.</summary>
-	public void Search( string text )
+	/// <summary>Shows the editor's tab <paramref name="tab"/> ("paint", "stickers", "effects", "code") as a click on it does.</summary>
+	public void ShowEditTab( string tab )
 	{
-		if ( _search is not null ) _search.Text = text ?? "";
+		SetEditTab( tab );
+		if ( _view != SkinView ) return;
+		_editTabs?.Set( _editTab, false );
+		ShowEditBody();
 	}
 
-	/// <summary>Turns the catalog to <paramref name="page"/> as the pager does.</summary>
+	/// <summary>Turns the skins to <paramref name="page"/> as the pager does.</summary>
 	public void TurnTo( int page )
 	{
 		_pager?.Turn( page );
@@ -228,7 +275,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	/// <summary>The held weapon's renderer while it shows alone (the window is on the weapon in your hands), else null: the menu frames it.</summary>
 	public ModelRenderer Alone => _alone.Weapon;
 
-	/// <summary>Go back one level: a rename, a preset kept on, the skin, a finish or the share text to the catalog; false at the catalog.</summary>
+	/// <summary>Go back one level: a rename, the editor or a finish to the skins, a preset kept on taken off; false at the skins.</summary>
 	public bool Back()
 	{
 		if ( _renaming >= 0 )
@@ -250,19 +297,17 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		return false;
 	}
 
-	/// <summary>Shows the skins of item <paramref name="key"/> (a weapon's world model, or a cosmetic's clothing path).</summary>
+	/// <summary>Shows the skins of item <paramref name="key"/> (a weapon's world model, or a cosmetic's clothing path) until you switch weapons.</summary>
 	public void OpenSkins( string key )
 	{
 		if ( string.IsNullOrEmpty( key ) ) return;
 		_key = key;
-		_followHeld = key == _system.Held;
-		_kind = YoursKind;
-		PicassoUiMemory.Set( "weapons/kind", _kind );
-		_page = KeptPage();
+		_target = "";
+		SetTab( YoursTab );
 		Open( CatalogView );
 	}
 
-	/// <summary>Opens the finish editor on your finish called <paramref name="name"/> (the Finishes chip when it isn't one of yours).</summary>
+	/// <summary>Opens the finish editor on your finish called <paramref name="name"/> (the Finishes tab when it isn't one of yours).</summary>
 	public void OpenFinish( string name )
 	{
 		for ( int i = 0; i < _system.FinishCount; i++ )
@@ -271,7 +316,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			OpenFinishIndex( i );
 			return;
 		}
-		SetKind( PicassoItemPreset.FinishCategory );
+		SetTab( PicassoItemPreset.FinishCategory );
 		Open( CatalogView );
 	}
 
@@ -307,21 +352,15 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	void Rebuild()
 	{
 		_openDropdown = null;
-		_editor = null;
-		_numbers = null;
-		_numberPaint = null;
-		_numberSliders.Clear();
-		_stickerSize = null;
-		_stickerTurn = null;
-		_search = null;
+		ForgetEditor();
 		_grid = null;
-		_chips = null;
+		_tabs = null;
+		_categories = null;
 		_pager = null;
-		_count = null;
-		_make = null;
 		_primary = null;
-		_chipLabels.Clear();
-		_chipKinds.Clear();
+		_name = null;
+		_editTabs = null;
+		_editBody = null;
 		ReleaseLive();
 		ForgetWaiting();
 		_root.DeleteChildren( true );
@@ -333,10 +372,12 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_skinShown = _system.ActiveSkin( _key );
 		_sourceShown = _system.SkinSource( _key, _skinShown );
 		_look = _system.SkinLook( _key, _skinShown );
+		_window.Title = "Weapons";
+		_window.SetChip( _key == "" ? "" : _system.WeaponName( _key ), false, "" );
 
-		if ( _view == SkinView && _key != "" ) BuildSkin();
-		else if ( _view == FinishView ) BuildFinish();
-		else if ( _view == ShareView && _key != "" ) BuildShare();
+		if ( _view == FinishView ) BuildFinish();
+		else if ( _key == "" ) Empty( _root, "weapon", "Hold a weapon to give it a skin." );
+		else if ( _view == SkinView ) BuildSkin();
 		else
 		{
 			_view = CatalogView;
@@ -346,153 +387,123 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( !_placing ) _gizmo.Target = null;
 	}
 
+	// The editor's rows and the gizmo's numbers go with the panels they were in
+	void ForgetEditor()
+	{
+		_editor = null;
+		_numbers = null;
+		_numberPaint = null;
+		_numberSliders.Clear();
+		_stickerSize = null;
+		_stickerTurn = null;
+	}
+
 	bool Cosmetic => _key.EndsWith( ".clothing" ) || _key.Contains( "clothes" );
 
-	// ---- The catalog
+	// ---- The skins
 
 	void BuildCatalog()
 	{
-		_window.Title = "Weapons";
-		var bar = _window.Strip;
-		ItemPicker( bar );
-		var field = bar.AddChild<Sandbox.UI.Panel>( "picasso-search-field wp-search" );
-		PicassoIcons.Add( field, "search" );
-		_search = field.AddChild( new Sandbox.UI.TextEntry() );
-		_search.AddClass( "picasso-search" );
-		_search.Placeholder = "Search skins and presets";
-		_search.Text = _query;
-		System.Action<Sandbox.UI.PanelEvent> escape = e =>
+		var strip = _window.Strip;
+		_tabs = strip.AddChild( new PicassoSegmented() );
+		_tabs.AddClass( "wp-tabs" );
+		_tabs.Add( YoursTab, "Yours", "", "The original and the skins you made" );
+		_tabs.Add( PresetsTab, "Presets", "", "Ready-made looks: hover one to try it on" );
+		_tabs.Add( PicassoItemPreset.FinishCategory, "Finishes", "", "Materials for skins: yours and the presets" );
+		_tabs.Set( _tab, false );
+		System.Action<string> tab = value =>
 		{
-			if ( _search.Text == "" ) return;
-			_search.Text = "";
-			e.StopPropagation();
+			SetTab( value );
+			ShowCategories();
+			ShowGrid();
 		};
-		_search.AddEventListener( "onescape", escape );
-		System.Action more = OpenMore;
-		_window.Tools.AddChild( new PicassoIconButton( "more", "More: skin code, share, new finish", "", more ) );
+		_tabs.Changed = tab;
 
-		_chips = _root.AddChild<Sandbox.UI.Panel>( "wp-chips" );
-		Chip( AllKind, "All", "Your skins and every preset" );
-		Chip( YoursKind, "Yours", "The original and your skins" );
+		// The presets' category, at the strip's right (on the Presets tab only)
+		_categories = strip.AddChild( new PicassoDropdown() );
+		_categories.AddClass( "wp-category" );
+		_categories.Add( AllCategory, "All" );
 		foreach ( var category in _system.Presets.Categories )
-			Chip( category, PicassoItemPreset.CategoryTitle( category ), category == PicassoItemPreset.FinishCategory ? "Your finishes and the preset finishes" : "Presets: " + PicassoItemPreset.CategoryTitle( category ).ToLowerInvariant() );
-		ShowChips();
+			if ( category != PicassoItemPreset.FinishCategory ) _categories.Add( category, PicassoItemPreset.CategoryTitle( category ) );
+		_categories.Set( _category, false );
+		_categories.Default = AllCategory;
+		System.Action<string> categoryPicked = value =>
+		{
+			_category = value;
+			PicassoUiMemory.Set( "weapons/category", value );
+			_page = KeptPage();
+			if ( _picked != "" ) Unpick();
+			else ShowGrid();
+		};
+		_categories.Changed = categoryPicked;
+		_categories.Opened = Opened;
+		ShowCategories();
 
 		Refusal( _root );
 		_grid = _root.AddChild<Sandbox.UI.Panel>( "wp-grid" );
-
-		var foot = _window.Footer;
-		_count = foot.AddChild( new Sandbox.UI.Label( "" ) );
-		_count.AddClass( "wp-count" );
-		_pager = foot.AddChild( new PicassoPager() );
+		var pages = _root.AddChild<Sandbox.UI.Panel>( "wp-pages" );
+		_pager = pages.AddChild( new PicassoPager() );
 		System.Action<int> turned = page =>
 		{
 			_page = page;
 			ShowGrid();
 		};
 		_pager.Changed = turned;
-		foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
-		System.Action make = () =>
-		{
-			if ( _kind == PicassoItemPreset.FinishCategory ) NewFinish();
-			else NewSkin();
-		};
-		_make = foot.AddChild( new PicassoButton( "New skin", "secondary", make ) );
-		System.Action primary = () =>
-		{
-			if ( _picked != "" ) UsePreset( _picked );
-			else OpenSkin( _target );
-		};
-		_primary = foot.AddChild( new PicassoButton( "Edit skin", "primary", primary ) );
 		ShowGrid();
 	}
 
-	void Chip( string kind, string label, string tip )
+	void ShowCategories()
 	{
-		var chip = _chips.AddChild( new Sandbox.UI.Label( label ) );
-		chip.AddClass( "wp-chip" );
-		chip.Tooltip = tip;
-		chip.TooltipClass = "picasso-tooltip";
-		System.Action pick = () =>
-		{
-			if ( kind == _kind ) return;
-			SetKind( kind );
-			ShowChips();
-			ShowGrid();
-		};
-		chip.AddEventListener( "onclick", pick );
-		_chipLabels.Add( chip );
-		_chipKinds.Add( kind );
+		_categories?.SetClass( "hidden", _tab != PresetsTab );
 	}
 
-	void ShowChips()
+	void SetTab( string tab )
 	{
-		for ( int i = 0; i < _chipLabels.Count; i++ ) _chipLabels[i].SetClass( "on", _chipKinds[i] == _kind );
-	}
-
-	void SetKind( string kind )
-	{
-		_kind = kind;
-		PicassoUiMemory.Set( "weapons/kind", kind );
+		_tab = tab;
+		PicassoUiMemory.Set( "weapons/tab", tab );
 		_page = KeptPage();
-		if ( _picked != "" ) Unpick();
-	}
-
-	// The page of this chip you were on last
-	int KeptPage() => PicassoUiMemory.GetNumber( "weapons/page/" + _kind, 0 );
-
-	void ItemPicker( Sandbox.UI.Panel bar )
-	{
-		var weapons = bar.AddChild( new PicassoDropdown() );
-		weapons.AddClass( "wp-item" );
-		var known = _system.KnownWeapons();
-		if ( _key != "" && !known.Contains( _key ) ) known.Insert( 0, _key );
-		foreach ( var key in known )
-			weapons.Add( key, _system.WeaponName( key ) + (key == _system.Held ? " (in hand)" : "") );
-		weapons.Set( _key, false );
-		weapons.Default = _system.Held;
-		weapons.Tooltip = Cosmetic ? "The item whose skins show" : "The weapon whose skins show: the one in your hands first";
-		weapons.TooltipClass = "picasso-tooltip";
-		System.Action<string> pick = key =>
+		if ( _picked != "" )
 		{
-			_key = key;
-			_followHeld = key == _system.Held;
-			_target = "";
-			if ( _picked != "" ) Unpick();
-			Open( CatalogView );
-		};
-		weapons.Changed = pick;
-		weapons.Opened = Opened;
+			_picked = "";
+			_system.StopTryOn();
+		}
 	}
 
-	// What the open chip and the search show, as ids: "original", "skin:3", "finish:1", "preset:Name"
+	void SetEditTab( string tab )
+	{
+		_editTab = tab;
+		PicassoUiMemory.Set( "weapons/edit-tab", tab );
+	}
+
+	// The list shown, as a page's memory is kept by: the tab, or the presets' category
+	string ListKey() => _tab == PresetsTab ? _category : _tab;
+
+	// The page of this list you were on last
+	int KeptPage() => PicassoUiMemory.GetNumber( "weapons/page/" + ListKey(), 0 );
+
+	// What the list shows, as ids: "new-skin", "original", "skin:3", "new-finish", "finish:1", "preset:Name"
 	List<string> Entries()
 	{
 		var entries = new List<string>();
 		if ( _key == "" ) return entries;
-		var query = _query;
-		if ( _kind == AllKind || _kind == YoursKind )
+		if ( _tab == YoursTab )
 		{
-			if ( Matches( "Original", "" ) ) entries.Add( "original" );
-			for ( int i = 0; i < _system.SkinCount( _key ); i++ )
-				if ( Matches( _system.SkinName( _key, i ), "" ) ) entries.Add( "skin:" + i );
+			entries.Add( NewSkinCard );
+			entries.Add( "original" );
+			for ( int i = 0; i < _system.SkinCount( _key ); i++ ) entries.Add( "skin:" + i );
+			return entries;
 		}
-		if ( _kind == PicassoItemPreset.FinishCategory )
+		if ( _tab == PicassoItemPreset.FinishCategory )
 		{
-			for ( int i = 0; i < _system.FinishCount; i++ )
-				if ( Matches( _system.FinishName( i ), "" ) ) entries.Add( "finish:" + i );
+			entries.Add( NewFinishCard );
+			for ( int i = 0; i < _system.FinishCount; i++ ) entries.Add( "finish:" + i );
+			foreach ( var preset in _system.Presets.InCategory( PicassoItemPreset.FinishCategory ) ) entries.Add( "preset:" + preset.Name );
+			return entries;
 		}
-		if ( _kind == YoursKind ) return entries;
-		var presets = _kind == AllKind ? _system.Presets.All : _system.Presets.InCategory( _kind );
+		var presets = _category == AllCategory ? _system.Presets.All : _system.Presets.InCategory( _category );
 		foreach ( var preset in presets )
-			if ( Matches( preset.Name, preset.About ) ) entries.Add( "preset:" + preset.Name );
+			if ( preset.Category != PicassoItemPreset.FinishCategory ) entries.Add( "preset:" + preset.Name );
 		return entries;
-	}
-
-	bool Matches( string name, string about )
-	{
-		if ( _query == "" ) return true;
-		return name.IndexOf( _query, System.StringComparison.OrdinalIgnoreCase ) >= 0 || about.IndexOf( _query, System.StringComparison.OrdinalIgnoreCase ) >= 0;
 	}
 
 	void ShowGrid()
@@ -507,43 +518,33 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_firstCard = null;
 		_firstPreview = null;
 
-		if ( _key == "" )
-		{
-			Empty( _grid, "weapon", "Nothing in your hands", "Hold a weapon to skin it, or pick one above." );
-			ShowFoot( 0, 0, 0 );
-			return;
-		}
-
 		var entries = Entries();
 		var pages = (entries.Count + _perPage - 1) / _perPage;
 		_page = Math.Clamp( _page, 0, Math.Max( 0, pages - 1 ) );
-		if ( _query == "" ) PicassoUiMemory.SetNumber( "weapons/page/" + _kind, _page );
+		PicassoUiMemory.SetNumber( "weapons/page/" + ListKey(), _page );
 		_pager?.Set( _page, pages );
 		var first = _page * _perPage;
 		var end = Math.Min( entries.Count, first + _perPage );
 		for ( int i = first; i < end; i++ ) Card( entries[i] );
-		if ( entries.Count == 0 )
-		{
-			if ( _query != "" ) Empty( _grid, "search", "Nothing matches \u201c" + _query + "\u201d", "Try another word, or clear the search to see everything." );
-			else Empty( _grid, "look", "No presets here yet", "Pick another chip above." );
-		}
-		ShowFoot( first, end, entries.Count );
+		if ( entries.Count == 0 ) Empty( _grid, "look", "No presets here yet: pick another category." );
+		ShowFoot();
 		_stills.Sweep();
 	}
 
 	// The cards a page now, the first card shown and its preview (measured for the rows that fit), the width that makes
-	// three a row fill it exactly and the previews' height that makes the rows fill it to its bottom (UI units; 0 until
-	// the grid is laid out)
+	// three a row fill it exactly and the previews' height (UI units; 0 until the grid is laid out)
 	int _perPage = Columns * 2;
 	Sandbox.UI.Panel _firstCard;
 	Sandbox.UI.Panel _firstPreview;
 	float _cardWidth;
 	float _previewHeight;
+	// A card's height under its preview (its name), measured (0 until a card is laid out)
+	float _textHeight;
 
 	// As many whole rows as the grid's height holds (at least one): the window sized or maximised shows more or fewer
-	// cards a page, the first card shown staying on the page shown; each card a third of the row less the gaps, and the
-	// height the rows leave over shared out to the previews, so no empty band stays under them (a maximised window at the
-	// most rows keeps its previews no taller than wide)
+	// cards a page, the first card shown staying on the page shown; each card a third of the row less the gaps, its
+	// preview the still's shape at that width, and the height the rows leave over shared out to the previews (at most a
+	// little over that shape, so a tall window doesn't pad the pictures with empty space)
 	void FitPage()
 	{
 		if ( _grid is null || !_grid.IsValid() ) return;
@@ -552,25 +553,24 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( height <= 0f ) return;
 		// Less 2 screen pixels (at least 2 units): the UI rounds each card to whole screen pixels, and three cards a hair too
 		// wide wrap to two a row (seen at 1305 px wide, and in a small game view: 2 a row, 3 rows, the last cut off)
-		var width = MathF.Floor( (_grid.Box.Rect.Width / scale - GridPadding - CardGap * (Columns - 1)) / Columns ) - MathF.Max( 2f, 2f / scale );
+		var width = MathF.Floor( (_grid.Box.Rect.Width / scale - GridPaddingX - CardGap * (Columns - 1)) / Columns ) - MathF.Max( 2f, 2f / scale );
 		if ( width > 0f && MathF.Abs( width - _cardWidth ) >= 1f )
 		{
 			_cardWidth = width;
 			foreach ( var child in _grid.Children )
 				if ( child.HasClass( "wp-card" ) ) child.Style.Width = Sandbox.UI.Length.Pixels( width );
 		}
-		// The card's height once measured, as it is with its preview at the stylesheet's height (a card made this frame
-		// isn't laid out yet: falling back to the default then made the rows a page flip every frame, rebuilding the grid
-		// and its previews each time)
+		var natural = _cardWidth > 0f ? MathF.Floor( _cardWidth / StillAspect ) : PreviewHeight;
+		// The name under the preview once measured (a card made this frame isn't laid out yet: falling back to the default
+		// then made the rows a page flip every frame, rebuilding the grid and its previews each time)
 		var measured = _firstCard is not null && _firstCard.IsValid() ? _firstCard.Box.Rect.Height / scale : 0f;
 		var measuredPreview = _firstPreview is not null && _firstPreview.IsValid() ? _firstPreview.Box.Rect.Height / scale : 0f;
-		if ( measured > 0f && measuredPreview > 0f ) _cardHeight = measured - measuredPreview + PreviewHeight;
-		var card = _cardHeight > 0f ? _cardHeight : CardHeight;
-		var rows = Math.Clamp( (int)((height - GridPadding + CardGap) / (card + CardGap)), 1, MostRows );
-		// Less 2 screen pixels (at least 2 units) for the grid's line and the rounding to whole screen pixels, as for the width
-		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale );
-		var preview = PreviewHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
-		if ( rows == MostRows && _cardWidth > 0f ) preview = MathF.Min( preview, MathF.Max( PreviewHeight, _cardWidth ) );
+		if ( measured > 0f && measuredPreview > 0f ) _textHeight = measured - measuredPreview;
+		var card = (_textHeight > 0f ? _textHeight : CardHeight - PreviewHeight) + natural;
+		var rows = Math.Clamp( (int)((height - GridPaddingY + CardGap) / (card + CardGap)), 1, MostRows );
+		// Less 2 screen pixels (at least 2 units) for the rounding to whole screen pixels, as for the width
+		var left = height - GridPaddingY - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale );
+		var preview = MathF.Min( natural + MathF.Max( 0f, MathF.Floor( left / rows ) ), MathF.Floor( natural * PreviewStretch ) );
 		if ( MathF.Abs( preview - _previewHeight ) >= 1f )
 		{
 			_previewHeight = preview;
@@ -586,17 +586,29 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		ShowGrid();
 	}
 
-	void ShowFoot( int first, int end, int total )
+	// The footer holds Use preset only while a preset is kept on (the window's only action there)
+	void ShowFoot()
 	{
-		if ( _count is not null ) _count.Text = total == 0 ? "" : (first + 1) + "-" + end + " of " + total;
-		_make?.SetClass( "hidden", _key == "" );
-		if ( _make is not null ) _make.Text = _kind == PicassoItemPreset.FinishCategory ? "New finish" : "New skin";
-		if ( _primary is null ) return;
-		_primary.Text = _picked != "" ? "Use preset" : "Edit skin";
-		_primary.SetEnabled( _key != "", "Pick a weapon first" );
+		var wanted = _view == CatalogView && _picked != "";
+		if ( wanted && (_primary is null || !_primary.IsValid()) )
+		{
+			var foot = _window.Footer;
+			foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+			System.Action use = () =>
+			{
+				if ( _picked != "" ) UsePreset( _picked );
+			};
+			_primary = foot.AddChild( new PicassoButton( "Use preset", "primary", use ) );
+		}
+		else if ( !wanted && _primary is not null )
+		{
+			_window.Footer.DeleteChildren( true );
+			_primary = null;
+		}
 	}
 
-	// One card: the item turning in that look, a strip of its colours and its name (a code mark on a scripted one)
+	// One card: a still of the item in that look (turning live under the mouse) over its name, a code mark on a
+	// scripted one; the first card of Yours and of Finishes makes a new one
 	void Card( string id )
 	{
 		var active = _system.ActiveSkin( _key );
@@ -606,19 +618,38 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var preview = card.AddChild<Sandbox.UI.Panel>( "wp-preview" );
 		if ( _firstCard == card ) _firstPreview = preview;
 		if ( _previewHeight > 0f ) preview.Style.Height = Sandbox.UI.Length.Pixels( _previewHeight );
-		var strip = card.AddChild<Sandbox.UI.Panel>( "wp-strip" );
+		// Its name, and (on your skins and finishes) edit and more after it, shown under the mouse and on the one in use
 		var text = card.AddChild<Sandbox.UI.Panel>( "wp-card-text" );
+		var nameLabel = PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( "" ) ) );
+		nameLabel.AddClass( "wp-card-name" );
+
+		if ( id == NewSkinCard || id == NewFinishCard )
+		{
+			var skin = id == NewSkinCard;
+			card.AddClass( "wp-make" );
+			PicassoIcons.Add( preview, "add" ).AddClass( "wp-make-icon" );
+			nameLabel.Text = skin ? "New skin" : "New finish";
+			System.Action make = () =>
+			{
+				if ( skin ) NewSkin();
+				else NewFinish();
+			};
+			card.AddEventListener( "onclick", make );
+			return;
+		}
+
 		var name = "";
-		var colour = "";
 		// The look's code: what the still shows (the original: none)
 		var source = "";
 		PicassoItemLook look = null;
+		// The hover tools at the card's top right (edit, more)
+		Sandbox.UI.Panel tools = null;
 
 		if ( id == "original" )
 		{
 			name = "Original";
 			card.SetClass( "on", active == -1 );
-			card.Tooltip = (Cosmetic ? "The item" : "The weapon") + " as it comes: no skin, effects or paint. Click to wear it.";
+			card.Tooltip = (Cosmetic ? "The item" : "The weapon") + " as it comes. Click to wear it.";
 			System.Action use = () =>
 			{
 				_system.UseSkin( _key, -1 );
@@ -634,7 +665,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			name = _system.SkinName( _key, index );
 			look = _system.SkinLook( _key, index );
 			source = _system.SkinSource( _key, index );
-			colour = MainColour( look );
 			card.SetClass( "on", active == index );
 			card.Tooltip = "Click to wear it, double-click to edit it" + (look.HasScript ? ". Its code runs while the item is held." : "");
 			if ( look.HasScript ) PicassoIcons.Add( card, "code" ).AddClass( "wp-script-mark" );
@@ -651,15 +681,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 					ShowGrid();
 				};
 				card.AddEventListener( "onclick", use );
-				System.Action edit = () =>
-				{
-					_system.UseSkin( _key, index );
-					OpenSkin( "" );
-				};
+				System.Action edit = () => EditSkin( index );
 				card.AddEventListener( "ondoubleclick", edit );
 				System.Action menu = () => SkinMenu( index );
 				card.AddEventListener( "onrightclick", menu );
-				card.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) ).AddClass( "wp-card-more" );
+				tools = text.AddChild<Sandbox.UI.Panel>( "wp-card-tools" );
+				tools.AddChild( new PicassoIconButton( "edit", "Edit " + name, "Double-click", edit ) );
+				tools.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) );
 			}
 		}
 		else if ( id.StartsWith( "finish:" ) )
@@ -667,13 +695,14 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			var index = int.Parse( id.Substring( 7 ) );
 			var finish = _system.Finish( index );
 			name = finish.Name;
-			colour = finish.Colour;
 			source = "Skin.Finish = \"" + finish.Name.Replace( "\\", "\\\\" ).Replace( "\"", "\\\"" ) + "\";";
-			card.Tooltip = "Click to edit your finish: every skin using it changes with it";
+			card.Tooltip = "Your finish: click to edit it. Every skin using it changes with it.";
 			System.Action open = () => OpenFinishIndex( index );
 			card.AddEventListener( "onclick", open );
-			System.Action menu = () => FinishMenu( index );
+			System.Action menu = () => FinishMenu( index, false );
 			card.AddEventListener( "onrightclick", menu );
+			tools = text.AddChild<Sandbox.UI.Panel>( "wp-card-tools" );
+			tools.AddChild( new PicassoIconButton( "more", "More for " + name, "Right-click", menu ) );
 		}
 		else
 		{
@@ -683,10 +712,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			name = presetName;
 			source = _system.PresetSkinSource( presetName );
 			look = _system.LookFor( source );
-			colour = MainColour( look );
 			var scripted = preset.Category == PicassoItemPreset.ScriptCategory;
 			card.SetClass( "on", _picked == presetName );
-			card.Tooltip = preset.About + (scripted ? " Its code runs while the item is held." : "") + " Hover to try it on, click to keep it on, double-click to use it.";
+			card.Tooltip = preset.About + (scripted ? " Its code runs while the item is held." : "") + " Click to keep it on, double-click to use it.";
 			if ( scripted ) PicassoIcons.Add( card, "code" ).AddClass( "wp-script-mark" );
 			System.Action enter = () =>
 			{
@@ -710,15 +738,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			card.AddEventListener( "onrightclick", menu );
 		}
 		card.TooltipClass = "picasso-tooltip";
-
-		Strip( strip, look, colour );
-		if ( name != "" ) PicassoText.Clip( text.AddChild( new Sandbox.UI.Label( name ) ) ).AddClass( "wp-card-name" );
+		nameLabel.Text = name;
 
 		// A still of the item wearing the look, rendered once (its plain picture until it is ready); the card under the
 		// mouse turns it live over the still instead (one preview scene for the whole window, see ShowLive)
 		var picture = preview.AddChild<Sandbox.UI.Panel>( "wp-picture" );
 		var model = PreviewModel();
-		var still = model == "" ? null : _stills.Still( StillKey( model, source, look ), model, source );
+		var still = model == "" ? null : _stills.Still( StillKey( model, source ), model, source );
 		if ( still is not null ) picture.Style.SetBackgroundImage( still );
 		else
 		{
@@ -727,7 +753,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			{
 				picture.AddClass( "waiting" );
 				_stillPictures.Add( picture );
-				_stillKeys.Add( StillKey( model, source, look ) );
+				_stillKeys.Add( StillKey( model, source ) );
 				_stillModels.Add( model );
 				_stillSources.Add( source );
 			}
@@ -747,8 +773,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	List<string> _stillSources = new List<string>();
 	PicassoStillCache _stills;
 	PicassoItemSkinDresser _stillDresser;
-	// What a still is kept by (PicassoWeaponSystem.StillKey); the look is read once per code there
-	string StillKey( string model, string source, PicassoItemLook look ) => _system.StillKey( model, source );
+	// What a still is kept by (PicassoWeaponSystem.StillKey, after this page's mark); the look is read once per code there
+	string StillKey( string model, string source ) => StillMark + _system.StillKey( model, source );
 
 	// The still's stand-in wearing the look being made: true once it is fully on
 	bool DressStill( SkinnedModelRenderer stand ) => _system.DressStill( _stillDresser, stand, _stills.DressData );
@@ -835,25 +861,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	// The model the cards turn: a weapon's key is its world model; a cosmetic shows its picture instead
 	string PreviewModel() => _key.EndsWith( ".vmdl" ) ? _key : "";
 
-	// A look's colours as a strip under the preview: the whole's, its pattern's, then its parts'
-	void Strip( Sandbox.UI.Panel strip, PicassoItemLook look, string colour )
-	{
-		var colours = new List<string>();
-		if ( colour != "" ) colours.Add( colour );
-		if ( look is not null )
-		{
-			if ( look.Whole.PatternColour != "" ) colours.Add( look.Whole.PatternColour );
-			foreach ( var part in look.Parts )
-				if ( part.Colour != "" && colours.Count < 4 && !colours.Contains( part.Colour ) ) colours.Add( part.Colour );
-		}
-		var moving = look is not null && look.Whole.Motion != "";
-		if ( moving ) strip.AddClass( "moving" );
-		foreach ( var hex in colours ) strip.AddChild<Sandbox.UI.Panel>( "wp-strip-colour" ).Style.BackgroundColor = ColourOf( hex );
-	}
-
-	// The measured card height (UI units, 0 until a card is laid out)
-	float _cardHeight;
-
 	void Rename( Sandbox.UI.Panel card, int index, string name )
 	{
 		var entry = card.AddChild( new Sandbox.UI.TextEntry() );
@@ -865,8 +872,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			if ( _renaming != index ) return;
 			_renaming = -1;
 			_system.RenameSkin( _key, index, entry.Text );
-			if ( _view == SkinView ) Rebuild();
-			else ShowGrid();
+			ShowGrid();
 		};
 		entry.AddEventListener( "onsubmit", done );
 		entry.AddEventListener( "onblur", done );
@@ -888,19 +894,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_picked = "";
 		_system.StopTryOn();
 		ShowGrid();
-	}
-
-	// The more icon: what the catalog does less often
-	void OpenMore()
-	{
-		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
-		var skin = _key == "" ? -1 : _system.ActiveSkin( _key );
-		System.Action code = () => OpenSkinCode( -1 );
-		menu.Add( "code", "Edit skin code", "", _key != "", "Pick a weapon first", code );
-		System.Action share = () => Open( ShareView );
-		menu.Add( "copy", "Share skin as text", "", skin >= 0, "The original has nothing to share", share );
-		System.Action finish = NewFinish;
-		menu.Add( "finish", "New finish", "", true, "", finish );
 	}
 
 	void PresetMenu( string name )
@@ -953,7 +946,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		ShowGrid();
 	}
 
-	/// <summary>Makes a new skin, wears it and starts renaming it (the footer's New skin).</summary>
+	/// <summary>Makes a new skin, wears it and opens it in the editor with its name ready to type (the New skin card).</summary>
 	public void NewSkin()
 	{
 		var index = _system.CreateSkin( _key, "Skin " + (_system.SkinCount( _key ) + 1) );
@@ -963,11 +956,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			return;
 		}
 		_system.UseSkin( _key, index );
-		_renaming = index;
-		if ( _kind != AllKind && _kind != YoursKind ) SetKind( YoursKind );
-		ShowChips();
-		_page = (index + 1) / _perPage;
-		ShowGrid();
+		SetEditTab( PaintTab );
+		_focusName = true;
+		OpenSkin( "" );
 	}
 
 	void NewFinish()
@@ -978,10 +969,18 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			PicassoToasts.Show( this, "You have the most finishes already (" + PicassoItemSkinLibrary.MaxFinishes + "): delete one first", "error", "", null );
 			return;
 		}
+		_focusName = true;
 		OpenFinishIndex( index );
 	}
 
 	void Full() => PicassoToasts.Show( this, "No room for another skin on this item (" + PicassoItemSkinLibrary.MaxSkinsPerItem + " at most): delete one first", "error", "", null );
+
+	// Wears skin index and opens it in the editor
+	void EditSkin( int index )
+	{
+		_system.UseSkin( _key, index );
+		OpenSkin( "" );
+	}
 
 	void SkinMenu( int index )
 	{
@@ -993,13 +992,15 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_system.UseSkin( key, index );
 			Rebuild();
 		};
-		System.Action edit = () =>
-		{
-			_system.UseSkin( key, index );
-			OpenSkin( "" );
-		};
+		System.Action edit = () => EditSkin( index );
 		System.Action rename = () =>
 		{
+			// In the editor its name is a field already; on the cards it becomes one
+			if ( _view == SkinView && _name is not null && _name.IsValid() && _system.ActiveSkin( key ) == index )
+			{
+				_name.Focus();
+				return;
+			}
 			_renaming = index;
 			if ( _view != CatalogView ) Open( CatalogView );
 			else ShowGrid();
@@ -1013,7 +1014,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action share = () =>
 		{
 			_system.UseSkin( key, index );
-			Open( ShareView );
+			SetEditTab( CodeTab );
+			OpenSkin( "" );
 		};
 		System.Action copyPaint = () => _copied = Copy( _system.SkinLook( key, index ).Whole );
 		System.Action pastePaint = () =>
@@ -1034,7 +1036,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var offline = PicassoWorkshopSystem.OfflineWhy();
 		System.Action remove = () => DeleteSkin( index );
 		menu.Add( "check", "Wear", "Click", _system.ActiveSkin( key ) != index, "It is in use", use );
-		menu.Add( "edit", "Edit", "Double-click", true, "", edit );
+		if ( _view != SkinView ) menu.Add( "edit", "Edit", "Double-click", true, "", edit );
 		menu.Add( "restore", "Switch to original", "", _system.ActiveSkin( key ) >= 0, "The original is in use", original );
 		menu.Add( "edit", "Rename", "", true, "", rename );
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
@@ -1088,9 +1090,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		else if ( !code.OpenInUse( _key ) ) Full();
 	}
 
-	// ---- The skin: the whole weapon or one part
+	// ---- The editor: the skin in use, in tabs
 
-	/// <summary>Opens the skin in use painted on part <paramref name="part"/> ("" for the whole item), as Edit skin or a click on the part does.</summary>
+	/// <summary>Opens the skin in use in the editor, painted on part <paramref name="part"/> ("" for the whole item), as its edit icon or a click on the part does.</summary>
 	public void OpenSkin( string part )
 	{
 		_target = part ?? "";
@@ -1101,17 +1103,100 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	void BuildSkin()
 	{
 		var skin = _system.ActiveSkin( _key );
-		var name = skin >= 0 ? _system.SkinName( _key, skin ) : "New skin";
-		_window.Title = "Weapons";
-		Head( name, skin >= 0 ? "" : "Your first change makes a new skin", _system.WeaponName( _key ) );
-		var body = _root.AddChild<Sandbox.UI.Panel>( "wp-body picasso-scroll" );
-		Refusal( body );
+		EditorHead( skin );
+		if ( Cosmetic && _editTab == StickersTab ) _editTab = PaintTab;
 
-		// What the rows paint: the whole weapon or a part (also picked by clicking it on the weapon)
+		var tabsRow = _root.AddChild<Sandbox.UI.Panel>( "wp-edit-tabs" );
+		_editTabs = tabsRow.AddChild( new PicassoSegmented() );
+		_editTabs.AddClass( "tabs" );
+		_editTabs.Add( PaintTab, "Paint", "", "Colour, finish, pattern and motion, on the whole " + (Cosmetic ? "item" : "weapon") + " or one part" );
+		if ( !Cosmetic ) _editTabs.Add( StickersTab, "Stickers", "", "Stickers on the weapon's surface" );
+		_editTabs.Add( EffectsTab, "Effects", "", "Effects from your library that run on it" );
+		_editTabs.Add( CodeTab, "Code", "", "The skin as code, and sharing it as text" );
+		_editTabs.Set( _editTab, false );
+		System.Action<string> tab = value =>
+		{
+			SetEditTab( value );
+			ShowEditBody();
+		};
+		_editTabs.Changed = tab;
+		_editBody = _root.AddChild<Sandbox.UI.Panel>( "wp-body picasso-scroll" );
+		ShowEditBody();
+
+		var foot = _window.Footer;
+		foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+		System.Action done = () => Open( CatalogView );
+		foot.AddChild( new PicassoButton( "Done", "primary", done ) );
+
+		if ( _focusName && _name is not null )
+		{
+			_focusName = false;
+			_name.Focus();
+		}
+	}
+
+	// The editor's strip: the back arrow, the skin's name (a field: type to rename; the original's first change makes a
+	// new skin) and the more icon
+	void EditorHead( int skin )
+	{
+		var head = _window.Strip;
+		System.Action back = () => Open( CatalogView );
+		head.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", back ) ).AddClass( "wp-back" );
+		if ( skin < 0 )
+		{
+			var label = PicassoText.Clip( head.AddChild( new Sandbox.UI.Label( "New skin" ) ) );
+			label.AddClass( "wp-title" );
+			label.Tooltip = "Your first change makes a new skin";
+			label.TooltipClass = "picasso-tooltip";
+			head.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+			return;
+		}
+		_name = head.AddChild( new Sandbox.UI.TextEntry() );
+		_name.AddClass( "picasso-field" );
+		_name.AddClass( "wp-name" );
+		_name.Text = _system.SkinName( _key, skin );
+		_name.Tooltip = "Its name: type to rename it";
+		_name.TooltipClass = "picasso-tooltip";
+		var key = _key;
+		var field = _name;
+		System.Action<Sandbox.UI.PanelEvent> renamed = e =>
+		{
+			if ( !field.IsValid() ) return;
+			var text = (field.Text ?? "").Trim();
+			if ( text != "" && text != _system.SkinName( key, skin ) ) _system.RenameSkin( key, skin, text );
+			field.Text = _system.SkinName( key, skin );
+		};
+		_name.AddEventListener( "onsubmit", renamed );
+		_name.AddEventListener( "onblur", renamed );
+		head.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+		System.Action more = () => SkinMenu( skin );
+		head.AddChild( new PicassoIconButton( "more", "More", "Right-click", more ) );
+	}
+
+	// The editor's tab, built afresh (the tabs and the name stay)
+	void ShowEditBody()
+	{
+		if ( _editBody is null || !_editBody.IsValid() ) return;
+		_openDropdown = null;
+		ForgetEditor();
+		_editBody.DeleteChildren( true );
+		_placing = false;
+		Refusal( _editBody );
+		if ( _editTab == StickersTab && !Cosmetic ) BuildStickers( _editBody );
+		else if ( _editTab == EffectsTab ) ShowEffects( _editBody );
+		else if ( _editTab == CodeTab ) BuildCode( _editBody );
+		else BuildPaint( _editBody );
+		if ( !_placing ) _gizmo.Target = null;
+	}
+
+	// Paint: the whole weapon or a part (also picked by clicking it on the weapon), Basic, a part's prop place and
+	// numbers, Advanced
+	void BuildPaint( Sandbox.UI.Panel body )
+	{
 		var names = _system.PartNames( _key );
 		_partsShown = names.Count;
 		if ( _target != "" && !names.Contains( _target ) && _look.Find( _target ) is null ) _target = "";
-		var targetRow = body.AddChild( new PicassoPropertyRow( "Paint", "weapon" ) );
+		var targetRow = body.AddChild( new PicassoPropertyRow( "Part", "weapon" ) );
 		targetRow.SetTip( names.Count == 0 ? (_system.PartsReady( _key ) ? "This one is painted whole" : "Finding its parts") : "The whole " + (Cosmetic ? "item" : "weapon") + ", or one part: click a part on it to pick it" );
 		var targets = targetRow.AddDropdown();
 		targets.Add( "", Cosmetic ? "Whole item" : "Whole weapon" );
@@ -1120,16 +1205,25 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action<string> picked = value =>
 		{
 			_target = value;
-			Rebuild();
+			ShowEditBody();
 		};
 		targets.Changed = picked;
 		targets.Opened = Opened;
+		// A part's own paint goes with the reset at the row's end (it follows the whole again)
+		if ( _target != "" )
+		{
+			var part = _target;
+			System.Action reset = () => ResetPart( part );
+			var resetPart = new PicassoIconButton( "reset", "Reset part: it follows the whole again", "", reset );
+			resetPart.AddClass( "wp-edge" );
+			resetPart.SetEnabled( _look.Find( part ) is not null, "It follows the whole already" );
+			targetRow.AddControl( resetPart );
+		}
 
 		var paint = _target == "" ? _look.Whole : _look.Part( _target );
 		if ( paint is null )
 		{
 			Hint( body, "This skin paints " + PicassoItemLook.MaxParts + " parts already: reset one to paint this one." );
-			Foot( false );
 			return;
 		}
 
@@ -1143,8 +1237,6 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			place = body.AddChild( new PicassoPropertySection( "Prop place", true ) );
 			numbers = body.AddChild( new PicassoPropertySection( "Prop numbers", false ) );
 		}
-		PicassoPropertySection stickers = null;
-		if ( _target == "" && !Cosmetic ) stickers = body.AddChild( new PicassoPropertySection( "Stickers", true ) );
 		var advanced = body.AddChild( new PicassoPropertySection( "Advanced", false ) );
 		_editor = new PicassoWeaponPaintEditor( paint, _target == "" ? null : _look.Whole, _system, basic, advanced, !Cosmetic );
 		System.Action changed = Commit;
@@ -1159,13 +1251,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			return false;
 		};
 		_editor.PropAllowed = allowed;
-		System.Action propChanged = Rebuild;
+		System.Action propChanged = ShowEditBody;
 		_editor.PropChanged = propChanged;
 
 		if ( place is not null ) BuildPlace( place, numbers, paint );
-		if ( stickers is not null ) BuildStickers( stickers );
-		if ( _target == "" ) ShowEffects( body.AddChild( new PicassoPropertySection( "Effects", false ) ) );
-		Foot( _target != "" );
 	}
 
 	// A part's mark in the Paint list: what it has of its own
@@ -1212,7 +1301,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		tools.AddChild( new PicassoIconButton( "dresser-scale", "Size the prop", "S", size ) ).SetEnabled( held, reason );
 		tools.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
 		tools.AddChild( new PicassoIconButton( "reset", "Put it back in the part's place", "Alt+G", reset ) );
-		Hint( place.Content, held ? "Drag the gizmo on the weapon, or press G, R or S. Ctrl snaps, Shift is finer." : reason + "." );
+		if ( !held ) Hint( place.Content, reason + "." );
 
 		_numbers = numbers;
 		Number( "Forward", -PicassoItemSkinSource.MaxPropOffset, PicassoItemSkinSource.MaxPropOffset, 0f, "Inches along the weapon from the part's middle", 0 );
@@ -1265,16 +1354,15 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_numberSliders[6].Set( paint.PropScale > 0f ? paint.PropScale : 1f, false );
 	}
 
-	// The skin's stickers: add one by name, the list (a click picks one for the gizmo), and the picked one's tools,
-	// tint, size and turn
-	void BuildStickers( PicassoPropertySection section )
+	// Stickers: add one by name, the list (a click picks one for the gizmo), and the picked one's tools, tint, size and turn
+	void BuildStickers( Sandbox.UI.Panel body )
 	{
 		var held = _key == _system.Held;
 		var reason = "Hold the " + _system.WeaponName( _key ) + " to put stickers on it";
 		var stickers = _look.Stickers;
 		if ( _stickerPick >= stickers.Count ) _stickerPick = -1;
 
-		var add = section.Add( new PicassoPropertyRow( "Add", "sticker" ) );
+		var add = body.AddChild( new PicassoPropertyRow( "Add", "sticker" ) );
 		add.SetTip( held ? "It goes on the side of the weapon facing you: then slide it with the gizmo" : reason );
 		var names = add.AddDropdown();
 		names.Add( "", stickers.Count >= PicassoItemLook.MaxStickers ? "Full: take one off" : "Pick a sticker" );
@@ -1290,13 +1378,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 		if ( stickers.Count == 0 )
 		{
-			Hint( section.Content, held ? "No stickers yet: pick one above, then drag it over the weapon." : reason + "." );
+			if ( !held ) Hint( body, reason + "." );
 			return;
 		}
 		for ( var i = 0; i < stickers.Count; i++ )
 		{
 			var index = i;
-			var row = section.Content.AddChild<Sandbox.UI.Panel>( "wp-sticker" );
+			var row = body.AddChild<Sandbox.UI.Panel>( "wp-sticker" );
 			if ( i == _stickerPick ) row.AddClass( "picked" );
 			var label = PicassoText.Clip( row.AddChild( new Sandbox.UI.Label( stickers[i].Packed ? "Carried design" : stickers[i].Sticker ) ) );
 			label.AddClass( "wp-sticker-name" );
@@ -1309,13 +1397,14 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		}
 		if ( _stickerPick < 0 )
 		{
-			Hint( section.Content, held ? "Pick a sticker in the list or on the weapon to move it." : reason + "." );
+			if ( !held ) Hint( body, reason + "." );
 			return;
 		}
 
 		var sticker = stickers[_stickerPick];
 		_gizmo.Target = held ? new PicassoWeaponStickerTarget( _system, _scene, _look, _stickerPick ) : null;
 		_placing = true;
+		var section = body.AddChild( new PicassoPropertySection( "Place", true ) );
 		var tools = section.Content.AddChild<Sandbox.UI.Panel>( "wp-place-tools" );
 		System.Action move = () => _gizmo.Start( PicassoTransformGizmo.Move );
 		System.Action turn = () => _gizmo.Start( PicassoTransformGizmo.Rotate );
@@ -1335,7 +1424,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		tools.AddChild( new PicassoIconButton( "dresser-scale", "Size the sticker", "S", size ) ).SetEnabled( held, reason );
 		tools.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
 		tools.AddChild( new PicassoIconButton( "reset", "Turn it back straight", "Alt+R", reset ) );
-		Hint( section.Content, held ? "Drag the gizmo's arrows to slide it over the weapon, the X ring to turn it. Ctrl snaps, Shift is finer." : reason + "." );
+		if ( !held ) Hint( section.Content, reason + "." );
 
 		var tintRow = section.Add( new PicassoPropertyRow( "Tint", "colour" ) );
 		tintRow.SetTip( "Its colour, in place of the design's own; empty keeps the design's" );
@@ -1403,7 +1492,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _look.Stickers.Count >= PicassoItemLook.MaxStickers )
 		{
 			PicassoToasts.Show( this, "A skin carries at most " + PicassoItemLook.MaxStickers + " stickers: take one off first", "error", "", null );
-			Rebuild();
+			ShowEditBody();
 			return;
 		}
 		var placed = PicassoWeaponStickerTarget.FacingCamera( _system, _scene, name );
@@ -1411,13 +1500,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( clean is null )
 		{
 			PicassoToasts.Show( this, "Hold the " + _system.WeaponName( _key ) + " to put stickers on it", "error", "", null );
-			Rebuild();
+			ShowEditBody();
 			return;
 		}
 		_look.Stickers.Add( clean );
 		Commit();
 		_stickerPick = _look.Stickers.Count - 1;
-		Rebuild();
+		ShowEditBody();
 	}
 
 	void RemoveSticker( int index )
@@ -1427,7 +1516,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		_look.Stickers.RemoveAt( index );
 		Commit();
 		_stickerPick = -1;
-		Rebuild();
+		ShowEditBody();
 		var title = removed.Packed ? "The sticker" : removed.Sticker;
 		System.Action undo = () =>
 		{
@@ -1435,48 +1524,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_look.Stickers.Insert( Math.Min( index, _look.Stickers.Count ), removed );
 			Commit();
 			_stickerPick = Math.Min( index, _look.Stickers.Count - 1 );
+			SetEditTab( StickersTab );
 			Rebuild();
 		};
 		PicassoToasts.Show( this, title + " is off the skin", "info", "Undo", undo );
-	}
-
-	void Foot( bool part )
-	{
-		var foot = _window.Footer;
-		foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
-		System.Action code = () => OpenSkinCode( -1 );
-		foot.AddChild( new PicassoButton( "Edit code", "secondary", code ) );
-		if ( part )
-		{
-			var name = _target;
-			System.Action reset = () => ResetPart( name );
-			foot.AddChild( new PicassoButton( "Reset part", "secondary", reset ) ).SetEnabled( _look.Find( name ) is not null, "It follows the whole already" );
-		}
-		System.Action done = () => Open( CatalogView );
-		foot.AddChild( new PicassoButton( "Done", "primary", done ) );
-	}
-
-	// The header one level down: the back arrow, the title (and what it belongs to, dimmer), the more icon for the skin in use
-	void Head( string title, string tip, string meta )
-	{
-		var head = _window.Strip;
-		System.Action back = () => Open( CatalogView );
-		head.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", back ) ).AddClass( "wp-back" );
-		var label = PicassoText.Clip( head.AddChild( new Sandbox.UI.Label( title ) ) );
-		label.AddClass( "wp-title" );
-		if ( tip != "" )
-		{
-			label.Tooltip = tip;
-			label.TooltipClass = "picasso-tooltip";
-		}
-		if ( meta != "" ) PicassoText.Clip( head.AddChild( new Sandbox.UI.Label( meta ) ) ).AddClass( "wp-head-meta" );
-		head.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
-		var skin = _system.ActiveSkin( _key );
-		if ( _view == SkinView && skin >= 0 )
-		{
-			System.Action more = () => SkinMenu( skin );
-			head.AddChild( new PicassoIconButton( "more", "More for " + title, "Right-click", more ) );
-		}
 	}
 
 	void ResetPart( string part )
@@ -1486,7 +1537,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var before = Copy( paint );
 		paint.Reset();
 		Commit();
-		Rebuild();
+		ShowEditBody();
 		System.Action undo = () =>
 		{
 			var again = _look.Part( part );
@@ -1501,7 +1552,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	void FillPartMenu( PicassoContextMenu menu, string part )
 	{
 		menu.AddHeading( part );
-		System.Action open = () => OpenSkin( part );
+		System.Action open = () =>
+		{
+			SetEditTab( PaintTab );
+			OpenSkin( part );
+		};
 		System.Action copy = () =>
 		{
 			var own = _look.Find( part );
@@ -1522,21 +1577,22 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		menu.Add( "reset", "Reset part", "", _look.Find( part ) is not null, "It follows the whole already", reset );
 	}
 
-	void ShowEffects( PicassoPropertySection section )
+	// Effects: every effect of your library as a switch (on: it runs on the item while the skin is in use)
+	void ShowEffects( Sandbox.UI.Panel body )
 	{
 		var skin = _system.ActiveSkin( _key );
 		var library = _system.LibraryEffects();
 		if ( library.Count == 0 )
 		{
-			Hint( section.Content, "Your effects library is empty: make one in Effects, then attach it here." );
+			Hint( body, "Make an effect in Effects to attach it here." );
 			return;
 		}
 		var attached = skin >= 0 ? _system.SkinEffects( _key, skin ) : new List<string>();
 		foreach ( var name in library )
 		{
 			var effect = name;
-			var row = section.Add( new PicassoPropertyRow( effect, "effect" ) );
-			row.SetTip( "Runs on the weapon while the skin is in use: at most " + PicassoItemLook.MaxEffects + " a skin" );
+			var row = body.AddChild( new PicassoPropertyRow( effect, "effect" ) );
+			row.SetTip( "Runs on the " + (Cosmetic ? "item" : "weapon") + " while the skin is in use: at most " + PicassoItemLook.MaxEffects + " a skin" );
 			var toggle = row.AddToggle();
 			toggle.Set( attached.Contains( effect ), false );
 			System.Action<bool> changed = on => ToggleEffect( effect, on, toggle );
@@ -1558,7 +1614,19 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		PicassoToasts.Show( this, "A skin runs at most " + PicassoItemLook.MaxEffects + " effects: turn one off first", "error", "", null );
 	}
 
-	// ---- A finish, the share text
+	// Code: the skin code window, then the skin shared as text and a box to paste one in
+	void BuildCode( Sandbox.UI.Panel body )
+	{
+		var skin = _system.ActiveSkin( _key );
+		var open = body.AddChild<Sandbox.UI.Panel>( "wp-code-open" );
+		System.Action code = () => OpenSkinCode( skin );
+		open.AddChild( new PicassoButton( "Edit code", "secondary", code ) );
+		var view = body.AddChild( new PicassoWeaponCodeView( _system, _key, skin ) );
+		System.Action changed = () => _look = _system.SkinLook( _key, _system.ActiveSkin( _key ) );
+		view.Changed = changed;
+	}
+
+	// ---- A finish
 
 	void OpenFinishIndex( int index )
 	{
@@ -1566,7 +1634,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		Open( FinishView );
 	}
 
-	void FinishMenu( int index )
+	// A finish's menu (on its card, or in its editor without Edit)
+	void FinishMenu( int index, bool editing )
 	{
 		var menu = PicassoContextMenu.OpenAt( this, Mouse.Position );
 		menu.AddHeading( _system.FinishName( index ) );
@@ -1580,7 +1649,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		System.Action publish = () => Publish( "finish", choice );
 		var offline = PicassoWorkshopSystem.OfflineWhy();
 		System.Action remove = () => DeleteFinish( index );
-		menu.Add( "edit", "Edit", "Click", true, "", open );
+		if ( !editing ) menu.Add( "edit", "Edit", "Click", true, "", open );
 		menu.Add( "duplicate", "Duplicate", "", true, "", duplicate );
 		menu.Add( "upload", "Publish to the workshop", "", offline == "", offline, publish );
 		menu.AddSeparator();
@@ -1607,15 +1676,42 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( finish is null )
 		{
 			_view = CatalogView;
-			BuildCatalog();
+			if ( _key == "" ) Empty( _root, "weapon", "Hold a weapon to give it a skin." );
+			else BuildCatalog();
 			return;
 		}
-		_window.Title = "Weapons";
-		Head( finish.Name, "", "Your finish" );
+		var index = _finishPick;
+		var head = _window.Strip;
+		System.Action back = () => Open( CatalogView );
+		head.AddChild( new PicassoIconButton( "arrow-left", "Back", "Esc", back ) ).AddClass( "wp-back" );
+		// Its name, a field: skins name it in their code, and renaming updates them
+		_name = head.AddChild( new Sandbox.UI.TextEntry() );
+		_name.AddClass( "picasso-field" );
+		_name.AddClass( "wp-name" );
+		_name.Text = finish.Name;
+		_name.Tooltip = "Its name: type to rename it. Skins using it follow.";
+		_name.TooltipClass = "picasso-tooltip";
+		var field = _name;
+		System.Action<Sandbox.UI.PanelEvent> renamed = e =>
+		{
+			if ( !field.IsValid() ) return;
+			var text = (field.Text ?? "").Trim();
+			if ( text != "" && text != _system.FinishName( index ) ) _system.RenameFinish( index, text );
+			field.Text = _system.FinishName( index );
+		};
+		_name.AddEventListener( "onsubmit", renamed );
+		_name.AddEventListener( "onblur", renamed );
+		head.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
+		System.Action more = () => FinishMenu( index, true );
+		head.AddChild( new PicassoIconButton( "more", "More", "", more ) );
+		if ( _focusName )
+		{
+			_focusName = false;
+			_name.Focus();
+		}
+
 		var body = _root.AddChild<Sandbox.UI.Panel>( "wp-body picasso-scroll" );
-		var editor = body.AddChild( new PicassoWeaponFinishEditor( _system, _finishPick ) );
-		System.Action<PicassoPropertyRow> rowMenu = RowMenu;
-		editor.RowMenu = rowMenu;
+		body.AddChild( new PicassoWeaponFinishEditor( _system, index ) );
 
 		var share = body.AddChild( new PicassoPropertySection( "Share", false ) );
 		Hint( share.Content, "Press Ctrl+A, then Ctrl+C to copy: the finish as text to give anyone." );
@@ -1623,7 +1719,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		export.AddClass( "picasso-field" );
 		export.AddClass( "share-text" );
 		export.Multiline = true;
-		export.Text = _system.ExportFinish( _finishPick );
+		export.Text = _system.ExportFinish( index );
 		var importRow = share.Content.AddChild<Sandbox.UI.Panel>( "share-import" );
 		var import = importRow.AddChild( new Sandbox.UI.TextEntry() );
 		import.AddClass( "picasso-field" );
@@ -1637,37 +1733,10 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		};
 		importRow.AddChild( new PicassoButton( "Import finish", "secondary", take ) );
 
-		var index = _finishPick;
 		var foot = _window.Footer;
-		System.Action remove = () => DeleteFinish( index );
-		foot.AddChild( new PicassoButton( "Delete", "destructive", remove ) );
 		foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
-		var choice = index.ToString();
-		System.Action publish = () => Publish( "finish", choice );
-		var publishButton = foot.AddChild( new PicassoButton( "Publish finish", "secondary", publish ) );
-		var offline = PicassoWorkshopSystem.OfflineWhy();
-		if ( offline != "" ) publishButton.SetEnabled( false, offline );
 		System.Action done = () => Open( CatalogView );
 		foot.AddChild( new PicassoButton( "Done", "primary", done ) );
-	}
-
-	void BuildShare()
-	{
-		var skin = _system.ActiveSkin( _key );
-		Head( skin >= 0 ? _system.SkinName( _key, skin ) : "Share", "", "Share as text" );
-		var body = _root.AddChild<Sandbox.UI.Panel>( "wp-body picasso-scroll" );
-		if ( skin < 0 )
-		{
-			Empty( body, "code", "The original has nothing to share", "Wear or make a skin first: it can be shared here." );
-			return;
-		}
-		var view = body.AddChild( new PicassoWeaponCodeView( _system, _key, skin ) );
-		System.Action changed = () => _look = _system.SkinLook( _key, _system.ActiveSkin( _key ) );
-		view.Changed = changed;
-		var foot = _window.Footer;
-		foot.AddChild<Sandbox.UI.Panel>( "wp-spacer" );
-		System.Action edit = () => OpenSkinCode( skin );
-		foot.AddChild( new PicassoButton( "Edit code", "primary", edit ) );
 	}
 
 	// ---- Editing
@@ -1749,19 +1818,18 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var camera = _scene.Camera;
 		if ( camera is null || button != "left" ) return;
 		var ray = camera.ScreenPixelToRay( Mouse.Position );
-		// On the whole weapon's view, a click on one of the skin's stickers picks it
-		if ( _view == SkinView && _target == "" && !Cosmetic && _key == _system.Held )
+		// On the Stickers tab a click picks one of the skin's stickers; anywhere else lets the picked one go
+		if ( _view == SkinView && _editTab == StickersTab && !Cosmetic && _key == _system.Held )
 		{
 			var sticker = PicassoWeaponStickerTarget.StickerAt( _system, _look, ray );
-			if ( sticker >= 0 )
-			{
-				PickSticker( sticker );
-				return;
-			}
+			if ( sticker >= 0 ) PickSticker( sticker );
+			else if ( _stickerPick >= 0 ) PickSticker( -1 );
+			return;
 		}
 		if ( !_system.HitsHeld( ray ) ) return;
 		_key = _system.Held;
-		_followHeld = true;
+		_heldShown = _key;
+		SetEditTab( PaintTab );
 		OpenSkin( _system.HeldPartAt( ray ) );
 	}
 
@@ -1780,6 +1848,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _key != _system.Held )
 		{
 			_key = _system.Held;
+			_heldShown = _key;
 			Rebuild();
 		}
 		FillPartMenu( menu, part );
@@ -1794,7 +1863,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			ShowStickerNumbers();
 			return;
 		}
-		if ( _view == SkinView && _target == "" && _stickerPick >= 0 && !key.Ctrl && key.Button == "delete" && !HasFocusedField() )
+		if ( _view == SkinView && _editTab == StickersTab && _stickerPick >= 0 && !key.Ctrl && key.Button == "delete" && !HasFocusedField() )
 		{
 			key.Used = true;
 			RemoveSticker( _stickerPick );
@@ -1803,7 +1872,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( _view == CatalogView && _pager is not null && !key.Ctrl && !HasFocusedField() && _pager.Key( key.Button ) ) key.Used = true;
 	}
 
-	bool HasFocusedField() => _renaming >= 0 || (_search is not null && _search.HasFocus);
+	bool HasFocusedField() => _renaming >= 0 || (_name is not null && _name.IsValid() && _name.HasFocus);
 
 	// Whether the skin shown was changed outside this view (another skin worn, its code saved elsewhere, a script)
 	bool SkinChangedElsewhere()
@@ -1821,12 +1890,21 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 	{
 		base.Tick();
 
-		// The window follows the weapon in your hands until you pick another
+		// The window follows the weapon in your hands: another one, or none (a finish being edited stays)
 		var held = _system.Held;
-		if ( _followHeld && held != "" && held != _key && !_gizmo.Busy )
+		if ( held != _heldShown && !_gizmo.Busy )
 		{
+			_heldShown = held;
 			_key = held;
 			_target = "";
+			_stickerPick = -1;
+			_renaming = -1;
+			if ( _picked != "" || _previewing != "" )
+			{
+				_picked = "";
+				_previewing = "";
+				_system.StopTryOn();
+			}
 			if ( _view != FinishView ) _view = CatalogView;
 			Rebuild();
 		}
@@ -1836,7 +1914,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			_changesShown = _system.Changes;
 			ShowGrid();
 		}
-		else if ( _view == SkinView && _partsShown == 0 && _system.PartsReady( _key ) && _system.PartCount( _key ) > 0 ) Rebuild();
+		else if ( _view == SkinView && _editTab == PaintTab && _partsShown == 0 && _system.PartsReady( _key ) && _system.PartCount( _key ) > 0 ) ShowEditBody();
 		else if ( _view == SkinView && SkinChangedElsewhere() && !_gizmo.Busy && (_openDropdown is null || !_openDropdown.IsOpen) && !HasFocusedField() )
 		{
 			// The skin changed elsewhere (the code window, the 3D menu, another skin worn): edit what it is now, so a
@@ -1844,19 +1922,13 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 			Rebuild();
 		}
 
-		if ( _search is not null && (_search.Text ?? "") != _query )
-		{
-			_query = _search.Text ?? "";
-			_page = 0;
-			ShowGrid();
-		}
 		if ( _view == CatalogView ) FitPage();
 		// One stage of the still being made, the ready ones into their cards, and the hovered card's look kept on
 		_stills.Step();
 		if ( _stillPictures.Count > 0 ) ShowStills();
 		if ( _liveIn is not null && _liveIn.IsValid() && _live is not null && _live.IsValid() ) _liveDresser.Show( _live.Renderer, _liveLook, _liveSource, _system.FinishesVersion );
 		_editor?.Settle();
-		// Off the skin view it has no part and only hides its lines
+		// Off the editor it has no part and only hides its lines
 		_gizmo.Tick();
 		if ( _gizmo.Busy )
 		{
@@ -1879,7 +1951,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var hovered = "";
 		var camera = _scene.Camera;
 		if ( !HasHovered && camera is not null && !_gizmo.Hovering && !_gizmo.Busy ) hovered = _system.HeldPartAt( camera.ScreenPixelToRay( Mouse.Position ) );
-		var shown = hovered != "" ? hovered : _view == SkinView ? _target : "";
+		var shown = hovered != "" ? hovered : _view == SkinView && _editTab == PaintTab ? _target : "";
 		if ( shown == _hovered ) return;
 		_hovered = shown;
 		_system.OutlineHeld( shown );
@@ -1900,26 +1972,11 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		return hint;
 	}
 
-	static void Empty( Sandbox.UI.Panel parent, string icon, string title, string text )
+	// An empty state: an icon over one short line that says what to do
+	static void Empty( Sandbox.UI.Panel parent, string icon, string text )
 	{
 		var empty = parent.AddChild<Sandbox.UI.Panel>( "picasso-empty" );
 		PicassoIcons.Add( empty, icon ).AddClass( "empty-icon" );
-		empty.AddChild( new Sandbox.UI.Label( title ) ).AddClass( "empty-title" );
 		empty.AddChild( new Sandbox.UI.Label( text ) ).AddClass( "empty-text" );
-	}
-
-	string MainColour( PicassoItemLook look )
-	{
-		if ( look is null ) return "";
-		if ( look.Whole.Colour != "" ) return look.Whole.Colour;
-		var finish = _system.FindFinish( look.Whole.Finish );
-		if ( finish is not null ) return finish.Colour;
-		return look.Whole.Motion != "" ? "#21918c" : "";
-	}
-
-	static Color ColourOf( string hex )
-	{
-		var colour = PicassoColours.Parse( hex );
-		return colour.HasValue ? colour.Value : Color.Gray;
 	}
 }
