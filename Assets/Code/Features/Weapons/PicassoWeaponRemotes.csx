@@ -166,7 +166,8 @@ public sealed class PicassoWeaponRemotes
 			if ( !remote.Inventory.IsValid() ) remote.Inventory = remote.Player.Components.Get<PlayerInventory>( FindMode.EverythingInSelfAndDescendants );
 			var weapon = remote.Inventory.IsValid() ? remote.Inventory.ActiveWeapon : null;
 			var world = weapon.IsValid() ? weapon.WorldModel : null;
-			if ( world != remote.World || (remote.Renderer is not null && !remote.Renderer.IsValid()) )
+			// A mounted game's weapon gets its model a moment after its world model is made: looked for until it has one
+			if ( world != remote.World || (remote.Renderer is not null && !remote.Renderer.IsValid()) || (remote.Renderer is null && world.IsValid()) )
 			{
 				remote.World = world;
 				remote.Renderer = PicassoWeaponHands.RendererOf( world );

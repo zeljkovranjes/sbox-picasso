@@ -1868,6 +1868,14 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		return index >= 0 ? _remotes[index].WeaponRuns.Count : 0;
 	}
 
+	/// <summary>Whether <paramref name="root"/> is the top object of one of your held weapon's effects (its skin's script or attached effects).</summary>
+	public bool IsWeaponEffect( GameObject root )
+	{
+		if ( root is null ) return false;
+		foreach ( var run in _runs ) if ( run.Role == WeaponRole && run.Root == root ) return true;
+		return false;
+	}
+
 	int RemoteIndex( string id )
 	{
 		for ( int i = 0; i < _remotes.Count; i++ )

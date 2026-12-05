@@ -7,6 +7,8 @@ public sealed class PicassoWeaponHands
 {
 	// How often to look for your player while there is none (seconds), as PicassoCharacterWatch does
 	const float FindSeconds = 0.1f;
+	// How often to look for the held weapon's renderer while its world model has none with a model yet (seconds)
+	const float LoadSeconds = 0.25f;
 	// Models kept for keys outside your inventory (the items last asked about)
 	const int MostOtherModels = 4;
 
@@ -25,6 +27,7 @@ public sealed class PicassoWeaponHands
 	GameObject _inventoryOwner;
 	GameObject _worldObject;
 	ModelRenderer _worldRenderer;
+	float _worldLookedAt = -1000f;
 	GameObject _viewObject;
 	SkinnedModelRenderer _viewRenderer;
 
@@ -113,11 +116,15 @@ public sealed class PicassoWeaponHands
 
 		var weapon = _inventory.IsValid() ? _inventory.ActiveWeapon : null;
 		var world = weapon.IsValid() ? weapon.WorldModel : null;
-		if ( world != _worldObject || (_worldRenderer is not null && !_worldRenderer.IsValid()) )
+		// A mounted game's weapon gets its model a moment after its world model is made: looked for again a few times a
+		// second until a renderer has one
+		var now = RealTime.Now;
+		var waiting = _worldRenderer is null && world.IsValid() && (now - _worldLookedAt >= LoadSeconds || now < _worldLookedAt);
+		if ( world != _worldObject || (_worldRenderer is not null && !_worldRenderer.IsValid()) || waiting )
 		{
 			_worldObject = world;
+			_worldLookedAt = now;
 			_worldRenderer = RendererOf( world );
-			if ( _worldRenderer is not null && _worldRenderer.Model is not null ) Learn( _worldRenderer.Model.ResourcePath ?? "", weapon.DisplayName );
 		}
 
 		var view = weapon.IsValid() ? weapon.ViewModel : null;
@@ -128,7 +135,9 @@ public sealed class PicassoWeaponHands
 			_viewRenderer = model is not null ? model.Renderer : null;
 		}
 
-		Held = _worldRenderer is not null && _worldRenderer.IsValid() && _worldRenderer.Model is not null ? _worldRenderer.Model.ResourcePath ?? "" : "";
+		var held = _worldRenderer is not null && _worldRenderer.IsValid() && _worldRenderer.Model is not null ? _worldRenderer.Model.ResourcePath ?? "" : "";
+		if ( held != Held && held != "" ) Learn( held, weapon.DisplayName );
+		Held = held;
 	}
 
 	// The held weapon's name, kept for its key; its skins' set takes it too (that is how a weapon outside weapons/, a
@@ -147,14 +156,17 @@ public sealed class PicassoWeaponHands
 		}
 	}
 
-	// A display name as people read it: the game's names are localisation tokens ("#weapon.name.physgun") that scripts
-	// can't look up, so a token gives its last word ("Physgun")
+	// A display name as people read it: the game's names are localisation tokens ("#weapon.name.physgun",
+	// "#asset.toolgun.title") that scripts can't look up, so a token gives its last word ("Physgun"), or the one before
+	// a closing "title" or "name" ("Toolgun")
 	static string Readable( string name )
 	{
 		var text = (name ?? "").Trim();
 		if ( !text.StartsWith( "#" ) && !text.Contains( ".name." ) ) return text;
-		var dot = text.LastIndexOf( '.' );
-		var word = (dot >= 0 ? text.Substring( dot + 1 ) : text.TrimStart( '#' )).Replace( '_', ' ' );
+		var words = text.TrimStart( '#' ).Split( '.' );
+		var at = words.Length - 1;
+		if ( at > 0 && (words[at] == "title" || words[at] == "name") ) at--;
+		var word = words[at].Replace( '_', ' ' );
 		return word == "" ? "" : char.ToUpperInvariant( word[0] ) + word.Substring( 1 );
 	}
 

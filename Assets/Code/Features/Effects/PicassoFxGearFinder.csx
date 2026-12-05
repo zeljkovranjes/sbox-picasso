@@ -64,7 +64,9 @@ public sealed class PicassoFxGearFinder : PicassoFxAnchors
 	{
 		_actor = actor;
 		var weapon = actor.Alive ? actor.Held : null;
-		if ( weapon != _weapon || (_renderer is not null && !_renderer.IsValid()) ) Hold( weapon );
+		// A mounted game's weapon gets its model a moment after its world model is made: looked for until it has one
+		var loading = _renderer is null && weapon.IsValid() && weapon.WorldModel.IsValid();
+		if ( weapon != _weapon || (_renderer is not null && !_renderer.IsValid()) || loading ) Hold( weapon );
 		if ( !_ready && _shape is not null && (_shape.Ready || _shape.Failed) )
 		{
 			_ready = true;

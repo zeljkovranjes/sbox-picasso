@@ -107,6 +107,9 @@ public sealed class PicassoEffectRun
 	/// <summary>Why it runs on you (see <see cref="PicassoEffectsSystem"/>): 0 worn (or another player's), 1 the held weapon's, 2 an outfit tried on.</summary>
 	public int Role { get; set; }
 
+	/// <summary>Its top object in the scene ("Picasso effect: …"), or null before it is built.</summary>
+	public GameObject Root => _root;
+
 	/// <summary>What went wrong (compiling, building or running), with its line; null when nothing has.</summary>
 	public string Error { get; private set; }
 	public int ErrorLine { get; private set; }

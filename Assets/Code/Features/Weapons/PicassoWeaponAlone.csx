@@ -1,9 +1,10 @@
 /// <summary>
 /// The weapon alone while you work on it (the Weapons window, owner's request 2026-12-05): of everything under your
 /// player only the held weapon's world model draws, with its skin parts, paint, props and stickers (all hang under it);
-/// your body, the hands holding it, clothing and the rest stop drawing on this machine. It turns only their scene
-/// objects' drawing off (<c>SceneObject.RenderingEnabled</c>; sprites, particles and the like: <c>RenderOptions.Game</c>),
-/// never tags, render options of models or anything networked, and gives back exactly what it hid. The world model
+/// your body, the hands holding it, clothing, the rest and your effects (but the weapon's own) stop drawing on this
+/// machine. It turns only their scene objects' drawing off (<c>SceneObject.RenderingEnabled</c>; sprites, particles
+/// and the like: <c>RenderOptions.Game</c>), never tags, render options of models or anything networked, and gives back
+/// exactly what it hid. The world model
 /// stays the one the window picks parts on, places props and stickers on and paints. Call <see cref="Show"/> every
 /// frame while it applies (it looks for new renderers twice a second, and starts over on another weapon), and
 /// <see cref="Restore"/> when the window closes.
@@ -11,6 +12,7 @@
 public sealed class PicassoWeaponAlone
 {
 	const float RescanSeconds = 0.5f;
+	const string EffectPrefix = "Picasso effect";
 
 	GameObject _root;
 	GameObject _weapon;
@@ -49,11 +51,22 @@ public sealed class PicassoWeaponAlone
 		}
 	}
 
-	// Stops drawing what is new under the player, the weapon and what hangs under it aside
+	// Stops drawing what is new under the player (the weapon and what hangs under it aside) and in your effects (the
+	// weapon's own aside)
 	void Scan()
 	{
 		_scannedAt = RealTime.Now;
-		foreach ( var renderer in _root.GetComponentsInChildren<Renderer>( false, true ) )
+		Hide( _root );
+		var scene = _root.Scene;
+		var effects = scene is null ? null : scene.GetSystem<PicassoEffectsSystem>();
+		if ( scene is null ) return;
+		foreach ( var child in scene.Children )
+			if ( child is not null && child.IsValid() && child.Name.StartsWith( EffectPrefix ) && (effects is null || !effects.IsWeaponEffect( child )) ) Hide( child );
+	}
+
+	void Hide( GameObject top )
+	{
+		foreach ( var renderer in top.GetComponentsInChildren<Renderer>( false, true ) )
 		{
 			if ( !renderer.IsValid() || renderer.GameObject.IsAncestor( _weapon ) ) continue;
 			var model = renderer as ModelRenderer;
