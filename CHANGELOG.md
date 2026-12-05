@@ -11,6 +11,7 @@ Scenes - The right side shows only the picked thing's settings; with nothing pic
 
 ## 2026-12-03
 ### Added
+Cubist (Picasso) eyes - a new eye design: each eye different, a blue iris with a tilted yellow square and a green iris with a red triangle and a slit pupil, both in thick black outlines
 History - a new section listing everything Picasso changed on your character compared with your original one (player model, look, body paint, Dresser items, effects, weapon and cosmetic skins, view model, stickers), each with its own Reset that puts back only that thing, and Clear everything to go back to your original character in one step, with Undo
 Animations - Custom animations as code: a name, a few settings (length, loop, speed, smooth, travel) and keys for each bone, shown on your character as you type
 Animations - Paste a whole BVH or glTF (Mixamo, ActorCore, CMU, Unreal mannequin, Unity humanoid, VRM, Character Creator) and it becomes animation code that plays on the citizen and on custom models, scaled to their height

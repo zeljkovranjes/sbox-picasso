@@ -8,7 +8,7 @@
 public static class PicassoEyePresets
 {
 	/// <summary>How many designs there are.</summary>
-	public static int Count() => 67;
+	public static int Count() => 68;
 
 	/// <summary>Design <paramref name="index"/>'s name ("" past the list).</summary>
 	public static string NameOf( int index )
@@ -82,6 +82,7 @@ public static class PicassoEyePresets
 			case 64: return "Cyan glow";
 			case 65: return "Mangekyō Sharingan (Itachi, spinning)";
 			case 66: return "Sharingan awakening (to Mangekyō)";
+			case 67: return "Cubist (Picasso)";
 		}
 		return "";
 	}
@@ -158,6 +159,7 @@ public static class PicassoEyePresets
 			case 64: return "Natural";
 			case 65: return "Mangekyō";
 			case 66: return "Sharingan";
+			case 67: return "Other";
 		}
 		return "";
 	}
@@ -234,6 +236,7 @@ public static class PicassoEyePresets
 			case 64: return "Look.EyeIris( \"#7ff6ff\", \"#08a6c8\", 0.1, 1, 0.3 );\nLook.EyeLimbal( \"#04506a\", 0.08, 0.4 );\nLook.EyePupil( \"round\", 0.8, \"#02222c\" );\nLook.EyeGlow( \"#20d8ff\", 0.15 );\nLook.EyeShine( 0.25, 0.8, 50 );";
 			case 65: return "Look.EyeIris( \"#db1e25\", \"#db1e25\", 0, 1, 0 );\nLook.EyeLimbal( \"#2a0a0c\", 0.075, 0.05 );\nLook.EyePupil( \"none\" );\nLook.EyeLayer( \"hook\", 3, 0.08, 0.838, \"#2a0a0c\", 0, -15, -0.4, 1.075, 90 );\nLook.EyeMotion( 40 );\nLook.EyeLayer( \"dot\", 1, 0, 0.34, \"#2a0a0c\" );\nLook.EyeLayer( \"dot\", 1, 0, 0.124, \"#db1e25\" );\nLook.EyeShine( 0.3, 0.7, 50 );";
 			case 66: return "Look.EyeIris( \"#e42b40\", \"#e42b40\", 0, 1, 0 );\nLook.EyeLimbal( \"#28060d\", 0.04, 0.1 );\nLook.EyePupil( \"none\" );\nLook.EyeLayer( \"ring\", 1, 0, 0.555, \"#28060d\", 0.08 );\nLook.EyeLayer( \"dot\", 1, 0, 0.104, \"#28060d\" );\nLook.EyeLayer( \"tomoe\", 1, 0.648, 0.325, \"#28060d\", 0, 160, -0.537, 1, 90.5 );\nLook.EyeMirror();\nLook.EyeLayer( \"tomoe\", 1, 0.505, 0.3, \"#28060d\", 0, 70, 0.65, 1, 182.5 );\nLook.EyeLayer( \"tomoe\", 1, 0.512, 0.34, \"#28060d\", 0, 90, 1, 0.6, -62 );\nLook.EyeShine( 0.3, 0.7, 50 );\nLook.EyeAnim( \"Mangekyō Sharingan (Itachi)\", 2, 1.2, \"loop\" );";
+			case 67: return "Look.Eyes( \"#2f6bff\", 1.2, 1 );\nLook.EyeIris( \"#3a78ff\", \"#1b3aa8\", 0, 1, 0 );\nLook.EyeLimbal( \"#000000\", 0.16, 0 );\nLook.EyeLayer( \"square\", 1, 0, 0.42, \"#ffd21f\", 0, 20 );\nLook.EyeLayer( \"square\", 1, 0, 0.42, \"#000000\", 0.06, 20 );\nLook.EyePupil( \"round\", 1, \"#000000\" );\nLook.EyeShine( 0.2, 0.8, 50 );\nLook.EyeSide( \"right\" );\nLook.EyeIris( \"#2ec455\", \"#0d6b2a\", 0, 1, 0 );\nLook.EyeLimbal( \"#000000\", 0.16, 0 );\nLook.EyeLayer( \"triangle\", 1, 0, 0.7, \"#e8262a\", 0, 0, 0, 0, 90 );\nLook.EyeLayer( \"triangle\", 1, 0, 0.7, \"#000000\", 0.06, 0, 0, 0, 90 );\nLook.EyePupil( \"slit\", 1.3, \"#000000\", 25 );\nLook.EyeShine( 0.2, 0.8, 50 );\nLook.EyeRight( \"#2ec455\" );";
 		}
 		return "";
 	}
