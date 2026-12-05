@@ -852,7 +852,7 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		if ( !ClickMoves( from, names[joint] ) ) return;
 		var before = _draft;
 		_stepKey = "";
-		_inspector.WriteJoint( _inspector.Selected, names[joint] );
+		_inspector.WritePlace( _inspector.Selected, names[joint], Vector3.Zero );
 		SayMoved( before, from, names[joint] );
 	}
 

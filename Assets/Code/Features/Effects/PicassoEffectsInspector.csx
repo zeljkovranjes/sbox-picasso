@@ -664,24 +664,17 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		Write( owner, "Offset", zero ? null : PicassoEffectRecipe.Vector( offset.x, offset.y, offset.z ), key );
 	}
 
-	/// <summary>Puts <paramref name="owner"/> on <paramref name="joint"/> (a joint clicked on your character).</summary>
-	public void WriteJoint( string owner, string joint )
-	{
-		WriteJointWith( owner, joint, "joint:" + owner );
-	}
-
-	/// <summary>Puts <paramref name="owner"/> exactly at a point on your character: on <paramref name="joint"/> with <paramref name="offset"/>, one undo step.</summary>
+	/// <summary>
+	/// Puts <paramref name="owner"/> on <paramref name="joint"/> with <paramref name="offset"/> (a click on your character:
+	/// zero on a joint's ring), one undo step; moving the whole effect keeps layers on their own joints where they were
+	/// (<see cref="PicassoEffectPlacing"/>).
+	/// </summary>
 	public void WritePlace( string owner, string joint, Vector3 offset )
 	{
-		var key = "place:" + owner + ":" + RealTime.Now;
-		WriteJointWith( owner, joint, key );
-		WriteOffsetFrom( owner, offset, key );
-	}
-
-	void WriteJointWith( string owner, string joint, string key )
-	{
-		var effect = owner == PicassoEffectRecipe.EffectOwner;
-		Write( owner, "Joint", effect && joint == "Chest" && !IsSet( owner, "Joint" ) ? null : PicassoEffectRecipe.Choice( "Joint", joint ), key );
+		if ( _refreshing || Changes is null ) return;
+		var source = Text();
+		var written = PicassoEffectPlacing.At( source, owner, joint, offset.x, offset.y, offset.z );
+		if ( written != source ) Change( written, "place:" + owner + ":" + RealTime.Now );
 	}
 
 	void Write( string owner, string field, string code, string key )
