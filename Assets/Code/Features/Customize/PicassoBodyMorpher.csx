@@ -39,10 +39,6 @@ public sealed class PicassoBodyMorpher
 	Vector3[] _size;
 	Vector3[] _to;
 	float[] _grown;
-	// Where each posed bone was put by the last pose (place, turn, size), for what draws over the body; valid once a pose
-	// ran since the factors were last worked out
-	Transform[] _placed;
-	bool _placedValid;
 
 	// The bone last posed that moved or changed size, and how: still so next frame means the animation didn't run
 	int _check = -1;
@@ -68,18 +64,6 @@ public sealed class PicassoBodyMorpher
 	/// two fifths taller. What the camera frames by.
 	/// </summary>
 	public float Growth { get; private set; } = 1f;
-
-	/// <summary>
-	/// Where bone <paramref name="bone"/> of <paramref name="body"/> stands as posed here (place, turn and size), or as the
-	/// engine has it where the proportions don't move it. What is drawn over the body reads its bones here: when the UI
-	/// ticks, the engine's bones are still the animation's (measured 2026-12-05: with Tall on, Customize's reticles on the
-	/// hands and arms sat 50 px under them, where they would be at the body's own height).
-	/// </summary>
-	public Transform BonePosed( SkinnedModelRenderer body, int bone )
-	{
-		if ( _active && _placedValid && body == _body && bone >= 0 && bone < _placed.Length && _posed[bone] ) return _placed[bone];
-		return body.SceneModel.GetBoneWorldTransform( bone );
-	}
 
 	/// <summary>
 	/// Poses <paramref name="body"/> to <paramref name="look"/>'s proportions for this frame (after its animation).
@@ -121,7 +105,6 @@ public sealed class PicassoBodyMorpher
 		_rig = null;
 		_active = false;
 		Growth = 1f;
-		_placedValid = false;
 		_check = -1;
 		_followers.Clear();
 		_boneObjects.Clear();
@@ -142,8 +125,6 @@ public sealed class PicassoBodyMorpher
 		_size = new Vector3[count];
 		_to = new Vector3[count];
 		_grown = new float[count];
-		_placed = new Transform[count];
-		_placedValid = false;
 		_followersAt = -100f;
 		_check = -1;
 		// The factors are worked out again for this rig
@@ -171,7 +152,6 @@ public sealed class PicassoBodyMorpher
 		var rig = _rig;
 		var count = rig.Count;
 		_check = -1;
-		_placedValid = false;
 		Growth = 1f;
 		_active = count > 0 && _dials.Factors( rig.Segments, rig.Parents, look, _grow, _length, _girth );
 		if ( !_active ) return;
@@ -304,9 +284,7 @@ public sealed class PicassoBodyMorpher
 				_size[i].y * grown * (axis == 1 ? along : across),
 				_size[i].z * grown * (axis == 2 ? along : across) );
 			var to = _to[i] + lift;
-			var placed = new Transform( to, _turn[i], size );
-			model.SetBoneWorldTransform( i, placed );
-			_placed[i] = placed;
+			model.SetBoneWorldTransform( i, new Transform( to, _turn[i], size ) );
 
 			if ( _check < 0 && ((to - _at[i]).LengthSquared > Tiny || (size - _size[i]).LengthSquared > Tiny) )
 			{
@@ -315,7 +293,6 @@ public sealed class PicassoBodyMorpher
 				_checkSize = size;
 			}
 		}
-		_placedValid = true;
 
 		// What hangs from the body's bone objects (a held weapon) goes with the posed bones; their size stays
 		for ( int b = 0; b < _boneObjects.Count; b++ )

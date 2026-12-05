@@ -438,8 +438,9 @@ public sealed class PicassoPosesPage : Sandbox.UI.Panel
 		if ( measured > 0f && measuredPicture > 0f ) _cardHeight = measured - measuredPicture + PictureHeight;
 		var card = _cardHeight > 0f ? _cardHeight : CardHeight;
 		var rows = Math.Clamp( (int)((height - GridPadding + CardGap) / (card + CardGap)), 1, MostRows );
-		// Less 2 screen pixels (at least 2 units) for the rounding to whole screen pixels
-		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale );
+		// Less 2 screen pixels (at least 2 units) and a unit a row for the rounding to whole screen pixels (at 1760x990 the
+		// rows came out a unit too tall without the last, and the grid scrolled)
+		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale ) - rows;
 		var picture = PictureHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
 		if ( rows == MostRows ) picture = MathF.Min( picture, MathF.Max( PictureHeight, _fit.CardWidth ) );
 		if ( MathF.Abs( picture - _pictureHeight ) >= 1f )

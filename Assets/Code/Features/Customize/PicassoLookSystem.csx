@@ -304,17 +304,6 @@ public sealed class PicassoLookSystem : GameObjectSystem
 	/// <summary>How much taller your look's proportions make your body (1 as made): the camera frames by it.</summary>
 	public float Growth => _wearer.Growth;
 
-	/// <summary>
-	/// Bone <paramref name="bone"/> of <paramref name="body"/> where it is drawn: your body's posed to your look's proportions
-	/// (see <see cref="PicassoBodyMorpher.BonePosed"/>), any other as the engine has it. Read bones here for what is drawn
-	/// over a body (callouts, handles).
-	/// </summary>
-	public Transform BonePosed( SkinnedModelRenderer body, int bone )
-	{
-		var wearer = WearerOf( body );
-		return wearer is not null ? wearer.BonePosed( body, bone ) : body.SceneModel.GetBoneWorldTransform( bone );
-	}
-
 	/// <summary>The body proportions you can change (the morpher's dials and presets).</summary>
 	public PicassoBodyDials Dials { get; private set; } = new PicassoBodyDials();
 

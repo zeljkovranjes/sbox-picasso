@@ -15,7 +15,6 @@ Poses - The grid shows as many whole rows as the window holds and its pictures g
 ### Fixed
 Dresser - The item grid settles at every game view size: at some (1280x720) its cards kept jumping between two widths every frame, so nothing could be picked; the Models, Loadouts and Poses grids are sized the same way and settle too
 Customize - An open part's panel (hands and arms most of all) stays on its side of your character instead of jumping from side to side at some camera angles
-Customize - The dots on your character's parts and the body's handles follow your proportions: with Tall or any other change to your body they stayed where the joints are at the model's own size
 Dresser - Colouring clothes that bend with your body and have more than one material (T-shirts, shorts, underwear, coats) works without Free placement: the garment takes the colour and the skin it shows (arms, legs) stays your skin
 Dresser - The colour, skins and fine tune area no longer sits on a second, lighter background: it shares its panel's
 Stickers - Stickers show again: they were drawn at the exact depth of what they lie on and lost to it, so none showed; they now lie over the body, body paint, cosmetics and weapons, also on bare skin a garment brings (legs under shorts), and stick to cosmetics a human body wears in their human version
