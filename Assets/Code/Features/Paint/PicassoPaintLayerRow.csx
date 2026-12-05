@@ -1,6 +1,6 @@
 /// <summary>
-/// One row of the Layers list: show or hide (eye), lock (shown while hovered or locked), the layer's name and, when it
-/// isn't fully opaque, how opaque it is. A click paints on it, a drag up or down moves it in the list (the list draws
+/// One row of the Layers list: show or hide (eye), the layer's name, how opaque it is when it isn't fully, and at the end
+/// lock (shown while hovered or locked). A click paints on it, a drag up or down moves it in the list (the list draws
 /// where it would land), a double-click renames it, a right-click opens its menu. The list
 /// (<see cref="PicassoPaintLayersPanel"/>) does what the row reports.
 /// </summary>
@@ -42,16 +42,16 @@ public sealed class PicassoPaintLayerRow : Sandbox.UI.Panel
 		System.Action eye = () => toggleVisible( id );
 		_eye = AddChild( new PicassoIconButton( sheet.Visible ? "preview" : "preview-off", sheet.Visible ? "Hide layer" : "Show layer", "", eye ) );
 		_eye.AddClass( "layer-eye" );
-		System.Action locker = () => toggleLock( id );
-		_lock = AddChild( new PicassoIconButton( sheet.Locked ? "lock" : "unlock", sheet.Locked ? "Unlock layer" : "Lock layer: no painting or stroke changes on it", "", locker ) );
-		_lock.AddClass( "layer-lock" );
-		_lock.Active = sheet.Locked;
 		NameHolder = AddChild<Sandbox.UI.Panel>( "layer-name-holder" );
 		var name = NameHolder.AddChild( new Sandbox.UI.Label( sheet.Name ) );
 		name.AddClass( "layer-name" );
 		PicassoText.Clip( name );
 		var percent = (int)MathF.Round( sheet.Opacity * 100f );
 		if ( percent < 100 ) AddChild( new Sandbox.UI.Label( percent + "%" ) ).AddClass( "layer-opacity" );
+		System.Action locker = () => toggleLock( id );
+		_lock = AddChild( new PicassoIconButton( sheet.Locked ? "lock" : "unlock", sheet.Locked ? "Unlock layer" : "Lock layer: no painting or stroke changes on it", "", locker ) );
+		_lock.AddClass( "layer-lock" );
+		_lock.Active = sheet.Locked;
 		System.Action menu = () =>
 		{
 			var act = Menu;

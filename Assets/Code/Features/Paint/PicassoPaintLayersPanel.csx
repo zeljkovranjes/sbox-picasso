@@ -105,6 +105,8 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 		_activeShown = sheets.ActiveId;
 		_page = Math.Clamp( _page, 0, Math.Max( pages - 1, 0 ) );
 		_pager.Set( _page, pages );
+		// With pages, the list keeps a whole page's height, so the pager stays put as you turn them
+		_list.SetClass( "paged", pages > 1 );
 
 		_list.DeleteChildren( true );
 		_pinned.DeleteChildren( true );

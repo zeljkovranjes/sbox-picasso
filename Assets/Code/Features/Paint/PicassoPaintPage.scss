@@ -393,6 +393,9 @@
 			flex-shrink: 1;
 			min-height: 0;
 			overflow-y: scroll;
+
+			// A whole page of rows ($hit each), so a short last page leaves the pager where it was
+			&.paged { min-height: 288px; }
 		}
 
 		// The layer you paint on, when it is on another page: under the list, over a hairline
@@ -432,7 +435,8 @@
 
 			&.hidden .layer-name { opacity: 0.5; }
 
-			// Lock shows while the row is hovered, or while the layer is locked
+			// Lock, at the row's end (its hit area in the padding), shows while the row is hovered or the layer is locked
+			> .layer-lock { margin-right: -8px; }
 			.layer-lock { opacity: 0; }
 			&:hover .layer-lock { opacity: 0.6; }
 			.layer-lock:hover, .layer-lock.active { opacity: 1; }
