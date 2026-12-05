@@ -44,7 +44,7 @@
 		.workspace-tools .picasso-button.active { border-bottom: 1px solid $line-strong; }
 
 		// ---- Docks: the list's width, the open effect's, and the open effect wide while it shows code
-		.workspace-dock.left { width: 264px; }
+		.workspace-dock.left { width: 296px; }
 		.workspace-dock.right { width: 340px; }
 		.workspace-dock.right.wide { width: 46%; min-width: 520px; height: 100%; padding: 0; }
 
@@ -167,7 +167,7 @@
 		{
 			flex-direction: column;
 			align-items: stretch;
-			width: 108px;
+			width: 124px;
 			min-height: 0;
 			gap: 4px;
 			padding: 0 0 4px 0;
