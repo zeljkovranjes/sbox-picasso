@@ -714,6 +714,42 @@ public sealed class PicassoScenesHost
 		return Ok( o.Key );
 	}
 
+	// ---- Sandbox's Remover: it removes Picasso's objects as it does any spawn ("removable", Sandbox's prop protection);
+	// what it took goes into the history as a delete, to be put back from there
+
+	// Picasso objects already on their way out when the Remover started (not its doing)
+	HashSet<string> _goingBefore = new HashSet<string>();
+
+	/// <summary>The Remover is about to act on the host.</summary>
+	public void RemoverStarts()
+	{
+		_goingBefore.Clear();
+		foreach ( var o in Scene.GetAllComponents<PicassoSceneObject>() )
+			if ( o.IsValid() && Going( o.GameObject ) ) _goingBefore.Add( o.Key );
+	}
+
+	/// <summary>The Remover removed something for <paramref name="who"/>: the Picasso objects it took (and those riding them) are recorded as deletes.</summary>
+	public void RemoverDone( Connection who )
+	{
+		// Offline the only player is this machine's (a player's network owner is null there)
+		if ( who is null && !Networking.IsActive ) who = Connection.Local;
+		if ( who is null || !_system.IsHost ) return;
+		foreach ( var o in Scene.GetAllComponents<PicassoSceneObject>() )
+		{
+			if ( !o.IsValid() || _goingBefore.Contains( o.Key ) || !Going( o.GameObject ) ) continue;
+			Record( who, o, "delete", "", "Removed " + NameOf( o ) + " with the Remover", FullRecord( o ), "" );
+		}
+		_goingBefore.Clear();
+	}
+
+	// Destroyed at the end of this frame, itself or with what it rides on
+	static bool Going( GameObject go )
+	{
+		for ( var g = go; g is not null; g = g.Parent )
+			if ( g.IsDestroyed ) return true;
+		return false;
+	}
+
 	// ---- Defaults: "Use this look for every … I spawn"
 
 	// Each player's defaults as their machine sent them (kept for the session; their file is the lasting copy)

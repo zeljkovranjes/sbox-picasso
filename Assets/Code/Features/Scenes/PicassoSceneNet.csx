@@ -3,9 +3,10 @@
 /// <see cref="PicassoSceneShares"/>' text) and carries every request: edits go reliably to the host
 /// (<see cref="Request"/>), each answered to its sender only (<see cref="Answer"/>); a gizmo drag and the collaborators'
 /// cursors go unreliably and metered (<see cref="Drag"/>, <see cref="Cursor"/>), the host relaying cursors to everyone
-/// (<see cref="CursorRelay"/>). The host checks everything (see <see cref="PicassoScenesHost"/>).
+/// (<see cref="CursorRelay"/>). The host checks everything (see <see cref="PicassoScenesHost"/>). On the host it also hears
+/// Sandbox's toolgun: what the Remover takes of Picasso's goes into the history as a delete.
 /// </summary>
-public sealed class PicassoSceneNet : Component
+public sealed class PicassoSceneNet : Component, IToolActionEvents
 {
 	[Sync( SyncFlags.FromHost )] public string Shares { get; set; } = "";
 
@@ -40,4 +41,14 @@ public sealed class PicassoSceneNet : Component
 
 	[Rpc.Broadcast( NetFlags.HostOnly )]
 	public void Answer( int serial, string text ) => Scene.GetSystem<PicassoScenesSystem>().Answered( Rpc.Caller, serial, text );
+
+	public void OnToolAction( IToolActionEvents.ActionData e )
+	{
+		if ( e is not null && e.Tool is RemoverTool ) Scene.GetSystem<PicassoScenesSystem>().Host.RemoverStarts();
+	}
+
+	public void OnPostToolAction( IToolActionEvents.PostActionData e )
+	{
+		if ( e is not null && e.Tool is RemoverTool ) Scene.GetSystem<PicassoScenesSystem>().Host.RemoverDone( e.Player );
+	}
 }

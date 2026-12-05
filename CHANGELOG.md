@@ -3,6 +3,7 @@
 ## 2026-12-04
 ### Added
 Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
+Scenes - Sandbox's toolgun Remover removes props, characters and lights placed with Scenes as it removes anything spawned (its prop protection decides who may, and what someone is editing or its owner locked stays out of its reach): the thing leaves the scene's list and its saves, and the host's History lists it as removed with the Remover, to put back from there
 ### Changed
 Paint - The right side is three panels: Colour, Layers and History, each folding from its title (History folded at first). Layers show eight to a page with a pager (the page remembered), and the layer you paint on stays in reach under the list when it is on another page; New layer and More (Rename, Duplicate, Merge down, Delete) sit in the Layers title and a right-click on a layer opens the same menu. A layer's lock shows while you hover it or while it is locked, its opacity only when it isn't 100%, and the empty Recent and Saved lines and the note under the layers are gone
 Weapons - The window always works on the weapon in your hands: the weapon dropdown and the search are gone, the weapon's name shows beside the title, and with nothing in hand the window says to hold a weapon
