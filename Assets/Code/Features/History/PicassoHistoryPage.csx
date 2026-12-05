@@ -1,6 +1,7 @@
 /// <summary>
 /// The History window (a <see cref="PicassoWindow"/> in the menu's window host, kept in
-/// <c>picasso/history-window.json</c>): everything Picasso changed on your character compared with your original one, in
+/// <c>picasso/history-window.json</c>), opened by the History icon in the rail's tools beside the inbox, whatever
+/// section is open: everything Picasso changed on your character compared with your original one, in
 /// two panels side by side.
 /// - Areas (left): one line per part that has changes (Model, Look, Body paint, Dresser, Effects, Weapons, Stickers) with
 ///   how many; click one to see its changes. The picked area is remembered (<see cref="PicassoUiMemory"/>,
@@ -51,8 +52,13 @@ public sealed class PicassoHistoryPage : Sandbox.UI.Panel
 
 		_window = AddChild( new PicassoWindow( "History", WindowPath, 520f, 360f, 640f, 520f, true ) );
 		_window.AddClass( "picasso-history" );
-		System.Action fold = () => PicassoMenuSection.Fold( this );
-		_window.AddClose( fold );
+		System.Action close = () =>
+		{
+			var closed = Closed;
+			if ( closed is not null ) closed();
+			else Delete( true );
+		};
+		_window.AddClose( close );
 		_window.Body.AddClass( "flush" );
 
 		_split = _window.Body.AddChild<Sandbox.UI.Panel>( "history-split" );
@@ -82,6 +88,9 @@ public sealed class PicassoHistoryPage : Sandbox.UI.Panel
 		if ( _system is not null ) _stampSeen = _system.Stamp();
 		List();
 	}
+
+	/// <summary>Told when its close icon is clicked (the menu closes it and unmarks its icon); null: it deletes itself.</summary>
+	public System.Action Closed { get; set; }
 
 	/// <summary>How many changes there are in all (checks).</summary>
 	public int Shown => _shown;

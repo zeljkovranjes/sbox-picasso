@@ -22,6 +22,7 @@ Poses - The grid shows as many whole rows as the window holds and its pictures g
 Menu - Switches show on and off at a glance: on is a solid white track (black in the light theme) with the knob at the right, off an outlined track with a grey knob at the left; the knob slides across and a hairline ring shows the one under the mouse
 Loadouts - Each loadout card shows only its picture and name: the row of part icons and the small arrow under it are gone (double-click or the right-click menu still opens a loadout)
 History - The window is two panels: Areas on the left lists each part with changes and how many, and the area you pick shows its changes on the right, each with its Reset; the picked area is remembered
+History - History has left the section rail: its icon sits in the rail's bottom row beside the inbox and opens the History window over whatever section is open; a second click, its close icon or Escape closes it, it opens where you last left it, and Ctrl+K still finds it
 ### Fixed
 Customize - The dots on your hands, arms, head and face sit on those parts again once you change proportions: they stood where your body would be without them (with shorter legs a hand's dot floated above the drawn hand)
 Weapons - The weapon shown alone beside the Weapons window stays whole in the free space beside the window wherever it stands: a weapon switched to with the window open was framed while it still swung up into your hands, leaving it half behind the window or past the screen's edge

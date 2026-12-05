@@ -57,7 +57,11 @@ public sealed class PicassoMenu : PanelComponent
 	PicassoWeaponsPage _weapons;
 	PicassoViewModelPage _viewModel;
 	PicassoLoadoutsPage _loadouts;
+	// The History window (the rail tools' History icon, beside the inbox; not a section), its icon, and a request to
+	// open it waiting for the tree
 	PicassoHistoryPage _history;
+	PicassoIconButton _historyButton;
+	bool _historyWanted;
 	PicassoPosesPage _posesPage;
 	PicassoModelsPage _models;
 	PicassoPaintPage _paint;
@@ -218,6 +222,9 @@ public sealed class PicassoMenu : PanelComponent
 		_forced = _viewport.AddChild( new PicassoAdminForcedNotice( Scene ) );
 		System.Action<string> openShare = OpenShare;
 		_staff = new PicassoModerationMenu( Scene, _toolbar.Tools, _viewport, WindowHost, openShare );
+		System.Action history = ToggleHistory;
+		_historyButton = _toolbar.Tools.AddChild( new PicassoIconButton( "paint-history", "History", "", history ) );
+		_historyButton.AddClass( "history-button" );
 		// Tooltips over everything, in the theme's style and kept on the screen
 		_tip = Panel.AddChild( new PicassoTooltip() );
 		_viewport.Focus();
@@ -259,8 +266,10 @@ public sealed class PicassoMenu : PanelComponent
 		if ( CodeOpen ) _code.GoBack();
 		_codeWanted = false;
 		_settingsWanted = false;
+		_historyWanted = false;
 		_sectionWanted = "";
 		_toolbar?.Unpick();
+		CloseHistory();
 		_viewport?.StopDrag();
 		var shared = Scene.GetSystem<PicassoMenuSystem>();
 		if ( shared is not null )
@@ -320,6 +329,7 @@ public sealed class PicassoMenu : PanelComponent
 		_viewModel = null;
 		_loadouts = null;
 		_history = null;
+		_historyButton = null;
 		_posesPage = null;
 		_models = null;
 		_paint = null;
@@ -374,6 +384,7 @@ public sealed class PicassoMenu : PanelComponent
 		// Code asked for before the tree was built (the menu was just made)
 		if ( _codeWanted && _viewport is not null ) ShowCode();
 		if ( _settingsWanted && _toolbar is not null && _toolbar.IsValid() ) ShowSettings();
+		if ( _historyWanted && WindowHost is not null ) ShowHistory();
 		if ( _sectionWanted != "" && _toolbar is not null && _toolbar.IsValid() )
 		{
 			var wanted = _sectionWanted;
@@ -435,6 +446,7 @@ public sealed class PicassoMenu : PanelComponent
 			var staffMouse = _staff is null ? null : _staff.MouseOwner;
 			_viewport.Page = _notice is not null && _notice.HasHovered ? (Sandbox.UI.Panel)_notice
 				: staffMouse is not null ? staffMouse
+				: HistoryOpen && _history.Window.HasHovered ? _history.Window
 				: CodeOpen ? _code.MouseOwner
 				: _page is not null && _page.IsValid() ? _page
 				: WorkspaceMouse();
@@ -444,9 +456,10 @@ public sealed class PicassoMenu : PanelComponent
 		}
 		// The host set your character: what is open closes, every section is disabled (Escape and the back arrow still close)
 		var forced = Forced;
-		if ( forced && (CodeOpen || (_toolbar is not null && _toolbar.HasPick)) )
+		if ( forced && (CodeOpen || HistoryOpen || (_toolbar is not null && _toolbar.HasPick)) )
 		{
 			if ( CodeOpen ) _code.GoBack();
+			CloseHistory();
 			_toolbar?.Unpick();
 		}
 		_toolbar?.SetClass( "forced-off", forced );
@@ -617,12 +630,50 @@ public sealed class PicassoMenu : PanelComponent
 		_propLit = prop is not null;
 	}
 
-	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "history", "workshop", "server"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>
+	/// <summary>Picks a section by its name ("models", "customize", "dresser", "paint", "effects", "weapons", "viewmodel", "poses", "scenes", "loadouts", "workshop", "server"), or opens the History window ("history"). Asked for before the menu's tree is built (a menu opened this frame), it opens on the next update.</summary>
 	public void PickSection( string name )
 	{
+		if ( name == "history" )
+		{
+			_historyWanted = true;
+			if ( WindowHost is not null ) ShowHistory();
+			return;
+		}
 		// Kept for the next update as well: a menu opened this frame may still build its tree again
 		_sectionWanted = name ?? "";
 		if ( _toolbar is not null && _toolbar.IsValid() ) _toolbar.PickSection( _sectionWanted );
+	}
+
+	/// <summary>The History window open now (probes), or null.</summary>
+	public PicassoHistoryPage History => HistoryOpen ? _history : null;
+
+	/// <summary>Opens the History window, or closes it when it is open (the History icon).</summary>
+	public void ToggleHistory()
+	{
+		if ( HistoryOpen ) CloseHistory();
+		else ShowHistory();
+	}
+
+	// The History window beside whatever is open (in front if it already is), its icon marked
+	void ShowHistory()
+	{
+		_historyWanted = false;
+		if ( Forced || WindowHost is null ) return;
+		if ( !HistoryOpen )
+		{
+			_history = WindowHost.AddChild( new PicassoHistoryPage( Scene ) );
+			System.Action closed = CloseHistory;
+			_history.Closed = closed;
+		}
+		else PicassoWindowArea.Raise( _history.Window );
+		if ( _historyButton is not null && _historyButton.IsValid() ) _historyButton.Active = true;
+	}
+
+	void CloseHistory()
+	{
+		if ( HistoryOpen ) _history.Delete( true );
+		_history = null;
+		if ( _historyButton is not null && _historyButton.IsValid() ) _historyButton.Active = false;
 	}
 
 	/// <summary>Flies the camera to look at <paramref name="target"/> from <paramref name="distance"/> inches, turned as it is (Scenes: frame the picked object).</summary>
@@ -991,7 +1042,7 @@ public sealed class PicassoMenu : PanelComponent
 
 	// ------------------------------------------------------------------ sections
 
-	// Shows what the picked section has: a window section (Models, Weapons, Poses, Loadouts, History, Workshop, Server) as a
+	// Shows what the picked section has: a window section (Models, Weapons, Poses, Loadouts, Workshop, Server) as a
 	// window above the rail, a workspace section (Customize, Dresser, Paint, Effects, View model, Scenes) over the whole
 	// screen with the rail hidden; "" shows nothing
 	void Open( string section )
@@ -1008,7 +1059,6 @@ public sealed class PicassoMenu : PanelComponent
 		_admin = null;
 		_weapons = null;
 		_loadouts = null;
-		_history = null;
 		_posesPage = null;
 		_models = null;
 		if ( CustomizeOpen ) _customize.ClosePart();
@@ -1104,11 +1154,6 @@ public sealed class PicassoMenu : PanelComponent
 			_loadouts = WindowHost.AddChild( new PicassoLoadoutsPage( Scene ) );
 			_page = _loadouts;
 		}
-		else if ( section == "history" )
-		{
-			_history = WindowHost.AddChild( new PicassoHistoryPage( Scene ) );
-			_page = _history;
-		}
 		else if ( section == "server" )
 		{
 			_admin = WindowHost.AddChild( new PicassoAdminPage( Scene ) );
@@ -1140,6 +1185,12 @@ public sealed class PicassoMenu : PanelComponent
 		if ( PicassoLayer.CloseTop( Panel ) ) return;
 		if ( CodeOpen && _code.Back() ) return;
 		if ( _staff is not null && _staff.Back() ) return;
+		// The History window floats over every section: Escape closes it first
+		if ( HistoryOpen )
+		{
+			CloseHistory();
+			return;
+		}
 		if ( _viewport is not null && _viewport.Offer( "escape", false, false, false ) ) return;
 		if ( PageBack() ) return;
 		if ( _toolbar.HasPick ) _toolbar.Unpick();
@@ -1179,7 +1230,6 @@ public sealed class PicassoMenu : PanelComponent
 		if ( AdminOpen ) return _admin.Back();
 		if ( WeaponsOpen ) return _weapons.Back();
 		if ( LoadoutsOpen ) return _loadouts.Back();
-		if ( HistoryOpen ) return _history.Back();
 		if ( PosesOpen ) return _posesPage.Back();
 		if ( ModelsOpen ) return _models.Back();
 		return false;
@@ -1446,6 +1496,8 @@ public sealed class PicassoMenu : PanelComponent
 			System.Action pick = () => _toolbar.PickSection( section );
 			Command( commands, "Section", _toolbar.TitleAt( i ), PicassoMenuToolbar.KeyOf( i ), "", pick );
 		}
+		System.Action history = ShowHistory;
+		Command( commands, "Section", "History", "", "paint-history", history );
 
 		string[] parts = new string[] { "Head", "Face", "Torso", "Arms", "Hands", "Legs", "Feet" };
 		foreach ( var name in parts )
