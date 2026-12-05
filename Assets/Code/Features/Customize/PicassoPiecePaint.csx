@@ -20,6 +20,9 @@ public sealed class PicassoPiecePaint
 	PicassoBodyChoices _choices = new PicassoBodyChoices();
 	PicassoPaintMaterial _material = new PicassoPaintMaterial();
 
+	/// <summary>How the copy showing a piece on its own is named, before the piece's key ("Picasso paint: hands").</summary>
+	public const string CopyPrefix = "Picasso paint: ";
+
 	SkinnedModelRenderer _body;
 	// The body's model when the piece was found: another model on the same body is found afresh
 	Model _model;
@@ -235,7 +238,7 @@ public sealed class PicassoPiecePaint
 
 		if ( _copy is null || !_copy.IsValid() )
 		{
-			_copyObject = new GameObject( _body.GameObject, true, "Picasso paint: " + _key );
+			_copyObject = new GameObject( _body.GameObject, true, CopyPrefix + _key );
 			_copyObject.NetworkMode = NetworkMode.Never;
 			_copy = _copyObject.Components.Create<SkinnedModelRenderer>();
 			_copy.Model = _body.Model;

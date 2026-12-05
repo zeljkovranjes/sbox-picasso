@@ -899,9 +899,10 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 	}
 
 	// A hit on a garment's bare skin (SkinTarget set) as a hit on the body's layer that shows there (PicassoPaintOverlay
-	// puts the body's skin and face layers on a garment's skin), its part and texture coordinate kept (a garment's skin
-	// has the body's texture layout); null while the body's layers aren't ready or it shows none there. Any other hit
-	// comes back as it is
+	// puts the body's skin and face layers on a garment's skin), its texture coordinate kept (a garment's skin has the
+	// body's texture layout) and its part the body's at that texel, the part a dab may touch there (a garment's own groups
+	// say nothing of the body: boxers' legs sit in their "Body" group, read as the chest); null while the body's layers
+	// aren't ready or it shows none there. Any other hit comes back as it is
 	PicassoPaintHit OnSkin( PicassoPaintHit hit )
 	{
 		if ( hit is null || hit.SkinTarget == "" ) return hit;
@@ -910,6 +911,9 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		hit.Kind = PicassoPaintTarget.Body;
 		// A garment's skin has the body's texture layout, mirrored side included
 		hit.Layer = PicassoBodyMesh.IsMirror( hit.Layer ) ? layer + PicassoBodyMesh.MirrorSuffix : layer;
+		var shown = Layer( hit.Layer );
+		var part = shown is null ? -1 : shown.PartAt( Texel( hit.Uv.x ), Texel( hit.Uv.y ) );
+		if ( part > PicassoPaintParts.None ) hit.Part = part;
 		hit.Item = "";
 		hit.Index = -1;
 		hit.Title = "";
@@ -917,6 +921,9 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		hit.Triangle = -1;
 		return hit;
 	}
+
+	// A texture coordinate's texel on a body layer, wrapped round as the texture wraps
+	static int Texel( float coordinate ) => Math.Clamp( (int)((coordinate - MathF.Floor( coordinate )) * PicassoPaintLayer.Size), 0, PicassoPaintLayer.Size - 1 );
 
 	/// <summary>Why the last ray painted nothing although something was under it (clothing that takes no paint, clothes still being read); "" otherwise.</summary>
 	public string CoverNote { get; private set; } = "";

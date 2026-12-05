@@ -197,10 +197,10 @@ public sealed class PicassoPaintOverlay
 		{
 			// Its own copies, the Paint section's outlines and shades ("Picasso paint focus"), item paint's copies of a
 			// garment, stickers' copies and the switch's glitch copies (the body's own model, gone in under a second)
-			// aren't skin to copy
+			// aren't skin to copy. Customize's piece copies ("Picasso paint: hands") are: the piece shows on them only
 			var name = renderer.GameObject.Name;
-			if ( name.StartsWith( "Picasso paint" ) || name == ItemPaintName || name == PicassoStickerOverlay.HolderName || name == PicassoGlitchSwap.CopyName
-				|| _targets.Contains( renderer ) ) continue;
+			if ( (name.StartsWith( "Picasso paint" ) && !name.StartsWith( PicassoPiecePaint.CopyPrefix )) || name == ItemPaintName
+				|| name == PicassoStickerOverlay.HolderName || name == PicassoGlitchSwap.CopyName || _targets.Contains( renderer ) ) continue;
 
 			if ( (renderer.Model?.ResourcePath ?? "") == path )
 			{

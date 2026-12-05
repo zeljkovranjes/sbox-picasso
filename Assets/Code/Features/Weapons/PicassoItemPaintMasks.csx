@@ -2,7 +2,9 @@
 /// Which texels of an item part's canvas the part covers: its triangles drawn in texture space (each a texel wider at
 /// its rim, so filtering at a seam still finds the part's own paint; coordinates past 0 to 1 wrapped round as the
 /// texture wraps), red 1 inside, 0 outside. A canvas keeps dabs and fills to its part's texels, so paint can't spill
-/// onto another part sharing the texture, and a fill covers exactly the part. Drawn a few thousand triangles a frame
+/// onto another part sharing the texture, and a fill covers exactly the part. Texels the body skin an item brings uses
+/// (a garment's legs) are left out of its other parts' masks: one copy of the whole model shows the canvas on every part
+/// (PicassoItemPaintOverlay), so paint there would show on that skin too. Drawn a few thousand triangles a frame
 /// (<see cref="Step"/>), kept by shape and part for every canvas of that part.
 /// </summary>
 public sealed class PicassoItemPaintMasks
@@ -24,6 +26,7 @@ public sealed class PicassoItemPaintMasks
 	List<string> _waitingKeys = new List<string>();
 	List<PicassoItemShape> _waitingShapes = new List<PicassoItemShape>();
 	List<int> _waitingParts = new List<int>();
+	Color32 _outside = Color.Transparent.ToColor32();
 
 	/// <summary>The key of part <paramref name="part"/> of <paramref name="shape"/>'s mask.</summary>
 	public static string KeyOf( PicassoItemShape shape, int part ) => shape.Path + "#" + part;
@@ -68,6 +71,7 @@ public sealed class PicassoItemPaintMasks
 		var mask = _bitmap.GetPixels32();
 		_bitmap.Dispose();
 		_bitmap = staged;
+		mask = Bare( shape, part, mask );
 		_masks[key] = mask;
 		Touch( key );
 		Trim();
@@ -123,7 +127,7 @@ public sealed class PicassoItemPaintMasks
 		for ( int i = _drawingAt; i < end; i++ ) Draw( shape, triangles[i], scale );
 		_drawingAt = end;
 		if ( _drawingAt < triangles.Count ) return;
-		Finish( _bitmap.GetPixels32() );
+		Finish( Bare( shape, _drawingPart, _bitmap.GetPixels32() ) );
 	}
 
 	void Finish( Color32[] mask )
@@ -139,6 +143,27 @@ public sealed class PicassoItemPaintMasks
 		_drawingShape = null;
 		_drawingKey = "";
 	}
+
+	// <paramref name="mask"/> of a part that isn't skin with the texels of its shape's skin parts taken out. Skin an item
+	// brings has the body's texture layout over the item's own (boxers' legs read 30% of the cloth's texels), and no
+	// material override tells one part of the overlay's copy from another (a whole override, or a target with value 0,
+	// beats the "skin" target; per-material overrides are closed to scripts), so the cloth keeps no paint where its skin
+	// reads. Each skin part's mask is drawn in one go when it isn't yet
+	Color32[] Bare( PicassoItemShape shape, int part, Color32[] mask )
+	{
+		if ( IsSkin( shape, part ) ) return mask;
+		for ( int p = 0; p < shape.Parts.Count; p++ )
+		{
+			if ( !IsSkin( shape, p ) ) continue;
+			var skin = Now( shape, p );
+			if ( skin is null ) continue;
+			for ( int i = 0; i < mask.Length; i++ )
+				if ( skin[i].a > 0 ) mask[i] = _outside;
+		}
+		return mask;
+	}
+
+	static bool IsSkin( PicassoItemShape shape, int part ) => PicassoPaintOverlay.IsSkin( shape.Parts[part].Material );
 
 	// The masks no canvas has asked for longest go beyond the cap (plain arrays: nothing to free)
 	void Trim()
