@@ -146,9 +146,8 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		_inspector.Discard = discard;
 		System.Func<string> name = () => _nameText;
 		_inspector.EffectName = name;
-		System.Action<bool> tab = code => RightDock.SetClass( "wide", code );
+		System.Action<bool> tab = code => ShowPanes();
 		_inspector.TabChanged = tab;
-		RightDock.SetClass( "wide", _inspector.CodeShown );
 		BuildHeader();
 		BuildPresetPane();
 
@@ -1103,6 +1102,7 @@ public sealed class PicassoEffectsPage : PicassoWorkspace
 		var trying = _pickedPreset != "";
 		LeftDock.SetClass( "hidden", _previewing || editing );
 		RightDock.SetClass( "hidden", _previewing || (!editing && !trying) );
+		RightDock.SetClass( "wide", editing && !trying && _inspector.CodeShown );
 		_presetPane.SetClass( "hidden", !trying );
 		_inspector.SetClass( "hidden", trying || !editing );
 		ShowButtons();

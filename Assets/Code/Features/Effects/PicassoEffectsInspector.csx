@@ -243,10 +243,12 @@ public sealed class PicassoEffectsInspector : Sandbox.UI.Panel
 		_params.SetClass( "hidden", tab != Look );
 	}
 
-	// Look has no whole effect (it has no look of its own): the first layer instead, when there is one
+	// Look has no whole effect (it has no look of its own): the first layer instead, when there is one; Place starts an
+	// afterimage (it has no place of its own) at the whole effect
 	void FitSelected()
 	{
 		if ( _tabs.Value == Look && Selected == PicassoEffectRecipe.EffectOwner && _recipe.Layers.Count > 0 ) Selected = _recipe.Layers[0].Name;
+		if ( _tabs.Value == Place && PickedKind() == "Ghost" ) Selected = PicassoEffectRecipe.EffectOwner;
 	}
 
 	/// <summary>Opens the draft in the docked code editor (again: another effect, or after Discard).</summary>
