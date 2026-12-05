@@ -51,6 +51,12 @@ public sealed class PicassoAppearanceReader
 	PicassoPaint _lastPaint;
 	// Item brush strokes are kept as item code (the weapons' skin code), read and written by this
 	PicassoItemSkinSource _itemCode = new PicassoItemSkinSource();
+	// The cosmetics' brush strokes while reading: a painted cosmetic's PaintCode is PaintMark and the index of its look
+	// here (with the length its code has), written as item code once, at the end (WritePaint). Reading and writing a
+	// cosmetic's whole paint again for every stroke ran past Breen's instruction limit on a painted shirt
+	const string PaintMark = "\u0001paint ";
+	List<PicassoItemLook> _paintLooks = new List<PicassoItemLook>();
+	List<int> _paintLengths = new List<int>();
 	// The body proportions Look.Body names
 	PicassoBodyDials _dials = new PicassoBodyDials();
 	PicassoPaintTools _brushes = new PicassoPaintTools();
@@ -71,6 +77,8 @@ public sealed class PicassoAppearanceReader
 		_viewModel = new PicassoViewModelLook();
 		_viewModelCode.Begin();
 		_rightEye = false;
+		_paintLooks.Clear();
+		_paintLengths.Clear();
 		code = code ?? "";
 		if ( code.Length > MostLength )
 		{
@@ -109,12 +117,37 @@ public sealed class PicassoAppearanceReader
 	{
 		var result = _result;
 		result.Appearance.ViewModel = _viewModel.IsOriginal() ? "" : _viewModelCode.Write( _viewModel );
+		WritePaint( result.Appearance );
 		SettleSheets( result.Appearance );
 		_result = null;
 		_tokens = null;
 		_cosmetics = null;
 		_named = null;
 		return result;
+	}
+
+	// Each painted cosmetic's strokes written as its item code (see PaintMark)
+	void WritePaint( PicassoAppearance appearance )
+	{
+		foreach ( var cosmetic in appearance.Outfit.Cosmetics )
+		{
+			var code = cosmetic.PaintCode ?? "";
+			if ( code.StartsWith( PaintMark ) ) cosmetic.PaintCode = _itemCode.Write( _paintLooks[int.Parse( code.Substring( PaintMark.Length ) )] );
+		}
+		_paintLooks.Clear();
+		_paintLengths.Clear();
+	}
+
+	// The index of the look holding the cosmetic's strokes, made from its paint code on its first stroke
+	int PaintIndex( PicassoCosmetic cosmetic )
+	{
+		var code = cosmetic.PaintCode ?? "";
+		if ( code.StartsWith( PaintMark ) ) return int.Parse( code.Substring( PaintMark.Length ) );
+		var look = _itemCode.Read( code );
+		_paintLooks.Add( look );
+		_paintLengths.Add( _itemCode.Write( look ).Length );
+		cosmetic.PaintCode = PaintMark + (_paintLooks.Count - 1);
+		return _paintLooks.Count - 1;
 	}
 
 	// Each stroke onto a layer listed (the bottom one for an id none has) and in layer order; with no layers listed,
@@ -680,13 +713,24 @@ public sealed class PicassoAppearanceReader
 			case "Paint":
 			{
 				var stroke = Stroke( member, args );
-				var look = _itemCode.Read( cosmetic.PaintCode ?? "" );
-				var part = look.Part( Text( args, 0 ) );
+				var at = PaintIndex( cosmetic );
+				var look = _paintLooks[at];
+				var name = Text( args, 0 );
+				var had = look.Find( name );
+				var part = look.Part( name );
 				if ( part is null ) Fail( args[0], $"A cosmetic's paint names at most {PicassoItemLook.MaxParts} parts" );
 				part.Strokes.Add( stroke );
-				var code = _itemCode.Write( look );
-				if ( code.Length > PicassoCosmetic.MostPaint ) Fail( member, $"A cosmetic carries at most {PicassoCosmetic.MostPaint} characters of paint" );
-				cosmetic.PaintCode = code;
+				// A part already painted grows by the stroke's line; a new part is written whole (once a part)
+				var length = had is not null
+					? _paintLengths[at] + _itemCode.WriteStroke( "Part( " + _itemCode.Code.Quote( part.Name ) + " )", stroke ).Length + 2
+					: _itemCode.Write( look ).Length;
+				if ( length > PicassoCosmetic.MostPaint )
+				{
+					part.Strokes.RemoveAt( part.Strokes.Count - 1 );
+					if ( had is null ) look.Parts.RemoveAt( look.Parts.Count - 1 );
+					Fail( member, $"A cosmetic carries at most {PicassoCosmetic.MostPaint} characters of paint" );
+				}
+				_paintLengths[at] = length;
 				return;
 			}
 		}

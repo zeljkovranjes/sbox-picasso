@@ -184,25 +184,25 @@ public sealed class PicassoFxLexer
 		Add( PicassoFxToken.Number, _source.Substring( start, _at - start ), value, start );
 	}
 
-	// What ends a text's plain run: its closing quote, an escape, or a line break
-	static bool IsTextStop( char c )
+	// Where a text's plain run from <paramref name="from"/> ends: its closing quote, an escape or a line break; -1 when
+	// none comes. Searched natively: a character at a time cost too many script instructions on long texts (a painted
+	// skin's pictures in appearance code)
+	int TextStop( int from )
 	{
-		switch ( c )
-		{
-			case '"': return true;
-			case '\\': return true;
-			case '\n': return true;
-		}
-		return false;
+		var quote = _source.IndexOf( '"', from );
+		var end = quote < 0 ? _source.Length : quote;
+		var escape = _source.IndexOf( '\\', from, end - from );
+		if ( escape >= 0 ) end = escape;
+		var line = _source.IndexOf( '\n', from, end - from );
+		if ( line >= 0 ) end = line;
+		return end < _source.Length ? end : -1;
 	}
 
 	void ReadText()
 	{
 		var start = _at;
 		_at++;
-		var stop = _at;
-		while ( stop < _source.Length && !IsTextStop( _source[stop] ) ) stop++;
-		if ( stop >= _source.Length ) stop = -1;
+		var stop = TextStop( _at );
 		if ( stop >= 0 && _source[stop] == '"' )
 		{
 			var plain = _source.Substring( _at, stop - _at );

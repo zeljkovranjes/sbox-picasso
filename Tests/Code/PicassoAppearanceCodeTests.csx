@@ -19,6 +19,7 @@ public static class PicassoAppearanceCodeTests
 		Numbers( failures );
 		Mistakes( failures, catalog );
 		Oversize( failures, catalog );
+		CosmeticPaintCap( failures, catalog );
 		Docs( failures, catalog );
 		return failures;
 	}
@@ -359,6 +360,54 @@ public static class PicassoAppearanceCodeTests
 		fits = fits.Substring( 0, fits.LastIndexOf( '\n' ) + 1 ) + "Look.Skin( \"a\" );";
 		result = new PicassoAppearanceReader().Read( fits, catalog );
 		if ( !result.IsGood || result.Appearance.Outfit.Look.Skin != "a" ) failures.Add( $"Code just under the limit didn't read: {result.FirstError()}" );
+	}
+
+	// A cosmetic painted up to its cap reads back stroke for stroke, and each stroke that would take its paint past the
+	// cap is refused at its own line, as when its whole paint was read and written again for every stroke
+	static void CosmeticPaintCap( List<string> failures, PicassoAppearanceCatalog catalog )
+	{
+		var items = new PicassoItemSkinSource();
+		var painted = new PicassoItemLook();
+		for ( int i = 0; items.Write( painted ).Length <= PicassoCosmetic.MostPaint + 400; i++ )
+		{
+			var stroke = new PicassoItemPaintStroke();
+			stroke.Tool = i % 4 == 0 ? "marker" : "spray";
+			stroke.Colour = "#e11103";
+			stroke.Softness = 0.25f;
+			stroke.Seed = i % 3 == 0 ? 7 : 100000 + i;
+			stroke.Points = i % 2 == 0 ? "AAAAAgBBBBBg" : "AAAAAgBBBBBgCCCCCg";
+			painted.Part( i % 5 == 0 ? "Trim" : "Body" ).Strokes.Add( stroke );
+		}
+
+		// What reading stroke by stroke keeps: each stroke in the order written, unless the paint's code goes past the cap
+		var kept = new PicassoItemLook();
+		var refused = 0;
+		foreach ( var part in painted.Parts )
+		{
+			foreach ( var stroke in part.Strokes )
+			{
+				var into = kept.Part( part.Name );
+				into.Strokes.Add( stroke );
+				if ( items.Write( kept ).Length <= PicassoCosmetic.MostPaint ) continue;
+				into.Strokes.RemoveAt( into.Strokes.Count - 1 );
+				if ( into.Strokes.Count == 0 ) kept.Parts.RemoveAt( kept.Parts.Count - 1 );
+				refused++;
+			}
+		}
+
+		var appearance = new PicassoAppearance();
+		var hat = new PicassoCosmetic();
+		hat.Item = "models/citizen_clothes/hat/beanie/beanie.clothing";
+		hat.PaintCode = items.Write( painted );
+		appearance.Outfit.Cosmetics.Add( hat );
+		var code = new PicassoAppearanceWriter().Write( appearance, catalog );
+		var result = new PicassoAppearanceReader().Read( code, catalog );
+		var lines = code.Split( '\n' );
+		foreach ( var error in result.Errors )
+			if ( error.Message.IndexOf( "characters of paint" ) < 0 || lines[error.Line - 1].IndexOf( ".Paint( " ) < 0 ) failures.Add( $"Cosmetic paint: unexpected mistake {error.Line}:{error.Column} {error.Message}" );
+		if ( refused == 0 || result.Errors.Count != refused ) failures.Add( $"Cosmetic paint past its cap: {result.Errors.Count} strokes refused, {refused} expected" );
+		var read = result.Appearance.Outfit.Cosmetics.Count == 1 ? result.Appearance.Outfit.Cosmetics[0].PaintCode : null;
+		if ( read != items.Write( kept ) ) failures.Add( $"Cosmetic paint read back differently:\n{read}\nexpected\n{items.Write( kept )}" );
 	}
 
 	static void Docs( List<string> failures, PicassoAppearanceCatalog catalog )

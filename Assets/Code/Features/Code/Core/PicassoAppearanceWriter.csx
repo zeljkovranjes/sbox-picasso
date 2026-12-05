@@ -475,6 +475,10 @@ public sealed class PicassoAppearanceWriter
 
 	static string Quote( string value )
 	{
+		// Most texts (a picture's base64 above all) need no escapes: copied whole, never a character at a time, which cost
+		// too many script instructions on a painted skin's pictures
+		if ( value.IndexOf( '\\' ) < 0 && value.IndexOf( '"' ) < 0 && value.IndexOf( '\n' ) < 0 && value.IndexOf( '\t' ) < 0 ) return "\"" + value + "\"";
+
 		var quoted = new System.Text.StringBuilder();
 		quoted.Append( '"' );
 		foreach ( var c in value )

@@ -4,6 +4,7 @@
 ### Added
 Dresser - Hide and show parts of a cosmetic: each part of an item worn on a joint or placed freely (a helmet's lens, a hat's badge) has an eye in the Dresser's Parts list that hides it and shows it again, with Undo; other players see it, appearance code writes it as .Shown( part, false ), and History lists each hidden part with a Reset that shows it again
 ### Fixed
+Dresser - The code icon (beside a cosmetic's skins, and in the Dresser's menu) opens your appearance code again when you wear painted clothes, instead of failing with an error; the code also opens and saves faster
 Effects - Soft sprites draw as round puffs again, so clouds, smoke and fog look right
 Weapon skins - A skin script's part changes (Part( "Magazine" ).Color, .Glow, .Hidden set while it runs) show on the weapon again, also while a skin is tried on
 Effects - Ember sprites (Picture.Ember, and the presets and Ember hands that use it) draw as glowing embers instead of an almost invisible speck
