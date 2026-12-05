@@ -391,6 +391,18 @@ public sealed class PicassoCharacterWatch : GameObjectSystem
 		return null;
 	}
 
+	/// <summary>
+	/// The weapon's own renderer in a view model object: the game's <c>ViewModel</c>'s, else (a mounted game's view
+	/// model, its own kind of view model) its first renderer that isn't the arms; null for none.
+	/// </summary>
+	public static SkinnedModelRenderer ViewWeaponIn( GameObject view )
+	{
+		if ( view is null || !view.IsValid() ) return null;
+		var model = view.Components.Get<ViewModel>( FindMode.EverythingInSelfAndDescendants );
+		if ( model is not null && model.Renderer is not null ) return model.Renderer;
+		return WeaponIn( view, ArmsIn( view, null ) );
+	}
+
 	bool ViewRewritten()
 	{
 		if ( Arms is not null && Arms.IsValid() && ((Arms.MaterialGroup ?? "") != _armsSkin || Arms.BodyGroups != _armsGroups || Arms.Tint != _armsTint || Arms.MaterialOverride != _armsOverride) ) return true;

@@ -28,6 +28,7 @@ public sealed class PicassoWeaponHands
 	GameObject _worldObject;
 	ModelRenderer _worldRenderer;
 	float _worldLookedAt = -1000f;
+	float _viewLookedAt = -1000f;
 	GameObject _viewObject;
 	SkinnedModelRenderer _viewRenderer;
 
@@ -131,11 +132,13 @@ public sealed class PicassoWeaponHands
 		}
 
 		var view = weapon.IsValid() ? weapon.ViewModel : null;
-		if ( view != _viewObject || (_viewRenderer is not null && !_viewRenderer.IsValid()) )
+		var viewWaiting = _viewRenderer is null && view.IsValid() && (now - _viewLookedAt >= LoadSeconds || now < _viewLookedAt);
+		if ( view != _viewObject || (_viewRenderer is not null && !_viewRenderer.IsValid()) || viewWaiting )
 		{
 			_viewObject = view;
-			var model = view.IsValid() ? view.Components.Get<ViewModel>( FindMode.EverythingInSelfAndDescendants ) : null;
-			_viewRenderer = model is not null ? model.Renderer : null;
+			_viewLookedAt = now;
+			// The game's ViewModel's renderer, or a mounted game's view model's weapon renderer
+			_viewRenderer = PicassoCharacterWatch.ViewWeaponIn( view );
 		}
 
 		var held = _worldRenderer is not null && _worldRenderer.IsValid() && _worldRenderer.Model is not null ? _worldRenderer.Model.ResourcePath ?? "" : "";
