@@ -1,27 +1,38 @@
 /// <summary>
-/// The Paint workspace's Layers list (the right dock): your body paint's layers, top first, as in Photoshop or Krita.
-/// Above it the actions on the layer you paint on: New layer (Ctrl+Shift+N), Duplicate, Merge down, Rename, Delete; each
-/// disabled with its reason when it can't. Each row (<see cref="PicassoPaintLayerRow"/>) shows and hides, locks, names
-/// the layer and its opacity; a click paints on it, a drag moves it (a line shows where it lands), a double-click
-/// renames it. Under the list, the picked layer's Opacity, drawn live and kept as one step once you let go. Rebuilt only
-/// when the layers change. Layers hold body paint; items keep one layer each (the line under the list says so).
+/// The Paint workspace's Layers list (its own panel on the right side): your body paint's layers, top first, as in
+/// Photoshop or Krita, <see cref="RowsPerPage"/> to a page with a pager under them (the page remembered). The layer you
+/// paint on is always in reach: when it is on another page, its row stands under the list (a click on it turns to its
+/// page, and it can be dragged into this one); picking or making a layer turns to its page. The panel's head holds the
+/// count, New layer (Ctrl+Shift+N) and More (Rename, Duplicate, Merge down, Delete on the layer you paint on, each
+/// disabled with its reason when it can't); a right-click on a row opens the same menu for that layer. Each row
+/// (<see cref="PicassoPaintLayerRow"/>) shows and hides, locks, names the layer and how opaque it is; a click paints on
+/// it, a drag moves it (a line shows where it lands), a double-click renames it. Under the list, the picked layer's
+/// Opacity, drawn live and kept as one step once you let go. Rebuilt only when the layers or the page change. Layers
+/// hold body paint; items keep one layer each (the title's tooltip says so).
 /// </summary>
 public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 {
+	/// <summary>Layers shown a page.</summary>
+	public const int RowsPerPage = 8;
 	// A layer's opacity is drawn again at most this often while dragged, and kept as a step once still this long
 	const float OpacityShowSeconds = 0.12f;
 	const float OpacityKeepSeconds = 0.5f;
+	const string PageMemory = "paint/layers-page";
 
 	PicassoBodyPaintSystem _paint;
+	PicassoPaintPanel _host;
 	Sandbox.UI.Panel _list;
-	PicassoIconButton _duplicate;
-	PicassoIconButton _merge;
-	PicassoIconButton _delete;
+	Sandbox.UI.Panel _pinned;
+	PicassoPager _pager;
 	PicassoIconButton _add;
 	PicassoSlider _opacity;
+	// The rows on the page shown, then the layer you paint on when it is on another page (null when it isn't)
 	List<PicassoPaintLayerRow> _rows = new List<PicassoPaintLayerRow>();
+	PicassoPaintLayerRow _pinnedRow;
 	int _shown = -1;
 	int _count;
+	int _page = -1;
+	int _activeShown = -1;
 	bool _renaming;
 	// The drag: where the dragged row would land (a row and above or below it), -1 for nowhere
 	int _dropRow = -1;
@@ -32,24 +43,28 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 	float _opacityShownAt;
 	float _opacityChangedAt;
 
-	public PicassoPaintLayersPanel( PicassoBodyPaintSystem paint )
+	public PicassoPaintLayersPanel( PicassoBodyPaintSystem paint, PicassoPaintPanel host )
 	{
 		_paint = paint;
+		_host = host;
 		AddClass( "paint-layers" );
-		var actions = AddChild<Sandbox.UI.Panel>( "layers-actions" );
 		System.Action add = () => { if ( _paint.AddSheet() ) PicassoUiSound.Confirm(); };
-		_add = actions.AddChild( new PicassoIconButton( "add", "New layer", "Ctrl+Shift+N", add ) );
-		System.Action duplicate = () => _paint.DuplicateSheet( _paint.Sheets.ActiveId );
-		_duplicate = actions.AddChild( new PicassoIconButton( "duplicate", "Duplicate layer", "", duplicate ) );
-		System.Action merge = () => _paint.MergeDown( _paint.Sheets.ActiveId );
-		_merge = actions.AddChild( new PicassoIconButton( "paint-merge-down", "Merge down", "", merge ) );
-		System.Action rename = () => Rename( RowOf( _paint.Sheets.ActiveId ) );
-		actions.AddChild( new PicassoIconButton( "edit", "Rename layer", "", rename ) );
-		actions.AddChild<Sandbox.UI.Panel>( "layers-spacer" );
-		System.Action remove = Remove;
-		_delete = actions.AddChild( new PicassoIconButton( "delete", "Delete layer", "", remove ) );
+		_add = host.Tools.AddChild( new PicassoIconButton( "add", "New layer", "Ctrl+Shift+N", add ) );
+		System.Action more = () => Menu( PicassoContextMenu.OpenAt( this, Mouse.Position ) );
+		host.Tools.AddChild( new PicassoIconButton( "more", "More", "", more ) );
 
 		_list = AddChild<Sandbox.UI.Panel>( "layers-list" );
+		_pinned = AddChild<Sandbox.UI.Panel>( "layers-pinned" );
+		_pager = AddChild( new PicassoPager() );
+		_pager.AddClass( "layers-pager" );
+		System.Action<int> turned = page =>
+		{
+			_page = page;
+			PicassoUiMemory.SetNumber( PageMemory, page );
+			Build();
+		};
+		_pager.Changed = turned;
+
 		var field = AddChild<Sandbox.UI.Panel>( "layers-opacity" );
 		field.AddChild( new Sandbox.UI.Label( "Opacity" ) ).AddClass( "options-label" );
 		_opacity = field.AddChild( new PicassoSlider() );
@@ -61,7 +76,6 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 		_opacity.Unit = "%";
 		System.Action<float> opacity = Opacity;
 		_opacity.Changed = opacity;
-		AddChild( new Sandbox.UI.Label( "Layers hold paint on your body. Items keep their paint in one layer." ) ).AddClass( "layers-note" );
 	}
 
 	public override void Tick()
@@ -73,46 +87,103 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 		Build();
 	}
 
+	/// <summary>Left and Right turn the page while the mouse is over the list; true when it used the key.</summary>
+	public bool Key( string button ) => HasHovered && _pager.Key( button );
+
 	void Build()
 	{
 		var sheets = _paint.Sheets;
-		var grew = sheets.All.Count > _count && _count > 0;
-		_count = sheets.All.Count;
+		var count = sheets.All.Count;
+		var grew = count > _count && _count > 0;
+		_count = count;
+		var pages = (count + RowsPerPage - 1) / RowsPerPage;
+		// Rows run top first: the layer at index i of the list (bottom first) is row count - 1 - i
+		var activeRow = count - 1 - sheets.IndexOf( sheets.ActiveId );
+		// The remembered page the first time; then the page of the layer you paint on whenever that changes
+		if ( _page < 0 ) _page = PicassoUiMemory.GetNumber( PageMemory, activeRow / RowsPerPage );
+		else if ( sheets.ActiveId != _activeShown ) _page = activeRow / RowsPerPage;
+		_activeShown = sheets.ActiveId;
+		_page = Math.Clamp( _page, 0, Math.Max( pages - 1, 0 ) );
+		_pager.Set( _page, pages );
+
 		_list.DeleteChildren( true );
+		_pinned.DeleteChildren( true );
 		_rows.Clear();
-		System.Action<int> eye = id => _paint.ShowSheet( id, !_paint.Sheets.Of( id ).Visible );
-		System.Action<int> locker = id => _paint.LockSheet( id, !_paint.Sheets.Of( id ).Locked );
-		System.Action<PicassoPaintLayerRow> clicked = row => _paint.PickSheet( row.Sheet );
-		System.Action<PicassoPaintLayerRow> dragged = Drag;
-		System.Action<PicassoPaintLayerRow> dropped = Drop;
-		System.Action<PicassoPaintLayerRow> renaming = Rename;
-		for ( int i = sheets.All.Count - 1; i >= 0; i-- )
+		_pinnedRow = null;
+		var first = _page * RowsPerPage;
+		var last = Math.Min( first + RowsPerPage, count );
+		for ( int r = first; r < last; r++ )
 		{
-			var sheet = sheets.All[i];
-			var row = _list.AddChild( new PicassoPaintLayerRow( sheet, sheet.Id == sheets.ActiveId, eye, locker ) );
-			row.Clicked = clicked;
-			row.Dragged = dragged;
-			row.Dropped = dropped;
-			row.Renaming = renaming;
+			var sheet = sheets.All[count - 1 - r];
+			var row = _list.AddChild( Row( sheet ) );
 			// A layer just made fades in
 			if ( grew && sheet.Id == sheets.ActiveId ) row.AddClass( "row-in" );
 			_rows.Add( row );
 		}
+		if ( activeRow < first || activeRow >= last )
+		{
+			_pinnedRow = _pinned.AddChild( Row( sheets.Active ) );
+			_pinnedRow.Tooltip = "The layer you paint on, on page " + (activeRow / RowsPerPage + 1) + ": click to go to it";
+			_pinnedRow.TooltipClass = "picasso-tooltip";
+			int page = activeRow / RowsPerPage;
+			System.Action<PicassoPaintLayerRow> turn = row => _pager.Turn( page );
+			_pinnedRow.Clicked = turn;
+		}
+		_pinned.SetClass( "shown", _pinnedRow is not null );
 
-		var active = sheets.Active;
+		_host.Count.Text = count > 1 ? count + " / " + PicassoPaintSheets.MostSheets : "";
 		_add.SetEnabled( sheets.CanAdd, "There are " + PicassoPaintSheets.MostSheets + " layers, the most there can be" );
-		_duplicate.SetEnabled( sheets.CanAdd, "There are " + PicassoPaintSheets.MostSheets + " layers, the most there can be" );
-		var blocked = _paint.MergeBlocked( active.Id );
-		_merge.SetEnabled( blocked == "", blocked );
-		_delete.SetEnabled( sheets.All.Count > 1, "There is always one layer" );
-		if ( _opacityStep is null ) _opacity.Set( active.Opacity, false );
+		if ( _opacityStep is null ) _opacity.Set( sheets.Active.Opacity, false );
+	}
+
+	PicassoPaintLayerRow Row( PicassoPaintSheet sheet )
+	{
+		System.Action<int> eye = id => _paint.ShowSheet( id, !_paint.Sheets.Of( id ).Visible );
+		System.Action<int> locker = id => _paint.LockSheet( id, !_paint.Sheets.Of( id ).Locked );
+		var row = new PicassoPaintLayerRow( sheet, sheet.Id == _paint.Sheets.ActiveId, eye, locker );
+		System.Action<PicassoPaintLayerRow> clicked = picked => _paint.PickSheet( picked.Sheet );
+		row.Clicked = clicked;
+		System.Action<PicassoPaintLayerRow> dragged = Drag;
+		row.Dragged = dragged;
+		System.Action<PicassoPaintLayerRow> dropped = Drop;
+		row.Dropped = dropped;
+		System.Action<PicassoPaintLayerRow> renaming = Rename;
+		row.Renaming = renaming;
+		// A right-click picks the layer and opens its menu
+		System.Action<PicassoPaintLayerRow> menu = picked =>
+		{
+			_paint.PickSheet( picked.Sheet );
+			Menu( PicassoContextMenu.OpenAt( this, Mouse.Position ) );
+		};
+		row.Menu = menu;
+		return row;
 	}
 
 	PicassoPaintLayerRow RowOf( int id )
 	{
 		foreach ( var row in _rows )
 			if ( row.Sheet == id ) return row;
-		return null;
+		return _pinnedRow is not null && _pinnedRow.Sheet == id ? _pinnedRow : null;
+	}
+
+	// The layer you paint on: Rename, Duplicate, Merge down, Delete, each disabled with its reason when it can't
+	void Menu( PicassoContextMenu menu )
+	{
+		var sheets = _paint.Sheets;
+		var active = sheets.Active;
+		menu.AddHeading( active.Name );
+		// Picking a layer rebuilds the rows next frame: the rename waits for the row then
+		System.Action rename = () => Rename( RowOf( _paint.Sheets.ActiveId ) );
+		menu.Add( "edit", "Rename", "Double-click", true, "", rename );
+		var full = "There are " + PicassoPaintSheets.MostSheets + " layers, the most there can be";
+		System.Action duplicate = () => _paint.DuplicateSheet( _paint.Sheets.ActiveId );
+		menu.Add( "duplicate", "Duplicate", "", sheets.CanAdd, full, duplicate );
+		var blocked = _paint.MergeBlocked( active.Id );
+		System.Action merge = () => _paint.MergeDown( _paint.Sheets.ActiveId );
+		menu.Add( "paint-merge-down", "Merge down", "", blocked == "", blocked, merge );
+		menu.AddSeparator();
+		System.Action remove = Remove;
+		menu.Add( "delete", "Delete", "", sheets.All.Count > 1, "There is always one layer", remove );
 	}
 
 	// Deleting a layer with paint says what went, with Undo; an empty one just goes
@@ -126,7 +197,7 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 		PicassoToasts.Show( this, name + " deleted with its " + strokes + (strokes == 1 ? " stroke" : " strokes"), "info", "Undo", undo );
 	}
 
-	// ---- Dragging a row to move its layer
+	// ---- Dragging a row to move its layer (the layer you paint on, standing under the list, can be dragged in too)
 
 	void Drag( PicassoPaintLayerRow dragged )
 	{
@@ -139,7 +210,7 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 			_dropRow = i;
 			_dropAbove = mouse.y < rect.Top + rect.Height * 0.5f;
 		}
-		// Past the ends: the top or the bottom
+		// Past the ends: the top or the bottom of the page
 		if ( _dropRow < 0 && _rows.Count > 0 )
 		{
 			var top = _rows[0].Box.Rect.Top;
@@ -152,6 +223,7 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 			_rows[i].SetClass( "drop-below", i == _dropRow && !_dropAbove );
 			_rows[i].SetClass( "dragged", _rows[i] == dragged );
 		}
+		if ( _pinnedRow is not null ) _pinnedRow.SetClass( "dragged", _pinnedRow == dragged );
 	}
 
 	void Drop( PicassoPaintLayerRow dragged )
@@ -165,6 +237,7 @@ public sealed class PicassoPaintLayersPanel : Sandbox.UI.Panel
 			row.RemoveClass( "drop-below" );
 			row.RemoveClass( "dragged" );
 		}
+		if ( _pinnedRow is not null ) _pinnedRow.RemoveClass( "dragged" );
 		if ( target < 0 || target >= _rows.Count ) return;
 		var sheets = _paint.Sheets;
 		var from = sheets.IndexOf( dragged.Sheet );

@@ -1,9 +1,9 @@
 /// <summary>
-/// The Paint workspace's colours (the right dock's Colour section): the palette, the colours you painted with lately
-/// (kept as you paint, newest first) and your saved colours, small squares nine to a row. A click paints with that
-/// colour; a right-click makes it the second colour (as in MS Paint). Saved colours: Save colour (+) keeps the colour,
-/// Remove (-) takes it out again once it is the colour; a right-click on a saved one also removes it. Saved colours are
-/// remembered (<see cref="PicassoUiMemory"/>, Steam Cloud).
+/// The Paint workspace's colours (its Colour panel): the palette, the colours you painted with lately (kept as you
+/// paint, newest first; unseen until there are some) and your saved colours, small squares nine to a row. A click paints
+/// with that colour; a right-click makes it the second colour (as in MS Paint). Saved colours: Save colour (+) keeps the
+/// colour, Remove (-, shown only while the colour is a saved one) takes it out again; a right-click on a saved one also
+/// removes it. Saved colours are remembered (<see cref="PicassoUiMemory"/>, Steam Cloud).
 /// </summary>
 public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 {
@@ -11,6 +11,7 @@ public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 	const int MostSaved = 18;
 	const int MostRecent = 9;
 
+	Sandbox.UI.Label _recentHeading;
 	Sandbox.UI.Panel _recent;
 	Sandbox.UI.Panel _saved;
 	PicassoIconButton _remove;
@@ -23,11 +24,11 @@ public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 	public PicassoPaintSwatches()
 	{
 		AddClass( "paint-swatches" );
-		Heading( "Palette" );
 		var palette = AddChild<Sandbox.UI.Panel>( "swatch-row" );
 		foreach ( var hex in PicassoColours.Palette() ) Swatch( palette, hex, false );
 
-		Heading( "Recent" );
+		_recentHeading = AddChild( new Sandbox.UI.Label( "Recent" ) );
+		_recentHeading.AddClass( "swatch-heading" );
 		_recent = AddChild<Sandbox.UI.Panel>( "swatch-row" );
 
 		var savedHead = AddChild<Sandbox.UI.Panel>( "swatch-head" );
@@ -40,11 +41,6 @@ public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 		_saved = AddChild<Sandbox.UI.Panel>( "swatch-row" );
 		ShowRecent();
 		ShowSaved();
-	}
-
-	void Heading( string title )
-	{
-		AddChild( new Sandbox.UI.Label( title ) ).AddClass( "swatch-heading" );
 	}
 
 	/// <summary>Notes the colour you paint with now ("#RRGGBB"): Remove applies to it.</summary>
@@ -70,7 +66,8 @@ public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 		_recent.DeleteChildren( true );
 		var recent = PicassoColours.Recent();
 		for ( int i = 0; i < recent.Count && i < MostRecent; i++ ) Swatch( _recent, recent[i], false ).SetClass( "row-in", i == 0 );
-		if ( recent.Count == 0 ) _recent.AddChild( new Sandbox.UI.Label( "Colours you paint with show here" ) ).AddClass( "swatch-empty" );
+		_recentHeading.SetClass( "hidden", recent.Count == 0 );
+		_recent.SetClass( "hidden", recent.Count == 0 );
 	}
 
 	List<string> Saved()
@@ -89,14 +86,13 @@ public sealed class PicassoPaintSwatches : Sandbox.UI.Panel
 		_saved.DeleteChildren( true );
 		var saved = Saved();
 		foreach ( var hex in saved ) Swatch( _saved, hex, true );
-		if ( saved.Count == 0 ) _saved.AddChild( new Sandbox.UI.Label( "Save colours you use often with +" ) ).AddClass( "swatch-empty" );
+		_saved.SetClass( "hidden", saved.Count == 0 );
 		ShowRemove();
 	}
 
 	void ShowRemove()
 	{
-		var saved = Saved().Contains( _current );
-		_remove.SetEnabled( saved, "Pick a saved colour to remove it" );
+		_remove.SetClass( "hidden", !Saved().Contains( _current ) );
 	}
 
 	void SaveCurrent()

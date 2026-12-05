@@ -2,8 +2,8 @@
 
 // Paint, a workspace (PicassoWorkspace.scss lays out the bar and docks): the tool column and colour well (left dock),
 // the options bar over the 3D view (a stage child), what you paint on, Undo, Redo and More (the bar's tools), and the
-// Colour, Layers and History sections (right dock). Spacing from the scale only: 16 from a surface's edge, 8 between
-// controls, 12 from a label to its group, 24 between groups.
+// Colour, Layers and History panels down the right side (one glass panel each, folding from its head). Spacing from the
+// scale only: 16 from a surface's edge, 8 between controls, 12 from a label to its group, 24 between groups.
 
 @mixin picasso-theme
 {
@@ -205,12 +205,129 @@
 			bottom: 0;
 		}
 
-		// ---------------------------------------------------------------- colours (right dock)
+		// ---------------------------------------------------------------- the right side: one glass panel per task
+
+		// A column of its own beside the stage, the full height: Colour, Layers, History; the stage shows (and takes the
+		// mouse) under them
+		.paint-side
+		{
+			flex-shrink: 0;
+			flex-direction: column;
+			align-self: stretch;
+			width: $dock-w;
+			min-height: 0;
+			gap: $s-2;
+			pointer-events: none;
+		}
+
+		// Each a glass panel as the docks are (the glass comes from PicassoMenuMood.scss), fading in from the right edge
+		.paint-panel
+		{
+			position: relative;
+			flex-direction: column;
+			flex-shrink: 0;
+			min-height: 0;
+			padding: $s-1 $s-4;
+			background-color: $bg-panel;
+			border: 1px solid $frame;
+			pointer-events: all;
+			animation-name: picasso-workspace-right;
+			animation-duration: 250ms;
+			animation-timing-function: $ease-out;
+			animation-iteration-count: 1;
+			animation-delay: 100ms;
+			animation-fill-mode: both;
+
+			&.hidden { display: none; }
+
+			&.open
+			{
+				padding-bottom: $s-4;
+
+				.paint-panel-title { color: $text; }
+				.paint-panel-chevron { transform: rotate( 90deg ); background-tint: $text; }
+				.paint-panel-tools, .paint-panel-body { display: flex; }
+			}
+		}
+
+		// Layers give way first on a short screen: its list scrolls inside
+		.paint-layers-panel { flex-shrink: 1; }
+
+		// The head folds the panel: chevron, title, count, then its tools (their hit areas reach into the padding)
+		.paint-panel-head
+		{
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+			gap: $s-2;
+			height: $hit;
+			cursor: pointer;
+
+			&:hover .paint-panel-title { color: $text; }
+		}
+
+		.paint-panel-chevron
+		{
+			width: 16px;
+			height: 16px;
+			flex-shrink: 0;
+			background-tint: $text-2;
+			transition: transform $t-base $ease-out;
+		}
+
+		.paint-panel-title
+		{
+			flex-grow: 1;
+			min-width: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			font-weight: 500;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			color: $text-2;
+			white-space: nowrap;
+			text-overflow: ellipsis;
+			overflow: hidden;
+			transition: color $t-base $ease-sine;
+		}
+
+		.paint-panel-count
+		{
+			flex-shrink: 0;
+			font-family: $font-ui;
+			font-size: $fs-label;
+			letter-spacing: $track;
+			font-variant-numeric: tabular-nums;
+			color: $text-2;
+		}
+
+		.paint-panel-tools
+		{
+			display: none;
+			flex-shrink: 0;
+			flex-direction: row;
+			align-items: center;
+
+			> .picasso-icon-button:last-child { margin-right: -8px; }
+		}
+
+		.paint-panel-body
+		{
+			display: none;
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			padding-top: $s-2;
+		}
+
+		// ---------------------------------------------------------------- colours
 
 		.paint-swatches
 		{
 			flex-direction: column;
 			gap: $s-2;
+
+			.hidden { display: none; }
 		}
 
 		.swatch-head
@@ -260,34 +377,37 @@
 			&:hover { border-color: $line-strong; }
 		}
 
-		.swatch-empty
-		{
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-		}
-
-		// ---------------------------------------------------------------- layers (right dock)
+		// ---------------------------------------------------------------- layers
 
 		.paint-layers
 		{
 			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
 			gap: $s-2;
 		}
 
-		.layers-actions
+		.layers-list
 		{
-			flex-direction: row;
-			align-items: center;
-			gap: $s-2;
-
-			> .picasso-icon-button:first-child { margin-left: -8px; }
-			> .picasso-icon-button:last-child { margin-right: -8px; }
+			flex-direction: column;
+			flex-shrink: 1;
+			min-height: 0;
+			overflow-y: scroll;
 		}
 
-		.layers-spacer { flex-grow: 1; }
+		// The layer you paint on, when it is on another page: under the list, over a hairline
+		.layers-pinned
+		{
+			display: none;
+			flex-shrink: 0;
+			flex-direction: column;
+			padding-top: $s-1;
+			border-top: 1px solid $line;
 
-		.layers-list { flex-direction: column; }
+			&.shown { display: flex; }
+		}
+
+		.layers-pager { margin-top: -$s-1; }
 
 		.layer-row
 		{
@@ -311,6 +431,11 @@
 			}
 
 			&.hidden .layer-name { opacity: 0.5; }
+
+			// Lock shows while the row is hovered, or while the layer is locked
+			.layer-lock { opacity: 0; }
+			&:hover .layer-lock { opacity: 0.6; }
+			.layer-lock:hover, .layer-lock.active { opacity: 1; }
 			&.dragged { opacity: 0.5; }
 
 			&.drop-above::after, &.drop-below::after
@@ -373,14 +498,7 @@
 			.picasso-slider { flex-grow: 1; }
 		}
 
-		.layers-note
-		{
-			font-family: $font-body;
-			font-size: $fs-body;
-			color: $text-2;
-		}
-
-		// ---------------------------------------------------------------- history (right dock)
+		// ---------------------------------------------------------------- history
 
 		.history-list
 		{

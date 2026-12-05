@@ -1,5 +1,5 @@
 /// <summary>
-/// The Paint workspace's History list (the right dock): the steps you can undo, newest first (in view without
+/// The Paint workspace's History list (its own panel on the right side, folded at first): the steps you can undo, newest first (in view without
 /// scrolling), over "Opened"; the step you are at full white with its line, the ones undone (above it) dimmed. A click
 /// goes back (or forward again) to just after that step; Ctrl+Z and Ctrl+Y walk it one step. Rebuilt only when the
 /// history changes; a new step fades in at the top.

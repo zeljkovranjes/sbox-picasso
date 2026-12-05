@@ -1,7 +1,8 @@
 /// <summary>
-/// One row of the Layers list: show or hide (eye), lock, the layer's name and how opaque it is. A click paints on it,
-/// a drag up or down moves it in the list (the list draws where it would land), a double-click renames it (as the
-/// list's Rename button does). The list (<see cref="PicassoPaintLayersPanel"/>) does what the row reports.
+/// One row of the Layers list: show or hide (eye), lock (shown while hovered or locked), the layer's name and, when it
+/// isn't fully opaque, how opaque it is. A click paints on it, a drag up or down moves it in the list (the list draws
+/// where it would land), a double-click renames it, a right-click opens its menu. The list
+/// (<see cref="PicassoPaintLayersPanel"/>) does what the row reports.
 /// </summary>
 public sealed class PicassoPaintLayerRow : Sandbox.UI.Panel
 {
@@ -25,6 +26,8 @@ public sealed class PicassoPaintLayerRow : Sandbox.UI.Panel
 	public Vector2 DragAt { get; private set; }
 	public System.Action<PicassoPaintLayerRow> Dropped { get; set; }
 	public System.Action<PicassoPaintLayerRow> Renaming { get; set; }
+	/// <summary>Told a right-click (the layer's menu).</summary>
+	public System.Action<PicassoPaintLayerRow> Menu { get; set; }
 
 	/// <summary>Where the name is (the rename field takes its place).</summary>
 	public Sandbox.UI.Panel NameHolder { get; private set; }
@@ -47,8 +50,14 @@ public sealed class PicassoPaintLayerRow : Sandbox.UI.Panel
 		var name = NameHolder.AddChild( new Sandbox.UI.Label( sheet.Name ) );
 		name.AddClass( "layer-name" );
 		PicassoText.Clip( name );
-		var opacity = AddChild( new Sandbox.UI.Label( (int)MathF.Round( sheet.Opacity * 100f ) + "%" ) );
-		opacity.AddClass( "layer-opacity" );
+		var percent = (int)MathF.Round( sheet.Opacity * 100f );
+		if ( percent < 100 ) AddChild( new Sandbox.UI.Label( percent + "%" ) ).AddClass( "layer-opacity" );
+		System.Action menu = () =>
+		{
+			var act = Menu;
+			if ( act is not null ) act( this );
+		};
+		AddEventListener( "onrightclick", menu );
 	}
 
 	protected override void OnMouseDown( Sandbox.UI.MousePanelEvent e )

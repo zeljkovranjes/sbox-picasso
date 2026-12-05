@@ -7,8 +7,9 @@
 /// - Options bar over the 3D view (<see cref="PicassoPaintOptions"/>): the picked tool's name and only its settings.
 /// - Left dock (<see cref="PicassoPaintToolColumn"/>): the tools and shapes, two to a row, then the colour well. Its side
 ///   tools, between it and the 3D view: Eyes only, while the eyes are what you paint on.
-/// - Right dock: Colour (<see cref="PicassoPaintSwatches"/>), Layers (<see cref="PicassoPaintLayersPanel"/>) and
-///   History (<see cref="PicassoPaintHistoryPanel"/>), each folding and remembered.
+/// - Right side, separate glass panels stacked (each folds from its head, remembered): Colour
+///   (<see cref="PicassoPaintSwatches"/>), Layers (<see cref="PicassoPaintLayersPanel"/>: a page of layers at a time,
+///   New layer and More in its head) and History (<see cref="PicassoPaintHistoryPanel"/>, folded at first).
 /// - In the 3D view: left-drag paints (a stroke keeps to the part it started on), a shape is dragged from corner to
 ///   corner (Shift keeps it even; a curve is then bent by moving the mouse and kept with a click); a click picks what to
 ///   paint on (the rest shaded); right-click opens the menu for the stroke under the mouse; a ring shows where and how
@@ -49,9 +50,12 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 	bool _eyesViewing;
 	PicassoSideTools _side;
 	PicassoIconButton _eyesOnlyTool;
-	// The Layers and History sections (hidden while you paint someone else's character as their guest)
-	PicassoPropertySection _layersSection;
-	PicassoPropertySection _historySection;
+	// The right side's column and its Layers and History panels (hidden while you paint someone else's character as
+	// their guest)
+	Sandbox.UI.Panel _sidePanels;
+	PicassoPaintPanel _layersPanel;
+	PicassoPaintPanel _historyPanel;
+	PicassoPaintLayersPanel _layers;
 	int _guestShown = -1;
 	PicassoPaintSwatches _swatches;
 	PicassoDropdown _things;
@@ -136,16 +140,24 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		System.Action told = () => { ShowBrush(); _remember = true; };
 		_options.Changed = told;
 
-		var colour = RightDock.AddChild( new PicassoPropertySection( "Colour", true ) );
-		_swatches = colour.Content.AddChild( new PicassoPaintSwatches() );
+		// The right side: a column of its own in the workspace's row (the right dock stays empty, so unseen), one glass
+		// panel per task with the stage between them
+		_sidePanels = WorkspaceMain.AddChild<Sandbox.UI.Panel>( "paint-side" );
+		var colour = _sidePanels.AddChild( new PicassoPaintPanel( "Colour", true ) );
+		colour.AddClass( "paint-colour-panel" );
+		_swatches = colour.Body.AddChild( new PicassoPaintSwatches() );
 		System.Action<string> swatch = hex => Swatch( hex, false );
 		_swatches.Picked = swatch;
 		System.Action<string> swatchSecond = hex => Swatch( hex, true );
 		_swatches.PickedSecond = swatchSecond;
-		_layersSection = RightDock.AddChild( new PicassoPropertySection( "Layers", true ) );
-		_layersSection.Content.AddChild( new PicassoPaintLayersPanel( _paint ) );
-		_historySection = RightDock.AddChild( new PicassoPropertySection( "History", false ) );
-		_historySection.Content.AddChild( new PicassoPaintHistoryPanel( _paint ) );
+		_layersPanel = _sidePanels.AddChild( new PicassoPaintPanel( "Layers", true ) );
+		_layersPanel.AddClass( "paint-layers-panel" );
+		_layersPanel.Heading.Tooltip = "Layers hold paint on your body. Items keep their paint in one layer.";
+		_layersPanel.Heading.TooltipClass = "picasso-tooltip";
+		_layers = _layersPanel.Body.AddChild( new PicassoPaintLayersPanel( _paint, _layersPanel ) );
+		_historyPanel = _sidePanels.AddChild( new PicassoPaintPanel( "History", false ) );
+		_historyPanel.AddClass( "paint-history-panel" );
+		_historyPanel.Body.AddChild( new PicassoPaintHistoryPanel( _paint ) );
 
 		Pick( _picked );
 
@@ -278,8 +290,8 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 		if ( guest != _guestShown )
 		{
 			_guestShown = guest;
-			_layersSection.Style.Display = guest == 1 ? DisplayMode.None : DisplayMode.Flex;
-			_historySection.Style.Display = guest == 1 ? DisplayMode.None : DisplayMode.Flex;
+			_layersPanel.SetClass( "hidden", guest == 1 );
+			_historyPanel.SetClass( "hidden", guest == 1 );
 		}
 	}
 
@@ -402,6 +414,8 @@ public sealed class PicassoPaintPage : PicassoWorkspace
 			return true;
 		}
 		if ( key.Ctrl || key.Alt ) return false;
+		// Left and Right turn the layers' page while the mouse is over them
+		if ( _layers.Key( key.Button ) ) return true;
 		if ( key.Button == "[" || key.Button == "leftbracket" || key.Button == "]" || key.Button == "rightbracket" )
 		{
 			Resize( key.Button == "]" || key.Button == "rightbracket" );
