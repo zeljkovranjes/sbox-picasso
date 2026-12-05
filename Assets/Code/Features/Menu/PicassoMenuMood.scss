@@ -18,7 +18,7 @@
 {
 	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .paint-panel,
 	.picasso-dresser .dresser-panel, .picasso-popover,
-	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
+	.picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 	{
 		background-color: rgba( $glass, $alpha );
 		background-image: linear-gradient( to bottom, rgba( $accent, $tint ), rgba( $accent, 0 ) );
@@ -29,7 +29,7 @@
 	{
 		.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .paint-panel,
 		.picasso-dresser .dresser-panel, .picasso-popover,
-		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
+		.picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
 			border-left-color: rgba( $accent, $lit );
 			border-top-color: rgba( $accent, $lit-side );
@@ -40,7 +40,7 @@
 	{
 		.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .paint-panel,
 		.picasso-dresser .dresser-panel, .picasso-popover,
-		.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
+		.picasso-modal, .picasso-palette, .picasso-toast, .workspace-bar, .workspace-dock
 		{
 			border-right-color: rgba( $accent, $lit );
 			border-top-color: rgba( $accent, $lit-side );
@@ -50,6 +50,14 @@
 	// A toast and a dropdown's list keep one even hairline all round: no lit side reads as a rule down its edge
 	&.key-left .picasso-toast, &.key-right .picasso-toast,
 	&.key-left .picasso-popover.dropdown-popover, &.key-right .picasso-popover.dropdown-popover { border-color: rgba( $accent, $edge ); }
+
+	// A right-click menu stands off whatever it opens over: denser glass and one even hairline all round, at the lit
+	// side's strength (between $frame and $line-strong)
+	.picasso-popover.context-popover, &.key-left .picasso-popover.context-popover, &.key-right .picasso-popover.context-popover
+	{
+		background-color: rgba( $glass, 0.95 );
+		border-color: rgba( $accent, $lit-side );
+	}
 }
 
 @mixin picasso-mood-dark( $a, $g )
@@ -68,7 +76,7 @@
 	// Glass blurs and dims what is behind it; a faint grain keeps its gradient from banding
 	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .paint-panel,
 	.picasso-dresser .dresser-panel, .picasso-popover,
-	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	.picasso-modal, .picasso-palette, .picasso-toast
 	{
 		backdrop-filter: blur( 18px ) brightness( 0.5 ) saturate( 1.2 );
 
@@ -117,7 +125,7 @@
 	// Frosted: blurs and brightens what is behind; the grain turns to dark specks
 	.picasso-page, .picasso-window, .picasso-customize .customize-panel, .picasso-paint .paint-panel,
 	.picasso-dresser .dresser-panel, .picasso-popover,
-	.picasso-context, .picasso-modal, .picasso-palette, .picasso-toast
+	.picasso-modal, .picasso-palette, .picasso-toast
 	{
 		backdrop-filter: blur( 18px ) brightness( 1.35 ) saturate( 1.1 );
 

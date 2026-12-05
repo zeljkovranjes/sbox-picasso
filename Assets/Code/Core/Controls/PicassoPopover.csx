@@ -20,6 +20,9 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 	/// <summary>How far (UI pixels) it stands left of its anchor's left edge (a dropdown's list, so its rows' text lines up with the control's); kept on screen.</summary>
 	public float Indent { get; set; }
 
+	/// <summary>Opened at a point without room to its right: where its right edge goes instead (screen pixels; below 0, the point). A submenu flips to its menu's left edge.</summary>
+	public float FlipX { get; set; } = -1f;
+
 	/// <summary>
 	/// What must stay visible while it is open (screen pixels, an empty rectangle for nothing): it is placed clear of
 	/// it. <see cref="Below"/> takes it from the page holding the anchor (<see cref="PicassoKeepClear"/>).
@@ -98,7 +101,7 @@ public sealed class PicassoPopover : Sandbox.UI.Panel
 			_place = (int)away.z;
 			at = new Vector2( away.x, away.y );
 		}
-		else at = _anchor is not null ? Layer.PlaceBeside( _anchor.Box.Rect, size, Gap ) : Layer.PlaceAt( _point, size, Gap );
+		else at = _anchor is not null ? Layer.PlaceBeside( _anchor.Box.Rect, size, Gap ) : Layer.PlaceAt( _point, size, Gap, FlipX >= 0f ? FlipX : _point.x );
 		if ( Indent > 0f ) at.x = MathF.Max( at.x - Indent, Gap * Layer.ScaleFromScreen );
 		if ( MathF.Abs( at.x - _placed.x ) < 0.5f && MathF.Abs( at.y - _placed.y ) < 0.5f ) return;
 

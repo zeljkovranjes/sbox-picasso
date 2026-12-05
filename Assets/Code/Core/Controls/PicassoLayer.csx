@@ -128,13 +128,16 @@ public sealed class PicassoLayer : Sandbox.UI.Panel
 		return new Vector2( x - screen.Left, y - screen.Top ) * ScaleFromScreen;
 	}
 
-	/// <summary>Places a popup's corner at a point (screen pixels), flipped and shifted to stay on screen.</summary>
-	public Vector2 PlaceAt( Vector2 point, Vector2 size, float gap )
+	/// <summary>
+	/// Places a popup's corner at a point (screen pixels), flipped and shifted to stay on screen: without room to the
+	/// right its right edge goes to <paramref name="flipRight"/> (the point itself, or a menu's left edge for its submenu).
+	/// </summary>
+	public Vector2 PlaceAt( Vector2 point, Vector2 size, float gap, float flipRight )
 	{
 		var screen = Box.Rect;
 		var x = point.x;
 		var y = point.y;
-		if ( x + size.x > screen.Right - gap ) x = point.x - size.x;
+		if ( x + size.x > screen.Right - gap ) x = flipRight - size.x;
 		if ( y + size.y > screen.Bottom - gap ) y = point.y - size.y;
 		x = MathF.Max( screen.Left + gap, MathF.Min( x, screen.Right - gap - size.x ) );
 		y = MathF.Max( screen.Top + gap, MathF.Min( y, screen.Bottom - gap - size.y ) );

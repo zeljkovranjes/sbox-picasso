@@ -969,6 +969,9 @@
 
 		&.submenu-layer { pointer-events: none; }
 
+		// A right-click menu's layer leaves within the motion rules' 120ms
+		&.context-layer.closing { transition: opacity $t-fast $ease-in; }
+
 		&.closing
 		{
 			opacity: 0;
@@ -1013,11 +1016,16 @@
 			&.placed { animation: picasso-dropdown-in 150ms $ease-out 1; }
 		}
 
+		// A right-click menu: rows edge to edge, 4px above and below; fades and grows in from 97% (120ms)
 		&.context-popover
 		{
 			min-width: 200px;
 			max-width: 400px;
 			padding: 4px 0;
+			gap: 0px;
+			border: 1px solid $frame;
+
+			&.placed { animation: picasso-context-in $t-fast $ease-out 1; }
 		}
 
 		&.colour-popover { padding: 16px; }
@@ -1241,6 +1249,11 @@
 	}
 
 	// ---------------------------------------------------------------- context menu
+	// A right-click menu (PicassoContextMenu): rows 32px, 12px in from each side. While any row has an icon there is a
+	// fixed 20px icon column, so every label lines up. Labels rest in $text-2 (Gothic A1, as a dropdown's options);
+	// under the mouse or the keys they go full $text over a faint $line underline (no fills). A row's key is quiet
+	// right-aligned mono capitals in $text-2; a disabled row is $text-3 (its reason is the tooltip); a destructive row
+	// (the delete icon) is $red-text; dividers are full-width $line hairlines; a heading is a small mono caption.
 	.picasso-context
 	{
 		flex-direction: column;
@@ -1251,92 +1264,132 @@
 
 		// as a plain child (older pages place it themselves)
 		position: absolute;
-		border: 1px solid $line;
+		border: 1px solid $frame;
 		z-index: 100;
 
 		.item
 		{
+			position: relative;
 			flex-shrink: 0;
 			flex-direction: row;
 			align-items: center;
 			gap: 12px;
 			height: $row;
-			padding: 0 16px 0 15px;
-			border-left: 1px solid transparent;
+			padding: 0 12px;
 			cursor: pointer;
+
+			// Under the mouse or the keys: a faint underline across the row
+			&::after
+			{
+				position: absolute;
+				left: 12px;
+				right: 12px;
+				bottom: 4px;
+				height: 1px;
+				background-color: $line;
+				opacity: 0;
+				transition: opacity $t-fast $ease-out;
+			}
 
 			.picasso-icon { background-tint: $text-2; }
 			.item-label { color: $text-2; }
 
-			&:hover, &.open
+			&:hover, &.highlight, &.open
 			{
-				background-color: $bg-raised;
-				border-left-color: $accent;
 				.picasso-icon { background-tint: $text; }
 				.item-label { color: $text; }
+			}
+			&:hover::after, &.highlight::after, &.open::after { opacity: 1; }
+
+			&.destructive
+			{
+				.picasso-icon { background-tint: $red-text; }
+				.item-label { color: $red-text; }
 			}
 
 			&.disabled
 			{
-				opacity: 0.35;
 				cursor: default;
-				&:hover { background-color: transparent; border-left-color: transparent; }
+				.picasso-icon { background-tint: $text-3; }
+				.item-label, .item-hint { color: $text-3; }
 			}
-
-			.picasso-kbd { margin-left: 16px; }
+			&.disabled::after { opacity: 0; }
 		}
 
 		.item-icon-slot
 		{
+			display: none;
 			width: $icon;
 			height: $icon;
 			flex-shrink: 0;
 		}
+
+		&.with-icons .item-icon-slot { display: flex; }
 
 		.item-label
 		{
 			flex-grow: 1;
 			flex-shrink: 1;
 			min-width: 0;
-			font-family: $font-ui;
-			font-size: $fs-label;
+			font-family: $font-body;
+			font-size: $fs-body;
 			font-weight: 400;
-			letter-spacing: 0.04em;
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			transition: color $t-fast $ease-out;
 		}
 
-		.submenu-mark { width: 16px; height: 16px; }
+		.item-hint
+		{
+			flex-shrink: 0;
+			margin-left: 16px;
+			font-family: $font-ui;
+			font-size: $fs-kbd;
+			font-weight: 400;
+			letter-spacing: $track;
+			text-transform: uppercase;
+			text-align: right;
+			color: $text-2;
+			white-space: nowrap;
+		}
+
+		.submenu-mark { width: 16px; height: 16px; flex-shrink: 0; margin-left: 16px; }
 
 		.context-heading
 		{
-			height: 32px;
-			padding: 0 16px 0 48px;
+			flex-shrink: 0;
+			height: 28px;
+			min-width: 0;
+			padding: 0 12px 4px 12px;
 			align-items: flex-end;
 			font-family: $font-ui;
-			font-size: $fs-label;
-			font-weight: 500;
+			font-size: $fs-kbd;
+			font-weight: 400;
 			letter-spacing: $track;
 			text-transform: uppercase;
 			color: $text-2;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 		}
 
 		.context-separator
 		{
+			flex-shrink: 0;
 			height: 1px;
 			margin: 4px 0;
 			background-color: $line;
-			flex-shrink: 0;
 		}
 	}
 
-	// inside a popover it's laid out by the popover
+	// inside a popover the popover is the frame and the glass
 	.context-popover .picasso-context
 	{
 		position: relative;
+		padding: 0;
 		border: none;
+		background-color: transparent;
 	}
 
 	// ---------------------------------------------------------------- toasts
@@ -1853,6 +1906,13 @@
 {
 	0% { opacity: 0; transform: translateY( -4px ); }
 	100% { opacity: 1; transform: translateY( 0px ); }
+}
+
+// A right-click menu: fades in and grows from 97%
+@keyframes picasso-context-in
+{
+	0% { opacity: 0; transform: scale( 0.97 ); }
+	100% { opacity: 1; transform: scale( 1 ); }
 }
 
 @keyframes picasso-modal-in
