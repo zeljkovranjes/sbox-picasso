@@ -49,13 +49,12 @@ public sealed class PicassoStickerPlacer
 	public static ModelRenderer Cosmetic( SkinnedModelRenderer body, string key, Vector3 near )
 	{
 		if ( body is null || !body.IsValid() ) return null;
-		var model = ModelPathOf( key );
+		var models = ModelPathsOf( key );
 		ModelRenderer best = null;
 		var bestDistance = float.MaxValue;
 		foreach ( var renderer in body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( true ) )
 		{
-			if ( renderer.Model is null || !PicassoStickerWearer.SamePath( renderer.Model.ResourcePath ?? "", model ) ) continue;
-			if ( renderer.GameObject.Name.StartsWith( PicassoStickerOverlay.HolderName ) ) continue;
+			if ( !Wears( renderer, models ) ) continue;
 			var d = renderer.Bounds.Center.Distance( near );
 			if ( d < bestDistance )
 			{
@@ -67,13 +66,45 @@ public sealed class PicassoStickerPlacer
 		return best;
 	}
 
-	/// <summary>A model path from a cosmetic key: a .clothing path through its clothing.</summary>
-	public static string ModelPathOf( string key )
+	/// <summary>
+	/// Whether <paramref name="renderer"/> draws a cosmetic whose model is one of <paramref name="models"/> (see
+	/// <see cref="ModelPathsOf"/>): the engine's clothing or the Dresser's, never another feature's copy of it (paint,
+	/// skins, stickers).
+	/// </summary>
+	public static bool Wears( ModelRenderer renderer, List<string> models )
+	{
+		if ( renderer is null || renderer.Model is null ) return false;
+		var name = renderer.GameObject.Name;
+		if ( name.StartsWith( "Picasso" ) && !name.StartsWith( "Picasso cosmetic" ) ) return false;
+		var path = renderer.Model.ResourcePath ?? "";
+		foreach ( var model in models )
+		{
+			if ( PicassoStickerWearer.SamePath( path, model ) ) return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// The models a cosmetic key may be drawn with: a model path as it is; a .clothing path's model and its versions for
+	/// the human citizen (male and female), which a human body wears in its place.
+	/// </summary>
+	public static List<string> ModelPathsOf( string key )
 	{
 		key = key ?? "";
-		if ( !key.EndsWith( ".clothing" ) ) return key;
+		var paths = new List<string>();
+		if ( !key.EndsWith( ".clothing" ) )
+		{
+			if ( key != "" ) paths.Add( key );
+			return paths;
+		}
+
 		var clothing = GameResource.Load<Clothing>( key );
-		return clothing is null ? "" : clothing.Model ?? "";
+		if ( clothing is null ) return paths;
+		if ( !string.IsNullOrEmpty( clothing.Model ) ) paths.Add( clothing.Model );
+		if ( !string.IsNullOrEmpty( clothing.HumanAltModel ) ) paths.Add( clothing.HumanAltModel );
+		if ( !string.IsNullOrEmpty( clothing.HumanAltFemaleModel ) ) paths.Add( clothing.HumanAltFemaleModel );
+		return paths;
 	}
 
 	/// <summary>A world point in the model's own space.</summary>

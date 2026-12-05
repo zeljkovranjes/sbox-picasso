@@ -10,6 +10,10 @@
 // materials (holo without its star and sparkle cells, glitter without twinkle, lenticular without parallax ridges,
 // paper, laminate and foil without bumps; see picasso_sticker.hlsl); 2 the base print only: no material, no back
 // picture, no bevel on the cut edge (reactions and wear still show).
+// Depth: the copy lies exactly on the model it copies, so it is drawn a hair nearer the camera along its own view ray
+// (the same pixel, a nearer depth), twice as far as picasso_paint lifts body and item paint, so stickers lie over paint
+// too: otherwise the two tie in depth and whatever draws later wins, and no sticker shows. Where a sticker is, it writes
+// that depth: paint and garment copies drawn after it in the translucent pass (no fixed order) can't cover it.
 HEADER
 {
 	Description = "Picasso sticker: CS:GO-style stickers projected onto any model";
@@ -50,9 +54,18 @@ VS
 {
 	#include "common/vertex.hlsl"
 
+	// How far the stickers are lifted toward the camera: this share of their distance from it, plus a floor (inches).
+	// Twice paint's (PaintLiftPerInch, PaintLiftLeast): enough to win every tie with what they lie on and the paint on it,
+	// too little to show through clothes worn close over them
+	static const float StickerLiftPerInch = 0.0004;
+	static const float StickerLiftLeast = 0.004;
+
 	PixelInput MainVs( VertexInput i )
 	{
 		PixelInput o = ProcessVertex( i );
+		float3 toCamera = g_vCameraPositionWs.xyz - o.vPositionWs.xyz;
+		float distance = max( length( toCamera ), 0.001 );
+		o.vPositionPs = Position3WsToPs( o.vPositionWs.xyz + toCamera * ( StickerLiftPerInch + StickerLiftLeast / distance ) );
 		o.vPositionOs = i.vPositionOs.xyz;
 		float3 normalOs;
 		float4 tangentUOs;
@@ -72,6 +85,12 @@ PS
 	RenderState( DstBlendAlpha, INV_SRC_ALPHA );
 	RenderState( BlendOpAlpha, ADD );
 	#define S_TRANSLUCENT 1
+
+	// Texels with no sticker are clipped, so they write no depth
+	#define DEPTH_STATE_ALREADY_SET 1
+	RenderState( DepthEnable, true );
+	RenderState( DepthFunc, GREATER_EQUAL );
+	RenderState( DepthWriteEnable, true );
 
 	// 0 full, 1 reduced, 2 lowest (0 when unset)
 	DynamicCombo( D_PICASSO_LOD, 0..2, Sys( ALL ) );

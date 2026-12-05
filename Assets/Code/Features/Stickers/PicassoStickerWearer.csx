@@ -18,7 +18,7 @@ public sealed class PicassoStickerWearer
 	ModelRenderer _view;
 	int _children = -1;
 	string _worldModel = "";
-	Dictionary<string, string> _clothingModels = new Dictionary<string, string>();
+	Dictionary<string, List<string>> _clothingModels = new Dictionary<string, List<string>>();
 	// The pictures its slots show, each taken once per slot (see PicassoStickerTextures.Use)
 	List<PicassoStickerTexture> _held = new List<PicassoStickerTexture>();
 
@@ -103,10 +103,14 @@ public sealed class PicassoStickerWearer
 	void Rebuild()
 	{
 		var wanted = new List<ModelRenderer>();
+		var wantedSkin = new List<bool>();
 		var lists = new List<List<PicassoStickerSlot>>();
 		Slots.Clear();
 		AllSlots.Clear();
 		_worldModel = _world is not null && _world.IsValid() && _world.Model is not null ? _world.Model.ResourcePath ?? "" : "";
+		var skin = new List<SkinnedModelRenderer>();
+		var skinOnly = new List<bool>();
+		BodySkin( skin, skinOnly );
 		for ( var i = 0; i < _set.Placements.Count; i++ )
 		{
 			var p = _set.Placements[i];
@@ -118,19 +122,23 @@ public sealed class PicassoStickerWearer
 			PicassoStickerSlot first = null;
 			if ( p.Target == PicassoStickerPlacement.TargetBody )
 			{
-				first = Put( wanted, lists, _body, rows, p, design, pictures, i );
+				for ( var k = 0; k < skin.Count; k++ )
+				{
+					var shown = Put( wanted, wantedSkin, lists, skin[k], skinOnly[k], rows, p, design, pictures, i );
+					if ( first is null ) first = shown;
+				}
 			}
 			else if ( p.Target == PicassoStickerPlacement.TargetWeapon )
 			{
 				if ( _worldModel != "" && SamePath( p.Key, _worldModel ) )
 				{
-					first = Put( wanted, lists, _world, rows, p, design, pictures, i );
+					first = Put( wanted, wantedSkin, lists, _world, false, rows, p, design, pictures, i );
 					if ( _view is not null && _view.IsValid() && _view.Model is not null )
 					{
 						var from = BoundsOf( _world.Model );
 						var to = BoundsOf( _view.Model );
 						var mapped = PicassoStickerFrame.Mapped( rows, from, to );
-						var shown = Put( wanted, lists, _view, mapped, p, design, pictures, i );
+						var shown = Put( wanted, wantedSkin, lists, _view, false, mapped, p, design, pictures, i );
 						if ( shown is not null )
 						{
 							shown.MapFrom = from;
@@ -143,12 +151,11 @@ public sealed class PicassoStickerWearer
 			}
 			else if ( _body is not null && _body.IsValid() )
 			{
-				var model = ClothingModel( p.Key );
+				var models = ClothingModels( p.Key );
 				foreach ( var renderer in _body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( true ) )
 				{
-					if ( renderer.GameObject.Name.StartsWith( "Picasso" ) && !renderer.GameObject.Name.StartsWith( "Picasso cosmetic" ) ) continue;
-					if ( renderer.Model is null || !SamePath( renderer.Model.ResourcePath ?? "", model ) ) continue;
-					var shown = Put( wanted, lists, renderer, rows, p, design, pictures, i );
+					if ( !PicassoStickerPlacer.Wears( renderer, models ) ) continue;
+					var shown = Put( wanted, wantedSkin, lists, renderer, false, rows, p, design, pictures, i );
 					if ( first is null ) first = shown;
 				}
 			}
@@ -163,10 +170,10 @@ public sealed class PicassoStickerWearer
 			PicassoStickerOverlay overlay = null;
 			foreach ( var o in _overlays )
 			{
-				if ( o.Alive && o.Target.Id == wanted[w].Id ) { overlay = o; break; }
+				if ( o.Alive && o.Target.Id == wanted[w].Id && o.SkinOnly == wantedSkin[w] ) { overlay = o; break; }
 			}
 
-			if ( overlay is null ) overlay = new PicassoStickerOverlay( wanted[w] );
+			if ( overlay is null ) overlay = new PicassoStickerOverlay( wanted[w], wantedSkin[w] );
 			overlay.Show( lists[w] );
 			kept.Add( overlay );
 		}
@@ -176,7 +183,7 @@ public sealed class PicassoStickerWearer
 			var still = false;
 			foreach ( var k in kept )
 			{
-				if ( k.Target is not null && o.Target is not null && k.Target.IsValid() && o.Target.IsValid() && k.Target.Id == o.Target.Id ) { still = true; break; }
+				if ( k == o ) { still = true; break; }
 			}
 
 			if ( !still ) o.Remove();
@@ -197,19 +204,20 @@ public sealed class PicassoStickerWearer
 		Built++;
 	}
 
-	PicassoStickerSlot Put( List<ModelRenderer> wanted, List<List<PicassoStickerSlot>> lists, ModelRenderer renderer, float[] rows,
-		PicassoStickerPlacement p, PicassoStickerDesign design, PicassoStickerTexture pictures, int index )
+	PicassoStickerSlot Put( List<ModelRenderer> wanted, List<bool> wantedSkin, List<List<PicassoStickerSlot>> lists, ModelRenderer renderer, bool skinOnly,
+		float[] rows, PicassoStickerPlacement p, PicassoStickerDesign design, PicassoStickerTexture pictures, int index )
 	{
 		if ( renderer is null || !renderer.IsValid() || renderer.Model is null ) return null;
 		var at = -1;
 		for ( var w = 0; w < wanted.Count; w++ )
 		{
-			if ( wanted[w].Id == renderer.Id ) { at = w; break; }
+			if ( wanted[w].Id == renderer.Id && wantedSkin[w] == skinOnly ) { at = w; break; }
 		}
 
 		if ( at < 0 )
 		{
 			wanted.Add( renderer );
+			wantedSkin.Add( skinOnly );
 			lists.Add( new List<PicassoStickerSlot>() );
 			at = wanted.Count - 1;
 		}
@@ -247,21 +255,50 @@ public sealed class PicassoStickerWearer
 		return new float[] { b.Mins.x, b.Mins.y, b.Mins.z, b.Maxs.x, b.Maxs.y, b.Maxs.z };
 	}
 
-	// The model a cosmetic key names: a model path as it is, a .clothing path through its clothing
-	string ClothingModel( string key )
+	// The models a cosmetic key may be drawn with (PicassoStickerPlacer.ModelPathsOf), looked up once
+	List<string> ClothingModels( string key )
 	{
 		key = key ?? "";
 		if ( _clothingModels.ContainsKey( key ) ) return _clothingModels[key];
-		var path = key;
-		if ( key.EndsWith( ".clothing" ) )
-		{
-			var clothing = GameResource.Load<Clothing>( key );
-			path = clothing is null ? "" : clothing.Model ?? "";
-		}
-
-		_clothingModels[key] = path;
-		return path;
+		var paths = PicassoStickerPlacer.ModelPathsOf( key );
+		_clothingModels[key] = paths;
+		return paths;
 	}
+
+	/// <summary>
+	/// Every renderer drawing the body's skin, where a body sticker shows: the body; the copies of it Customize hands a
+	/// piece to (the legs it paints on their own, "Picasso paint: legs"), as the body hides that piece meanwhile; and
+	/// clothing that brings skin of its own (underpants bring the legs and the Dresser hides the body's), on its skin
+	/// alone (<paramref name="skinOnly"/>). Clothing is made on the body's skeleton, so the body's own space is theirs.
+	/// </summary>
+	void BodySkin( List<SkinnedModelRenderer> skin, List<bool> skinOnly )
+	{
+		if ( _body is null || !_body.IsValid() || _body.Model is null ) return;
+		skin.Add( _body );
+		skinOnly.Add( false );
+		var path = _body.Model.ResourcePath ?? "";
+		foreach ( var renderer in _body.GameObject.GetComponentsInChildren<SkinnedModelRenderer>( true ) )
+		{
+			if ( renderer == _body || renderer.Model is null ) continue;
+			var name = renderer.GameObject.Name;
+			if ( ( renderer.Model.ResourcePath ?? "" ) == path )
+			{
+				if ( !name.StartsWith( PiecePrefix ) ) continue;
+				skin.Add( renderer );
+				skinOnly.Add( false );
+			}
+			else if ( ( !name.StartsWith( "Picasso" ) || name.StartsWith( "Picasso cosmetic" ) ) && renderer.GameObject.Tags.Has( ClothingTag )
+				&& PicassoPaintOverlay.HasSkin( renderer.Model ) )
+			{
+				skin.Add( renderer );
+				skinOnly.Add( true );
+			}
+		}
+	}
+
+	// Customize's copy of the body showing one piece in its paint (PicassoPiecePaint)
+	const string PiecePrefix = "Picasso paint: ";
+	const string ClothingTag = "clothing";
 
 	/// <summary>Whether two model paths name the same model (any case, either slash, compiled or not).</summary>
 	public static bool SamePath( string a, string b )

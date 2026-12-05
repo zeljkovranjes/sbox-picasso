@@ -4,7 +4,8 @@
 /// no shadow). Up to <see cref="Slots"/> stickers a copy; more make more copies. Each copy has its own material (the
 /// sticker shader) and carries the stickers' values in its render attributes (the shader reads them as
 /// <c>Attribute( … )</c>s; <c>Material.Set</c> never reaches those), written only when what it shows changes (and each
-/// frame only the reactions playing).
+/// frame only the reactions playing). A skin-only overlay (clothing bringing body skin, for body stickers) puts the
+/// sticker shader on the copy's skin material alone and draws nothing on the rest.
 /// </summary>
 public sealed class PicassoStickerOverlay
 {
@@ -13,6 +14,8 @@ public sealed class PicassoStickerOverlay
 	public const string ShaderPath = "shaders/picasso/picasso_sticker.shader";
 
 	public ModelRenderer Target { get; private set; }
+	/// <summary>Whether the stickers show on the target's skin material alone (see the summary).</summary>
+	public bool SkinOnly { get; private set; }
 	public List<PicassoStickerSlot> Shown { get; private set; } = new List<PicassoStickerSlot>();
 
 	GameObject _holder;
@@ -23,10 +26,15 @@ public sealed class PicassoStickerOverlay
 	List<int> _given = new List<int>();
 	Model _model;
 
-	public PicassoStickerOverlay( ModelRenderer target )
+	public PicassoStickerOverlay( ModelRenderer target, bool skinOnly )
 	{
 		Target = target;
+		SkinOnly = skinOnly;
 	}
+
+	const string SkinTarget = "skin";
+	// What a skin-only copy wears on everything but skin: Paint's clear canvas, which draws and writes nothing
+	Material _clear;
 
 	public bool Alive => Target is not null && Target.IsValid();
 
@@ -119,18 +127,25 @@ public sealed class PicassoStickerOverlay
 		}
 
 		var material = Material.Create( "picasso sticker " + System.Guid.NewGuid().ToString( "N" ), ShaderPath );
-		copy.MaterialOverride = material;
+		if ( SkinOnly )
+		{
+			if ( _clear is null ) _clear = PicassoPaintLayer.Translucent( Texture.Transparent );
+			copy.MaterialOverride = _clear;
+			copy.SetMaterialOverride( material, SkinTarget );
+		}
+		else copy.MaterialOverride = material;
 		copy.RenderType = ModelRenderer.ShadowRenderType.Off;
 		Keep( copy );
-		copy.Enabled = true;
 		_copies.Add( copy );
 		_levels.Add( -1 );
 	}
 
-	// Drawn the way the model is: its pass (a first-person model's overlay), its body groups and material group
+	// Drawn the way the model is: shown with it (the Dresser turns a garment's renderer off), its pass (a first-person
+	// model's overlay), its body groups and material group
 	void Keep( ModelRenderer copy )
 	{
 		var target = Target;
+		if ( copy.Enabled != target.Enabled ) copy.Enabled = target.Enabled;
 		if ( copy.RenderOptions.Game != target.RenderOptions.Game ) copy.RenderOptions.Game = target.RenderOptions.Game;
 		if ( copy.RenderOptions.Overlay != target.RenderOptions.Overlay ) copy.RenderOptions.Overlay = target.RenderOptions.Overlay;
 		if ( copy.RenderOptions.Bloom != target.RenderOptions.Bloom ) copy.RenderOptions.Bloom = target.RenderOptions.Bloom;

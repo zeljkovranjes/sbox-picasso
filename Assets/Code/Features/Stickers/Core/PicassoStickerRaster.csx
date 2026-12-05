@@ -8,7 +8,8 @@
 /// sticker units from 0 to 1), which the shader cuts the die-cut border, the edge highlight and the wear from; G where the
 /// material shows (its foil layers, or its light ink when it has none); B 0; A 255.</item>
 /// </list>
-/// Done in steps like <see cref="PicassoShapeRaster"/>; <see cref="Run"/> does it all.
+/// Done in steps like <see cref="PicassoShapeRaster"/>; <see cref="Run"/> does it all. <see cref="BeginPrint"/> draws the
+/// front print alone (no back, field, info or border path): a picker's picture, a fraction of the work.
 /// </summary>
 public sealed class PicassoStickerRaster
 {
@@ -36,15 +37,28 @@ public sealed class PicassoStickerRaster
 	int _stage;
 	int _row;
 	bool _shapeStarted;
+	bool _print;
 
-	public void Begin( PicassoStickerDesign design, int size )
+	/// <summary>Whether only the front print is drawn (<see cref="BeginPrint"/>): <see cref="Info"/> stays null.</summary>
+	public bool PrintOnly => _print;
+
+	public void Begin( PicassoStickerDesign design, int size ) => Start( design, size, false );
+
+	/// <summary>Starts drawing the front print alone, the same pixels <see cref="Begin"/> prints there.</summary>
+	public void BeginPrint( PicassoStickerDesign design, int size ) => Start( design, size, true );
+
+	void Start( PicassoStickerDesign design, int size, bool print )
 	{
 		_design = design;
+		_print = print;
 		Size = size;
 		Done = false;
+		Colour = null;
+		Info = null;
+		_distance = null;
 		Errors = new List<string>();
 		BorderPath = new List<float>();
-		var hasBack = design.HasBack();
+		var hasBack = !print && design.HasBack();
 		ColourWidth = hasBack ? size * 2 : size;
 		_front = new float[size * size * 4];
 		_back = hasBack ? new float[size * size * 4] : null;
@@ -85,18 +99,12 @@ public sealed class PicassoStickerRaster
 
 				_distance.Step( budget - spent );
 				spent += budget - spent;
-				if ( _distance.Done )
-				{
-					_stage = 2;
-					_row = 0;
-					Colour = new byte[ColourWidth * Size * 4];
-					Info = new byte[Size * Size * 4];
-				}
+				if ( _distance.Done ) Pack();
 			}
 			else if ( _stage == 2 ) spent += PackStep( budget - spent );
 			else
 			{
-				BorderPath = Trace();
+				if ( !_print ) BorderPath = Trace();
 				Done = true;
 			}
 		}
@@ -104,15 +112,32 @@ public sealed class PicassoStickerRaster
 		return Done;
 	}
 
+	// On to packing the pictures (a print alone has no field to wait for)
+	void Pack()
+	{
+		_stage = 2;
+		_row = 0;
+		Colour = new byte[ColourWidth * Size * 4];
+		if ( !_print ) Info = new byte[Size * Size * 4];
+	}
+
 	int LayerStep( int budget )
 	{
 		if ( _layer >= _design.Layers.Count )
 		{
-			_stage = 1;
+			if ( _print ) Pack();
+			else _stage = 1;
 			return 1;
 		}
 
 		var layer = _design.Layers[_layer];
+		// A print shows the front: the back's layers aren't on it
+		if ( _print && layer.Back )
+		{
+			_layer++;
+			return 1;
+		}
+
 		if ( !_shapeStarted )
 		{
 			_shapeStarted = true;
@@ -190,6 +215,7 @@ public sealed class PicassoStickerRaster
 				Colour[c + 1] = Byte( _front[p + 1] );
 				Colour[c + 2] = Byte( _front[p + 2] );
 				Colour[c + 3] = Byte( _front[p + 3] );
+				if ( _print ) continue;
 				if ( _back is not null )
 				{
 					var cb = ( y * ColourWidth + size + x ) * 4;

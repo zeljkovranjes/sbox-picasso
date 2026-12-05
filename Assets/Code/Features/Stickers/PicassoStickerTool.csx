@@ -1,6 +1,6 @@
 /// <summary>
 /// The Stickers tool on the paint page (K): a picker of stock and your own stickers (material chips, pages of 12, each
-/// picture drawn when its page shows), placing by a click on your body, a cosmetic or your weapon, and editing the
+/// picture asked for once when its page shows and drawn in the background, or read from disk), placing by a click on your body, a cosmetic or your weapon, and editing the
 /// picked sticker: drag to move, R/Shift+R turn, [ ] size, M mirror, PageUp/PageDown layer, Delete, Ctrl+D, undo/redo,
 /// and its right-click menu (material, effects, layer, duplicate, remove). Everything goes through
 /// <see cref="PicassoStickerSystem"/> (its <see cref="PicassoStickerSystem.Editable"/> list): body and cosmetic
@@ -31,7 +31,7 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 	List<Sandbox.UI.Panel> _cells = new List<Sandbox.UI.Panel>();
 	List<string> _cellNames = new List<string>();
 	List<bool> _cellDrawn = new List<bool>();
-	// The pictures each cell shows (null: none), taken while shown (see PicassoStickerTextures.Use)
+	// The picture each cell shows or waits for (null: none), taken while its page shows (see PicassoStickerTextures.Use)
 	List<PicassoStickerTexture> _cellPictures = new List<PicassoStickerTexture>();
 	int _filter = -1;
 	int _page;
@@ -223,9 +223,11 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 		Fill();
 	}
 
+	// This page's pictures, asked for once each (the last cell first: the latest asked is drawn first, so they come in
+	// reading order); those of the page before are let go
 	void Fill()
 	{
-		for ( int i = 0; i < PerPage; i++ )
+		for ( int i = PerPage - 1; i >= 0; i-- )
 		{
 			var at = _page * PerPage + i;
 			var name = at < _names.Count ? _names[at] : "";
@@ -236,24 +238,21 @@ public sealed class PicassoStickerTool : Sandbox.UI.Panel
 			_cells[i].SetClass( "chosen", name != "" && name == Chosen );
 			_cells[i].Tooltip = name;
 			_cells[i].Style.BackgroundImage = null;
-			if ( _stickers is not null ) _stickers.Textures.Release( _cellPictures[i] );
-			_cellPictures[i] = null;
+			var was = _cellPictures[i];
+			var design = name == "" ? null : _stickers.Designs.Named( name );
+			_cellPictures[i] = design is null ? null : _stickers.Textures.Thumb( design );
+			_stickers.Textures.Use( _cellPictures[i] );
+			_stickers.Textures.Release( was );
 		}
 	}
 
-	// Lazy: only this page's pictures are asked for, and each is shown once it is drawn
+	// Each picture shows once it is drawn
 	void DrawPictures()
 	{
 		for ( int i = 0; i < PerPage; i++ )
 		{
-			if ( _cellDrawn[i] || _cellNames[i] == "" ) continue;
-			var design = _stickers.Designs.Named( _cellNames[i] );
-			if ( design is null ) continue;
-			var picture = _stickers.Textures.Of( design );
-			if ( picture is null || !picture.Ready || picture.Colour is null ) continue;
-			_stickers.Textures.Use( picture );
-			_stickers.Textures.Release( _cellPictures[i] );
-			_cellPictures[i] = picture;
+			var picture = _cellPictures[i];
+			if ( _cellDrawn[i] || picture is null || !picture.Ready || picture.Colour is null ) continue;
 			_cells[i].Style.BackgroundImage = picture.Colour;
 			_cells[i].SetClass( "loading", false );
 			_cellDrawn[i] = true;

@@ -358,6 +358,23 @@ public static class PicassoShapeTests
 		var far = 0f;
 		for ( var i = 0; i + 1 < raster.BorderPath.Count; i += 2 ) far = Math.Max( far, (float)Math.Sqrt( raster.BorderPath[i] * raster.BorderPath[i] + raster.BorderPath[i + 1] * raster.BorderPath[i + 1] ) );
 		Near( failures, "border path reach", far, 0.95f + 0.06f, 0.08f );
+		// A picker's print alone: the front, pixel for pixel as the full picture prints it, with no back or field
+		var print = new PicassoStickerRaster();
+		print.BeginPrint( d, Size );
+		print.Run();
+		if ( print.ColourWidth != Size || print.Info is not null || print.BorderPath.Count != 0 ) failures.Add( "a print alone should be the front only" );
+		else
+		{
+			var differs = -1;
+			for ( var i = 0; i < Size * Size * 4 && differs < 0; i++ )
+			{
+				var y = i / ( Size * 4 );
+				if ( print.Colour[i] != raster.Colour[y * raster.ColourWidth * 4 + i % ( Size * 4 )] ) differs = y;
+			}
+
+			if ( differs >= 0 ) failures.Add( $"the print alone differs from the full picture's front at row {differs}" );
+		}
+
 		// Without foil layers the material shows through light ink only
 		var ink = new PicassoStickerDesign();
 		ink.AddLayer( PicassoShape.Rect( 2f, 2f ), "#ffffff" );

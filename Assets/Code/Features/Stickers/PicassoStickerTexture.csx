@@ -3,6 +3,10 @@ public sealed class PicassoStickerTexture
 {
 	public int Id { get; set; }
 	public string Key { get; set; } = "";
+	/// <summary>A picker's picture: the front print alone, no <see cref="Info"/> (see <see cref="PicassoStickerTextures.Thumb"/>).</summary>
+	public bool Thumb { get; set; }
+	/// <summary>Read from disk: the texture is the engine's, never disposed here.</summary>
+	public bool Loaded { get; set; }
 	public PicassoStickerDesign Design { get; set; }
 	public bool HasBack { get; set; }
 	public bool Ready { get; set; }
