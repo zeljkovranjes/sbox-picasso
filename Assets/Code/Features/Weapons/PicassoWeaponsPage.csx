@@ -536,7 +536,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 
 	// As many whole rows as the grid's height holds (at least one): the window sized or maximised shows more or fewer
 	// cards a page, the first card shown staying on the page shown; each card a third of the row less the gaps, and the
-	// height the rows leave over shared out to the previews (never taller than wide), so no empty band stays under them
+	// height the rows leave over shared out to the previews, so no empty band stays under them (a maximised window at the
+	// most rows keeps its previews no taller than wide)
 	void FitPage()
 	{
 		if ( _grid is null || !_grid.IsValid() ) return;
@@ -563,7 +564,7 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		// Less 2 units for the grid's line and the rounding to whole screen pixels, as for the width
 		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - 2f;
 		var preview = PreviewHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
-		if ( _cardWidth > 0f ) preview = MathF.Min( preview, MathF.Max( PreviewHeight, _cardWidth ) );
+		if ( rows == MostRows && _cardWidth > 0f ) preview = MathF.Min( preview, MathF.Max( PreviewHeight, _cardWidth ) );
 		if ( MathF.Abs( preview - _previewHeight ) >= 1f )
 		{
 			_previewHeight = preview;
