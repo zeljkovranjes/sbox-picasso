@@ -5,7 +5,8 @@
 /// sticker shader) and carries the stickers' values in its render attributes (the shader reads them as
 /// <c>Attribute( … )</c>s; <c>Material.Set</c> never reaches those), written only when what it shows changes (and each
 /// frame only the reactions playing). A skin-only overlay (clothing bringing body skin, for body stickers) puts the
-/// sticker shader on the copy's skin material alone and draws nothing on the rest.
+/// sticker shader on the copy's skin material alone (its "skin" target); the rest of the copy draws the garment again
+/// exactly as it is drawn (its override and tint), as Paint's garment copies do, so the two never differ.
 /// </summary>
 public sealed class PicassoStickerOverlay
 {
@@ -33,8 +34,6 @@ public sealed class PicassoStickerOverlay
 	}
 
 	const string SkinTarget = "skin";
-	// What a skin-only copy wears on everything but skin: Paint's clear canvas, which draws and writes nothing
-	Material _clear;
 
 	public bool Alive => Target is not null && Target.IsValid();
 
@@ -127,12 +126,8 @@ public sealed class PicassoStickerOverlay
 		}
 
 		var material = Material.Create( "picasso sticker " + System.Guid.NewGuid().ToString( "N" ), ShaderPath );
-		if ( SkinOnly )
-		{
-			if ( _clear is null ) _clear = PicassoPaintLayer.Translucent( Texture.Transparent );
-			copy.MaterialOverride = _clear;
-			copy.SetMaterialOverride( material, SkinTarget );
-		}
+		// A whole override wins over a target's: a skin-only copy has the garment's own, if any
+		if ( SkinOnly ) copy.SetMaterialOverride( material, SkinTarget );
 		else copy.MaterialOverride = material;
 		copy.RenderType = ModelRenderer.ShadowRenderType.Off;
 		Keep( copy );
@@ -159,6 +154,9 @@ public sealed class PicassoStickerOverlay
 		}
 
 		if ( copy.MaterialGroup != target.MaterialGroup ) copy.MaterialGroup = target.MaterialGroup;
+		if ( !SkinOnly ) return;
+		if ( copy.MaterialOverride != target.MaterialOverride ) copy.MaterialOverride = target.MaterialOverride;
+		if ( copy.Tint != target.Tint ) copy.Tint = target.Tint;
 	}
 
 	GameObject Holder()
