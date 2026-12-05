@@ -38,6 +38,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 	PicassoSlider _tint;
 	PicassoButton _useWhole;
 	Sandbox.UI.Panel _swatchRow;
+	Sandbox.UI.Label _finishHeading;
 	Sandbox.UI.Label _oneColour;
 	Sandbox.UI.Panel _colourField;
 	Sandbox.UI.Panel _colourSwatch;
@@ -92,7 +93,8 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		_parts.Tooltip = "Or point at a part on the item and click it";
 		_parts.TooltipClass = "picasso-tooltip";
 
-		_own.AddChild( new Sandbox.UI.Label( "Finish" ) ).AddClass( "paint-heading" );
+		_finishHeading = _own.AddChild( new Sandbox.UI.Label( "Finish" ) );
+		_finishHeading.AddClass( "paint-heading" );
 		_swatchRow = _own.AddChild<Sandbox.UI.Panel>( "swatches" );
 		Swatch( _swatchRow, "", OwnColour );
 		foreach ( var finish in _finishes.All ) Swatch( _swatchRow, finish.Name, finish.Name );
@@ -303,6 +305,7 @@ public sealed class PicassoCosmeticPainter : Sandbox.UI.Panel
 		var parted = on.PartsColour && _partNames.Count > 2;
 		_parts.SetClass( "hidden", !parted );
 		_swatchRow.SetClass( "hidden", !on.PartsColour );
+		_finishHeading.SetClass( "hidden", !on.PartsColour );
 		_oneColour.SetClass( "hidden", on.PartsColour );
 		for ( int i = 0; i < _partChips.Count; i++ ) _partChips[i].SetClass( "on", _partNames[i] == _part );
 

@@ -262,8 +262,10 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 			if ( catalogReady )
 			{
 				if ( _wardrobe.Scan( body ) || dressed || _adoptedAt != Changes ) Reconcile();
-				_wardrobe.Groups( Cosmetics.Removed, Scene.GetSystem<PicassoLookSystem>().LookOf( "" ) );
+				var look = Scene.GetSystem<PicassoLookSystem>().LookOf( "" );
+				_wardrobe.Groups( Cosmetics.Removed, look );
 				var worn = _tryOn ?? Cosmetics.Worn;
+				_rack.Look = look;
 				busy = _rack.Apply( body, worn, false );
 				_wardrobe.Hide( worn, _rack, Cosmetics.Removed );
 			}
@@ -290,8 +292,10 @@ public sealed class PicassoDresserSystem : GameObjectSystem
 			if ( !remote.Sight.Detailed ) continue;
 
 			remote.Wardrobe.Scan( remote.Body );
-			remote.Wardrobe.Groups( remote.Removed, Scene.GetSystem<PicassoLookSystem>().LookOf( remote.Id ) );
+			var remoteLook = Scene.GetSystem<PicassoLookSystem>().LookOf( remote.Id );
+			remote.Wardrobe.Groups( remote.Removed, remoteLook );
 			var free = !busy && network.HeavyFree;
+			remote.Rack.Look = remoteLook;
 			var heavy = remote.Rack.Apply( remote.Body, remote.Worn, !free );
 			remote.Wardrobe.Hide( remote.Worn, remote.Rack, remote.Removed );
 			if ( !heavy || !free ) continue;

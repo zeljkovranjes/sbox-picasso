@@ -114,12 +114,15 @@ public sealed class PicassoWornCosmetic
 
 	/// <summary>
 	/// Whether it brings skin of its own (a T-shirt's arms, boxers' legs: clothes that bend with the body, several
-	/// materials), and, while it shows its own colour over all of them, the body's skin it gives that skin instead (made
-	/// brighter by as much as the colour darkens it), the colour that was for, the scene object it is on (null: not on)
-	/// and when it was put on last.
+	/// materials), and, while it shows its own colour over all of them, what that skin wears instead: the body's skin
+	/// (<see cref="SkinKept"/>) or Customize's paint of that piece made here (<see cref="SkinPiece"/>), either made
+	/// brighter by as much as the colour darkens it; the material on now, the colour it was set to, the scene object it
+	/// is on (null: not on) and when it was put on last.
 	/// </summary>
 	public bool CarriesSkin { get; set; }
 	public Material SkinKept { get; set; }
+	public PicassoPaintMaterial SkinPiece { get; set; }
+	public Material SkinKeptMaterial { get; set; }
 	public Color SkinKeptFor { get; set; }
 	public SceneObject SkinKeptOn { get; set; }
 	public float SkinKeptAt { get; set; }

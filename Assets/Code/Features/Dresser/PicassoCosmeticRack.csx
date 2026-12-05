@@ -507,30 +507,89 @@ public sealed class PicassoCosmeticRack
 	// A colour multiplies the whole renderer; the skin shader also multiplies its material's g_vColorTint, which takes
 	// the colour gamma-encoded (checked in play: 1/tint over-brightened, (1/tint)^(1/2.2) gave the body's own skin).
 	// The skin parts are reached through the scene object's attribute override ("skin", 0): it outranks the renderer's
-	// "skin" target (the body's skin, Customize's piece paint) and leaves it in place for when the colour goes. A scene
-	// object made again (the renderer re-enabled) drops it: put on again then
+	// "skin" target (the body's skin, Customize's piece paint), which stays in place for when the colour goes. What they
+	// wear: Customize's paint of the piece the garment brings (its legs or chest, made as Customize makes it), else the
+	// body's skin. A scene object made again (the renderer re-enabled) drops it: put on again then
 	void KeepSkin( PicassoWornCosmetic on, Color tint )
 	{
 		var so = on.Renderer.SceneObject;
-		if ( so is null ) return;
-		if ( on.SkinKept is null )
+		if ( so is null || Wardrobe is null ) return;
+		var skin = Wardrobe.Skin;
+		if ( skin is null ) return;
+
+		var piece = PieceOver( on );
+		Material shown = null;
+		var under = Color.White;
+		if ( piece is not null )
 		{
-			var skin = Wardrobe is not null ? Wardrobe.Skin : null;
-			if ( skin is null ) return;
-			on.SkinKept = skin.CreateCopy();
-			on.SkinKeptFor = new Color( -1f, -1f, -1f );
+			if ( on.SkinPiece is null ) on.SkinPiece = new PicassoPaintMaterial();
+			var group = _body.MaterialGroup ?? "";
+			if ( on.SkinPiece.Stale( piece, -1, group ) ) on.SkinPiece.Make( piece, -1, group, skin, _finishes );
+			on.SkinPiece.Colour( piece, _finishes, _colours );
+			shown = on.SkinPiece.Made;
+			under = on.SkinPiece.Tint;
 		}
+		else
+		{
+			if ( on.SkinKept is null ) on.SkinKept = skin.CreateCopy();
+			shown = on.SkinKept;
+		}
+		if ( shown is null ) return;
+
+		// The paint's own colour, brightened by as much as the garment's colour darkens it (a moving paint sets its own
+		// colour as it moves: set again every frame then)
+		var want = new Color( under.r * Undo( tint.r ), under.g * Undo( tint.g ), under.b * Undo( tint.b ), 1f );
 		var was = on.SkinKeptFor;
-		if ( was.r != tint.r || was.g != tint.g || was.b != tint.b )
+		var moving = piece is not null && (piece.Motion ?? "") != "";
+		if ( moving || shown != on.SkinKeptMaterial || was.r != want.r || was.g != want.g || was.b != want.b )
 		{
-			on.SkinKeptFor = tint;
-			on.SkinKept.Set( TintAttribute, new Color( Undo( tint.r ), Undo( tint.g ), Undo( tint.b ), 1f ) );
+			on.SkinKeptFor = want;
+			shown.Set( TintAttribute, want );
 		}
-		if ( on.SkinKeptOn == so && RealTime.Now - on.SkinKeptAt < KeepSkinSeconds ) return;
-		so.SetMaterialOverride( on.SkinKept, SkinTarget, 0 );
+		if ( shown == on.SkinKeptMaterial && on.SkinKeptOn == so && RealTime.Now - on.SkinKeptAt < KeepSkinSeconds ) return;
+		so.SetMaterialOverride( shown, SkinTarget, 0 );
+		on.SkinKeptMaterial = shown;
 		on.SkinKeptOn = so;
 		on.SkinKeptAt = RealTime.Now;
 	}
+
+	// The body pieces whose paint Customize puts on skin clothing brings (as PicassoPiecePaint: the legs and the chest),
+	// and the bones inside each, read once
+	List<string> _pieceKeys;
+	List<string[]> _pieceBones;
+
+	// Customize's paint of the piece whose skin <paramref name="on"/> brings (a bone of it inside the garment, as
+	// Customize finds the clothing it paints), or null. No allocation once the pieces are read
+	PicassoPaint PieceOver( PicassoWornCosmetic on )
+	{
+		if ( Look is null ) return null;
+		if ( _pieceKeys is null )
+		{
+			_pieceKeys = new List<string>();
+			_pieceBones = new List<string[]>();
+			foreach ( var part in new PicassoCalloutParts().All )
+			{
+				if ( (part.Paint != "legs" && part.Paint != "chest") || _pieceKeys.Contains( part.Paint ) ) continue;
+				var bones = new List<string>();
+				bones.AddRange( part.Points );
+				bones.AddRange( part.MirrorPoints );
+				_pieceKeys.Add( part.Paint );
+				_pieceBones.Add( bones.ToArray() );
+			}
+		}
+		for ( int p = 0; p < _pieceKeys.Count; p++ )
+		{
+			var paint = Look.FindPaint( _pieceKeys[p] );
+			if ( paint is null || !paint.IsSet() ) continue;
+			var bone = FindBone( _body.Model, _pieceBones[p] );
+			if ( bone == "" ) continue;
+			if ( on.Renderer.Bounds.Contains( _body.SceneModel.GetBoneWorldTransform( bone ).Position ) ) return paint;
+		}
+		return null;
+	}
+
+	/// <summary>The look on the body it dresses (Customize's paint), set before each <see cref="Apply"/>; null for none.</summary>
+	public PicassoLook Look { get; set; }
 
 	// The material factor that cancels a tint channel (gamma-encoded; a black channel can't be cancelled, only lifted)
 	static float Undo( float channel ) => MathF.Pow( 1f / MathF.Max( channel, 0.02f ), 1f / 2.2f );
@@ -542,6 +601,7 @@ public sealed class PicassoCosmeticRack
 		var so = on.Renderer is not null && on.Renderer.IsValid() ? on.Renderer.SceneObject : null;
 		if ( so is not null && so == on.SkinKeptOn ) so.SetMaterialOverride( null, SkinTarget, 0 );
 		on.SkinKeptOn = null;
+		on.SkinKeptMaterial = null;
 	}
 
 	// Part <paramref name="index"/> lit: a copy of its own material, pulsing towards yellow
