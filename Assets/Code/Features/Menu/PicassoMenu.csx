@@ -466,7 +466,7 @@ public sealed class PicassoMenu : PanelComponent
 		_workspaceHost?.SetClass( "forced-off", forced );
 		WindowHost?.SetClass( "forced-off", forced );
 		_codeHost?.SetClass( "forced-off", forced );
-		_goBack?.SetClass( "shown", forced || CodeOpen || (CustomizeOpen && _customize.HasOpenPart) || (_toolbar is not null && _toolbar.HasPick) );
+		_goBack?.SetClass( "shown", forced || CodeOpen || HistoryOpen || (CustomizeOpen && _customize.HasOpenPart) || (_toolbar is not null && _toolbar.HasPick) );
 		_workspaceHost?.SetClass( "under-code", CodeOpen );
 		WindowHost?.SetClass( "under-code", CodeOpen );
 		// A workspace has the whole screen: the rail, the wordmark and the back arrow step aside until it closes
