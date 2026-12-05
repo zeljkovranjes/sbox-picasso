@@ -9,6 +9,13 @@ Layer0
 	TextureNormal "[0.500000 0.500000 1.000000 1.000000]"
 	TextureMetalness "[0.000000 0.000000 0.000000 0.000000]"
 	TextureSelfIllumMask "[0.000000 0.000000 0.000000 0.000000]"
+
+	//---- Paint mirror ----
+	TextureColorMirror "[1.000000 1.000000 1.000000 0.000000]"
+	TextureNormalMirror "[0.500000 0.500000 1.000000 1.000000]"
+	TextureMetalnessMirror "[0.000000 0.000000 0.000000 0.000000]"
+	TextureSelfIllumMaskMirror "[0.000000 0.000000 0.000000 0.000000]"
+	g_flPaintMirror "0.000"
 	g_vColorTint "[1.000000 1.000000 1.000000 0.000000]"
 	g_flOpacityScale "0.937"
 	g_flRoughnessScaleFactor "1.000"

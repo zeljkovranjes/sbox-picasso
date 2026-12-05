@@ -652,11 +652,11 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 			}
 			layer.Upload();
 		}
-		var skin = Painted( _mesh.LayerShown( SkinTarget, _shown ) );
+		var skin = Shown( _mesh.LayerShown( SkinTarget, _shown ) );
 		// A body with no Head group shows one layer over all of it (PicassoPaintOverlay): the one you last painted, so a
 		// stroke on its fur shows even when another of its materials (whiskers) comes first; never the eyes' own
-		if ( PicassoPaintOverlay.HeadOf( body.Model ) == 0UL && LastLayer != "" && Painted( LastLayer ) is not null && _mesh.TargetOf( LastLayer ) != EyesTarget ) skin = Painted( LastLayer );
-		var face = Painted( _mesh.LayerShown( FaceTarget, _shown ) );
+		if ( PicassoPaintOverlay.HeadOf( body.Model ) == 0UL && LastLayer != "" && Painted( LastLayer ) is not null && _mesh.TargetOf( LastLayer ) != EyesTarget ) skin = Shown( PicassoBodyMesh.BaseOf( LastLayer ) );
+		var face = Shown( _mesh.LayerShown( FaceTarget, _shown ) );
 		_overlay.Show( body, skin is null ? "" : skin.Key, skin is null ? null : skin.Look, face is null ? "" : face.Key, face is null ? null : face.Look, true );
 		var eyes = Painted( _mesh.LayerShown( EyesTarget, _shown ) );
 		_eyes.Show( body, eyes is null ? null : eyes.Look );
@@ -908,7 +908,8 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var layer = _ready ? _mesh.LayerShown( hit.SkinTarget == FaceTarget ? FaceTarget : SkinTarget, _shown ) : "";
 		if ( layer == "" ) return null;
 		hit.Kind = PicassoPaintTarget.Body;
-		hit.Layer = layer;
+		// A garment's skin has the body's texture layout, mirrored side included
+		hit.Layer = PicassoBodyMesh.IsMirror( hit.Layer ) ? layer + PicassoBodyMesh.MirrorSuffix : layer;
 		hit.Item = "";
 		hit.Index = -1;
 		hit.Title = "";
@@ -2029,10 +2030,25 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		var key = target.Same( LastTarget ) && LastLayer != "" ? LastLayer : SkinLayerShown;
 		if ( target.BodyPart == PicassoPaintParts.Face && FaceLayerShown != "" ) key = FaceLayerShown;
 		if ( target.BodyPart == PicassoPaintParts.Eyes && EyesLayerShown != "" ) key = EyesLayerShown;
+		// Both sides of a mirrored layer: the part is one part (an arm is the arms), whichever side was painted last
+		key = PicassoBodyMesh.BaseOf( key );
 		var layer = Layer( key );
+		var mirror = Layer( key + PicassoBodyMesh.MirrorSuffix );
+		if ( layer is null )
+		{
+			layer = mirror;
+			mirror = null;
+		}
 		if ( layer is null ) return false;
 		var before = StateOf( layer, target );
-		if ( !layer.ClearPart( target.BodyPart ) ) return false;
+		if ( mirror is not null )
+		{
+			before.Also = new List<PicassoPaintUndo>();
+			before.Also.Add( StateOf( mirror, target ) );
+		}
+		var cleared = layer.ClearPart( target.BodyPart );
+		if ( mirror is not null && mirror.ClearPart( target.BodyPart ) ) cleared = true;
+		if ( !cleared ) return false;
 		Push( before, "Clear " + target.Label().ToLowerInvariant() );
 		Changed();
 		return true;
@@ -2433,6 +2449,17 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return layer is not null && layer.HasPaint ? layer : null;
 	}
 
+	// The layer shown on a skin target (its key from the mesh, "" for none) with its mirrored side on its material: null
+	// when neither side is painted. A layer with only its mirrored side painted is made (empty) to carry it
+	PicassoPaintLayer Shown( string key )
+	{
+		if ( key == "" ) return null;
+		var mirror = Painted( key + PicassoBodyMesh.MirrorSuffix );
+		var layer = mirror is null ? Painted( key ) : MakeLayer( key );
+		if ( layer is not null ) layer.ShowMirror( mirror );
+		return layer;
+	}
+
 	PicassoPaintLayer MakeLayer( string key )
 	{
 		if ( !_layers.ContainsKey( key ) )
@@ -2444,31 +2471,37 @@ public sealed class PicassoBodyPaintSystem : GameObjectSystem
 		return _layers[key];
 	}
 
-	// Draws the part mask of one shown layer, a share a frame, once its pieces are bound; true when every shown layer
-	// has one
+	// Draws the part mask of one shown layer (or its mirrored side), a share a frame, once its pieces are bound; true when
+	// every shown layer has one
 	bool Masked()
 	{
 		foreach ( var piece in _mesh.Pieces )
 		{
 			if ( piece.Layer == "" || !piece.ShownBy( _shown ) ) continue;
-
-			var layer = MakeLayer( piece.Layer );
-			if ( layer.HasMask ) continue;
-			if ( !_mesh.LayerReady( piece.Layer ) ) return false;
-
-			if ( _maskLayer != piece.Layer || _maskPicture is null )
-			{
-				DropMask();
-				_maskPicture = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
-				_maskPicture.Clear( Color.Transparent );
-				_maskLayer = piece.Layer;
-			}
-			if ( !_mesh.DrawParts( piece.Layer, _maskPicture ) ) return false;
-			layer.SetMask( _maskPicture );
-			DropMask();
-			return false;
+			if ( !HasMask( piece.Layer ) ) return false;
+			if ( piece.Mirrored && !HasMask( piece.Layer + PicassoBodyMesh.MirrorSuffix ) ) return false;
 		}
 		return true;
+	}
+
+	// Whether layer key has its part mask; else draws a share of it (false, also on the frame it is finished)
+	bool HasMask( string key )
+	{
+		var layer = MakeLayer( key );
+		if ( layer.HasMask ) return true;
+		if ( !_mesh.LayerReady( key ) ) return false;
+
+		if ( _maskLayer != key || _maskPicture is null )
+		{
+			DropMask();
+			_maskPicture = new Bitmap( PicassoPaintLayer.Size, PicassoPaintLayer.Size );
+			_maskPicture.Clear( Color.Transparent );
+			_maskLayer = key;
+		}
+		if ( !_mesh.DrawParts( key, _maskPicture ) ) return false;
+		layer.SetMask( _maskPicture );
+		DropMask();
+		return false;
 	}
 
 	void DropMask()

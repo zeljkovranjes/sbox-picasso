@@ -24,8 +24,10 @@ public sealed class PicassoPaintFinishMaps
 	Texture _metalTexture;
 	Texture _glowTexture;
 	Texture _normalTexture;
-	// The materials reading the maps (Attach), pointed elsewhere before the textures are freed
+	// The materials reading the maps (Attach), and those reading them as their mirrored side (AttachMirror), pointed
+	// elsewhere before the textures are freed
 	List<Material> _attached = new List<Material>();
+	List<Material> _mirrored = new List<Material>();
 	// The surface the marked rows are drawn from (null: all matte), each row's changed span (right < left: none),
 	// how many rows wait, and the row the next step starts at
 	Color[] _channels;
@@ -67,6 +69,33 @@ public sealed class PicassoPaintFinishMaps
 		material.Set( "g_flSelfIllumScale", 1f );
 		material.Set( "g_vSelfIllumTint", Color.White );
 		material.Set( "g_flRoughnessScaleFactor", 1f );
+	}
+
+	/// <summary>
+	/// Makes <paramref name="material"/> read the maps as its mirrored side (<see cref="PicassoPaintLayer.Mirror"/>: a
+	/// model's right side reusing its left side's texture at u - 1).
+	/// </summary>
+	public void AttachMirror( Material material )
+	{
+		if ( material is null ) return;
+		if ( !_mirrored.Contains( material ) ) _mirrored.Add( material );
+		material.Set( "g_tMetalnessMirror", _metalTexture );
+		material.Set( "g_tSelfIllumMaskMirror", _glowTexture );
+		material.Set( "g_tNormalMirror", _normalTexture );
+		material.Set( "g_flSelfIllumAlbedoFactor", 1f );
+		material.Set( "g_flSelfIllumBrightness", GlowBrightness );
+		material.Set( "g_flSelfIllumScale", 1f );
+		material.Set( "g_vSelfIllumTint", Color.White );
+		material.Set( "g_flRoughnessScaleFactor", 1f );
+	}
+
+	/// <summary>Points <paramref name="material"/>'s mirrored side at no finish (matte, no metal, no glow).</summary>
+	public static void ClearMirror( Material material )
+	{
+		if ( material is null ) return;
+		material.Set( "g_tMetalnessMirror", Texture.Transparent );
+		material.Set( "g_tSelfIllumMaskMirror", Texture.Transparent );
+		material.Set( "g_tNormalMirror", Texture.White );
 	}
 
 	/// <summary>
@@ -220,6 +249,8 @@ public sealed class PicassoPaintFinishMaps
 			material.Set( "g_tNormal", Texture.Transparent );
 		}
 		_attached.Clear();
+		foreach ( var material in _mirrored ) ClearMirror( material );
+		_mirrored.Clear();
 	}
 
 	// Frees the pictures and lets go of everything

@@ -21,6 +21,8 @@ public sealed class PicassoPaintRemote
 	const int MapSize = 256;
 	// The picture each layer's material shows, by layer key: its key in the pictures (one use of it each)
 	Dictionary<string, string> _pictures = new Dictionary<string, string>();
+	// The texture each layer's picture is, by layer key: a mirrored side's shows on its layer's material
+	Dictionary<string, Texture> _colours = new Dictionary<string, Texture>();
 	public PicassoPaintOverlay Overlay { get; set; } = new PicassoPaintOverlay();
 	public PicassoPaintEyes Eyes { get; set; } = new PicassoPaintEyes();
 
@@ -75,19 +77,47 @@ public sealed class PicassoPaintRemote
 				else Looks[saved.Key] = PicassoPaintLayer.Translucent( texture );
 				if ( held is not null ) pictures.Release( held );
 				_pictures[saved.Key] = picture;
+				_colours[saved.Key] = texture;
 				ShowFinish( saved );
 				kept.Add( saved.Key );
 			}
 		}
+		Mirror( kept );
 
 		var gone = new List<string>();
 		foreach ( var key in Looks.Keys )
 			if ( !kept.Contains( key ) ) gone.Add( key );
-		foreach ( var key in gone ) Looks.Remove( key );
+		foreach ( var key in gone )
+		{
+			Looks.Remove( key );
+			_colours.Remove( key );
+		}
 		ReleasePictures( kept, pictures );
 		DropMaps( kept, pictures.Retired );
 		Unloaded = false;
 		Stale = true;
+	}
+
+	// Each layer's material shows its mirrored side (the right limbs of a body reusing the left ones' texture), made
+	// clear for a layer with only that side painted; a layer without one shows nothing there
+	void Mirror( List<string> kept )
+	{
+		var count = kept.Count;
+		for ( int i = 0; i < count; i++ )
+		{
+			var key = kept[i];
+			if ( !PicassoBodyMesh.IsMirror( key ) ) continue;
+			var main = PicassoBodyMesh.BaseOf( key );
+			if ( !Looks.ContainsKey( main ) ) Looks[main] = PicassoPaintLayer.Translucent( Texture.Transparent );
+			if ( !kept.Contains( main ) ) kept.Add( main );
+		}
+		foreach ( var key in kept )
+		{
+			if ( PicassoBodyMesh.IsMirror( key ) ) continue;
+			var mirror = key + PicassoBodyMesh.MirrorSuffix;
+			var shown = kept.Contains( mirror );
+			PicassoPaintLayer.Mirror( Looks[key], shown && _colours.ContainsKey( mirror ) ? _colours[mirror] : null, shown && _maps.ContainsKey( mirror ) ? _maps[mirror] : null );
+		}
 	}
 
 	// A layer's strokes' finishes (metal, gloss, glow) on its material, when it has any
@@ -138,6 +168,7 @@ public sealed class PicassoPaintRemote
 		Overlay.Hide();
 		Eyes.Hide();
 		Looks.Clear();
+		_colours.Clear();
 		var none = new List<string>();
 		ReleasePictures( none, pictures );
 		DropMaps( none, pictures.Retired );

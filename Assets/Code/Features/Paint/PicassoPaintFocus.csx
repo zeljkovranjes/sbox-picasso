@@ -168,7 +168,9 @@ public sealed class PicassoPaintFocus
 		for ( int i = 0; i < dresser.Cosmetics.Worn.Count; i++ )
 		{
 			var on = dresser.WornAt( i );
-			if ( on is null || on.Renderer is null || !on.Renderer.IsValid() || on.Model is null ) continue;
+			// Switched off (worn under another garment, or still being fitted): not drawn, so nothing to shade; its copy
+			// would stand unposed beside the body
+			if ( on is null || on.Renderer is null || !on.Renderer.IsValid() || !on.Renderer.Enabled || on.Model is null ) continue;
 			var mine = isolated.Kind == PicassoPaintTarget.Cosmetic && isolated.Index == i;
 			if ( !mine )
 			{
@@ -287,6 +289,8 @@ public sealed class PicassoPaintFocus
 		var texture = _bodyShadePicture.ToTexture( false );
 		_bodyShadeTextures.Add( texture );
 		var made = PicassoPaintLayer.Translucent( texture );
+		// Drawn from both sides' triangles (DrawShade): the mirrored side reads the same picture
+		PicassoPaintLayer.Mirror( made, texture, null );
 		_bodyShadePicture.Dispose();
 		_bodyShadePicture = null;
 		_bodyShadeDrawing = "";

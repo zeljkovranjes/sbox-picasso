@@ -12,6 +12,9 @@ Paint - Painting near clothing you wear under another garment (boxers under a sh
 Paint - Paint on clothes and on skin no longer flickers or fights the skin and clothes under it, and it stays when you zoom the camera in and out
 Paint - Paint you lay on clothes shows on them instead of being hidden under a second copy of the garment
 Paint - Bare skin that a garment brings (a short-sleeved shirt's arms) takes your body paint, like the rest of your skin, instead of painting the garment
+Paint - Painting your right arm, hand or foot (the hand holding your weapon) paints that side, instead of the left side, which shares its picture on the citizen
+Paint - While a shirt or trousers is what you paint on, its paint shows as you paint instead of hiding until you stop and zoom out
+Paint - Isolating something to paint no longer leaves a faint copy of clothing you wear under another garment standing beside your character
 
 ## 2026-12-03
 ### Added

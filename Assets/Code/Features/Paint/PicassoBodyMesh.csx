@@ -23,6 +23,18 @@ public sealed class PicassoBodyMesh
 	const string SkinTarget = "skin";
 	/// <summary>The material target of an eye layer's paint: drawn on Paint's own eye meshes (see PicassoPaintEyes).</summary>
 	public const string EyesTarget = "eyes";
+	/// <summary>
+	/// Added to a layer's key for its mirrored side: the triangles whose texture coordinates lie one texture width to the
+	/// left (the citizen's right arm, hand and foot reuse the left ones' texture at u - 1), painted on a canvas of their
+	/// own so each side keeps its own paint (<see cref="PicassoPaintLayer.ShowMirror"/>).
+	/// </summary>
+	public const string MirrorSuffix = "@mirror";
+
+	/// <summary>Whether <paramref name="layer"/> is a mirrored side's key (<see cref="MirrorSuffix"/>).</summary>
+	public static bool IsMirror( string layer ) => layer is not null && layer.EndsWith( MirrorSuffix );
+
+	/// <summary>The layer a mirrored side's key belongs to (any other key as it is).</summary>
+	public static string BaseOf( string layer ) => IsMirror( layer ) ? layer.Substring( 0, layer.Length - MirrorSuffix.Length ) : layer ?? "";
 
 	PicassoPaintParts _parts = new PicassoPaintParts();
 	string _path = "";
@@ -216,11 +228,12 @@ public sealed class PicassoBodyMesh
 		return NextToBind( mask ) is null;
 	}
 
-	/// <summary>Whether every piece on <paramref name="layer"/> is ready, so its part mask can be drawn.</summary>
+	/// <summary>Whether every piece on <paramref name="layer"/> (or the layer it is the mirrored side of) is ready, so its part mask can be drawn.</summary>
 	public bool LayerReady( string layer )
 	{
+		var key = BaseOf( layer );
 		foreach ( var piece in _pieces )
-			if ( piece.Layer == layer && !piece.Ready ) return false;
+			if ( piece.Layer == key && !piece.Ready ) return false;
 		return true;
 	}
 
@@ -232,11 +245,12 @@ public sealed class PicassoBodyMesh
 		return "";
 	}
 
-	/// <summary>The material target a layer's paint is put on, or "" for a layer the model doesn't have.</summary>
+	/// <summary>The material target a layer's (or its mirrored side's) paint is put on, or "" for a layer the model doesn't have.</summary>
 	public string TargetOf( string layer )
 	{
+		var key = BaseOf( layer );
 		foreach ( var piece in _pieces )
-			if ( piece.Layer == layer ) return piece.Target;
+			if ( piece.Layer == key ) return piece.Target;
 		return "";
 	}
 
@@ -363,22 +377,23 @@ public sealed class PicassoBodyMesh
 	/// <summary>
 	/// Draws which part each texel of <paramref name="layer"/> belongs to into <paramref name="mask"/> (its red channel:
 	/// the part's number, 0 where no triangle lies): every triangle's rim a texel wide first, so the texture's filtering
-	/// at a seam still finds the part's own paint, then the triangles themselves over the rims. Texture coordinates out
-	/// of 0..1 wrap round, as the texture does. A share a call (<see cref="TrianglesPerStep"/>): call again with the same
-	/// layer and bitmap until it returns true.
+	/// at a seam still finds the part's own paint, then the triangles themselves over the rims. A mirrored side's key
+	/// draws only the mirrored triangles, a layer's own key only the others, each shifted into 0..1. A share a call
+	/// (<see cref="TrianglesPerStep"/>): call again with the same layer and bitmap until it returns true.
 	/// </summary>
-	public bool DrawParts( string layer, Bitmap mask ) => Draw( _partsDraw, layer, layer, 2, -1, mask, Color.Transparent );
+	public bool DrawParts( string layer, Bitmap mask ) => Draw( _partsDraw, layer, BaseOf( layer ), 2, -1, mask, Color.Transparent, IsMirror( layer ) ? 1 : 0 );
 
 	/// <summary>
 	/// Draws <paramref name="shade"/> over every texel of <paramref name="layer"/> whose part isn't
-	/// <paramref name="keep"/> (the parts left out while one is isolated), clear elsewhere. A share a call, as
-	/// <see cref="DrawParts"/>; true once done.
+	/// <paramref name="keep"/> (the parts left out while one is isolated), clear elsewhere; both sides of a mirrored
+	/// layer at once (they share the texture's place). A share a call, as <see cref="DrawParts"/>; true once done.
 	/// </summary>
-	public bool DrawShade( string layer, int keep, Bitmap picture, Color shade ) => Draw( _shadeDraw, layer + "#" + keep, layer, 1, keep, picture, shade );
+	public bool DrawShade( string layer, int keep, Bitmap picture, Color shade ) => Draw( _shadeDraw, layer + "#" + keep, layer, 1, keep, picture, shade, 2 );
 
 	// Carries a drawing over layer's triangles on from where it got: two passes (rims, then fills, each in its part's
-	// colour) for a mask, one (the shade, past the part kept) for a shade; true once every triangle is drawn
-	bool Draw( PicassoBodyMeshDraw draw, string key, string layer, int passes, int keep, Bitmap picture, Color shade )
+	// colour) for a mask, one (the shade, past the part kept) for a shade; side 0 draws the unmirrored triangles, 1 the
+	// mirrored ones, 2 both; true once every triangle is drawn
+	bool Draw( PicassoBodyMeshDraw draw, string key, string layer, int passes, int keep, Bitmap picture, Color shade, int side )
 	{
 		if ( draw.Key != key ) draw.Start( key );
 		var size = (float)picture.Width;
@@ -410,6 +425,7 @@ public sealed class PicassoBodyMesh
 					budget--;
 					var k = draw.At;
 					draw.At += 3;
+					if ( side != 2 && Mirrored( k ) != (side == 1) ) continue;
 					var part = _trianglePart[k / 3];
 					if ( shading )
 					{
@@ -603,6 +619,7 @@ public sealed class PicassoBodyMesh
 				budget--;
 				var bone = _vertexBone[(int)_indices[k]] - 1;
 				_trianglePart[k / 3] = _parts.Of( piece.GroupPart, _bonePart[bone] );
+				if ( !piece.Mirrored && piece.Target != EyesTarget && Mirrored( k ) ) piece.Mirrored = true;
 
 				var middle = (_vertices[(int)_indices[k]].Position + _vertices[(int)_indices[k + 1]].Position + _vertices[(int)_indices[k + 2]].Position) / 3f;
 				var key = bone * CellsPerAxis * CellsPerAxis * CellsPerAxis + Cell( _bind[bone].PointToLocal( middle ) );
@@ -737,6 +754,13 @@ public sealed class PicassoBodyMesh
 		hit.Part = _trianglePart[k / 3];
 		hit.Triangle = k / 3;
 		hit.Uv = uv0 * (1f - u - w) + uv1 * u + uv2 * w;
+		// A mirrored triangle (the right side reusing the left side's texture at u - 1) lands on the layer's mirrored side,
+		// at its place there
+		if ( piece.Layer != "" && piece.Target != EyesTarget && Mirrored( k ) )
+		{
+			hit.Layer = piece.Layer + MirrorSuffix;
+			hit.Uv = new Vector2( hit.Uv.x - MathF.Floor( (uv0.x + uv1.x + uv2.x) / 3f ), hit.Uv.y );
+		}
 		hit.Position = origin + direction * distance;
 		hit.Distance = distance;
 
@@ -756,6 +780,9 @@ public sealed class PicassoBodyMesh
 		var uv = _vertices[vertex].TexCoord0;
 		return new Vector2( uv.x, uv.y );
 	}
+
+	// Whether triangle k lies one texture width or more to the left (its middle's u below 0): a mirrored side's
+	bool Mirrored( int k ) => Uv( (int)_indices[k] ).x + Uv( (int)_indices[k + 1] ).x + Uv( (int)_indices[k + 2] ).x < 0f;
 
 	void DrawWrapped( Bitmap mask, int k, float size, Vector2[] points )
 	{

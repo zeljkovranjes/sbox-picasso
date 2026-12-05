@@ -52,6 +52,10 @@ public sealed class PicassoPaintLayer
 	Dictionary<int, byte[]> _channelPngs = new Dictionary<int, byte[]>();
 	Dictionary<int, byte[]> _basePngs = new Dictionary<int, byte[]>();
 	Dictionary<int, byte[]> _baseChannelPngs = new Dictionary<int, byte[]>();
+	// What the material shows on its mirrored side (ShowMirror): the mirror layer's picture and finish maps
+	bool _mirrorShown;
+	Texture _mirrorColour;
+	PicassoPaintFinishMaps _mirrorMaps;
 
 	/// <param name="key">The material's file name, lower case (e.g. "body_mode_dark_03").</param>
 	public PicassoPaintLayer( string key )
@@ -75,6 +79,36 @@ public sealed class PicassoPaintLayer
 
 	/// <summary>The material that shows it, put over the skin by <see cref="PicassoPaintOverlay"/>.</summary>
 	public Material Look => _material;
+
+	/// <summary>
+	/// Shows <paramref name="mirror"/> (this layer's mirrored side, <see cref="PicassoBodyMesh.MirrorSuffix"/>; null for
+	/// none painted) where the model's texture coordinates run below 0: the right side of a body whose right limbs reuse
+	/// the left limbs' texture. Sets the material only when what it shows there changes.
+	/// </summary>
+	public void ShowMirror( PicassoPaintLayer mirror )
+	{
+		var colour = mirror is null ? null : mirror._texture;
+		var maps = mirror is null ? null : mirror._maps;
+		if ( _mirrorShown && colour == _mirrorColour && maps == _mirrorMaps ) return;
+		_mirrorShown = true;
+		_mirrorColour = colour;
+		_mirrorMaps = maps;
+		Mirror( _material, colour, maps );
+	}
+
+	/// <summary>
+	/// Makes <paramref name="material"/> show <paramref name="colour"/> (null: nothing) and <paramref name="maps"/>
+	/// (null: no finish) where texture coordinates run below 0, read one texture width to the right, instead of the
+	/// edge of its own picture.
+	/// </summary>
+	public static void Mirror( Material material, Texture colour, PicassoPaintFinishMaps maps )
+	{
+		if ( material is null ) return;
+		material.Set( "g_flPaintMirror", 1f );
+		material.Set( "g_tColorMirror", colour ?? Texture.Transparent );
+		if ( maps is not null ) maps.AttachMirror( material );
+		else PicassoPaintFinishMaps.ClearMirror( material );
+	}
 
 	/// <summary>Where its dabs land: the pixels, stroke ids, surface and the part mask (no pixels while it sleeps: <see cref="Awake"/>).</summary>
 	public PicassoPaintRaster Raster => _raster;

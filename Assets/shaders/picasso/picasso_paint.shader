@@ -69,6 +69,13 @@ PS
 	RenderState( DstBlendAlpha, INV_SRC_ALPHA );
 	RenderState( BlendOpAlpha, ADD );
 	#define S_TRANSLUCENT 1
+	// Painted texels write their (lifted) depth: a copy that draws the painted thing again in the translucent pass (a
+	// garment's skin copy, its shade) comes later in no fixed order and would otherwise cover the paint at the
+	// garment's own depth. Texels with no paint are clipped, so they write nothing
+	#define DEPTH_STATE_ALREADY_SET 1
+	RenderState( DepthEnable, true );
+	RenderState( DepthFunc, GREATER_EQUAL );
+	RenderState( DepthWriteEnable, true );
 
 	// 0 full, 1 reduced, 2 lowest (0 when unset)
 	DynamicCombo( D_PICASSO_LOD, 0..2, Sys( ALL ) );
@@ -83,6 +90,17 @@ PS
 	Texture2D g_tNormal < Channel( RGBA, Box( TextureNormal ), Linear ); OutputFormat( RGBA8888 ); SrgbRead( false ); >;
 	Texture2D g_tMetalness < Channel( R, Box( TextureMetalness ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
 	Texture2D g_tSelfIllumMask < Channel( R, Box( TextureSelfIllumMask ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	// The mirrored side (g_flPaintMirror 1): a model whose right side reuses its left side's texture at u - 1 (the
+	// citizen's right arm, hand and foot) shows its own canvas there, read at u + 1, so each side keeps its own paint
+	CreateInputTexture2D( TextureColorMirror, Srgb, 8, "", "_color", "Paint mirror,15/10", Default4( 1.0, 1.0, 1.0, 0.0 ) );
+	CreateInputTexture2D( TextureNormalMirror, Linear, 8, "", "_normal", "Paint mirror,15/20", Default4( 0.5, 0.5, 1.0, 1.0 ) );
+	CreateInputTexture2D( TextureMetalnessMirror, Linear, 8, "", "_metal", "Paint mirror,15/30", Default( 0.0 ) );
+	CreateInputTexture2D( TextureSelfIllumMaskMirror, Linear, 8, "", "_selfillum", "Paint mirror,15/40", Default( 0.0 ) );
+	Texture2D g_tColorMirror < Channel( RGBA, Box( TextureColorMirror ), Srgb ); OutputFormat( BC7 ); SrgbRead( true ); >;
+	Texture2D g_tNormalMirror < Channel( RGBA, Box( TextureNormalMirror ), Linear ); OutputFormat( RGBA8888 ); SrgbRead( false ); >;
+	Texture2D g_tMetalnessMirror < Channel( R, Box( TextureMetalnessMirror ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	Texture2D g_tSelfIllumMaskMirror < Channel( R, Box( TextureSelfIllumMaskMirror ), Linear ); OutputFormat( BC7 ); SrgbRead( false ); >;
+	float g_flPaintMirror < Default( 0.0 ); Range( 0.0, 1.0 ); UiGroup( "Paint mirror,15/50" ); >;
 	SamplerState g_sPaint < Filter( ANISO ); AddressU( CLAMP ); AddressV( CLAMP ); >;
 
 	float3 g_vColorTint < UiType( Color ); Default3( 1.0, 1.0, 1.0 ); UiGroup( "Paint,20/10" ); >;
@@ -96,7 +114,9 @@ PS
 	float4 MainPs( PixelInput i ) : SV_Target0
 	{
 		float2 uv = i.vTextureCoords.xy;
-		float4 colour = g_tColor.Sample( g_sPaint, uv );
+		bool mirrored = g_flPaintMirror > 0.5 && uv.x < 0.0;
+		if ( mirrored ) uv.x += 1.0;
+		float4 colour = mirrored ? g_tColorMirror.Sample( g_sPaint, uv ) : g_tColor.Sample( g_sPaint, uv );
 		float opacity = colour.a * g_flOpacityScale;
 		clip( opacity - 0.002 );
 
@@ -109,16 +129,16 @@ PS
 		m.Roughness = 1.0;
 		m.Metalness = 0.0;
 	#else
-		m.Roughness = saturate( g_tNormal.Sample( g_sPaint, uv ).b * g_flRoughnessScaleFactor );
+		m.Roughness = saturate( ( mirrored ? g_tNormalMirror.Sample( g_sPaint, uv ) : g_tNormal.Sample( g_sPaint, uv ) ).b * g_flRoughnessScaleFactor );
 		#if ( D_PICASSO_LOD == 1 )
 			m.Metalness = 0.0;
 		#else
-			m.Metalness = g_tMetalness.Sample( g_sPaint, uv ).r;
+			m.Metalness = ( mirrored ? g_tMetalnessMirror.Sample( g_sPaint, uv ) : g_tMetalness.Sample( g_sPaint, uv ) ).r;
 		#endif
 	#endif
 
 		// Glow: the mask lights the stroke in its own colour, brightness a power of two
-		float glow = g_tSelfIllumMask.Sample( g_sPaint, uv ).r;
+		float glow = ( mirrored ? g_tSelfIllumMaskMirror.Sample( g_sPaint, uv ) : g_tSelfIllumMask.Sample( g_sPaint, uv ) ).r;
 		m.Emission = glow * g_vSelfIllumTint * g_flSelfIllumScale * exp2( g_flSelfIllumBrightness ) * lerp( float3( 1, 1, 1 ), m.Albedo, g_flSelfIllumAlbedoFactor );
 
 		return ShadingModelStandard::Shade( i, m );

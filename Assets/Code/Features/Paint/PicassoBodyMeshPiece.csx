@@ -20,6 +20,12 @@ public sealed class PicassoBodyMeshPiece
 	/// <summary>Whether its material is body skin (<see cref="PicassoPaintOverlay.IsSkin"/>): on clothing, the bare skin it brings (a shirt's arms).</summary>
 	public bool Skin { get; set; }
 
+	/// <summary>
+	/// Whether some of its triangles lie one texture width to the left (the right side reusing the left side's texture),
+	/// painted on its layer's mirrored side (<see cref="PicassoBodyMesh.MirrorSuffix"/>). Known once it is bucketed.
+	/// </summary>
+	public bool Mirrored { get; set; }
+
 	public int IndexStart { get; set; }
 	public int IndexCount { get; set; }
 	public int VertexStart { get; set; }
