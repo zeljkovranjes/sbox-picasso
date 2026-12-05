@@ -6,7 +6,8 @@
 /// The mesh is drawn by a model renderer on a child object of its owner, so it carries the effect's tags: the menu
 /// studio's camera draws only tagged things (scripts can't tag a raw scene object), and the viewer tag hides it from
 /// your own first-person camera. The mesh's vertices are made once a size (grown in steps of 64 records); a frame
-/// writes records only, so nothing is allocated per frame. <see cref="Close"/> removes the child and the buffer.
+/// writes records only, so nothing is allocated per frame. <see cref="Close"/> removes the child and the buffer. The line
+/// material comes from the effects system's <see cref="PicassoFxResources"/>: until it has loaded, nothing is drawn.
 /// </summary>
 public sealed class PicassoFxBands
 {
@@ -18,6 +19,8 @@ public sealed class PicassoFxBands
 	const float CullRoom = 8f;
 
 	GameObject _holder;
+	// The effects system's loaded files (the line material)
+	PicassoFxResources _files;
 	ModelRenderer _renderer;
 	GpuBuffer<Vector4> _records;
 	List<Vector4> _data = new List<Vector4>();
@@ -40,6 +43,8 @@ public sealed class PicassoFxBands
 		_holder = new GameObject( owner, true, name );
 		_holder.NetworkMode = NetworkMode.Never;
 		_holder.Flags = _holder.Flags | GameObjectFlags.NotSaved;
+		var effects = owner.Scene.GetSystem<PicassoEffectsSystem>();
+		_files = effects is null ? null : effects.Files;
 		if ( _hidden ) _holder.Tags.Add( ViewerTag );
 		_renderer = _holder.Components.Create<ModelRenderer>();
 		_renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
@@ -81,7 +86,12 @@ public sealed class PicassoFxBands
 	public void Begin( int wanted )
 	{
 		if ( _renderer is null ) return;
-		if ( wanted > _capacity ) Make( wanted );
+		// Grown only once the line material is here; till then no point fits, and End draws nothing
+		if ( wanted > _capacity )
+		{
+			var line = _files is null ? null : _files.MaterialAt( LineMaterial );
+			if ( line is not null ) Make( wanted, line );
+		}
 		_written = 0;
 		_widest = 0f;
 		_min = new Vector3( float.MaxValue, float.MaxValue, float.MaxValue );
@@ -159,7 +169,7 @@ public sealed class PicassoFxBands
 
 	// The buffer and the kept vertices for at least wanted records: segment k joins record k to k + 1 (six vertices,
 	// each pointing at its own record and the other end's)
-	void Make( int wanted )
+	void Make( int wanted, Material line )
 	{
 		var capacity = Math.Max( (wanted + RecordStep - 1) / RecordStep * RecordStep, RecordStep );
 		_capacity = capacity;
@@ -180,7 +190,7 @@ public sealed class PicassoFxBands
 			vertices.Add( Corner( k, k + 1, 1f ) );
 		}
 
-		var mesh = new Mesh( Material.Load( LineMaterial ) );
+		var mesh = new Mesh( line );
 		mesh.CreateVertexBuffer<Vertex>( vertices.Count, Vertex.Layout, vertices );
 		// A unit box: the child's scale makes it the box round what is drawn
 		mesh.Bounds = new BBox( new Vector3( -1f, -1f, -1f ), new Vector3( 1f, 1f, 1f ) );

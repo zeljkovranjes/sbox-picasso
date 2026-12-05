@@ -10,7 +10,8 @@
 /// what is drawn, which only places its culling box (the shader reads world positions from the records). Cloth
 /// banners (Shader.Flag) are small meshes, one model renderer each, moved by the vertex animation texture. The level
 /// of detail (D_PICASSO_LOD) follows <see cref="PicassoShaderLodSystem.LevelFor"/> at the layer's place and is written
-/// only when it changes. Nothing is allocated per frame; the child and the buffer go with the component.
+/// only when it changes. Nothing is allocated per frame; the child and the buffer go with the component. The materials
+/// come from the effects system's <see cref="PicassoFxResources"/>: until the layer's has loaded, it draws nothing.
 /// </summary>
 public sealed class PicassoFxShaderRenderer : Component
 {
@@ -38,6 +39,11 @@ public sealed class PicassoFxShaderRenderer : Component
 	bool _hidden;
 	bool _shown;
 	PicassoShaderLodSystem _lod;
+	// The effects system's loaded files, and the material of the shader last asked for (null while it loads)
+	PicassoFxResources _files;
+	int _materialShader = -1;
+	string _materialPath = "";
+	Material _material;
 	int[] _order = new int[PicassoFxSwarm.Most];
 
 	// A trail's points for a shader: where, when laid (seconds of this component's clock), oldest first
@@ -67,6 +73,8 @@ public sealed class PicassoFxShaderRenderer : Component
 		Forget();
 		_lod = Scene.GetSystem<PicassoShaderLodSystem>();
 		_post = Scene.GetSystem<PicassoPostFxSystem>();
+		var effects = Scene.GetSystem<PicassoEffectsSystem>();
+		_files = effects is null ? null : effects.Files;
 		// A new renderer: its vertices are made again
 		_capacity = 0;
 	}
@@ -132,7 +140,7 @@ public sealed class PicassoFxShaderRenderer : Component
 	{
 		var s = layer.Swarm;
 		var count = Math.Min( s.Count, most );
-		if ( _quads is null || count <= 0 || !HeatAllowed( layer ) )
+		if ( _quads is null || count <= 0 || !Ready( layer ) || !HeatAllowed( layer ) )
 		{
 			Hide();
 			return;
@@ -186,7 +194,7 @@ public sealed class PicassoFxShaderRenderer : Component
 	{
 		_clock += Time.Delta;
 		LayPoint( place, layer.Lifetime );
-		if ( _quads is null || _trailCount < 2 || !HeatAllowed( layer ) )
+		if ( _quads is null || _trailCount < 2 || !Ready( layer ) || !HeatAllowed( layer ) )
 		{
 			Hide();
 			return;
@@ -224,16 +232,32 @@ public sealed class PicassoFxShaderRenderer : Component
 	// This player's quality switch: high quality draws LitSmoke, Fire and Ribbon with their better stand-ins
 	PicassoPostFxSystem _post;
 
-	// The layer's shader (its high quality stand-in when this player asks for them), its knobs and the level of
-	// detail, each written only when it changes
+	// The shader the layer draws with: its high quality stand-in when this player asks for them
+	int ShaderFor( PicassoFxLayer layer ) => _post is not null && _post.HighQualityEffects ? PicassoFxShaders.Upgraded( layer.ShaderId ) : layer.ShaderId;
+
+	// Whether the layer's material has loaded (into _material); while it loads the layer waits, drawing nothing. The
+	// path is made only when the shader changes
+	bool Ready( PicassoFxLayer layer )
+	{
+		var shader = ShaderFor( layer );
+		if ( shader != _materialShader )
+		{
+			_materialShader = shader;
+			_materialPath = PicassoFxShaders.MaterialOf( shader );
+			_material = null;
+		}
+		if ( _material is null && _files is not null && _materialPath != "" ) _material = _files.MaterialAt( _materialPath );
+		return _material is not null;
+	}
+
+	// The layer's shader (Ready's material), its knobs and the level of detail, each written only when it changes
 	void Prepare( PicassoFxLayer layer, Vector3 place )
 	{
-		var shader = _post is not null && _post.HighQualityEffects ? PicassoFxShaders.Upgraded( layer.ShaderId ) : layer.ShaderId;
+		var shader = ShaderFor( layer );
 		if ( _shader != shader )
 		{
 			_shader = shader;
-			var path = PicassoFxShaders.MaterialOf( _shader );
-			if ( path != "" ) _quads.MaterialOverride = Material.Load( path );
+			_quads.MaterialOverride = _material;
 			if ( _flagModel is not null && _shader == PicassoFxShaders.Flag ) foreach ( var flag in _flags ) flag.Model = _flagModel;
 		}
 
@@ -360,7 +384,7 @@ public sealed class PicassoFxShaderRenderer : Component
 		}
 
 		// The mesh's own material is never drawn: the model renderer's override (the layer's shader) is
-		var mesh = new Mesh( Material.Load( PicassoFxShaders.MaterialOf( PicassoFxShaders.Soft ) ) );
+		var mesh = new Mesh( _material );
 		mesh.CreateVertexBuffer<Vertex>( vertices.Count, Vertex.Layout, vertices );
 		// A unit box: the child's scale makes it the box round what is drawn (a heat mesh: everywhere)
 		var bounds = heat ? HeatBounds : 1f;
@@ -606,7 +630,7 @@ public sealed class PicassoFxShaderRenderer : Component
 	// the shader moves each to its baked place, so the rest shape only matters for the bounds
 	Model BuildFlag()
 	{
-		var material = Material.Load( PicassoFxShaders.MaterialOf( PicassoFxShaders.Flag ) );
+		var material = _material;
 		var vertices = new List<Vertex>();
 		var total = FlagColumns * FlagRows;
 		for ( int row = 0; row < FlagRows; row++ )

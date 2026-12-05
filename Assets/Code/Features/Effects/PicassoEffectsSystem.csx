@@ -63,6 +63,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	float _playerLookedAt = -1f;
 	const float PlayerLookSeconds = 0.5f;
 	string _previewSource;
+	// A wear switch flipped: the runs follow what is worn only once the switches have been still this long, so flicking
+	// one on and off quickly starts and stops nothing until the last state (2026-12-05, owner: spamming a switch froze
+	// his game)
+	const float WearSettleSeconds = 0.25f;
+	float _settleUntil = -1f;
 
 	// You, watched for your effects' events; where hits land on bodies; your budget left this frame
 	PicassoFxHitParts _hits = new PicassoFxHitParts();
@@ -139,6 +144,9 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	/// <summary>This frame's totals (<see cref="PicassoFxCaps"/>): every other player's runs share them, and everyone's heat layers.</summary>
 	public PicassoFxCaps Caps => _caps;
 	PicassoFxCaps _caps = new PicassoFxCaps();
+
+	/// <summary>The materials and pictures effects draw with, each loaded once in the background and kept (<see cref="PicassoFxResources"/>).</summary>
+	public PicassoFxResources Files { get; private set; } = new PicassoFxResources();
 
 	/// <summary>Plays every run's sounds here, under this listener's limits and mutes.</summary>
 	public PicassoFxSoundPlayer Sounds { get; private set; } = new PicassoFxSoundPlayer();
@@ -295,6 +303,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 		var why = Library.CantWear( index );
 		if ( why is not null ) return why;
 		Library.Wear( index );
+		_settleUntil = RealTime.Now + WearSettleSeconds;
 		Save();
 		return null;
 	}
@@ -303,6 +312,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	{
 		FollowCharacter();
 		Library.TakeOff( index );
+		_settleUntil = RealTime.Now + WearSettleSeconds;
 		Save();
 	}
 
@@ -1234,6 +1244,7 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	{
 		// Every scene gets this system: only the game's scene has your character
 		if ( !PicassoGameScene.Is( Scene ) ) return;
+		Files.Preload();
 		Rules();
 		FollowCharacter();
 		RegisterStill();
@@ -1910,10 +1921,11 @@ public sealed class PicassoEffectsSystem : GameObjectSystem
 	// script: new ones start (compiled now, one a frame), changed or gone ones (another script, other overrides) stop.
 	// The effect being edited steps aside for its preview. Once a pass finds nothing to start or stop, the next ones are
 	// skipped until something they read changes (every library change saves, which moves Changes): with a dozen runs
-	// and a long library the pass is thousands of name comparisons a frame.
+	// and a long library the pass is thousands of name comparisons a frame. While wear switches are still being flicked
+	// (WearSettleSeconds) it waits, so only the last state starts or stops anything.
 	void Sync()
 	{
-		if ( Synced() ) return;
+		if ( RealTime.Now < _settleUntil || Synced() ) return;
 		var trying = _tryOnSources is not null;
 		for ( int i = _runs.Count - 1; i >= 0; i-- )
 		{

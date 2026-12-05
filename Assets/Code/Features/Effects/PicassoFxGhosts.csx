@@ -125,15 +125,24 @@ public sealed class PicassoFxGhosts
 		a.Set( "FxInflate", 0f );
 	}
 
+	// The material's copy, made once the effects system has loaded it (PicassoFxResources); false while it loads, and
+	// for good when this game hasn't got it
+	bool HasMaterial( Scene scene )
+	{
+		if ( _material is not null ) return true;
+		var effects = scene.GetSystem<PicassoEffectsSystem>();
+		if ( effects is null ) return false;
+		var loaded = effects.Files.MaterialAt( MaterialPath );
+		if ( !effects.Files.Loaded( MaterialPath ) ) return false;
+		_material = PicassoShipped.CopyOf( loaded );
+		_shipped = _material is not null;
+		return _shipped;
+	}
+
 	// One more copy in the pool: the body, its weapon, its cosmetics' places
 	void Make()
 	{
-		if ( _material is null )
-		{
-			_material = PicassoShipped.Copy( MaterialPath );
-			_shipped = _material is not null;
-			if ( !_shipped ) return;
-		}
+		if ( !HasMaterial( _root.Scene ) ) return;
 
 		var o = new GameObject( _root, false, "Picasso afterimage" );
 		o.NetworkMode = NetworkMode.Never;

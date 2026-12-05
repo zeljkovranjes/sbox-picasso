@@ -12,9 +12,12 @@ public sealed class PicassoFxSpriteDrawer
 	// Long enough that the engine never ages a particle out: the swarm decides each sprite's life
 	const float NeverDies = 1000000f;
 
-	// What each Picture is drawn with, by Picture value (Ember: a hot point with a glow round it, since the engine's
-	// flame/ember.vtex is a faint 6-pixel speck in a 32-pixel square; Soft: the round smoke puff the Soft shader uses too)
-	static string PicturePath( int picture ) => picture == 1 ? "textures/fx/fx_ember.png" : picture == 2 ? "textures/fx/fx_puff.png" : "textures/particles/base_sprite.vtex";
+	/// <summary>
+	/// What each Picture below Heart is drawn with, by Picture value (Ember: a hot point with a glow round it, since the
+	/// engine's flame/ember.vtex is a faint 6-pixel speck in a 32-pixel square; Soft: the round smoke puff the Soft
+	/// shader uses too). Loaded by <see cref="PicassoFxResources"/>.
+	/// </summary>
+	public static string PicturePath( int picture ) => picture == 1 ? "textures/fx/fx_ember.png" : picture == 2 ? "textures/fx/fx_puff.png" : "textures/particles/base_sprite.vtex";
 
 	ParticleEffect _particles;
 	ParticleSpriteRenderer _renderer;
@@ -25,6 +28,8 @@ public sealed class PicassoFxSpriteDrawer
 	// A pixel picture (layer.Picture = Pixels( ... )): the key of the one shown, its texture made by the world system
 	string _pixelsKey = "";
 	PicassoFxWorldSystem _world;
+	// The effects system's loaded files (the pictures)
+	PicassoFxResources _files;
 	// Batch 7: a flipbook (Pixels.Frames): the frame shown, and each frame's sprite made once and kept (made the first
 	// time a flipbook shows), so turning a page makes nothing
 	PicassoFxPixels _frameShown;
@@ -55,6 +60,8 @@ public sealed class PicassoFxSpriteDrawer
 	public PicassoFxSpriteDrawer( GameObject root )
 	{
 		_root = root;
+		var effects = root.Scene.GetSystem<PicassoEffectsSystem>();
+		_files = effects is null ? null : effects.Files;
 		_particles = root.Components.Create<ParticleEffect>();
 		_particles.MaxParticles = PicassoFxSwarm.Most * PicassoFxCaps.MostCopies;
 		_particles.Lifetime = NeverDies;
@@ -215,8 +222,11 @@ public sealed class PicassoFxSpriteDrawer
 		if ( picture < PicassoFxLibrary.PictureHeart )
 		{
 			if ( _picture == picture ) return;
+			// Still loading: the picture shown stays, asked again next frame
+			var texture = _files is null ? null : _files.TextureAt( PicturePath( picture ) );
+			if ( texture is null ) return;
 			_picture = picture;
-			_renderer.Sprite = Sprite.FromTexture( Texture.Load( PicturePath( picture ) ) );
+			_renderer.Sprite = Sprite.FromTexture( texture );
 			return;
 		}
 

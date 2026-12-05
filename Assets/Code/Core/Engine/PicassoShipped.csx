@@ -13,10 +13,11 @@ public static class PicassoShipped
 	public static bool Has( string path ) => !string.IsNullOrEmpty( path ) && FileSystem.Mounted.FileExists( path + "_c" );
 
 	/// <summary>A copy of material <paramref name="path"/>, or null when it or its shader isn't here.</summary>
-	public static Material Copy( string path )
+	public static Material Copy( string path ) => Has( path ) ? CopyOf( Material.Load( path ) ) : null;
+
+	/// <summary>A copy of a loaded shipped <paramref name="material"/>, or null when it or its shader isn't here.</summary>
+	public static Material CopyOf( Material material )
 	{
-		if ( !Has( path ) ) return null;
-		var material = Material.Load( path );
 		if ( material is null || material.ShaderName == ErrorShader || !Has( material.ShaderName ) ) return null;
 		return material.CreateCopy();
 	}

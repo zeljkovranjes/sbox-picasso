@@ -25,7 +25,7 @@ public sealed class PicassoFxBodyOverlay
 	/// </summary>
 	public void Draw( SkinnedModelRenderer body, PicassoFxOverlay overlay, bool drawn, PicassoAppearanceSystem heavy )
 	{
-		if ( !drawn || !_shipped )
+		if ( !drawn || !_shipped || !HasMaterial( body.Scene ) )
 		{
 			Hide();
 			return;
@@ -39,7 +39,6 @@ public sealed class PicassoFxBodyOverlay
 				return;
 			}
 			Make( body, overlay.Cosmetics );
-			if ( !_shipped ) return;
 		}
 
 		if ( !_root.Enabled ) _root.Enabled = true;
@@ -66,13 +65,6 @@ public sealed class PicassoFxBodyOverlay
 		Remove();
 		_body = body;
 		_cosmetics = cosmetics;
-		if ( _material is null )
-		{
-			_material = PicassoShipped.Copy( MaterialPath );
-			_shipped = _material is not null;
-			if ( !_shipped ) return;
-		}
-
 		_root = new GameObject( body.GameObject, true, "Picasso body overlay" );
 		_root.NetworkMode = NetworkMode.Never;
 		_root.Flags = _root.Flags | GameObjectFlags.NotSaved;
@@ -94,6 +86,20 @@ public sealed class PicassoFxBodyOverlay
 		copy.MaterialOverride = _material;
 		copy.RenderType = ModelRenderer.ShadowRenderType.Off;
 		_copies.Add( copy );
+	}
+
+	// The material's copy, made once the effects system has loaded it (PicassoFxResources); false while it loads, and
+	// for good when this game hasn't got it
+	bool HasMaterial( Scene scene )
+	{
+		if ( _material is not null ) return true;
+		var effects = scene.GetSystem<PicassoEffectsSystem>();
+		if ( effects is null ) return false;
+		var loaded = effects.Files.MaterialAt( MaterialPath );
+		if ( !effects.Files.Loaded( MaterialPath ) ) return false;
+		_material = PicassoShipped.CopyOf( loaded );
+		_shipped = _material is not null;
+		return _shipped;
 	}
 
 	/// <summary>Hides the copies (kept for when it shows again).</summary>
