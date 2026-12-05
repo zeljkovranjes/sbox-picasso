@@ -544,9 +544,9 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		var scale = MathF.Max( _grid.ScaleToScreen, 0.01f );
 		var height = _grid.Box.Rect.Height / scale;
 		if ( height <= 0f ) return;
-		// Less 2 units: the UI rounds each card to whole screen pixels, and three cards a hair too wide wrap to two a row
-		// (seen at 1305 px wide: 2 a row, 3 rows, the last cut off)
-		var width = MathF.Floor( (_grid.Box.Rect.Width / scale - GridPadding - CardGap * (Columns - 1)) / Columns ) - 2f;
+		// Less 2 screen pixels (at least 2 units): the UI rounds each card to whole screen pixels, and three cards a hair too
+		// wide wrap to two a row (seen at 1305 px wide, and in a small game view: 2 a row, 3 rows, the last cut off)
+		var width = MathF.Floor( (_grid.Box.Rect.Width / scale - GridPadding - CardGap * (Columns - 1)) / Columns ) - MathF.Max( 2f, 2f / scale );
 		if ( width > 0f && MathF.Abs( width - _cardWidth ) >= 1f )
 		{
 			_cardWidth = width;
@@ -561,8 +561,8 @@ public sealed class PicassoWeaponsPage : Sandbox.UI.Panel
 		if ( measured > 0f && measuredPreview > 0f ) _cardHeight = measured - measuredPreview + PreviewHeight;
 		var card = _cardHeight > 0f ? _cardHeight : CardHeight;
 		var rows = Math.Clamp( (int)((height - GridPadding + CardGap) / (card + CardGap)), 1, MostRows );
-		// Less 2 units for the grid's line and the rounding to whole screen pixels, as for the width
-		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - 2f;
+		// Less 2 screen pixels (at least 2 units) for the grid's line and the rounding to whole screen pixels, as for the width
+		var left = height - GridPadding - rows * card - (rows - 1) * CardGap - MathF.Max( 2f, 2f / scale );
 		var preview = PreviewHeight + MathF.Max( 0f, MathF.Floor( left / rows ) );
 		if ( rows == MostRows && _cardWidth > 0f ) preview = MathF.Min( preview, MathF.Max( PreviewHeight, _cardWidth ) );
 		if ( MathF.Abs( preview - _previewHeight ) >= 1f )
